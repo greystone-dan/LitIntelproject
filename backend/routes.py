@@ -1277,7 +1277,7 @@ async def precedent_finder_analyze(request: Request, db: Session = Depends(get_d
 
 @router.get("/live-analysis", response_class=HTMLResponse, include_in_schema=False)
 def live_analysis_page(request: Request) -> Response:
-	return HTMLResponse(content=live_analysis_page_html(), status_code=status.HTTP_200_OK)
+	return HTMLResponse(content=resource_limits.apply_upload_limit_label(live_analysis_page_html()), status_code=status.HTTP_200_OK)
 
 
 @router.post("/live-analysis/analyze", response_model=LiveAnalysisResponse)
@@ -1288,7 +1288,7 @@ async def live_analysis_analyze(
 ) -> JSONResponse:
 	content = await _read_upload_bounded(file)
 	try:
-		payload = analyze_document(content, file.filename or "document.docx", file.content_type, db if resolve else None)
+		payload = await run_in_threadpool(analyze_document, content, file.filename or "document.docx", file.content_type, db if resolve else None)
 	except resource_limits.ResourceLimitError as exc:
 		raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
 	except ValueError as exc:
@@ -1306,7 +1306,7 @@ async def live_analysis_resolve(
 ) -> JSONResponse:
 	content = await _read_upload_bounded(file)
 	try:
-		payload = analyze_document(content, file.filename or "document.docx", file.content_type, db)
+		payload = await run_in_threadpool(analyze_document, content, file.filename or "document.docx", file.content_type, db)
 	except resource_limits.ResourceLimitError as exc:
 		raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
 	except ValueError as exc:
@@ -1368,7 +1368,7 @@ async def live_analysis_reader(file: UploadFile = File(...), db: Session = Depen
 			get_analytics_cache().set("live_reader_demo_file", payload, name=name)
 		return payload
 
-	return _live_reader_response(build)
+	return await run_in_threadpool(_live_reader_response, build)
 
 
 @router.post("/live-analysis/reader-text")
@@ -1398,7 +1398,7 @@ def live_analysis_reader_text(body: LiveReaderTextRequest, db: Session = Depends
 
 @router.get("/memo-citation-check", response_class=HTMLResponse, include_in_schema=False)
 def memo_citation_check_page() -> HTMLResponse:
-	return HTMLResponse(content=memo_citation_check_page_html(), status_code=status.HTTP_200_OK)
+	return HTMLResponse(content=resource_limits.apply_upload_limit_label(memo_citation_check_page_html()), status_code=status.HTTP_200_OK)
 
 
 @router.post("/memo-citation-check", response_model=MemoCitationCheckResponse)
@@ -1408,7 +1408,7 @@ async def memo_citation_check_analyze(
 ) -> MemoCitationCheckResponse:
 	content = await _read_upload_bounded(file)
 	try:
-		payload = analyze_memo_citations(content, file.filename or "document.docx", file.content_type, db)
+		payload = await run_in_threadpool(analyze_memo_citations, content, file.filename or "document.docx", file.content_type, db)
 	except resource_limits.ResourceLimitError as exc:
 		raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
 	except ValueError as exc:
@@ -1425,7 +1425,7 @@ _NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 
 @router.get("/deidentify", response_class=HTMLResponse, include_in_schema=False)
 def deidentify_page() -> HTMLResponse:
-	html = deidentify_page_html()
+	html = resource_limits.apply_upload_limit_label(deidentify_page_html())
 	if enhanced_mode() == "off":
 		# Automatic name finding uses a trained language model; it stays off unless the deployment opts in.
 		html = html.replace(
@@ -1444,7 +1444,7 @@ async def _deidentify_input_text(file: UploadFile | None, text: str) -> tuple[st
 	if file is not None and file.filename:
 		content = await _read_upload_bounded(file)
 		try:
-			return text_from_upload(file.filename, content), file.filename
+			return await run_in_threadpool(text_from_upload, file.filename, content), file.filename
 		except ValueError:
 			raise
 		except Exception as exc:

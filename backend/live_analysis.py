@@ -58,6 +58,10 @@ def _paragraphs_from_docx(content: bytes) -> tuple[str, list[LiveParagraph]]:
 
 def _paragraphs_from_pdf(content: bytes) -> tuple[str, list[LiveParagraph]]:
 	page_texts = resource_limits.extract_pdf_pages(content)
+	if page_texts and sum(len(page.strip()) for page in page_texts) < 10 * len(page_texts):
+		raise ValueError(
+			"This PDF looks scanned (it has little or no selectable text). Scanned PDFs are not supported yet."
+		)
 	paragraphs: list[LiveParagraph] = []
 	parts: list[str] = []
 	offset = 0

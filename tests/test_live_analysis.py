@@ -336,3 +336,23 @@ def test_live_analysis_responses_have_no_cache_headers() -> None:
 		assert response.headers.get("Cache-Control") == "no-store"
 		assert response.headers.get("Pragma") == "no-cache"
 		assert response.json()["filename"] == "brief.docx"
+
+
+def test_default_upload_limit_is_50_mib_and_pages_follow_setting(monkeypatch) -> None:
+	assert resource_limits.MAX_UPLOAD_BYTES == 50 * 1024 * 1024
+	assert "Up to 50 MB" in resource_limits.apply_upload_limit_label("Up to 10 MB")
+	monkeypatch.setattr(resource_limits, "MAX_UPLOAD_BYTES", 20 * 1024 * 1024)
+	assert resource_limits.apply_upload_limit_label("Maximum 10 MB") == "Maximum 20 MB"
+	client = TestClient(app)
+	for path in ("/live-analysis", "/memo-citation-check", "/deidentify"):
+		html = client.get(path).text
+		assert "20 MB" in html and "10 MB" not in html, path
+
+
+def test_scanned_pdf_gets_clear_message() -> None:
+	response = TestClient(app).post(
+		"/live-analysis/analyze",
+		files={"file": ("scan.pdf", make_many_page_pdf(2), "application/pdf")},
+	)
+	assert response.status_code == 422
+	assert "looks scanned" in response.json()["detail"]

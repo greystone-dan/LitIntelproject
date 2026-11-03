@@ -19,6 +19,7 @@ from .database import init_db
 from .db_limits import register_timeout_handlers
 from .degraded_mode import register_degraded_mode
 from .judge_feature import is_hidden_judge_path, judge_profiles_enabled
+from .dev_login import router as dev_login_router
 from .site_view import SiteViewMiddleware
 from .health import liveness, readiness
 from .request_context import (
@@ -161,6 +162,7 @@ app.add_middleware(RequestContextMiddleware)
 app.include_router(router)
 app.include_router(overruling_risk_router)
 app.include_router(workbench_router)
+app.include_router(dev_login_router)
 
 
 @app.get("/")

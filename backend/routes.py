@@ -337,8 +337,9 @@ from .models import (
 def _data_explorer_page_html() -> str:
 	"""Render the active Data Explorer page."""
 	from .judge_feature import hide_judge_profiles_in_page
+	from .site_view import apply_demo_view_to_page
 
-	return hide_judge_profiles_in_page(data_explorer_page_html())
+	return apply_demo_view_to_page(hide_judge_profiles_in_page(data_explorer_page_html()))
 
 router = APIRouter(tags=["cases"])
 router.include_router(statute_consideration_router)

@@ -232,8 +232,8 @@ test checks that these paths continue to exist.
 | `backend/job_runner.py` | Standalone opt-in interval scheduler, DB-free per-job locks, subprocess timeouts and signal cleanup |
 | `backend/judge_aliases.py` | Read-side helpers for the reversible judge alias layer |
 | `backend/judge_fc_activity.py` | Attach Federal Court docket activity (leave, JR, motions, stays) to a canonical judge profile |
-| `backend/judge_issue_record.py` | Aggregates judge-linked issue outcomes with explicit denominators |
 | `backend/judge_feature.py` | ILIT_JUDGE_PROFILES switch: hides the judge profile feature (default hidden) |
+| `backend/judge_issue_record.py` | Aggregates judge-linked issue outcomes with explicit denominators |
 | `backend/judge_normalization.py` | Deterministic judge-name normalization (no database, no AI) |
 | `backend/learned_positions.py` | Whose-position tags from the cue rules plus a small learned model (numpy only, no model call) |
 | `backend/learned_positions_weights.npz` | TODO: describe this file |
@@ -368,6 +368,7 @@ test checks that these paths continue to exist.
 | `backend/security_headers.py` | Opt-in pure-ASGI response security headers |
 | `backend/similar_cases.py` | Read-only "similar cases" for the reader: same subject and shares authorities, from stored fingerprints |
 | `backend/site_tour.py` | The "Take a tour" walkthrough: a small self-contained script, style sheet and step list |
+| `backend/site_view.py` | Demo view and full view of one site |
 | `backend/statute_consideration.py` | Aggregates descriptive decision statistics for statutory sections |
 | `backend/statute_sections.py` | Section-level statute library: table of contents with case counts and a per-section view |
 | `backend/statute_versioning.py` | Selects statute versions by decision date and links references to versions |

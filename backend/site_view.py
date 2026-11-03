@@ -1,0 +1,210 @@
+"""Demo view and full view of one site.
+
+``ILIT_DEMO_VIEW=1`` makes the demo view the default for every visitor: the main intelligence tabs, FC Activity,
+judge profiles, Workbench, Live Analysis, the API listing and the write endpoints are closed. A visitor holding a
+valid signed ``ilit_view`` cookie gets the full view, which is the site as it was before this switch, with judge
+profiles on. With ``ILIT_DEMO_VIEW`` unset nothing here changes anything (everyone sees the full site, as today).
+
+The cookie is only checked here. It is issued by the login added in a later change; until then no visitor can hold
+one, so a site running with ``ILIT_DEMO_VIEW=1`` is the demo view for everybody. A cookie is valid only when
+``ILIT_VIEW_SECRET`` is set (32 characters or more), its signature matches, and it has not expired. A missing or
+short secret means no cookie is ever valid: the check fails closed.
+
+Two roles: ``owner`` sees everything; ``claude`` is a working session for a Claude thread and can only read, plus
+the explicit list of POST routes that do not write the database (``CLAUDE_READ_ONLY_POSTS``).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import time
+from contextvars import ContextVar
+
+VIEW_COOKIE = "ilit_view"
+ROLES = ("owner", "claude")
+_TRUE = {"1", "true", "yes", "on"}
+_MIN_SECRET = 32
+_DEFAULT_LIFETIME = 12 * 3600
+
+_role: ContextVar[str | None] = ContextVar("ilit_view_role", default=None)
+
+# Demo view: these answer 404. Anything not listed stays open, as today.
+_DEMO_CLOSED = re.compile(
+    r"^(?:"
+    r"/workbench(?:/.*)?"
+    r"|/docs(?:/.*)?|/redoc(?:/.*)?|/openapi\.json"
+    r"|/live-analysis(?:/.*)?|/memo-citation-check|/api/deidentify(?:/.*)?|/api/reidentify|/deidentify|/precedent-finder"
+    r"|/research|/citation-map|/discussion-units-sandbox(?:/.*)?|/citation-pass|/statutes"
+    r"|/api/fc-activity(?:/.*)?|/api/fc-history|/fc-history"
+    r"|/ingest(?:/.*)?|/citation-metrics/recompute|/a2aj(?:/.*)?"
+    r"|/saved-searches(?:/.*)?"
+    r")/?$"
+)
+
+# Role "claude": POST routes that read and never write the database. Everything else that is not GET/HEAD is refused.
+CLAUDE_READ_ONLY_POSTS = frozenset(
+    {
+        "/search",
+        "/search/chunks",
+        "/search/chunks/grouped",
+        "/search/chunks/local",
+        "/search/chunks/paragraphs",
+        "/live-analysis/analyze",
+        "/live-analysis/resolve",
+        "/live-analysis/issue-matches",
+        "/live-analysis/reader",
+        "/live-analysis/reader-text",
+        "/memo-citation-check",
+        "/api/deidentify",
+    }
+)
+
+_DEMO_PAGE_HEAD = """<style id="demoViewOff">
+[data-tab="citation-intelligence"],[data-tab="fc-history"],[data-v6-isub="fc"],#v6SaveWb,a[href*="tab=fc-history"],a[href^="/workbench"]{display:none!important}
+</style>
+<script id="demoViewRedirect">
+window.ILIT_DEMO_VIEW=true;
+(function(){try{var u=new URL(location.href),t=u.searchParams.get('tab');
+if(t==='citation-intelligence'||t==='fc-history'||t==='fc-analytics'||t==='judge-profile'||t==='judge-outcomes'||t==='judge'){
+['tab','imm','judge','minister'].forEach(function(k){u.searchParams.delete(k)});history.replaceState(null,'',u.pathname+u.search+u.hash)}}catch(e){}})();
+</script>
+"""
+
+
+def demo_view_on() -> bool:
+    return os.getenv("ILIT_DEMO_VIEW", "").strip().lower() in _TRUE
+
+
+def current_role() -> str | None:
+    """The role of this request's cookie, or None for a visitor without a valid one."""
+    return _role.get()
+
+
+def is_full_view() -> bool:
+    """True for every visitor while the demo view is off, and for a holder of a valid cookie while it is on."""
+    return (not demo_view_on()) or _role.get() is not None
+
+
+def _secret() -> bytes | None:
+    secret = os.getenv("ILIT_VIEW_SECRET", "")
+    return secret.encode("utf-8") if len(secret) >= _MIN_SECRET else None
+
+
+def _lifetime() -> int:
+    try:
+        return max(60, int(os.getenv("ILIT_VIEW_SECONDS", str(_DEFAULT_LIFETIME))))
+    except ValueError:
+        return _DEFAULT_LIFETIME
+
+
+def _sign(role: str, issued_at: str, secret: bytes) -> str:
+    return hmac.new(secret, f"{role}.{issued_at}".encode("ascii"), hashlib.sha256).hexdigest()
+
+
+def make_view_cookie(role: str, now: int | None = None) -> str:
+    """Build a signed cookie value. Raises if the secret is missing or short, or the role is unknown."""
+    secret = _secret()
+    if secret is None:
+        raise ValueError("ILIT_VIEW_SECRET must be set to at least 32 characters")
+    if role not in ROLES:
+        raise ValueError("unknown role")
+    issued_at = str(int(time.time() if now is None else now))
+    return f"{role}.{issued_at}.{_sign(role, issued_at, secret)}"
+
+
+def read_view_cookie(value: str | None, now: int | None = None) -> str | None:
+    """The role a cookie grants, or None when it is absent, malformed, forged or expired."""
+    secret = _secret()
+    if not value or secret is None:
+        return None
+    parts = value.split(".")
+    if len(parts) != 3:
+        return None
+    role, issued_at, signature = parts
+    if (
+        role not in ROLES
+        or not issued_at.isascii()
+        or not issued_at.isdigit()
+        or len(issued_at) > 20
+        or not signature.isascii()
+        or not hmac.compare_digest(signature, _sign(role, issued_at, secret))
+    ):
+        return None
+    age = int(time.time() if now is None else now) - int(issued_at)
+    return role if 0 <= age <= _lifetime() else None
+
+
+def is_demo_closed(path: str) -> bool:
+    return bool(_DEMO_CLOSED.match(path))
+
+
+def claude_may(method: str, path: str) -> bool:
+    if method in ("GET", "HEAD", "OPTIONS"):
+        return True
+    return method == "POST" and path.rstrip("/") in CLAUDE_READ_ONLY_POSTS
+
+
+def apply_demo_view_to_page(html: str) -> str:
+    """Hide the main intelligence tabs and the Workbench and FC links in the Data Explorer page for the demo view."""
+    if is_full_view():
+        return html
+    html = re.sub(r'<button[^>]*data-tab="(?:citation-intelligence|fc-history)"[^>]*>.*?</button>', "", html, flags=re.S)
+    return html.replace("</head>", _DEMO_PAGE_HEAD + "</head>", 1)
+
+
+def _cookie_from_scope(scope) -> str | None:
+    for name, value in scope.get("headers") or []:
+        if name == b"cookie":
+            for part in value.decode("latin-1").split(";"):
+                key, _, val = part.strip().partition("=")
+                if key == VIEW_COOKIE:
+                    return val
+    return None
+
+
+class SiteViewMiddleware:
+    """Pure ASGI. Sets the visitor's role, closes the demo view's routes, limits the claude role."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not demo_view_on():
+            return await self.app(scope, receive, send)
+        role = read_view_cookie(_cookie_from_scope(scope))
+        token = _role.set(role)
+        try:
+            path, method = scope.get("path", ""), scope.get("method", "GET")
+            if role is None and is_demo_closed(path):
+                return await self._refuse(send, 404, "Not Found", private=False)
+            if role == "claude" and not claude_may(method, path):
+                return await self._refuse(send, 403, "This session may read but not change the site.", private=True)
+            return await self.app(scope, receive, self._vary(send, private=role is not None))
+        finally:
+            _role.reset(token)
+
+    @staticmethod
+    def _vary(send, private: bool):
+        async def wrapped(message):
+            if message["type"] == "http.response.start":
+                headers = [(n, v) for n, v in message.get("headers") or [] if n.lower() != b"vary"]
+                headers.append((b"vary", b"Cookie"))
+                if private:
+                    headers = [(n, v) for n, v in headers if n.lower() != b"cache-control"]
+                    headers.append((b"cache-control", b"private, no-store"))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        return wrapped
+
+    async def _refuse(self, send, status: int, detail: str, private: bool):
+        body = json.dumps({"detail": detail}).encode("utf-8")
+        headers = [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()), (b"vary", b"Cookie")]
+        if private:
+            headers.append((b"cache-control", b"private, no-store"))
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})

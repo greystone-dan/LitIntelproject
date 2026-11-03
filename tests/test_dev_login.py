@@ -133,3 +133,49 @@ def test_key_fetch_failure_is_not_signed_in(client, monkeypatch):
 
     monkeypatch.setattr(dev_login, "_fetch_keys", boom)
     assert login(client, token()).status_code == 404
+
+
+def test_unknown_kid_refetches_at_most_once_a_minute(client, monkeypatch):
+    calls = []
+
+    def counting(domain):
+        hit = dev_login._keys_cache.get(domain)
+        if hit and hit[0] > time.time():          # the real function answers from its cache like this
+            return hit[2]
+        calls.append(domain)
+        dev_login._keys_cache[domain] = (time.time() + 3600, time.time(), {KID: KEY.public_key()})
+        return {KID: KEY.public_key()}
+
+    monkeypatch.setattr(dev_login, "_fetch_keys", counting)
+    dev_login._keys_cache.clear()
+    for _ in range(5):
+        assert login(client, token(kid="unknown-kid")).status_code == 404
+    assert len(calls) == 1                       # one fetch; unknown ids within a minute do not refetch
+    dev_login._keys_cache[DOMAIN] = (time.time() + 3600, time.time() - 61, {KID: KEY.public_key()})
+    assert login(client, token(kid="unknown-kid")).status_code == 404
+    assert len(calls) == 2                       # a minute later one refetch is allowed
+
+
+def test_real_fetch_parses_a_published_jwk_set(monkeypatch):
+    import json
+
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(KEY.public_key()))
+    jwk.update({"kid": KID, "use": "sig", "alg": "RS256"})
+
+    class Reply:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"keys": [jwk, {"kty": "EC", "kid": "ignored"}], "public_cert": {}}
+
+    import httpx
+
+    seen = []
+    monkeypatch.setattr(httpx, "get", lambda url, timeout: seen.append(url) or Reply())
+    dev_login._keys_cache.clear()
+    keys = dev_login._fetch_keys(DOMAIN)
+    assert list(keys) == [KID] and seen == [f"https://{DOMAIN}/cdn-cgi/access/certs"]
+    assert dev_login._fetch_keys(DOMAIN) is keys and len(seen) == 1       # second call comes from the cache
+    claims = jwt.decode(token(), key=keys[KID], algorithms=["RS256"], audience=AUD, issuer=f"https://{DOMAIN}")
+    assert claims["email"] == "daniel@example.com"

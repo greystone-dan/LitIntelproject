@@ -32,7 +32,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 _KEYS_TTL = 3600
-_keys_cache: dict[str, tuple[float, dict]] = {}
+_REFETCH_FLOOR = 60          # an unknown key id never causes more than one fetch a minute
+_keys_cache: dict[str, tuple[float, float, dict]] = {}   # domain -> (expires, fetched_at, {kid: key})
 
 
 def _csv(name: str) -> set[str]:
@@ -50,7 +51,7 @@ def _fetch_keys(domain: str) -> dict:
 
     hit = _keys_cache.get(domain)
     if hit and hit[0] > time.time():
-        return hit[1]
+        return hit[2]
     response = httpx.get(f"https://{domain}/cdn-cgi/access/certs", timeout=5.0)
     response.raise_for_status()
     keys = {}
@@ -59,8 +60,14 @@ def _fetch_keys(domain: str) -> dict:
             keys[jwk["kid"]] = jwt.algorithms.RSAAlgorithm.from_jwk(jwk)
     if not keys:
         raise ValueError("no signing keys published")
-    _keys_cache[domain] = (time.time() + _KEYS_TTL, keys)
+    now = time.time()
+    _keys_cache[domain] = (now + _KEYS_TTL, now, keys)
     return keys
+
+
+def _may_refetch(domain: str) -> bool:
+    hit = _keys_cache.get(domain)
+    return hit is None or time.time() - hit[1] >= _REFETCH_FLOOR
 
 
 def verified_claims(token: str | None) -> dict | None:
@@ -71,7 +78,7 @@ def verified_claims(token: str | None) -> dict | None:
     try:
         kid = jwt.get_unverified_header(token).get("kid")
         key = _fetch_keys(domain).get(kid)
-        if key is None:
+        if key is None and _may_refetch(domain):
             _keys_cache.pop(domain, None)           # keys may have rotated: one fresh fetch, then give up
             key = _fetch_keys(domain).get(kid)
         if key is None:

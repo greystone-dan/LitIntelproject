@@ -41,7 +41,7 @@ _DEMO_CLOSED = re.compile(
     r"|/research|/citation-map|/discussion-units-sandbox(?:/.*)?|/citation-pass|/statutes"
     r"|/api/fc-activity(?:/.*)?|/api/fc-history|/fc-history"
     r"|/ingest(?:/.*)?|/citation-metrics/recompute|/a2aj(?:/.*)?"
-    r"|/saved-searches(?:/.*)?"
+    r"|/saved-searches(?:/.*)?|/saved-searches-ui"
     r")/?$"
 )
 
@@ -64,7 +64,7 @@ CLAUDE_READ_ONLY_POSTS = frozenset(
 )
 
 _DEMO_PAGE_HEAD = """<style id="demoViewOff">
-[data-tab="citation-intelligence"],[data-tab="fc-history"],[data-v6-isub="fc"],#v6SaveWb,a[href*="tab=fc-history"],a[href^="/workbench"]{display:none!important}
+[data-tab="citation-intelligence"],[data-tab="fc-history"],[data-v6-isub="fc"],#v6SaveWb,#saveCurrentSearch,a[href*="tab=fc-history"],a[href^="/workbench"],a[href^="/saved-searches"]{display:none!important}
 </style>
 <script id="demoViewRedirect">
 window.ILIT_DEMO_VIEW=true;
@@ -191,8 +191,15 @@ class SiteViewMiddleware:
     def _vary(send, private: bool):
         async def wrapped(message):
             if message["type"] == "http.response.start":
-                headers = [(n, v) for n, v in message.get("headers") or [] if n.lower() != b"vary"]
-                headers.append((b"vary", b"Cookie"))
+                headers, vary = [], []
+                for n, v in message.get("headers") or []:
+                    if n.lower() == b"vary":
+                        vary += [x.strip() for x in v.split(b",") if x.strip()]
+                    else:
+                        headers.append((n, v))
+                if b"cookie" not in {x.lower() for x in vary}:
+                    vary.append(b"Cookie")
+                headers.append((b"vary", b", ".join(vary)))
                 if private:
                     headers = [(n, v) for n, v in headers if n.lower() != b"cache-control"]
                     headers.append((b"cache-control", b"private, no-store"))

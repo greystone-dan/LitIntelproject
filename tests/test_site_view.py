@@ -26,7 +26,7 @@ CLOSED_GET = [
     "/api/fc-activity/timeline", "/api/fc-activity/breakdowns", "/api/fc-activity/flow", "/api/fc-activity/analytics",
     "/api/fc-activity/insights", "/api/fc-activity/judges", "/api/fc-activity/counsel", "/api/fc-activity/motions",
     "/api/fc-activity/dashboard", "/api/fc-activity/case?imm=IMM-1-20", "/api/fc-history", "/fc-history",
-    "/api/judge-profiles", "/judges", "/api/citation-intelligence/35874/judges",
+    "/api/judge-profiles", "/judges", "/saved-searches-ui", "/api/citation-intelligence/35874/judges",
 ]
 CLOSED_POST = [
     "/live-analysis/analyze", "/live-analysis/reader", "/memo-citation-check", "/ingest", "/ingest/merge",
@@ -184,3 +184,25 @@ def test_cached_tour_data_ignores_the_visitor(monkeypatch):
         site_view._role.reset(token)
         tour_steps.cache_clear()
     assert "sh-judges" not in ids
+
+
+def test_demo_page_hides_save_search_and_saved_searches(demo):
+    html = demo.get("/data-explorer").text
+    head = html.split('id="demoViewOff">')[1].split("</style>")[0]
+    assert "#saveCurrentSearch" in head and 'a[href^="/saved-searches"]' in head
+
+
+def test_vary_keeps_inner_values_and_adds_cookie():
+    import asyncio
+
+    seen = []
+
+    async def send(message):
+        seen.append(message)
+
+    wrapped = site_view.SiteViewMiddleware._vary(send, private=False)
+    asyncio.run(wrapped({"type": "http.response.start", "status": 200, "headers": [(b"vary", b"Accept-Encoding, Origin")]}))
+    assert seen[0]["headers"] == [(b"vary", b"Accept-Encoding, Origin, Cookie")]
+    seen.clear()
+    asyncio.run(wrapped({"type": "http.response.start", "status": 200, "headers": [(b"Vary", b"cookie")]}))
+    assert seen[0]["headers"] == [(b"vary", b"cookie")]

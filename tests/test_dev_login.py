@@ -64,25 +64,30 @@ def test_service_token_issues_read_only_claude_cookie(client):
     assert client.post("/search", json={"query": "x"}).status_code != 403
 
 
-@pytest.mark.parametrize(
-    "tok",
-    [
-        None,
-        "",
-        "not.a.token",
-        token(aud=["b" * 64]),                                  # token for another Access application
-        token(iss="https://evil.cloudflareaccess.com"),         # wrong issuer
-        token(exp=int(time.time()) - 10, iat=int(time.time()) - 700),   # expired
-        token(key=OTHER_KEY),                                   # signed by someone else's key
-        token(kid="unknown-kid"),
-        token(email="stranger@example.com"),                    # real token, person not on the list
-        service_token(client_id="someone-elses-client.access"),
-        token({"email": None, "common_name": None}),            # no identity at all
-        jwt.encode({"aud": [AUD], "iss": f"https://{DOMAIN}", "exp": int(time.time()) + 600, "email": "daniel@example.com"}, "k" * 40, algorithm="HS256", headers={"kid": KID}),
-    ],
-)
-def test_every_bad_token_is_404_and_sets_no_cookie(client, tok):
-    response = login(client, tok)
+def _hs256():
+    return jwt.encode({"aud": [AUD], "iss": f"https://{DOMAIN}", "exp": int(time.time()) + 600, "email": "daniel@example.com"}, "k" * 40, algorithm="HS256", headers={"kid": KID})
+
+
+# Named builders, not token strings: pytest-xdist needs every worker to collect the same test ids.
+BAD_TOKENS = {
+    "no_header": lambda: None,
+    "empty": lambda: "",
+    "garbage": lambda: "not.a.token",
+    "other_application": lambda: token(aud=["b" * 64]),
+    "wrong_issuer": lambda: token(iss="https://evil.cloudflareaccess.com"),
+    "expired": lambda: token(exp=int(time.time()) - 10, iat=int(time.time()) - 700),
+    "other_signing_key": lambda: token(key=OTHER_KEY),
+    "unknown_kid": lambda: token(kid="unknown-kid"),
+    "email_not_listed": lambda: token(email="stranger@example.com"),
+    "service_client_not_listed": lambda: service_token(client_id="someone-elses-client.access"),
+    "no_identity": lambda: token({"email": None, "common_name": None}),
+    "hs256": _hs256,
+}
+
+
+@pytest.mark.parametrize("name", sorted(BAD_TOKENS))
+def test_every_bad_token_is_404_and_sets_no_cookie(client, name):
+    response = login(client, BAD_TOKENS[name]())
     assert response.status_code == 404
     assert VIEW_COOKIE not in response.headers.get("set-cookie", "")
     assert client.get("/docs").status_code == 404

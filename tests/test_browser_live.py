@@ -23,22 +23,28 @@ _helpers = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_helpers)  # reuse that file's DOCX/PDF builders without relying on how pytest sets up packages
 make_docx, make_text_pdf = _helpers.make_docx, _helpers.make_text_pdf
 
+
 MARKER = "SECRETDRAFTWORDS"
-OWN_FILES = ("app.js", "engine-worker.js", "readers.js", "page.css", "index.html", "engine/engine.py")
+OWN_FILES = ("private.js", "engine-worker.js", "readers.js", "page.css", "engine/engine.py", "engine/skeleton.py")
 
 
 def fake_lookup(db, request):
 	return {
-		"cases": [{"status": "in_library", "case_id": 7, "title": "Vavilov"} if "65" in (r.normalized or r.text) else {"status": "not_found"} for r in request.cases],
-		"statutes": [{"resolution_status": "resolved_section", "authority_document_title": "IRPA"} for _ in request.statutes],
+		"cases": [{"status": "in_library", "case_id": 7, "title": "Vavilov", "library_citation": "2019 SCC 65"} if "65" in (r.normalized or r.text) else {"status": "not_found"} for r in request.cases],
+		"statutes": [{"resolution_status": "unresolved"} for _ in request.statutes],
 		"lookup_error": None,
 	}
+
+
+def fake_pinpoints(db, request):
+	return {"texts": {"7:10": "[10] A fake library paragraph.", "7:99": "[99] Another fake paragraph."}, "cited_by": []}
 
 
 @pytest.fixture
 def on(monkeypatch):
 	monkeypatch.setenv(browser_live.ENABLED_ENV, "1")
 	monkeypatch.setattr(browser_live, "lookup_references", fake_lookup)
+	monkeypatch.setattr(browser_live, "lookup_pinpoints", fake_pinpoints)
 	app.dependency_overrides[get_db] = lambda: None
 	yield TestClient(app)
 	app.dependency_overrides.pop(get_db, None)
@@ -49,39 +55,49 @@ def test_off_by_default(monkeypatch):
 	c = TestClient(app)
 	assert c.get("/live-analysis/private").status_code == 404
 	assert c.post("/live-analysis/lookup", json={"cases": [{"kind": "neutral", "text": "2019 FC 100"}]}).status_code == 404
+	assert c.post("/live-analysis/pinpoints", json={"wanted": {"7": [1]}}).status_code == 404
 	assert c.get("/live-analysis/private/py/backend/citations.py").status_code == 404
 
 
-def test_page_only_talks_to_this_site(on):
+def test_private_page_is_the_standard_page_reading_locally(on):
 	r = on.get("/live-analysis/private")
 	assert r.status_code == 200
 	csp = r.headers["content-security-policy"]
-	assert "connect-src 'self'" in csp and "default-src 'none'" in csp and "script-src 'self' 'wasm-unsafe-eval'" in csp
+	assert "connect-src 'self'" in csp and "default-src 'self'" in csp and "wasm-unsafe-eval" in csp
+	html = r.text
+	assert "fonts.googleapis" not in html and "fonts.gstatic" not in html  # no third-party request at all
+	assert "window.ilitPrivateRead" in html and "'/live-analysis/reader'" not in html and "'/live-analysis/reader-text'" not in html
+	assert "/live-analysis/issue-matches" not in html  # the decided-issue search would send the pasted text
+	assert "Your draft stays on this computer" in html
+	standard = on.get("/live-analysis").text
+	assert "'/live-analysis/reader'" in standard  # the standard page is untouched
 	for name in OWN_FILES:
 		body = Path(browser_live._ROOT, name).read_text()
 		assert "http://" not in body and "https://" not in body, name
-	for name in ("app.js", "engine-worker.js", "pyodide/pyodide.mjs", "pyodide/pyodide.asm.wasm", "pyodide/python_stdlib.zip", "pyodide/pyodide-lock.json", "vendor/pdf.worker.min.mjs"):
+	for name in ("private.js", "engine-worker.js", "pyodide/pyodide.mjs", "pyodide/pyodide.asm.wasm", "pyodide/python_stdlib.zip", "wheels/soupsieve-2.5-py3-none-any.whl", "vendor/pdf.worker.min.mjs"):
 		assert on.get("/live-analysis/private/assets/" + name).status_code == 200, name
 	assert on.get("/live-analysis/private/assets/../../backend/main.py").status_code == 404
 
 
 def test_browser_runs_the_servers_own_files_unchanged(on):
-	for name in browser_live._PY_FILES:
+	files = on.get("/live-analysis/private/py/manifest.json").json()
+	assert "backend/live_reader.py" in files and "backend/citations.py" in files and "backend/reader_keyword_tags.py" in files
+	assert "backend/database.py" not in files and "backend/routes.py" not in files and "backend/main.py" not in files
+	for name in files:
 		r = on.get("/live-analysis/private/py/" + name)
 		assert r.status_code == 200 and r.content == Path(name).read_bytes(), name
-	for bad in ("backend/database.py", "backend/main.py", "../.env", "backend/browser_live.py"):
+	for bad in ("backend/database.py", "backend/main.py", "../.env", "backend/browser_live.py", ".env"):
 		assert on.get("/live-analysis/private/py/" + bad).status_code == 404
 
 
-def test_only_the_lookup_request_leaves_the_page():
-	app_js = Path(browser_live._ROOT, "app.js").read_text()
+def test_only_the_two_library_requests_leave_the_page():
+	glue = Path(browser_live._ROOT, "private.js").read_text()
 	worker = Path(browser_live._ROOT, "engine-worker.js").read_text()
 	readers = Path(browser_live._ROOT, "readers.js").read_text()
-	assert app_js.count("fetch(") == 1 and "fetch('/live-analysis/lookup'" in app_js
+	assert glue.count("fetch(") == 1 and "post('/live-analysis/lookup'" in glue and "post('/live-analysis/pinpoints'" in glue
 	assert "fetch(" not in readers
-	# the worker only loads files from this site, and never sends the document anywhere
-	assert worker.count("fetch(") == 2 and worker.count("fetch(BASE") == 2 and "postData" not in worker
-	for src in (app_js, worker, readers):
+	assert worker.count("fetch(") == 2 and worker.count("fetch(BASE") == 1 and "postData" not in worker  # only loads this site's files
+	for src in (glue, worker, readers):
 		assert "XMLHttpRequest" not in src and "sendBeacon" not in src and "WebSocket" not in src
 
 
@@ -91,14 +107,16 @@ def test_server_takes_any_short_skeleton_and_limits_only_size(on):
 	assert on.post("/live-analysis/lookup", json={}).status_code == 200
 	assert on.post("/live-analysis/lookup", json={"cases": [{"kind": "case_name", "text": "x" * 301}]}).status_code == 422
 	assert on.post("/live-analysis/lookup", json={"cases": [{"kind": "neutral", "text": "2019 FC 1"}] * 2001}).status_code == 422
+	assert on.post("/live-analysis/pinpoints", json={"wanted": {"7": [10, 99]}, "pins": [{"case_id": 7, "paragraphs": [10, 99]}]}).status_code == 200
+	assert on.post("/live-analysis/pinpoints", json={"wanted": {"7": ["a paragraph of the draft"]}}).status_code == 422  # numbers only
 
 
 def test_lookup_skeleton_resolution(monkeypatch):
 	"""The real lookup with a stubbed library: other courts are out of scope, found cases come back with their title."""
 	from types import SimpleNamespace
 
-	monkeypatch.setattr(browser_live, "_resolve_local_cases", lambda db, m: ({"2019 SCC 65": SimpleNamespace(id=9, title="Vavilov", citation="2019 SCC 65")}, None))
-	monkeypatch.setattr(browser_live, "_resolve_statute", lambda db, m, cache: SimpleNamespace(document=None, section=None, resolution_status="unresolved", instrument_key=None, pinpoint=None))
+	monkeypatch.setattr(browser_live, "_resolve_local_cases", lambda db, m: ({"2019 SCC 65": SimpleNamespace(id=9, title="Vavilov", citation="2019 SCC 65", secondary_citation=None)}, None))
+	monkeypatch.setattr(browser_live, "_resolve_statute", lambda db, m, cache: SimpleNamespace(document=None, section=None, resolution_status="unresolved", instrument_key=None, pinpoint=None, provision_section=None, provision_subsection=None, provision_paragraph=None, provision_nested_depth=None, is_range_or_list=False))
 	out = browser_live.lookup_references(None, browser_live.LookupRequest(
 		cases=[{"kind": "neutral", "text": "2019 SCC 65", "normalized": "2019 SCC 65"}, {"kind": "neutral", "text": "2019 RPD 5", "normalized": "2019 RPD 5"}, {"kind": "neutral", "text": "2020 FC 9", "normalized": "2020 FC 9"}],
 		statutes=[{"kind": "statute", "text": "IRPA s. 96", "normalized": "Immigration and Refugee Protection Act s. 96"}]))
@@ -132,14 +150,15 @@ def test_no_draft_text_in_any_network_request_and_same_findings_as_server(tmp_pa
 
 	monkeypatch.setenv(browser_live.ENABLED_ENV, "1")
 	monkeypatch.setattr(browser_live, "lookup_references", fake_lookup)
-	first = f"{MARKER} Applicant relies on Canada (Minister) v Vavilov, 2019 SCC 65 and 2020 FC 1."
-	second = "Vavilov, supra, at para 10 applies. See section 96 of the IRPA and s. 25(1) of the IRPA."
+	monkeypatch.setattr(browser_live, "lookup_pinpoints", fake_pinpoints)
+	first = f"{MARKER} relies on Canada (Minister) v Vavilov, 2019 SCC 65, at paras 10, 99."
+	second = "Vavilov, supra, at para 10. See 2020 FC 1 and s. 96 of the IRPA."
 	text = first + " " + second
 	docx = tmp_path / "d.docx"
 	docx.write_bytes(make_docx(text, "Second paragraph " + MARKER))
 	pdf = tmp_path / "d.pdf"
 	pdf.write_bytes(make_text_pdf(first, second))  # one short line a page, as a real PDF wraps its lines
-	mini = FastAPI()  # just this feature's routes: the full app's start-up needs the database
+	mini = FastAPI()  # the page's own routes only: the full app's start-up needs the database
 	mini.include_router(browser_live.router)
 	mini.dependency_overrides[get_db] = lambda: None
 	server = uvicorn.Server(uvicorn.Config(mini, host="127.0.0.1", port=8765, log_level="warning"))
@@ -150,8 +169,8 @@ def test_no_draft_text_in_any_network_request_and_same_findings_as_server(tmp_pa
 			break
 		time.sleep(0.1)
 	try:
-		r = subprocess.run(["node", str(Path(__file__).parent / "browser_live" / "e2e.js"), "http://127.0.0.1:8765", str(docx), str(pdf), MARKER],
-			capture_output=True, text=True, timeout=600, env={**os.environ, "NODE_PATH": _node_path(), "DRAFT": text})
+		r = subprocess.run(["node", str(Path(__file__).parent / "browser_live" / "e2e.js"), "http://127.0.0.1:8765", str(docx), str(pdf)],
+			capture_output=True, text=True, timeout=900, env={**os.environ, "NODE_PATH": _node_path(), "DRAFT": text})
 		assert r.returncode == 0, r.stderr
 		out = json.loads(r.stdout.strip().splitlines()[-1])
 	finally:
@@ -159,22 +178,45 @@ def test_no_draft_text_in_any_network_request_and_same_findings_as_server(tmp_pa
 		thread.join(5)
 	for kind, data in out.items():
 		assert data["error"] == "", (kind, data["error"])
-		assert MARKER in data["doc"], kind  # the browser did read the text
+		assert MARKER in data["reader"], kind  # the standard reader view was rebuilt, from the document read here
 		posts = [q for q in data["requests"] if q["method"] == "POST"]
-		assert len(posts) == 1 and posts[0]["url"].endswith("/live-analysis/lookup"), (kind, posts)
-		sent = json.loads(posts[0]["body"])
-		assert set(sent) == {"cases", "statutes"}, kind
-		for ref in sent["cases"] + sent["statutes"]:
-			assert set(ref) == {"kind", "text", "normalized"} and len(ref["text"]) <= 300, ref  # no positions, no sentences
+		assert [q["url"].rsplit("/", 1)[-1] for q in posts] == ["lookup", "pinpoints"], (kind, [q["url"] for q in posts])
 		for q in data["requests"]:
 			assert q["url"].startswith("http://127.0.0.1:8765/"), q["url"]  # nothing leaves this site
 			assert MARKER not in q["url"] and MARKER not in q["body"], (kind, q["url"])
-	# same findings as the server's own extractor, from the browser's run (paste case: the text is exactly `text`)
-	# (a full case reference is sent as the extractor's own cleaned form, so it carries no words from the sentence before it)
-	sent_form = lambda m: m.normalized_citation if m.kind in ("case", "case_name") and m.normalized_citation else m.citation_text
-	want_cases = sorted({(m.kind, sent_form(m)) for m in extract_case_citation_matches(text)})
-	want_stat = sorted({(m.kind, m.citation_text) for m in extract_statute_reference_matches(text)})
+		lookup = json.loads(posts[0]["body"])
+		assert set(lookup) == {"cases", "statutes"}, kind
+		for ref in lookup["cases"] + lookup["statutes"]:
+			assert set(ref) == {"kind", "text", "normalized"} and len(ref["text"]) <= 300, ref  # no positions, no sentences
+		pins = json.loads(posts[1]["body"])
+		assert pins["wanted"] == {"7": [10, 99]}, (kind, pins)  # numbers only
+	# the skeleton equals what the server's own extractor finds in the same text (paste case)
+	import sys
+
+	sys.path.insert(0, str(browser_live._ROOT / "engine"))
+	import skeleton  # the same rule file the browser runs
+
+	want_cases = sorted({(m.kind, skeleton.sent_ref(m.kind, m.citation_text, m.normalized_citation)[0]) for m in extract_case_citation_matches(text)})
+	want_stat = sorted({(m.kind, skeleton.sent_ref(m.kind, m.citation_text, m.normalized_citation)[0]) for m in extract_statute_reference_matches(text)})
 	sent = json.loads([q for q in out["paste"]["requests"] if q["method"] == "POST"][0]["body"])
 	assert sorted((r["kind"], r["text"]) for r in sent["cases"]) == want_cases
 	assert sorted((r["kind"], r["text"]) for r in sent["statutes"]) == want_stat
 	assert want_cases and want_stat
+
+
+def test_skeleton_rule_drops_words_from_the_sentence_before():
+	import sys
+
+	sys.path.insert(0, str(browser_live._ROOT / "engine"))
+	import skeleton
+
+	ref = skeleton.sent_ref
+	assert ref("case", "SECRETDRAFTWORDS Canada (Minister) v. Vavilov, 2019 SCC 65, at paras. 10", "SECRETDRAFTWORDS Canada (Minister) v. Vavilov, 2019 SCC 65")[0] == "2019 SCC 65"
+	assert ref("case_short", "Vavilov, supra", "SECRETDRAFTWORDS Canada (Minister) v. Vavilov, 2019 SCC 65") == ("Vavilov, supra", "2019 SCC 65")
+	assert ref("case_name", "the secret client said Baker v. Canada", "the secret client said Baker v. Canada")[0] == "Baker v. Canada"
+	assert ref("case_name", "x" * 400 + " Baker v. Canada", "x" * 400 + " Baker v. Canada")[0] == "Baker v. Canada"
+	assert ref("neutral", "2020 FC 1", "2020 FC 1") == ("2020 FC 1", "2020 FC 1")
+	# a repeated capitalised word that is not part of the anchor's name is not sent
+	assert ref("case_short", "Clientname", "Canada (Minister) v. Vavilov, 2019 SCC 65") == ("", "2019 SCC 65")
+	# known limit: a capitalised word directly before a party name is indistinguishable from the name
+	assert "Clientname" in ref("case_name", "Clientname Smith v. Canada", "Clientname Smith v. Canada")[0]

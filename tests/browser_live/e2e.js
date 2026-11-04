@@ -1,7 +1,7 @@
-// Drives the private-mode page in real Chromium and records every request the browser makes.
-// usage: node e2e.js <base_url> <docx> <pdf> <marker>
+// Drives the private Live Analysis page in real Chromium and records every request the browser makes.
+// usage: node e2e.js <base_url> <docx> <pdf>   (DRAFT env var = the pasted text)
 const { chromium } = require('playwright');
-const [base, docx, pdf, marker] = process.argv.slice(2);
+const [base, docx, pdf] = process.argv.slice(2);
 (async () => {
   const browser = await chromium.launch();
   const out = {};
@@ -10,16 +10,17 @@ const [base, docx, pdf, marker] = process.argv.slice(2);
     const reqs = [];
     page.on('request', (r) => reqs.push({ url: r.url(), method: r.method(), body: r.postData() || '' }));
     await page.goto(base + '/live-analysis/private');
-    if (kind === 'paste') await page.fill('#text', process.env.DRAFT);
-    else await page.setInputFiles('#file', kind === 'docx' ? docx : pdf);
-    await page.click('#go');
-    await page.waitForSelector('#result:not([hidden])', { timeout: 120000 });
+    if (kind === 'paste') await page.fill('#laText', process.env.DRAFT);
+    else await page.setInputFiles('#laFile', kind === 'docx' ? docx : pdf);
+    await page.click('#laAnalyze');
+    await page.waitForSelector('#caseReaderPanel:not([hidden])', { timeout: 180000 });
+    await page.waitForSelector('#decisionTarget >> text=/.+/', { timeout: 30000 });
     out[kind] = {
       requests: reqs,
-      rows: await page.$$eval('#rows tr', (t) => t.map((r) => r.innerText)),
-      doc: await page.innerText('#doc'),
-      sent: await page.innerText('#sent'),
-      error: await page.innerText('#err'),
+      reader: await page.innerText('#caseReaderPanel'),
+      sent: await page.innerText('#laSentBody').catch(() => ''),
+      error: await page.innerText('#laError').catch(() => ''),
+      title: await page.innerText('#decisionTitle'),
     };
     await page.close();
   }

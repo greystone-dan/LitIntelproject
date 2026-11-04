@@ -32,6 +32,7 @@ from .citations import (
 	resolve_legislation_reference,
 )
 from .case_formatter import format_decision
+from .pinpoint_fields import MAX_PINPOINT_TEXT_CASES, MAX_PINPOINT_TEXT_PARAGRAPHS, _pinpoint_response_fields  # noqa: F401 - re-exported
 from .reader_keyword_tags import keyword_tags
 from .document_structure import locate_chunk_layers, map_span_to_located_layers
 from .database import (
@@ -583,9 +584,7 @@ def _build_reader_extracted_summary(
 
 
 
-MAX_PINPOINT_TEXT_CASES = 12
 # A pinpoint such as "paras 45-60" shows text for its first few paragraphs only, to keep the payload small.
-MAX_PINPOINT_TEXT_PARAGRAPHS = 6
 
 
 def _starts_with_paragraph(text: str | None, paragraph: int) -> bool:
@@ -640,24 +639,6 @@ def _citation_target_paragraph(
 	"""The first cited paragraph (``target_paragraphs`` has all of them)."""
 	pins = target_paragraphs(citation_text, normalized_citation, stored_target_paragraph)
 	return pins.first if pins is not None else None
-
-
-def _pinpoint_response_fields(pins: Any, target_case_id: int | None, target_chunks: dict[tuple[int, int], str]) -> dict[str, Any]:
-	"""Every paragraph the pinpoint names, the label, and stored text for the leading ones."""
-	if pins is None or target_case_id is None:
-		return {}
-	texts = {
-		str(paragraph): target_chunks[(target_case_id, paragraph)]
-		for paragraph in pins.paragraphs[:MAX_PINPOINT_TEXT_PARAGRAPHS]
-		if (target_case_id, paragraph) in target_chunks
-	}
-	return {
-		"target_paragraphs": list(pins.paragraphs),
-		"target_pinpoint_label": pins.label,
-		"target_pinpoint_open_ended": pins.open_ended,
-		"target_pinpoint_capped": pins.capped,
-		"target_chunk_texts": texts,
-	}
 
 
 def _match_pinpoint_chunks(pinpoints_by_case: dict[int, list[int]], chunks: Any) -> dict[tuple[int, int], str]:

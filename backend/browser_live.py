@@ -9,18 +9,22 @@ service, no third-party script.
 
 from __future__ import annotations
 
+import ast
 import os
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .citations import RawCitationMatch
-from .database import get_db
+from .database import Case, get_db
+from .pages.live_analysis import live_analysis_page_html
 from .live_analysis import _case_alias_terms, _citation_variants, _embedded_identifiers, _resolve_local_cases, _resolve_statute, _row
 
 ENABLED_ENV = "ILIT_BROWSER_LIVE"
@@ -32,16 +36,18 @@ _ROOT = _REPO / "site_assets" / "browser_live"
 _NO_STORE = {"Cache-Control": "no-store"}
 # The page may talk only to this site; no script, font, image or frame from anywhere else.
 _PAGE_CSP = (
-	"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; "
-	"connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+	"default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
+	"img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; object-src 'none'; "
+	"base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 )
 _JS, _CSS = "text/javascript", "text/css"
 _ASSETS = {
-	"app.js": _JS,
+	"private.js": _JS,
 	"engine-worker.js": _JS,
 	"readers.js": _JS,
 	"page.css": _CSS,
 	"engine/engine.py": "text/x-python",
+	"engine/skeleton.py": "text/x-python",
 	"vendor/pdf.min.mjs": _JS,
 	"vendor/pdf.worker.min.mjs": _JS,
 	"pyodide/pyodide.mjs": _JS,
@@ -49,13 +55,61 @@ _ASSETS = {
 	"pyodide/pyodide.asm.wasm": "application/wasm",
 	"pyodide/python_stdlib.zip": "application/zip",
 	"pyodide/pyodide-lock.json": "application/json",
+	"wheels/beautifulsoup4-4.12.3-py3-none-any.whl": "application/zip",
+	"wheels/soupsieve-2.5-py3-none-any.whl": "application/zip",
 }
-# The browser runs the server's own files, unchanged: these are served straight from backend/, never copied.
-_PY_FILES = {
-	"backend/citations.py", "backend/statutes.py", "backend/reader_keyword_tags.py",
-	"backend/citation_pipeline/__init__.py", "backend/citation_pipeline/canlii.py", "backend/citation_pipeline/models.py",
-	"backend/citation_pipeline/pipeline.py", "backend/citation_pipeline/rules.py",
-}
+# The browser runs the server's own files, unchanged: they are served straight from backend/, never copied. The set is
+# worked out from the imports of live_reader.py, so it cannot fall behind the code. These modules are replaced inside the
+# browser by empty stand-ins (they need the database, which the browser does not have).
+_STAND_INS = {"backend.database", "backend.paragraph_cited_by_db", "backend.position_tags"}
+# fc_ingest.document_scraper is also run unchanged; the rest of that package (its package file imports the database) is not.
+_EXTRA_FILES = {"fc_ingest/document_scraper.py", "fc_ingest/errors.py", "fc_ingest/models.py"}
+# A text file one of those modules reads when it is imported (a prompt for the stored-data pipeline; never used or sent here).
+_DATA_FILES = {"backend/prompts/contextual_authority_teacher.txt"}
+
+
+def _module_file(module: str) -> tuple[Path, str] | None:
+	path = _REPO / module.replace(".", "/")
+	if path.with_suffix(".py").is_file():
+		return path.with_suffix(".py"), module.rsplit(".", 1)[0]
+	if (path / "__init__.py").is_file():
+		return path / "__init__.py", module
+	return None
+
+
+def _top_level_nodes(tree: ast.AST):
+	"""Every node that runs when a module is imported: not the bodies of functions, which run only when called."""
+	pending = [tree]
+	while pending:
+		node = pending.pop()
+		yield node
+		pending.extend(child for child in ast.iter_child_nodes(node) if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)))
+
+
+@lru_cache(maxsize=1)
+def python_files() -> frozenset[str]:
+	"""Repo paths of the Python files the browser runs: everything ``backend.live_reader`` imports from this project, minus the stand-ins."""
+	seen: dict[str, Path] = {}
+	stack = ["backend.live_reader"]
+	while stack:
+		module = stack.pop()
+		if module in seen or module in _STAND_INS:
+			continue
+		found = _module_file(module)
+		if found is None:
+			continue
+		path, package = found
+		seen[module] = path
+		for node in _top_level_nodes(ast.parse(path.read_text(encoding="utf-8"))):
+			if isinstance(node, ast.ImportFrom) and node.level > 0:
+				parts = package.split(".")
+				base = ".".join(parts[: len(parts) - (node.level - 1)] + ([node.module] if node.module else []))
+				stack.append(base)
+				stack.extend(f"{base}.{alias.name}" for alias in node.names)
+			elif isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "backend":
+				stack.append(node.module)
+	return frozenset(str(p.relative_to(_REPO)) for p in seen.values()) | _EXTRA_FILES | _DATA_FILES
+
 
 router = APIRouter()
 
@@ -89,7 +143,7 @@ def _match(ref: Reference) -> RawCitationMatch:
 
 
 def lookup_references(db: Session, request: LookupRequest) -> dict[str, Any]:
-	"""Library check for the skeleton. Case rows follow ``live_analysis._analyze_text`` and statute rows use its ``_row``/``_resolve_statute``."""
+	"""Library check for the skeleton. Case answers follow ``live_analysis._analyze_text``; statute answers are the raw ``resolve_legislation_reference`` result (the browser rebuilds its rows from them with the standard code)."""
 	case_matches = [_match(r) for r in request.cases]
 	out_of_scope = [bool(OTHER_COURT_RE.match(r.normalized or r.text)) for r in request.cases]
 	resolved, error = _resolve_local_cases(db, [m for m, skip in zip(case_matches, out_of_scope) if not skip])
@@ -104,15 +158,67 @@ def lookup_references(db: Session, request: LookupRequest) -> dict[str, Any]:
 		if case is None:
 			case = next((resolved.get(t) for t in _case_alias_terms(match) if t in resolved), None)
 		if case is not None:
-			cases.append({"status": "in_library", "case_id": case.id, "title": case.title, "library_citation": case.citation})
+			cases.append({"status": "in_library", "case_id": case.id, "title": case.title, "library_citation": case.citation, "secondary_citation": case.secondary_citation})
 		else:
 			cases.append({"status": "lookup_failed" if error else "not_found"})
 	statutes: list[dict[str, Any]] = []
 	cache: dict[str, Any] = {}
 	for ref in request.statutes:
-		row = _row("", [], _match(ref), legislation_resolution=_resolve_statute(db, _match(ref), cache))
-		statutes.append({k: row[k] for k in ("resolution_status", "instrument_key", "pinpoint", "section_number", "authority_document_title", "authority_document_url", "provision_text", "authority_section_text", "legislation_url")})
+		found = _resolve_statute(db, _match(ref), cache)
+		document, section = found.document, found.section
+		statutes.append(
+			{
+				"resolution_status": found.resolution_status,
+				"instrument_key": found.instrument_key,
+				"pinpoint": found.pinpoint,
+				"provision_section": found.provision_section,
+				"provision_subsection": found.provision_subsection,
+				"provision_paragraph": found.provision_paragraph,
+				"provision_nested_depth": found.provision_nested_depth,
+				"is_range_or_list": found.is_range_or_list,
+				"document_title": getattr(document, "title", None),
+				"document_url": getattr(document, "source_url", None),
+				"section_number": getattr(section, "section_number", None),
+				"section_text": getattr(section, "text", None),
+			}
+		)
 	return {"cases": cases, "statutes": statutes, "lookup_error": error}
+
+
+class PinpointCase(BaseModel):
+	case_id: int
+	paragraphs: list[int] = Field(max_length=200)
+
+
+class PinpointRequest(BaseModel):
+	"""Which paragraphs of which library cases the pinpoints name: numbers only, no text. ``wanted`` is the capped set to fetch text for; ``pins`` the full pinpoints for the cited-by counts."""
+
+	wanted: dict[int, list[int]] = Field(default_factory=dict, max_length=64)
+	pins: list[PinpointCase] = Field(default_factory=list, max_length=MAX_REFERENCES)
+
+
+def lookup_pinpoints(db: Session, request: PinpointRequest) -> dict[str, Any]:
+	"""Stored text of the cited paragraphs and the cited-by counts, as ``_attach_pinpoint_text`` reads them for the standard page."""
+	from .live_reader import bracket_paragraph
+	from .paragraph_cited_by_db import load_pinpoint_cited_by
+	from .reader_service import paragraph_text_from_decision
+
+	texts: dict[str, str] = {}
+	if request.wanted:
+		for case_id, full_text in db.execute(select(Case.id, Case.full_text).where(Case.id.in_(list(request.wanted)))):
+			for paragraph in request.wanted[case_id]:
+				text = paragraph_text_from_decision(full_text, paragraph)
+				if text:
+					texts[f"{case_id}:{paragraph}"] = bracket_paragraph(text, paragraph)
+	cited_by: list[dict[str, Any]] = []
+	if request.pins:
+		try:
+			with db.begin_nested():
+				found = load_pinpoint_cited_by(db, {(p.case_id, tuple(p.paragraphs)) for p in request.pins})
+		except Exception:  # noqa: BLE001 - optional stored data; a missing table must not break the page
+			found = {}
+		cited_by = [{"case_id": case_id, "paragraphs": list(paragraphs), "value": value} for (case_id, paragraphs), value in found.items()]
+	return {"texts": texts, "cited_by": cited_by}
 
 
 def _require_enabled() -> None:
@@ -120,11 +226,41 @@ def _require_enabled() -> None:
 		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
 
+_PRIVACY_NOTE = (
+	'<div class="la-privacy" role="note"><strong>Your draft stays on this computer.</strong> This page reads the document '
+	'here and does the whole analysis in your browser, with the same rules as the standard Live Analysis. It sends the library only a '
+	'short list of the cases and statutes it found (for example <em>2019 FC 100</em> or <em>IRPA s. 96</em>), then the numbers of cited paragraphs. '
+	'The text, file name, sentences and positions are never sent; the exact list is shown under the buttons after each run. No AI is used. '
+	'<span class="la-private-caveat"><strong>Prototype:</strong> whether this suits protected material is for your organization\'s IT Security and privacy staff to decide. Use public or fictional documents until then.</span></div>'
+)
+_ANALYZE_RE = re.compile(r"let response;\s*if\(chosen\)\{.*?open\(await response\.json\(\)\);", re.S)
+_SENT_PANEL = '<details id="laSent" class="la-sent" hidden open><summary>What was sent to the server in this run</summary><pre id="laSentBody"></pre></details>'
+
+
+def private_page_html() -> str:
+	"""The standard Live Analysis page with its reading step replaced by the in-browser one.
+
+	Everything else (the reader, markup view, tables, tour) is the standard page. Third-party fonts are removed and the
+	decided-issue search, which would send pasted text, is off.
+	"""
+	html = live_analysis_page_html(issue_matches=False)
+	html = re.sub(r"<link[^>]*fonts\.g[^>]*>\n?", "", html)
+	html, n = re.subn(r'<div class="la-privacy".*?</div>', lambda _m: _PRIVACY_NOTE, html, count=1, flags=re.S)
+	html, m = _ANALYZE_RE.subn("open(await window.ilitPrivateRead(chosen,text.value));", html, count=1)
+	if n != 1 or m != 1:
+		raise RuntimeError("private Live Analysis page: the standard page changed shape (privacy note or analyze step not found)")
+	html = html.replace('<div class="la-error" id="laError"', _SENT_PANEL + '<div class="la-error" id="laError"', 1)
+	html = html.replace("</head>", '<link rel="stylesheet" href="/live-analysis/private/assets/page.css"></head>', 1)
+	return html.replace("</body>", '<script type="module" src="/live-analysis/private/assets/private.js"></script></body>', 1)
+
+
 @router.get("/live-analysis/private", response_class=HTMLResponse, include_in_schema=False)
 def browser_live_page() -> Response:
 	_require_enabled()
+	from .site_view import apply_demo_view_to_live_page
+
 	headers = {**_NO_STORE, "Content-Security-Policy": _PAGE_CSP, "Referrer-Policy": "no-referrer"}
-	return HTMLResponse((_ROOT / "index.html").read_text(encoding="utf-8"), headers=headers)
+	return HTMLResponse(apply_demo_view_to_live_page(private_page_html()), headers=headers)
 
 
 @router.get("/live-analysis/private/assets/{name:path}", include_in_schema=False)
@@ -141,7 +277,9 @@ def browser_live_asset(name: str) -> Response:
 @router.get("/live-analysis/private/py/{name:path}", include_in_schema=False)
 def browser_live_python(name: str) -> Response:
 	_require_enabled()
-	if name not in _PY_FILES:
+	if name == "manifest.json":
+		return JSONResponse(sorted(python_files()), headers=_NO_STORE)
+	if name not in python_files():
 		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 	return FileResponse(_REPO / name, media_type="text/x-python", headers={"Cache-Control": "no-cache"})
 
@@ -151,3 +289,10 @@ def browser_live_lookup(body: LookupRequest, db: Session = Depends(get_db)) -> J
 	"""Library check for the references the browser found. Receives short strings only; nothing is stored."""
 	_require_enabled()
 	return JSONResponse(lookup_references(db, body), headers=_NO_STORE)
+
+
+@router.post("/live-analysis/pinpoints")
+def browser_live_pinpoints(body: PinpointRequest, db: Session = Depends(get_db)) -> JSONResponse:
+	"""Cited paragraphs of library cases the browser already knows by id. Receives numbers only; nothing is stored."""
+	_require_enabled()
+	return JSONResponse(lookup_pinpoints(db, body), headers=_NO_STORE)

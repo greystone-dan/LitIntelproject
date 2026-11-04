@@ -2,10 +2,10 @@
 
 This file is generated from `backend.main:app.openapi()` by `scripts/generate_api_reference.py`. Do not edit it manually.
 
-Generated: 2026-11-04T16:16:13.435742+00:00
+Generated: 2026-11-04T16:30:10.733098+00:00
 OpenAPI title: FastAPI
 OpenAPI version: 0.1.0
-OpenAPI operations: 141 across 138 paths
+OpenAPI operations: 142 across 139 paths
 Hidden operations: 124 excluded from OpenAPI
 
 The live OpenAPI UI is available at `/docs`. This appendix records the route contract present when it was generated. Request/response component definitions remain available in the live schema. Routes deliberately hidden from OpenAPI are appended with their handler signature.
@@ -1671,6 +1671,21 @@ Library check for the references the browser found. Receives short strings only;
 **Request body (required)**
 
 - `application/json`: `LookupRequest`
+
+**Responses**
+
+- `200`: Successful Response; `application/json`: `unspecified`
+- `422`: Validation Error; `application/json`: `HTTPValidationError`
+
+### `POST /live-analysis/pinpoints`
+
+Browser Live Pinpoints
+
+Cited paragraphs of library cases the browser already knows by id. Receives numbers only; nothing is stored.
+
+**Request body (required)**
+
+- `application/json`: `PinpointRequest`
 
 **Responses**
 

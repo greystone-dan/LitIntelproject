@@ -188,3 +188,14 @@ def signin_token(request: Request):
         _record_fail("token", key)
         return JSONResponse({"detail": FAIL_TEXT}, status_code=401)
     return _signed_in("claude", None)
+
+
+@router.get("/signin/logout", include_in_schema=False)
+def signin_logout():
+    """Sign out of the full view: clear the cookie and return to the demo."""
+    if not demo_view_on():
+        return _not_found()
+    response = RedirectResponse(url="/data-explorer", status_code=303)
+    response.delete_cookie(VIEW_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    response.headers["Cache-Control"] = "private, no-store"
+    return response

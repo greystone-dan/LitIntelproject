@@ -1462,5 +1462,23 @@
   "refs": [
    "#678"
   ]
+ },
+ {
+  "date": "2026-11-03",
+  "theme": "navigation",
+  "title": "Demo view for visitors",
+  "text": "Merged, not live yet: a simpler demo view of the site for visitors, which hides the unfinished tools. It is switched off by default and only shows when the demo setting is turned on.",
+  "refs": [
+   "#681"
+  ]
+ },
+ {
+  "date": "2026-11-03",
+  "theme": "security",
+  "title": "Owner sign-in to see the full site",
+  "text": "Merged, not live yet: a /dev sign-in that checks the owner's Cloudflare Access login and then unlocks the full view of the site, while everyone else sees the demo view. Off unless the demo setting is on.",
+  "refs": [
+   "#682"
+  ]
  }
 ]

@@ -19,6 +19,8 @@ ROUTE_BUCKET_PREFIXES: tuple[tuple[tuple[str, ...] | None, str, str | None], ...
 	(("POST",), "/live-analysis/resolve", "live_analysis"),
 	(("POST",), "/live-analysis/reader-text", "live_analysis"),
 	(("POST",), "/live-analysis/reader", "live_analysis"),
+	(("POST",), "/live-analysis/lookup", "live_analysis"),
+	(("POST",), "/live-analysis/pinpoints", "live_analysis"),
 	(("POST",), "/memo-citation-check", "live_analysis"),
 	(("POST",), "/api/deidentify/docx", "live_analysis"),
 	(("POST",), "/api/deidentify", "live_analysis"),

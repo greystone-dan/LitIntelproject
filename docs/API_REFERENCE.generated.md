@@ -2,11 +2,11 @@
 
 This file is generated from `backend.main:app.openapi()` by `scripts/generate_api_reference.py`. Do not edit it manually.
 
-Generated: 2026-11-04T17:32:08.942548+00:00
+Generated: 2026-11-04T17:56:23.879967+00:00
 OpenAPI title: FastAPI
 OpenAPI version: 0.1.0
-OpenAPI operations: 140 across 137 paths
-Hidden operations: 124 excluded from OpenAPI
+OpenAPI operations: 142 across 139 paths
+Hidden operations: 127 excluded from OpenAPI
 
 The live OpenAPI UI is available at `/docs`. This appendix records the route contract present when it was generated. Request/response component definitions remain available in the live schema. Routes deliberately hidden from OpenAPI are appended with their handler signature.
 
@@ -1662,6 +1662,36 @@ Decided issues close to one pasted argument. Keyword search only, nothing stored
 - `200`: Successful Response; `application/json`: `unspecified`
 - `422`: Validation Error; `application/json`: `HTTPValidationError`
 
+### `POST /live-analysis/lookup`
+
+Browser Live Lookup
+
+Library check for the references the browser found. Receives short strings only; nothing is stored.
+
+**Request body (required)**
+
+- `application/json`: `LookupRequest`
+
+**Responses**
+
+- `200`: Successful Response; `application/json`: `unspecified`
+- `422`: Validation Error; `application/json`: `HTTPValidationError`
+
+### `POST /live-analysis/pinpoints`
+
+Browser Live Pinpoints
+
+Cited paragraphs of library cases the browser already knows by id. Receives numbers only; nothing is stored.
+
+**Request body (required)**
+
+- `application/json`: `PinpointRequest`
+
+**Responses**
+
+- `200`: Successful Response; `application/json`: `unspecified`
+- `422`: Validation Error; `application/json`: `HTTPValidationError`
+
 ### `POST /live-analysis/reader`
 
 Live Analysis Reader
@@ -3018,6 +3048,44 @@ Handler: `backend.routes.live_analysis_page`
 **Handler parameters**
 
 - `request` (Request; required)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /live-analysis/private`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.browser_live.browser_live_page`
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /live-analysis/private/assets/{name:path}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.browser_live.browser_live_asset`
+
+**Handler parameters**
+
+- `name` (str; required)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /live-analysis/private/py/{name:path}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.browser_live.browser_live_python`
+
+**Handler parameters**
+
+- `name` (str; required)
 
 **Responses**
 

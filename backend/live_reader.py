@@ -15,7 +15,6 @@ from __future__ import annotations
 import logging
 
 import re
-import types
 from typing import Any
 
 from sqlalchemy import select
@@ -31,13 +30,8 @@ from .paragraph_cited_by_db import load_pinpoint_cited_by
 from .citation_refine import refine_case_citations
 from .citation_refine.pinpoints import target_paragraphs
 from .citations import extract_case_citation_matches
-from .reader_service import (
-	_compute_reader_inferred_tags,
-	MAX_PINPOINT_TEXT_CASES,
-	MAX_PINPOINT_TEXT_PARAGRAPHS,
-	_pinpoint_response_fields,
-	paragraph_text_from_decision,
-)
+from .pinpoint_fields import MAX_PINPOINT_TEXT_CASES, MAX_PINPOINT_TEXT_PARAGRAPHS, _pinpoint_response_fields
+from .reader_keyword_tags import keyword_tags
 
 _SEGMENT_RE = re.compile(r"\S(?:.*?\S)?(?=\n[ \t]*\n|\s*\Z)", re.DOTALL)
 _NUMBERED_HEADING_RE = re.compile(r"^(?:[IVX]+|[A-Z]|\d{1,2}(?:\.\d{1,2})*)[.)]\s+\S")
@@ -157,8 +151,8 @@ def _reader_citation(row: dict[str, Any], row_id: int, *, statute: bool) -> dict
 	return out
 
 
-def _attach_pinpoint_text(session: Session, rows: list[dict[str, Any]]) -> None:
-	"""Cited paragraph(s), their stored text and cited-by counts, from the library only (same parser as the reader)."""
+def collect_pinpoints(rows: list[dict[str, Any]]) -> dict[int, Any]:
+	"""For each resolved case citation with a pinpoint, the cited paragraphs. Pure text work, no library; also sets ``target_paragraph``."""
 	pins_by_row: dict[int, Any] = {}
 	for row in rows:
 		if row["target_case_id"] is None or row["citation_kind"] == "statute":
@@ -167,8 +161,11 @@ def _attach_pinpoint_text(session: Session, rows: list[dict[str, Any]]) -> None:
 		if pins is not None:
 			pins_by_row[row["id"]] = pins
 			row["target_paragraph"] = pins.first
-	if not pins_by_row:
-		return
+	return pins_by_row
+
+
+def wanted_paragraphs(rows: list[dict[str, Any]], pins_by_row: dict[int, Any]) -> dict[int, set[int]]:
+	"""Which paragraphs of which library cases the pinpoints need (capped), as ``{case_id: {paragraph, ...}}``."""
 	by_id = {row["id"]: row for row in rows}
 	wanted: dict[int, set[int]] = {}
 	for row_id in sorted(pins_by_row):
@@ -176,14 +173,23 @@ def _attach_pinpoint_text(session: Session, rows: list[dict[str, Any]]) -> None:
 		if len(wanted) >= MAX_PINPOINT_TEXT_CASES and case_id not in wanted:
 			continue
 		wanted.setdefault(case_id, set()).update(pins_by_row[row_id].paragraphs[:MAX_PINPOINT_TEXT_PARAGRAPHS])
-	texts: dict[tuple[int, int], str] = {}
-	for case_id, full_text in session.execute(select(Case.id, Case.full_text).where(Case.id.in_(wanted))):
-		for paragraph in wanted[case_id]:
-			text = paragraph_text_from_decision(full_text, paragraph)
-			if text:
-				# Modern SCC reasons number paragraphs without brackets; the reader's note code looks for "[N]".
-				text = text if text.lstrip().startswith("[") else re.sub(rf"^\s*{paragraph}\s+(?=\S)", f"[{paragraph}] ", text)
-				texts[(case_id, paragraph)] = text
+	return wanted
+
+
+def bracket_paragraph(text: str, paragraph: int) -> str:
+	# Modern SCC reasons number paragraphs without brackets; the reader's note code looks for "[N]".
+	return text if text.lstrip().startswith("[") else re.sub(rf"^\s*{paragraph}\s+(?=\S)", f"[{paragraph}] ", text)
+
+
+def apply_pinpoint_answers(
+	rows: list[dict[str, Any]],
+	pins_by_row: dict[int, Any],
+	wanted: dict[int, set[int]],
+	texts: dict[tuple[int, int], str],
+	cited_by: dict[Any, Any],
+) -> None:
+	"""Put the library's paragraph texts and cited-by counts onto the rows (shared by the server and the in-browser reader)."""
+	by_id = {row["id"]: row for row in rows}
 	for row_id, pins in pins_by_row.items():
 		row = by_id[row_id]
 		case_id = row["target_case_id"]
@@ -192,23 +198,41 @@ def _attach_pinpoint_text(session: Session, rows: list[dict[str, Any]]) -> None:
 		if (case_id, pins.first) in texts:
 			row["target_chunk_text"] = texts[(case_id, pins.first)]
 		row.update(_pinpoint_response_fields(pins, case_id, texts))
-	try:
-		with session.begin_nested():
-			cited_by = load_pinpoint_cited_by(
-				session, {(by_id[i]["target_case_id"], tuple(p.paragraphs)) for i, p in pins_by_row.items()}
-			)
-	except Exception:  # noqa: BLE001 - optional stored data; a missing table must not break the page
-		cited_by = {}
 	for row_id, pins in pins_by_row.items():
 		found = cited_by.get((by_id[row_id]["target_case_id"], tuple(pins.paragraphs)))
 		if found:
 			by_id[row_id]["target_cited_by"] = found
 
 
+def _attach_pinpoint_text(session: Session, rows: list[dict[str, Any]]) -> None:
+	"""Cited paragraph(s), their stored text and cited-by counts, from the library only (same parser as the reader)."""
+	pins_by_row = collect_pinpoints(rows)
+	if not pins_by_row:
+		return
+	wanted = wanted_paragraphs(rows, pins_by_row)
+	texts: dict[tuple[int, int], str] = {}
+	from .reader_service import paragraph_text_from_decision  # server only: needs the library
+
+	for case_id, full_text in session.execute(select(Case.id, Case.full_text).where(Case.id.in_(wanted))):
+		for paragraph in wanted[case_id]:
+			text = paragraph_text_from_decision(full_text, paragraph)
+			if text:
+				texts[(case_id, paragraph)] = bracket_paragraph(text, paragraph)
+	try:
+		with session.begin_nested():
+			by_id = {row["id"]: row for row in rows}
+			cited_by = load_pinpoint_cited_by(
+				session, {(by_id[i]["target_case_id"], tuple(p.paragraphs)) for i, p in pins_by_row.items()}
+			)
+	except Exception:  # noqa: BLE001 - optional stored data; a missing table must not break the page
+		cited_by = {}
+	apply_pinpoint_answers(rows, pins_by_row, wanted, texts, cited_by)
+
+
 def document_tags(text: str) -> list[dict[str, Any]]:
 	"""The reader's keyword tags (forum, statute, issue, analysis) found in this text by the same fixed rules, never stored."""
-	holder = types.SimpleNamespace(id=None, full_text=text, summary=None)
-	return [tag.model_dump() for tag in _compute_reader_inferred_tags(holder, [])]
+	# The same fields as the reader's tag model (``CaseReaderTagResponse``), without the web layer: the rules are in a pure file the browser runs too.
+	return [{"id": None, "chunk_id": None, **tag, "created_at": None} for tag in keyword_tags(text)] if text.strip() else []
 
 
 def _outline(text: str, blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:

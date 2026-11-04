@@ -161,6 +161,8 @@ app.add_middleware(RequestContextMiddleware)
 
 
 app.include_router(router)
+from .browser_live import router as browser_live_router
+app.include_router(browser_live_router)
 app.include_router(overruling_risk_router)
 app.include_router(workbench_router)
 app.include_router(dev_login_router)

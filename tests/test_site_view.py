@@ -286,3 +286,23 @@ def test_sign_out_clears_cookie_and_goes_to_demo(demo):
 def test_sign_out_is_404_when_switch_off(monkeypatch):
     monkeypatch.delenv("ILIT_DEMO_VIEW", raising=False)
     assert TestClient(app, follow_redirects=False).get("/signin/logout").status_code == 404
+
+
+def test_demo_page_has_no_experimental_intelligence_or_dev_controls(demo):
+    import re
+
+    html = demo.get("/data-explorer").text
+    assert 'id="siteExperimentalToggle"' not in html and 'id="readerExperimentalToggle"' not in html
+    assert not re.search(r'<button[^>]*data-group="(?:intel|dev)"', html)
+    assert not re.search(r'<button[^>]*data-tab="(?:judge-profile|fc-analytics|soon-home|dev-[a-z-]+)"', html)
+    assert 'class="primary-link"' not in html
+    assert "!window.ILIT_DEMO_VIEW&&localStorage.getItem('ilit.reader.experimental')" in html
+    assert "setItem('ilit.reader.experimental','0')}catch(e)" not in html
+    assert 'data-tab="search"' in html  # basic search and the filters stay
+
+
+def test_owner_page_keeps_experimental_and_intelligence_controls(demo):
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    html = demo.get("/data-explorer").text
+    assert 'id="siteExperimentalToggle"' in html
+    assert 'data-group="intel"' in html and 'data-group="dev"' in html

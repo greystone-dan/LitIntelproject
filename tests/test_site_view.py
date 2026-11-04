@@ -324,6 +324,7 @@ def test_coming_soon_tab_has_four_subtabs_and_preview_badges(demo):
     live = page.text
     assert "Demonstration only. Not to be used for work yet." in live
     assert "not sent to any AI or third party" in live
+    assert 'id="laPath"' in live and "Where your document goes" in live and "not sent to any AI model" in live
     bar = live[live.index('<header class="topbar">'): live.index("</header>")]
     assert "Statistics" not in bar and "Workbench" not in bar and ">Lab<" not in bar
     assert "Home" in bar and "Research" in bar and "Coming Soon" in bar

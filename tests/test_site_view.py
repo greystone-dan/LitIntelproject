@@ -425,3 +425,12 @@ def test_owner_roadmap_page_keeps_its_demos_section(demo):
     demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
     html = demo.get("/roadmap/coming-soon").text
     assert 'id="s6"' in html and "coming-soon-demo" in html
+
+
+def test_server_path_diagram_is_not_added_to_the_in_browser_page(monkeypatch):
+    monkeypatch.setattr(site_view, "is_full_view", lambda: False)
+    server_page = '<header class="topbar">x</header><div class="la-privacy">n</div></head></body>'
+    private_page = server_page.replace('<div class="la-privacy"', '<div class="la-privacy"><details id="laPathPrivate"></details>', 1)
+    assert 'id="laPath"' in site_view.apply_demo_view_to_live_page(server_page)
+    out = site_view.apply_demo_view_to_live_page(private_page)
+    assert 'id="laPathPrivate"' in out and 'id="laPath"' not in out

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Live Analysis, private mode | iLIT</title><link rel="stylesheet" href="/live-analysis/private/assets/page.css"></head>
+<body><main>
+<p class="small"><a href="/live-analysis">Standard Live Analysis</a></p>
+<h1>Live Analysis, private mode <span class="small">(prototype)</span></h1>
+<div class="note"><strong>Your draft stays on this computer.</strong> The file or text is read by your browser. This page finds the Federal Court, Federal Court of Appeal and Supreme Court of Canada citations in it (for example <em>2019 FC 100</em>) and sends only those short citations to the library to check. The text, file name and surrounding sentences are never sent. The exact list sent is shown below after each run. No AI is used.</div>
+<div class="note caveat"><strong>Prototype, not yet reviewed for protected material.</strong> Whether this meets your organization's rules for Protected information is for its IT Security and privacy staff to decide. Until then, use public or fictional documents only.</div>
+<div class="row"><input id="file" type="file" accept=".docx,.pdf,.txt"></div>
+<p class="small">or paste text (blank lines separate paragraphs)</p>
+<textarea id="text" aria-label="Pasted text"></textarea>
+<div class="row"><button id="go" type="button">Read on this computer</button><button id="clear" type="button">Clear</button></div>
+<div id="err" class="err" role="alert" hidden></div>
+<section id="result" hidden>
+<p id="summary"></p>
+<h2>Citations found</h2>
+<table><thead><tr><th>Citation</th><th>Library</th><th>Title</th></tr></thead><tbody id="rows"></tbody></table>
+<h2>What was sent to the server</h2><pre id="sent"></pre>
+<h2>Your document</h2><div id="doc"></div>
+<p class="small">Only neutral citations are found in this prototype. Case names alone, statute references and the full reader's notes are not included, so this finds fewer citations than the standard page.</p>
+</section>
+<script type="module" src="/live-analysis/private/assets/app.js"></script>
+</main></body></html>

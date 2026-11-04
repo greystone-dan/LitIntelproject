@@ -2,11 +2,11 @@
 
 This file is generated from `backend.main:app.openapi()` by `scripts/generate_api_reference.py`. Do not edit it manually.
 
-Generated: 2026-11-04T13:56:42.797789+00:00
+Generated: 2026-11-04T15:57:22.375611+00:00
 OpenAPI title: FastAPI
 OpenAPI version: 0.1.0
-OpenAPI operations: 140 across 137 paths
-Hidden operations: 121 excluded from OpenAPI
+OpenAPI operations: 141 across 138 paths
+Hidden operations: 123 excluded from OpenAPI
 
 The live OpenAPI UI is available at `/docs`. This appendix records the route contract present when it was generated. Request/response component definitions remain available in the live schema. Routes deliberately hidden from OpenAPI are appended with their handler signature.
 
@@ -1662,6 +1662,21 @@ Decided issues close to one pasted argument. Keyword search only, nothing stored
 - `200`: Successful Response; `application/json`: `unspecified`
 - `422`: Validation Error; `application/json`: `HTTPValidationError`
 
+### `POST /live-analysis/lookup`
+
+Browser Live Lookup
+
+Library check for neutral citations the browser found. Receives citation strings only; nothing is stored.
+
+**Request body (required)**
+
+- `application/json`: `CitationLookupRequest`
+
+**Responses**
+
+- `200`: Successful Response; `application/json`: `unspecified`
+- `422`: Validation Error; `application/json`: `HTTPValidationError`
+
 ### `POST /live-analysis/reader`
 
 Live Analysis Reader
@@ -3018,6 +3033,30 @@ Handler: `backend.routes.live_analysis_page`
 **Handler parameters**
 
 - `request` (Request; required)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /live-analysis/private`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.browser_live.browser_live_page`
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /live-analysis/private/assets/{name:path}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.browser_live.browser_live_asset`
+
+**Handler parameters**
+
+- `name` (str; required)
 
 **Responses**
 

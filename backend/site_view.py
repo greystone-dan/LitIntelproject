@@ -64,6 +64,7 @@ CLAUDE_READ_ONLY_POSTS = frozenset(
 )
 
 _DEMO_PAGE_HEAD = """<style id="demoViewOff">
+a[data-demo-greyed]{color:#8a8f8c!important;opacity:.65!important;pointer-events:none!important;cursor:default!important;text-decoration:none!important}
 [data-tab="citation-intelligence"],[data-tab="fc-history"],[data-v6-isub="fc"],#v6SaveWb,#saveCurrentSearch,a[href*="tab=fc-history"],a[href^="/workbench"],a[href^="/saved-searches"]{display:none!important}
 </style>
 <script id="demoViewRedirect">
@@ -170,8 +171,26 @@ def apply_demo_view_to_page(html: str) -> str:
     html = html.replace("</head>", _DEMO_PAGE_HEAD + "</head>", 1)
     # The third demo tab: Live Analysis (demo), next to Home and Research.
     html = re.sub(r'(<nav class="research-nav primary-groups"[^>]*>.*?)(</nav>)', lambda m: m.group(1) + _DEMO_LIVE_LINK + m.group(2), html, count=1, flags=re.S)
+    html = grey_closed_links(html)
     at = html.rfind("</body>")
     return html if at < 0 else html[:at] + _DEV_LINK + html[at:]
+
+
+_ANCHOR = re.compile(r'<a\b([^>]*?)\shref=(["\'])(/[^"\']*)\2([^>]*)>', re.I)
+GREY_CSS = "a[data-demo-greyed]{color:#8a8f8c!important;opacity:.65!important;pointer-events:none!important;cursor:default!important;text-decoration:none!important}"
+
+
+def grey_closed_links(html: str) -> str:
+    """Demo view: a link whose target the demo closes keeps its text but is greyed and not clickable (no href)."""
+
+    def fix(match):
+        path = match.group(3).replace("&amp;", "&").split("?")[0].split("#")[0]
+        if not is_demo_closed(path):
+            return match.group(0)
+        rest = match.group(1) + match.group(4)
+        return f'<a{rest} aria-disabled="true" tabindex="-1" title="Not available in the demo" data-demo-greyed>'
+
+    return _ANCHOR.sub(fix, html)
 
 
 _DEMO_LIVE_LINK = '<a class="primary-link" href="/live-analysis">Live Analysis (demo)</a>'
@@ -200,7 +219,8 @@ def apply_demo_view_to_live_page(html: str) -> str:
         return html
     html = re.sub(r'<header class="topbar">.*?</header>', lambda _m: _DEMO_LIVE_BAR, html, count=1, flags=re.S)
     html = html.replace('<div class="la-privacy"', LIVE_ANALYSIS_BANNER + '<div class="la-privacy"', 1)
-    html = html.replace("</head>", '<style id="demoViewOff">#laPinAll,#laPinMsg{display:none!important}</style></head>', 1)
+    html = html.replace("</head>", '<style id="demoViewOff">#laPinAll,#laPinMsg{display:none!important}' + GREY_CSS + '</style></head>', 1)
+    html = grey_closed_links(html)
     at = html.rfind("</body>")
     return html if at < 0 else html[:at] + _DEV_LINK + html[at:]
 

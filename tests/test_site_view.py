@@ -336,3 +336,26 @@ def test_owner_sees_the_normal_live_analysis_page(demo):
     demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
     html = demo.get("/live-analysis").text
     assert "demoLiveBanner" not in html and "Intelligence / Statistics" in html
+
+
+def _internal_anchor_paths(html):
+    import re
+    from urllib.parse import urlparse
+
+    return {urlparse(m.replace("&amp;", "&")).path for m in re.findall(r'<a\b[^>]*?\shref=["\'](/[^"\']*)["\']', html)}
+
+
+def test_demo_pages_grey_out_links_to_closed_pages(demo):
+    for page in ("/data-explorer", "/live-analysis"):
+        html = demo.get(page).text
+        dead = [p for p in _internal_anchor_paths(html) if is_demo_closed(p)]
+        assert not dead, (page, dead)
+        assert "data-demo-greyed" in html
+        assert "a[data-demo-greyed]" in html
+
+
+def test_owner_pages_keep_their_links_live(demo):
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    html = demo.get("/data-explorer").text
+    assert "data-demo-greyed" not in html
+    assert any(is_demo_closed(p) for p in _internal_anchor_paths(html))

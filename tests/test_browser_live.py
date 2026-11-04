@@ -16,7 +16,12 @@ from backend import browser_live
 from backend.database import get_db
 from backend.main import app
 
-from tests.test_live_analysis import make_docx, make_text_pdf
+import importlib.util
+
+_spec = importlib.util.spec_from_file_location("_live_analysis_helpers", Path(__file__).with_name("test_live_analysis.py"))
+_helpers = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_helpers)  # reuse that file's DOCX/PDF builders without relying on how pytest sets up packages
+make_docx, make_text_pdf = _helpers.make_docx, _helpers.make_text_pdf
 
 MARKER = "SECRETDRAFTWORDS"
 OWN_FILES = ("app.js", "engine-worker.js", "readers.js", "page.css", "index.html", "engine/engine.py")
@@ -111,10 +116,12 @@ def test_keyword_tags_module_is_pure_and_used_by_the_reader():
 
 
 def _chromium_ready():
-	return shutil.which("node") and subprocess.run(["node", "-e", "require('playwright')"], capture_output=True, env={**os.environ, "NODE_PATH": _node_path()}).returncode == 0
+	return bool(shutil.which("node")) and subprocess.run(["node", "-e", "require('playwright')"], capture_output=True, env={**os.environ, "NODE_PATH": _node_path()}).returncode == 0
 
 
 def _node_path():
+	if not shutil.which("npm"):
+		return ""
 	r = subprocess.run(["npm", "root", "-g"], capture_output=True, text=True)
 	return r.stdout.strip() if r.returncode == 0 else ""
 

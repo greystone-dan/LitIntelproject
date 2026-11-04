@@ -1,12 +1,14 @@
 // Drives the private Live Analysis page in real Chromium and records every request the browser makes.
 // usage: node e2e.js <base_url> <docx> <pdf>   (DRAFT env var = the pasted text)
-const { chromium } = require('playwright');
+const pw = require('playwright');
+const engine = pw[process.env.PW_BROWSER || 'chromium'];
 const [base, docx, pdf] = process.argv.slice(2);
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await engine.launch();
+  const device = process.env.PW_DEVICE ? pw.devices[process.env.PW_DEVICE] : {};
   const out = {};
   for (const kind of ['paste', 'docx', 'pdf']) {
-    const page = await browser.newPage();
+    const page = await browser.newPage(device);
     const reqs = [];
     page.on('request', (r) => reqs.push({ url: r.url(), method: r.method(), body: r.postData() || '' }));
     await page.goto(base + '/live-analysis/private');

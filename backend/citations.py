@@ -1282,28 +1282,74 @@ def _extract_short_form_case_candidates(content: str, base_matches: list[RawCita
 			return start, end
 		return left, right + 1
 
+	# Sorted start offsets of each marker, so "last one before position" is a
+	# bisect instead of a backwards scan of the whole prefix (which made large
+	# documents quadratic). Same answers as str.rfind(marker, 0, position).
+	def _marker_starts(marker: str) -> list[int]:
+		found: list[int] = []
+		at = content_lower.find(marker)
+		while at >= 0:
+			found.append(at)
+			at = content_lower.find(marker, at + 1)
+		return found
+
+	_metadata_markers = [
+		_marker_starts("court (s) database"),
+		_marker_starts("federal court decisions"),
+		_marker_starts("neutral citation"),
+	]
+	_content_markers = _marker_starts("decision content")
+
+	def _last_start_before(starts: list[int], marker_len: int, position: int) -> int:
+		# rfind(marker, 0, position) finds a match that ends at or before position.
+		idx = bisect_right(starts, position - marker_len)
+		return starts[idx - 1] if idx else -1
+
+	_metadata_lens = (len("court (s) database"), len("federal court decisions"), len("neutral citation"))
+
 	def is_federal_court_metadata_position(position: int) -> bool:
 		last_metadata = max(
-			content_lower.rfind("court (s) database", 0, position),
-			content_lower.rfind("federal court decisions", 0, position),
-			content_lower.rfind("neutral citation", 0, position),
+			_last_start_before(starts, length, position)
+			for starts, length in zip(_metadata_markers, _metadata_lens)
 		)
-		return last_metadata >= 0 and content_lower.rfind("decision content", 0, position) < last_metadata
+		return last_metadata >= 0 and _last_start_before(_content_markers, len("decision content"), position) < last_metadata
 
 	existing_spans = [
 		(item.offset_start, item.offset_end, item.kind)
 		for item in base_matches
 	]
+	# Non-secondary spans sorted by start with a running max of their ends: a
+	# range overlaps one iff, among spans starting before `end`, the furthest
+	# end is past `start`. Same answer as scanning every span, without the
+	# quadratic cost on long documents.
+	_solid = sorted((a, b) for a, b, kind in existing_spans if kind != "secondary")
+	_solid_starts = [a for a, _ in _solid]
+	_solid_max_end: list[int] = []
+	_running = None
+	for _, b in _solid:
+		_running = b if _running is None or b > _running else _running
+		_solid_max_end.append(_running)
+
+	def overlaps_existing(start: int, end: int) -> bool:
+		idx = bisect_left(_solid_starts, end)
+		return idx > 0 and _solid_max_end[idx - 1] > start
+
 	short_matches: list[RawCitationMatch] = []
 	seen: set[tuple[int, int, str]] = set()
+	alias_scan_cache: dict[str, list[re.Match[str]]] = {}
 	for anchor in anchors:
 		para_index = r"\d+(?:\s*(?:[-–]|to)\s*\d+)?"
 		para_list = rf"{para_index}(?:\s*(?:,|;|and|or)\s*{para_index})*"
-		pattern = re.compile(
-			rf"\b{re.escape(anchor.alias)}\b(?:,?\s+above)?\s*,?\s+(?:at\s+)?(?:para(?:s|graph(?:s)?)?\.?|pp?\.)\s+{para_list}\b",
-			re.IGNORECASE,
-		)
-		for alias_match in pattern.finditer(content):
+		# Anchors that share an alias scan the document once, not once each.
+		alias_matches = alias_scan_cache.get(anchor.alias)
+		if alias_matches is None:
+			pattern = re.compile(
+				rf"\b{re.escape(anchor.alias)}\b(?:,?\s+above)?\s*,?\s+(?:at\s+)?(?:para(?:s|graph(?:s)?)?\.?|pp?\.)\s+{para_list}\b",
+				re.IGNORECASE,
+			)
+			alias_matches = list(pattern.finditer(content))
+			alias_scan_cache[anchor.alias] = alias_matches
+		for alias_match in alias_matches:
 			start = alias_match.start()
 			end = alias_match.end()
 			if is_federal_court_metadata_position(start):
@@ -1314,10 +1360,7 @@ def _extract_short_form_case_candidates(content: str, base_matches: list[RawCita
 			if start <= anchor.case_end and end >= anchor.case_start:
 				continue
 			start, end = expand_parenthetical(start, end)
-			if any(
-				kind != "secondary" and not (end <= span_start or start >= span_end)
-				for span_start, span_end, kind in existing_spans
-			):
+			if overlaps_existing(start, end):
 				continue
 			key = (start, end, anchor.normalized_citation)
 			if key in seen:

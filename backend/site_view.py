@@ -39,7 +39,7 @@ _DEMO_CLOSED = re.compile(
     r"|/docs(?:/.*)?|/redoc(?:/.*)?|/openapi\.json"
     r"|/live-analysis/(?:analyze|resolve|issue-matches)|/memo-citation-check|/api/deidentify(?:/.*)?|/api/reidentify|/deidentify|/precedent-finder"
     r"|/research|/citation-map|/discussion-units-sandbox(?:/.*)?|/citation-pass|/statutes"
-    r"|/api/fc-activity(?:/.*)?|/api/fc-history|/fc-history"
+    r"|/api/fc-activity/(?:judges|counsel|case)|/api/fc-history|/fc-history"
     r"|/ingest(?:/.*)?|/citation-metrics/recompute|/a2aj(?:/.*)?"
     r"|/saved-searches(?:/.*)?|/saved-searches-ui"
     r")/?$"
@@ -64,6 +64,9 @@ CLAUDE_READ_ONLY_POSTS = frozenset(
 )
 
 _DEMO_PAGE_HEAD = """<style id="demoViewOff">
+.fcx-card:has(#fcxJudges),.fcx-card:has(#fcxCounsel){display:none!important}
+.pv-badge{margin-left:6px;padding:1px 6px;border:1px solid currentColor;border-radius:3px;font-size:10px;font-weight:600;letter-spacing:.06em;vertical-align:middle}
+.pv-note{margin:0 0 14px;padding:10px 14px;border:1px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:6px;font-size:14px}
 a[data-demo-greyed]{color:#8a8f8c!important;opacity:.65!important;pointer-events:none!important;cursor:default!important;text-decoration:none!important}
 [data-tab="citation-intelligence"],[data-tab="fc-history"],[data-v6-isub="fc"],#v6SaveWb,#saveCurrentSearch,a[href*="tab=fc-history"],a[href^="/workbench"],a[href^="/saved-searches"]{display:none!important}
 </style>
@@ -143,6 +146,19 @@ def is_demo_closed(path: str) -> bool:
     return bool(_DEMO_CLOSED.match(path))
 
 
+_FC_PERSON_PARAMS = ("judge", "counsel")
+
+
+def fc_person_filter_refused(path: str, query_string: bytes) -> bool:
+    """Demo view: the FC Activity routes refuse a judge or counsel filter, so no per-judge or per-counsel slice leaves the site."""
+    if not path.startswith("/api/fc-activity"):
+        return False
+    from urllib.parse import parse_qs
+
+    params = parse_qs(query_string.decode("latin-1"), keep_blank_values=False)
+    return any(name in params for name in _FC_PERSON_PARAMS)
+
+
 def claude_may(method: str, path: str) -> bool:
     if method in ("GET", "HEAD", "OPTIONS"):
         return True
@@ -169,14 +185,16 @@ def apply_demo_view_to_page(html: str) -> str:
     html = re.sub(r'<button[^>]*id="(?:siteExperimentalToggle|readerExperimentalToggle)"[^>]*>.*?</button>', "", html, flags=re.S)
     html = re.sub(r'<a[^>]*class="primary-link"[^>]*href="/workbench"[^>]*>.*?</a>', "", html, flags=re.S)
     html = html.replace("</head>", _DEMO_PAGE_HEAD + "</head>", 1)
-    # The third demo tab: Live Analysis (demo), next to Home and Research.
-    html = re.sub(r'(<nav class="research-nav primary-groups"[^>]*>.*?)(</nav>)', lambda m: m.group(1) + _DEMO_LIVE_LINK + m.group(2), html, count=1, flags=re.S)
+    html = _add_coming_soon_tab(html)
     html = grey_closed_links(html)
     at = html.rfind("</body>")
     return html if at < 0 else html[:at] + _DEV_LINK + html[at:]
 
 
 _ANCHOR = re.compile(r'<a\b([^>]*?)\shref=(["\'])(/[^"\']*)\2([^>]*)>', re.I)
+EMBED_CSS = (
+    ".pv-embedded #devLink,.pv-embedded .page-header:has(>#researchViews)>:not(#researchViews){display:none!important}"
+)
 GREY_CSS = "a[data-demo-greyed]{color:#8a8f8c!important;opacity:.65!important;pointer-events:none!important;cursor:default!important;text-decoration:none!important}"
 
 
@@ -193,7 +211,57 @@ def grey_closed_links(html: str) -> str:
     return _ANCHOR.sub(fix, html)
 
 
-_DEMO_LIVE_LINK = '<a class="primary-link" href="/live-analysis">Live Analysis (demo)</a>'
+_PREVIEW_NOTE = (
+    '<div class="pv-note" role="note"><strong>PREVIEW.</strong> A working feature, not fully connected to the rest of the site yet. '
+    "Not for work.</div>"
+)
+
+_COMING_SOON_BUTTON = '<button type="button" data-group="csoon" aria-pressed="false" aria-controls="researchViews">Coming Soon</button>'
+
+
+def _cs_tab(key: str, label: str, panel: str) -> str:
+    return (
+        f'<button class="tab" type="button" data-nav-group="csoon" data-tab="{key}" aria-pressed="false" '
+        f'aria-controls="{panel}" hidden>{label}</button>'
+    )
+
+
+_COMING_SOON_TABS = "\n".join(
+    [
+        _cs_tab("cs-roadmap", "Roadmap", "comingSoonPanel"),
+        _cs_tab("cs-live", 'Live reader<span class="pv-badge">PREVIEW</span>', "comingSoonPanel"),
+        _cs_tab("cs-fc", 'FC Activity<span class="pv-badge">PREVIEW</span>', "fcAnalyticsPanel"),
+        _cs_tab("cs-concepts", "Future concepts", "comingSoonPanel"),
+    ]
+)
+
+# Runs inside the explorer's own script, after the pitch navigation, so it can use pitchSoon, researchGroups and friends.
+_COMING_SOON_SCRIPT = (
+    "Object.assign(pitchSoon,{"
+    "'cs-roadmap':{name:'Roadmap',text:'',kind:'page',target:'/roadmap/coming-soon',group:'csoon',navTab:'cs-roadmap',flat:true},"
+    "'cs-live':{name:'Live reader',text:'',kind:'page',target:'/live-analysis',group:'csoon',navTab:'cs-live',flat:true},"
+    "'cs-fc':{name:'FC Activity',text:'',kind:'panel',target:'fc-analytics',group:'csoon',navTab:'cs-fc'},"
+    "'cs-concepts':{name:'Future concepts',text:'',kind:'page',target:'/roadmap/future-concepts',group:'csoon',navTab:'cs-concepts',flat:true}});\n"
+    "for(const k of ['roadmap-overview','roadmap-tour'])pitchSoon[k]=pitchSoon['cs-roadmap'];\n"
+    "pitchSoon['roadmap-demos']=Object.assign({},pitchSoon['cs-roadmap'],{target:'/roadmap/coming-soon#demos'});\n"
+    "researchGroups.csoon=['soon'];lastGroupTabs.csoon='cs-roadmap';pitchLabels.csoon='Coming soon';pitchCleanStart.csoon='cs-roadmap';\n"
+)
+_SCRIPT_MARKER = "function restoreResearchNavigation(){"
+
+
+def _add_coming_soon_tab(html: str) -> str:
+    """Demo view: Home is About only; a Coming Soon tab holds Roadmap, Live reader, FC Activity and Future concepts."""
+    html = re.sub(r'<button[^>]*data-tab="roadmap-overview"[^>]*>.*?</button>', "", html, flags=re.S)
+    html = re.sub(r'(<button[^>]*data-group="research"[^>]*>.*?</button>)', lambda m: m.group(1) + "\n" + _COMING_SOON_BUTTON, html, count=1, flags=re.S)
+    html = re.sub(r'(<nav id="researchViews".*?)(</nav>)', lambda m: m.group(1) + _COMING_SOON_TABS + "\n" + m.group(2), html, count=1, flags=re.S)
+    if html.count(_SCRIPT_MARKER) == 1:
+        html = html.replace(_SCRIPT_MARKER, _COMING_SOON_SCRIPT + _SCRIPT_MARKER, 1)
+    html = html.replace(
+        '<section id="fcAnalyticsPanel" class="panel-card search-layout fcx" hidden>',
+        '<section id="fcAnalyticsPanel" class="panel-card search-layout fcx" hidden>' + _PREVIEW_NOTE,
+        1,
+    )
+    return html
 
 LIVE_ANALYSIS_BANNER = (
     '<div id="demoLiveBanner" role="note" style="margin:0 0 14px;padding:12px 16px;border:2px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:6px">'
@@ -208,7 +276,7 @@ _DEMO_LIVE_BAR = (
     '<nav class="research-nav primary-groups" aria-label="Primary navigation">\n'
     '<a class="primary-link" href="/data-explorer?tab=about&amp;group=info">Home</a>\n'
     '<a class="primary-link" href="/data-explorer?tab=search&amp;group=research">Research</a>\n'
-    '<a class="primary-link active" href="/live-analysis" aria-current="page">Live Analysis (demo)</a>\n'
+    '<a class="primary-link active" href="/data-explorer?tab=cs-live&amp;group=csoon" aria-current="page">Coming Soon</a>\n'
     "</nav>\n</header>"
 )
 
@@ -219,7 +287,7 @@ def apply_demo_view_to_live_page(html: str) -> str:
         return html
     html = re.sub(r'<header class="topbar">.*?</header>', lambda _m: _DEMO_LIVE_BAR, html, count=1, flags=re.S)
     html = html.replace('<div class="la-privacy"', LIVE_ANALYSIS_BANNER + '<div class="la-privacy"', 1)
-    html = html.replace("</head>", '<style id="demoViewOff">#laPinAll,#laPinMsg{display:none!important}' + GREY_CSS + '</style></head>', 1)
+    html = html.replace("</head>", '<style id="demoViewOff">#laPinAll,#laPinMsg{display:none!important}' + GREY_CSS + EMBED_CSS + '</style><script>if(window.self!==window.top)document.documentElement.classList.add("pv-embedded")</script></head>', 1)
     html = grey_closed_links(html)
     at = html.rfind("</body>")
     return html if at < 0 else html[:at] + _DEV_LINK + html[at:]
@@ -267,7 +335,7 @@ class SiteViewMiddleware:
         token = _role.set(role)
         try:
             path, method = scope.get("path", ""), scope.get("method", "GET")
-            if role is None and is_demo_closed(path):
+            if role is None and (is_demo_closed(path) or fc_person_filter_refused(path, scope.get("query_string", b""))):
                 return await self._refuse(send, 404, "Not Found", private=False)
             if role == "claude" and not claude_may(method, path):
                 return await self._refuse(send, 403, "This session may read but not change the site.", private=True)

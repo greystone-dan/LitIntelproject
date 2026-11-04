@@ -1637,8 +1637,20 @@ def coming_soon_preview_html() -> HTMLResponse:
 
 @router.get("/roadmap/coming-soon", include_in_schema=False)
 def coming_soon_home_page() -> HTMLResponse:
+	from .site_view import grey_closed_links, is_full_view
+
 	page = Path(__file__).resolve().parent / "pages" / "coming_soon_home.html"
-	return HTMLResponse(page.read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=300"})
+	html = page.read_text(encoding="utf-8")
+	return HTMLResponse(html if is_full_view() else grey_closed_links(html), headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.get("/roadmap/future-concepts", include_in_schema=False)
+def future_concepts_page() -> HTMLResponse:
+	from .site_view import grey_closed_links, is_full_view
+
+	page = Path(__file__).resolve().parent / "pages" / "future_features.html"
+	html = page.read_text(encoding="utf-8")
+	return HTMLResponse(html if is_full_view() else grey_closed_links(html), headers={"Cache-Control": "public, max-age=300"})
 
 
 @router.get("/roadmap/coming-soon-demo", include_in_schema=False)

@@ -1278,7 +1278,12 @@ async def precedent_finder_analyze(request: Request, db: Session = Depends(get_d
 
 @router.get("/live-analysis", response_class=HTMLResponse, include_in_schema=False)
 def live_analysis_page(request: Request) -> Response:
-	from .site_view import apply_demo_view_to_live_page
+	from . import browser_live
+	from .site_view import apply_demo_view_to_live_page, is_full_view
+
+	if browser_live.is_enabled() and not is_full_view():
+		# Demo view with the in-browser reader switched on: visitors get that page, which has no upload to the server.
+		return browser_live.browser_live_page()
 
 	return HTMLResponse(
 		content=apply_demo_view_to_live_page(resource_limits.apply_upload_limit_label(live_analysis_page_html())),

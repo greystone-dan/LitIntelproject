@@ -232,7 +232,9 @@ def test_new_routes_are_load_shed_in_the_live_analysis_bucket_and_closed_in_the_
 	assert load_shedding.classify_route("/live-analysis/lookup", "POST")[1] == "live_analysis"
 	assert load_shedding.classify_route("/live-analysis/pinpoints", "POST")[1] == "live_analysis"
 	for path in ("/live-analysis/private", "/live-analysis/private/assets/private.js", "/live-analysis/private/py/manifest.json", "/live-analysis/lookup", "/live-analysis/pinpoints"):
-		assert site_view.is_demo_closed(path), path  # a demo visitor gets 404: this page is for the owner and Claude sessions
+		assert not site_view.is_demo_closed(path), path  # open to the demo; each route still answers 404 unless ILIT_BROWSER_LIVE=1
+	for path in ("/live-analysis/analyze", "/live-analysis/resolve", "/live-analysis/issue-matches"):
+		assert site_view.is_demo_closed(path), path  # the routes that read a whole document on the server stay closed
 	assert site_view.claude_may("POST", "/live-analysis/lookup") and site_view.claude_may("POST", "/live-analysis/pinpoints")
 
 

@@ -434,3 +434,28 @@ def test_server_path_diagram_is_not_added_to_the_in_browser_page(monkeypatch):
     assert 'id="laPath"' in site_view.apply_demo_view_to_live_page(server_page)
     out = site_view.apply_demo_view_to_live_page(private_page)
     assert 'id="laPathPrivate"' in out and 'id="laPath"' not in out
+
+
+def test_demo_live_reader_is_the_in_browser_page_when_switched_on(demo, monkeypatch):
+    monkeypatch.setenv("ILIT_BROWSER_LIVE", "1")
+    page = demo.get("/live-analysis")
+    assert page.status_code == 200
+    html = page.text
+    assert "window.ilitPrivateRead" in html and 'id="laPathPrivate"' in html and 'id="laPath"' not in html
+    assert "Demonstration only. Not to be used for work yet." in html
+    # no path that sends the document to the server
+    for upload in ("'/live-analysis/reader'", "'/live-analysis/reader-text'", "/live-analysis/analyze", "/live-analysis/resolve", "/live-analysis/issue-matches"):
+        assert upload not in html, upload
+    assert demo.get("/live-analysis/private/assets/private.js").status_code == 200
+    assert demo.post("/live-analysis/analyze", files={"file": ("a.txt", b"x")}).status_code == 404
+    assert demo.post("/live-analysis/reader-text", json={"text": "x"}).status_code == 404
+    assert demo.post("/live-analysis/reader", files={"file": ("a.txt", b"x")}).status_code == 404
+
+
+def test_demo_live_reader_stays_the_server_page_when_switched_off(demo, monkeypatch):
+    monkeypatch.delenv("ILIT_BROWSER_LIVE", raising=False)
+    html = demo.get("/live-analysis").text
+    assert 'id="laPath"' in html and 'id="laPathPrivate"' not in html and "ilitPrivateRead" not in html
+    assert demo.get("/live-analysis/private").status_code == 404
+    assert not site_view.is_demo_closed("/live-analysis/reader-text")  # today's server reader stays open to the demo
+    assert demo.post("/live-analysis/lookup", json={"cases": [], "statutes": []}).status_code == 404

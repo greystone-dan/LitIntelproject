@@ -37,7 +37,7 @@ _DEMO_CLOSED = re.compile(
     r"^(?:"
     r"/workbench(?:/.*)?"
     r"|/docs(?:/.*)?|/redoc(?:/.*)?|/openapi\.json"
-    r"|/live-analysis/(?:analyze|resolve|issue-matches|lookup|pinpoints)|/live-analysis/private(?:/.*)?|/memo-citation-check|/api/deidentify(?:/.*)?|/api/reidentify|/deidentify|/precedent-finder"
+    r"|/live-analysis/(?:analyze|resolve|issue-matches)|/memo-citation-check|/api/deidentify(?:/.*)?|/api/reidentify|/deidentify|/precedent-finder"
     r"|/research|/citation-map|/discussion-units-sandbox(?:/.*)?|/citation-pass|/statutes"
     r"|/api/fc-activity/(?:judges|counsel|case|flow)|/api/fc-history|/fc-history"
     r"|/ingest(?:/.*)?|/citation-metrics/recompute|/a2aj(?:/.*)?"
@@ -144,7 +144,12 @@ def read_view_cookie(value: str | None, now: int | None = None) -> str | None:
     return role if 0 <= age <= _lifetime() else None
 
 
+_SERVER_READER_PATHS = frozenset({"/live-analysis/reader", "/live-analysis/reader-text"})
+
+
 def is_demo_closed(path: str) -> bool:
+    if os.getenv("ILIT_BROWSER_LIVE") == "1" and path.rstrip("/") in _SERVER_READER_PATHS:
+        return True  # the in-browser reader replaces the server one in the demo: no route takes a document
     return bool(_DEMO_CLOSED.match(path))
 
 

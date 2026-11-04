@@ -39,7 +39,7 @@ _DEMO_CLOSED = re.compile(
     r"|/docs(?:/.*)?|/redoc(?:/.*)?|/openapi\.json"
     r"|/live-analysis/(?:analyze|resolve|issue-matches)|/memo-citation-check|/api/deidentify(?:/.*)?|/api/reidentify|/deidentify|/precedent-finder"
     r"|/research|/citation-map|/discussion-units-sandbox(?:/.*)?|/citation-pass|/statutes"
-    r"|/api/fc-activity/(?:judges|counsel|case)|/api/fc-history|/fc-history"
+    r"|/api/fc-activity/(?:judges|counsel|case|flow)|/api/fc-history|/fc-history"
     r"|/ingest(?:/.*)?|/citation-metrics/recompute|/a2aj(?:/.*)?"
     r"|/saved-searches(?:/.*)?|/saved-searches-ui"
     r")/?$"

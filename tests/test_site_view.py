@@ -23,7 +23,7 @@ CLOSED_GET = [
     "/workbench", "/workbench/api/me", "/workbench/api/pins", "/docs", "/redoc", "/openapi.json",
     "/memo-citation-check", "/deidentify", "/research", "/citation-map", "/statutes",
     "/discussion-units-sandbox", "/citation-pass",
-    "/api/fc-activity/judges", "/api/fc-activity/counsel", "/api/fc-activity/case?imm=IMM-1-20", "/api/fc-history", "/fc-history",
+    "/api/fc-activity/judges", "/api/fc-activity/counsel", "/api/fc-activity/flow", "/api/fc-activity/case?imm=IMM-1-20", "/api/fc-history", "/fc-history",
     "/api/fc-activity/dashboard?judge=Smith", "/api/fc-activity/dashboard?counsel=Jones", "/api/fc-activity/motions?judge=x",
     "/api/judge-profiles", "/judges", "/saved-searches-ui", "/api/citation-intelligence/35874/judges",
 ]
@@ -333,9 +333,9 @@ def test_coming_soon_tab_has_four_subtabs_and_preview_badges(demo):
 
 
 def test_fc_activity_opens_without_judge_or_counsel_data(demo):
-    for path in ("timeline", "breakdowns", "flow", "analytics", "insights", "motions", "dashboard"):
+    for path in ("timeline", "breakdowns", "analytics", "insights", "motions", "dashboard"):
         assert not is_demo_closed(f"/api/fc-activity/{path}"), path
-    for path in ("judges", "counsel", "case"):
+    for path in ("judges", "counsel", "case", "flow"):  # flow scans every classified file (about 30 s); nothing on the site calls it
         assert is_demo_closed(f"/api/fc-activity/{path}"), path
     for path in ("dashboard", "timeline", "analytics", "insights"):
         for param in ("judge", "counsel"):

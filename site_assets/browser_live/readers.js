@@ -75,7 +75,7 @@ export async function paragraphsFromPdf(file) {
   const pdfjs = await import(base + 'pdf.min.mjs');
   pdfjs.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs';
   const data = new Uint8Array(await file.arrayBuffer());
-  const pdf = await pdfjs.getDocument({ data, isEvalSupported: false, disableAutoFetch: true, disableStream: true, useSystemFonts: false }).promise;
+  const pdf = await pdfjs.getDocument({ data, isEvalSupported: false, standardFontDataUrl: base + 'standard_fonts/', disableAutoFetch: true, disableStream: true, useSystemFonts: false }).promise;
   const pages = [];
   for (let i = 1; i <= Math.min(pdf.numPages, 500); i++) {
     const content = await (await pdf.getPage(i)).getTextContent();

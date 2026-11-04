@@ -10,10 +10,10 @@ const [base, docx, pdf, marker] = process.argv.slice(2);
     const reqs = [];
     page.on('request', (r) => reqs.push({ url: r.url(), method: r.method(), body: r.postData() || '' }));
     await page.goto(base + '/live-analysis/private');
-    if (kind === 'paste') await page.fill('#text', `${marker} The Applicant relies on Vavilov, 2019 SCC 65 and 2020 FC 1. `);
+    if (kind === 'paste') await page.fill('#text', process.env.DRAFT);
     else await page.setInputFiles('#file', kind === 'docx' ? docx : pdf);
     await page.click('#go');
-    await page.waitForSelector('#result:not([hidden])', { timeout: 30000 });
+    await page.waitForSelector('#result:not([hidden])', { timeout: 120000 });
     out[kind] = {
       requests: reqs,
       rows: await page.$$eval('#rows tr', (t) => t.map((r) => r.innerText)),

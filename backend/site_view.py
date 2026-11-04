@@ -148,12 +148,21 @@ def claude_may(method: str, path: str) -> bool:
     return method == "POST" and path.rstrip("/") in CLAUDE_READ_ONLY_POSTS
 
 
+# Small "Dev" link in the corner of the demo, for visitors who are not signed in. No script.
+_DEV_LINK = (
+    '<a id="devLink" href="/signin" rel="nofollow" style="position:fixed;top:6px;right:10px;z-index:50;'
+    'font:12px system-ui,sans-serif;color:#5f6662;text-decoration:none;opacity:.7">Dev</a>'
+)
+
+
 def apply_demo_view_to_page(html: str) -> str:
     """Hide the main intelligence tabs and the Workbench and FC links in the Data Explorer page for the demo view."""
     if is_full_view():
         return html
     html = re.sub(r'<button[^>]*data-tab="(?:citation-intelligence|fc-history)"[^>]*>.*?</button>', "", html, flags=re.S)
-    return html.replace("</head>", _DEMO_PAGE_HEAD + "</head>", 1)
+    html = html.replace("</head>", _DEMO_PAGE_HEAD + "</head>", 1)
+    at = html.rfind("</body>")
+    return html if at < 0 else html[:at] + _DEV_LINK + html[at:]
 
 
 def _cookie_from_scope(scope) -> str | None:

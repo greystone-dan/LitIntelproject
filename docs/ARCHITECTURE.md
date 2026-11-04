@@ -343,6 +343,7 @@ test checks that these paths continue to exist.
 | `backend/paragraph_markers.py` | Shared recognition of paragraph markers that the line-start pattern ``[n] text`` misses |
 | `backend/paragraph_search.py` | Plain-language search over the paragraph keyword index (table paragraph_search); no model or AI call |
 | `backend/paragraph_similarity.py` | Bounded paragraph matching using stored evidence |
+| `backend/pin_login.py` | On-site sign-in for the full view: ``/signin`` (a PIN for the owner) and ``/signin/token`` (a long token for Claude) |
 | `backend/position_holder.py` | Deterministic "whose position is this paragraph reporting" rules (applicant, respondent, earlier decision maker, court, authority, witness); no model |
 | `backend/position_tags.py` | Whose-position tags for the reader (preview) |
 | `backend/precedent_finder.py` | Bounded V3 tag matching and resolved-authority ranking without storing propositions |

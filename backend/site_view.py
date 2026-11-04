@@ -68,7 +68,6 @@ _DEMO_PAGE_HEAD = """<style id="demoViewOff">
 </style>
 <script id="demoViewRedirect">
 window.ILIT_DEMO_VIEW=true;
-try{localStorage.setItem('ilit.reader.experimental','0')}catch(e){}
 (function(){try{var u=new URL(location.href),t=u.searchParams.get('tab');
 if(t==='citation-intelligence'||t==='fc-history'||t==='fc-analytics'||t==='judge-profile'||t==='judge-outcomes'||t==='judge'){
 ['tab','imm','judge','minister'].forEach(function(k){u.searchParams.delete(k)});history.replaceState(null,'',u.pathname+u.search+u.hash)}}catch(e){}})();

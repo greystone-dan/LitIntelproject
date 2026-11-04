@@ -296,7 +296,8 @@ def test_demo_page_has_no_experimental_intelligence_or_dev_controls(demo):
     assert not re.search(r'<button[^>]*data-group="(?:intel|dev)"', html)
     assert not re.search(r'<button[^>]*data-tab="(?:judge-profile|fc-analytics|soon-home|dev-[a-z-]+)"', html)
     assert 'class="primary-link"' not in html
-    assert "ilit.reader.experimental','0'" in html
+    assert "!window.ILIT_DEMO_VIEW&&localStorage.getItem('ilit.reader.experimental')" in html
+    assert "setItem('ilit.reader.experimental','0')}catch(e)" not in html
     assert 'data-tab="search"' in html  # basic search and the filters stay
 
 

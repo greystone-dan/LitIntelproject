@@ -205,7 +205,11 @@ class PinpointRequest(BaseModel):
 		return value
 
 
-DEMO_COURTS = ("FC", "FCA", "SCC")
+def _demo_courts() -> tuple[str, ...]:
+	# The court column holds a short code or the long name, so use the same label set as the fingerprint store.
+	from .case_fingerprint_store import COURT_LABELS
+
+	return tuple(label for labels in COURT_LABELS.values() for label in labels)
 
 
 def lookup_pinpoints(db: Session, request: PinpointRequest) -> dict[str, Any]:
@@ -223,7 +227,7 @@ def lookup_pinpoints(db: Session, request: PinpointRequest) -> dict[str, Any]:
 	pins = list(request.pins)
 	if demo:
 		ids = set(request.wanted) | {p.case_id for p in pins}
-		allowed = {row[0] for row in db.execute(select(Case.id).where(Case.id.in_(list(ids)), func.upper(Case.court).in_(DEMO_COURTS)))} if ids else set()
+		allowed = {row[0] for row in db.execute(select(Case.id).where(Case.id.in_(list(ids)), func.upper(Case.court).in_(_demo_courts())))} if ids else set()
 		pins = [p for p in pins if p.case_id in allowed]
 	else:
 		allowed = None

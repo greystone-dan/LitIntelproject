@@ -263,7 +263,7 @@ def _pinpoint_db():
 	Base.metadata.create_all(engine, tables=[Case.__table__])
 	session = Session(engine)
 	body = "Some header\nREASONS FOR JUDGMENT\n[1] First paragraph text here.\n[2] Second paragraph text.\n[3] Third paragraph.\n"
-	for cid, court in ((1, "FC"), (2, "RPD"), (3, "SCC"), (4, "RAD")):
+	for cid, court in ((1, "FC"), (2, "RPD"), (3, "SCC"), (4, "RAD"), (5, "Federal Court"), (6, "Refugee Protection Division")):
 		session.add(Case(id=cid, title=f"Case {cid}", citation=f"2020 {court} {cid}", court=court, date=date(2020, 1, 1), full_text=body))
 	session.commit()
 	return session
@@ -273,10 +273,10 @@ def test_demo_visitors_get_pinpoint_text_for_fc_fca_and_scc_only(monkeypatch):
 	from backend import site_view
 
 	db = _pinpoint_db()
-	request = browser_live.PinpointRequest(wanted={1: [1], 2: [1], 3: [2], 4: [1]}, pins=[])
+	request = browser_live.PinpointRequest(wanted={1: [1], 2: [1], 3: [2], 4: [1], 5: [1], 6: [1]}, pins=[])
 	monkeypatch.setattr(site_view, "is_full_view", lambda: False)
 	demo = browser_live.lookup_pinpoints(db, request)
-	assert {k.split(":")[0] for k in demo["texts"]} == {"1", "3"}, demo  # FC and SCC; the RPD and RAD ids get nothing
+	assert {k.split(":")[0] for k in demo["texts"]} == {"1", "3", "5"}, demo  # FC, SCC and a long-name "Federal Court" row; RPD, RAD and the long-name RPD row get nothing
 	monkeypatch.setattr(site_view, "is_full_view", lambda: True)
 	full = browser_live.lookup_pinpoints(db, request)
-	assert {k.split(":")[0] for k in full["texts"]} == {"1", "2", "3", "4"}  # the owner's view is unchanged
+	assert {k.split(":")[0] for k in full["texts"]} == {"1", "2", "3", "4", "5", "6"}  # the owner's view is unchanged

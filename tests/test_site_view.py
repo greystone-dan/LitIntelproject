@@ -206,3 +206,83 @@ def test_vary_keeps_inner_values_and_adds_cookie():
     seen.clear()
     asyncio.run(wrapped({"type": "http.response.start", "status": 200, "headers": [(b"Vary", b"cookie")]}))
     assert seen[0]["headers"] == [(b"vary", b"cookie")]
+
+
+# ---- DEV VIEW bar and sign-out ----
+def _cookie_client(role):
+    c = TestClient(app, follow_redirects=False)
+    c.cookies.set(VIEW_COOKIE, make_view_cookie(role))
+    return c
+
+
+def test_bar_added_to_html_for_cookie_holder(demo):
+    r = _cookie_client("owner").get("/data-explorer")
+    assert r.status_code == 200 and 'id="devViewBar"' in r.text and "DEV VIEW" in r.text and "owner" in r.text
+    assert 'href="/signin/logout"' in r.text and r.text.count('id="devViewBar"') == 1
+    assert int(r.headers["content-length"]) == len(r.content)
+    assert 'id="devLink"' not in r.text
+    assert "claude" in _cookie_client("claude").get("/data-explorer").text.split('id="devViewBar"')[1][:400]
+
+
+def test_no_bar_without_cookie_and_corner_link_instead(demo):
+    r = TestClient(app).get("/data-explorer")
+    assert 'id="devViewBar"' not in r.text and 'id="devLink"' in r.text
+
+
+def test_no_bar_when_switch_off(monkeypatch):
+    monkeypatch.delenv("ILIT_DEMO_VIEW", raising=False)
+    monkeypatch.setenv("ILIT_VIEW_SECRET", SECRET)
+    c = TestClient(app)
+    c.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    assert 'id="devViewBar"' not in c.get("/data-explorer").text
+
+
+def test_no_bar_on_json(demo):
+    r = _cookie_client("owner").get("/api/version")
+    assert "json" in r.headers["content-type"] and b"devViewBar" not in r.content
+
+
+def test_no_bar_on_non_get(demo):
+    r = _cookie_client("owner").post("/signin/token")
+    assert b"devViewBar" not in r.content
+
+
+def test_bar_skips_streaming_downloads_and_non_200():
+    import asyncio
+
+    from backend.site_view import SiteViewMiddleware
+
+    async def run(start_headers, chunks, status=200):
+        out = []
+
+        async def send(m):
+            out.append(m)
+
+        wrapped = SiteViewMiddleware._bar(send, "owner")
+        await wrapped({"type": "http.response.start", "status": status, "headers": start_headers})
+        for i, ch in enumerate(chunks):
+            await wrapped({"type": "http.response.body", "body": ch, "more_body": i < len(chunks) - 1})
+        return b"".join(m.get("body", b"") for m in out if m["type"] == "http.response.body")
+
+    html = [(b"content-type", b"text/html; charset=utf-8")]
+    page = b"<html><body><p>x</p></body></html>"
+    assert b"devViewBar" in asyncio.run(run(html, [page]))
+    assert asyncio.run(run(html, [page[:15], page[15:]])).count(b"devViewBar") == 1                  # chunked
+    assert asyncio.run(run(html, [b"<html><bo", b"dy>x</body>"])).count(b"devViewBar") == 1         # tag split
+    assert b"devViewBar" not in asyncio.run(run(html + [(b"content-disposition", b"attachment")], [page]))  # download
+    assert b"devViewBar" not in asyncio.run(run(html + [(b"content-encoding", b"gzip")], [page]))
+    assert b"devViewBar" not in asyncio.run(run(html, [page], status=404))
+    assert b"devViewBar" not in asyncio.run(run([(b"content-type", b"application/json")], [page]))
+
+
+def test_sign_out_clears_cookie_and_goes_to_demo(demo):
+    r = _cookie_client("owner").get("/signin/logout")
+    assert r.status_code == 303 and r.headers["location"] == "/data-explorer"
+    assert "no-store" in r.headers["cache-control"]
+    set_cookie = r.headers["set-cookie"].lower()
+    assert VIEW_COOKIE in set_cookie and ("max-age=0" in set_cookie or "1970" in set_cookie)
+
+
+def test_sign_out_is_404_when_switch_off(monkeypatch):
+    monkeypatch.delenv("ILIT_DEMO_VIEW", raising=False)
+    assert TestClient(app, follow_redirects=False).get("/signin/logout").status_code == 404

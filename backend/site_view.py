@@ -165,6 +165,25 @@ def apply_demo_view_to_page(html: str) -> str:
     return html if at < 0 else html[:at] + _DEV_LINK + html[at:]
 
 
+# Thin black bar for a signed-in visitor on every HTML page. No script. Sign out clears the cookie and returns to the demo.
+_BAR_MAX = 8 * 1024 * 1024
+_BODY_TAG = re.compile(rb"<body\b[^>]*>", re.I)
+
+
+def dev_bar_html(role: str) -> bytes:
+    return (
+        '<div id="devViewBar" style="background:#111;color:#fff;font:600 12px/1 system-ui,sans-serif;letter-spacing:.08em;'
+        'padding:6px 12px;display:flex;justify-content:space-between;align-items:center;position:relative;z-index:2147483000">'
+        f'<span>DEV VIEW \u00b7 {role}</span>'
+        '<a href="/signin/logout" rel="nofollow" style="color:#fff;font-weight:400;letter-spacing:0;text-decoration:underline">Sign out</a></div>'
+    ).encode("utf-8")
+
+
+def add_dev_bar(body: bytes, role: str) -> bytes:
+    match = _BODY_TAG.search(body)
+    return body if match is None else body[: match.end()] + dev_bar_html(role) + body[match.end():]
+
+
 def _cookie_from_scope(scope) -> str | None:
     for name, value in scope.get("headers") or []:
         if name == b"cookie":
@@ -192,9 +211,55 @@ class SiteViewMiddleware:
                 return await self._refuse(send, 404, "Not Found", private=False)
             if role == "claude" and not claude_may(method, path):
                 return await self._refuse(send, 403, "This session may read but not change the site.", private=True)
-            return await self.app(scope, receive, self._vary(send, private=role is not None))
+            send = self._vary(send, private=role is not None)
+            if role is not None and method == "GET":
+                send = self._bar(send, role)
+            return await self.app(scope, receive, send)
         finally:
             _role.reset(token)
+
+    @staticmethod
+    def _bar(send, role: str):
+        """Add the DEV VIEW bar to a 200 text/html response that is uncompressed and not a download. The body is held until
+        complete (the site has no streaming HTML), up to _BAR_MAX; anything larger passes through untouched."""
+        held: list = []
+        chunks: list[bytes] = []
+
+        async def wrapped(message):
+            if message["type"] == "http.response.start" and not held:
+                headers = {n.lower(): v for n, v in message.get("headers") or []}
+                ctype = headers.get(b"content-type", b"").lower()
+                eligible = (
+                    message.get("status") == 200
+                    and ctype.startswith(b"text/html")
+                    and b"content-encoding" not in headers
+                    and b"content-disposition" not in headers
+                )
+                if eligible:
+                    held.append(message)
+                    return
+                await send(message)
+                return
+            if held and message["type"] == "http.response.body":
+                chunks.append(message.get("body", b""))
+                if sum(map(len, chunks)) > _BAR_MAX:                           # too big: send what we hold, untouched
+                    await send(held.pop())
+                    for ch in chunks[:-1]:
+                        await send({"type": "http.response.body", "body": ch, "more_body": True})
+                    await send({**message, "body": chunks[-1]})
+                    chunks.clear()
+                    return
+                if message.get("more_body"):
+                    return
+                start, body = held.pop(), add_dev_bar(b"".join(chunks), role)
+                headers = [(n, v) for n, v in start.get("headers") or [] if n.lower() != b"content-length"]
+                headers.append((b"content-length", str(len(body)).encode()))
+                await send({**start, "headers": headers})
+                await send({"type": "http.response.body", "body": body})
+                return
+            await send(message)
+
+        return wrapped
 
     @staticmethod
     def _vary(send, private: bool):

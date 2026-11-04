@@ -1278,7 +1278,9 @@ async def precedent_finder_analyze(request: Request, db: Session = Depends(get_d
 
 @router.get("/live-analysis", response_class=HTMLResponse, include_in_schema=False)
 def live_analysis_page(request: Request) -> Response:
-	return HTMLResponse(content=live_analysis_page_html(), status_code=status.HTTP_200_OK)
+	from .site_view import apply_demo_view_to_live_page
+
+	return HTMLResponse(content=apply_demo_view_to_live_page(live_analysis_page_html()), status_code=status.HTTP_200_OK)
 
 
 @router.post("/live-analysis/analyze", response_model=LiveAnalysisResponse)

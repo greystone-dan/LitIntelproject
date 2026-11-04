@@ -21,7 +21,7 @@ SECRET = "x" * 40
 # Every route the demo view must close for a visitor with no cookie.
 CLOSED_GET = [
     "/workbench", "/workbench/api/me", "/workbench/api/pins", "/docs", "/redoc", "/openapi.json",
-    "/live-analysis", "/memo-citation-check", "/deidentify", "/research", "/citation-map", "/statutes",
+    "/memo-citation-check", "/deidentify", "/research", "/citation-map", "/statutes",
     "/discussion-units-sandbox", "/citation-pass",
     "/api/fc-activity/timeline", "/api/fc-activity/breakdowns", "/api/fc-activity/flow", "/api/fc-activity/analytics",
     "/api/fc-activity/insights", "/api/fc-activity/judges", "/api/fc-activity/counsel", "/api/fc-activity/motions",
@@ -29,7 +29,7 @@ CLOSED_GET = [
     "/api/judge-profiles", "/judges", "/saved-searches-ui", "/api/citation-intelligence/35874/judges",
 ]
 CLOSED_POST = [
-    "/live-analysis/analyze", "/live-analysis/reader", "/memo-citation-check", "/ingest", "/ingest/merge",
+    "/live-analysis/issue-matches", "/memo-citation-check", "/ingest", "/ingest/merge",
     "/citation-metrics/recompute", "/a2aj/citation-network/convert", "/workbench/api/signin", "/workbench/api/pins",
     "/saved-searches",
 ]
@@ -295,7 +295,7 @@ def test_demo_page_has_no_experimental_intelligence_or_dev_controls(demo):
     assert 'id="siteExperimentalToggle"' not in html and 'id="readerExperimentalToggle"' not in html
     assert not re.search(r'<button[^>]*data-group="(?:intel|dev)"', html)
     assert not re.search(r'<button[^>]*data-tab="(?:judge-profile|fc-analytics|soon-home|dev-[a-z-]+)"', html)
-    assert 'class="primary-link"' not in html
+    assert not re.search(r'<a[^>]*class="primary-link"[^>]*href="/workbench"', html)
     assert "!window.ILIT_DEMO_VIEW&&localStorage.getItem('ilit.reader.experimental')" in html
     assert "setItem('ilit.reader.experimental','0')}catch(e)" not in html
     assert 'data-tab="search"' in html  # basic search and the filters stay
@@ -306,3 +306,32 @@ def test_owner_page_keeps_experimental_and_intelligence_controls(demo):
     html = demo.get("/data-explorer").text
     assert 'id="siteExperimentalToggle"' in html
     assert 'data-group="intel"' in html and 'data-group="dev"' in html
+
+
+def test_live_analysis_is_the_third_demo_tab_with_the_banner(demo):
+    explorer = demo.get("/data-explorer").text
+    assert 'href="/live-analysis">Live Analysis (demo)</a>' in explorer
+    page = demo.get("/live-analysis")
+    assert page.status_code == 200 and page.headers["vary"] == "Cookie"
+    html = page.text
+    assert "Demonstration only. Not to be used for work yet." in html
+    assert "not sent to any AI or third party" in html
+    bar = html[html.index('<header class="topbar">'): html.index("</header>")]
+    assert "Statistics" not in bar and "Workbench" not in bar and ">Lab<" not in bar
+    assert "Home" in bar and "Research" in bar and "Live Analysis (demo)" in bar
+    assert 'id="siteExperimentalToggle"' not in html
+    assert "#laPinAll" in html and 'id="devLink"' in html
+
+
+def test_live_analysis_routes_that_read_only_are_open_and_writers_stay_closed(demo):
+    assert not is_demo_closed("/live-analysis")
+    for path in ("/live-analysis/analyze", "/live-analysis/resolve", "/live-analysis/reader", "/live-analysis/reader-text"):
+        assert not is_demo_closed(path), path
+    assert is_demo_closed("/live-analysis/issue-matches")
+    assert demo.post("/live-analysis/issue-matches").status_code == 404
+
+
+def test_owner_sees_the_normal_live_analysis_page(demo):
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    html = demo.get("/live-analysis").text
+    assert "demoLiveBanner" not in html and "Intelligence / Statistics" in html

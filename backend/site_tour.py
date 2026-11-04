@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -20,7 +21,12 @@ _PAGES = Path(__file__).resolve().parent / "pages"
 def tour_steps() -> dict:
     from .judge_feature import filter_tour_data
 
-    return filter_tour_data(json.loads((_PAGES / "site_tour_steps.json").read_text(encoding="utf-8")))
+    data = filter_tour_data(json.loads((_PAGES / "site_tour_steps.json").read_text(encoding="utf-8")))
+    if os.getenv("ILIT_BROWSER_LIVE") == "1":
+        # The in-browser reader does not use the server reader, and the demo closes that route: drop its warm-up request.
+        data = dict(data)
+        data["warm"] = [w for w in data.get("warm", []) if not (isinstance(w, dict) and str(w.get("post", "")).startswith("/live-analysis/reader"))]
+    return data
 
 
 def is_tour_sample(text: str) -> bool:

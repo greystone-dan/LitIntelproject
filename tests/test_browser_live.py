@@ -232,7 +232,9 @@ def test_new_routes_are_load_shed_in_the_live_analysis_bucket_and_closed_in_the_
 	assert load_shedding.classify_route("/live-analysis/lookup", "POST")[1] == "live_analysis"
 	assert load_shedding.classify_route("/live-analysis/pinpoints", "POST")[1] == "live_analysis"
 	for path in ("/live-analysis/private", "/live-analysis/private/assets/private.js", "/live-analysis/private/py/manifest.json", "/live-analysis/lookup", "/live-analysis/pinpoints"):
-		assert site_view.is_demo_closed(path), path  # a demo visitor gets 404: this page is for the owner and Claude sessions
+		assert not site_view.is_demo_closed(path), path  # open to the demo; each route still answers 404 unless ILIT_BROWSER_LIVE=1
+	for path in ("/live-analysis/analyze", "/live-analysis/resolve", "/live-analysis/issue-matches"):
+		assert site_view.is_demo_closed(path), path  # the routes that read a whole document on the server stay closed
 	assert site_view.claude_may("POST", "/live-analysis/lookup") and site_view.claude_may("POST", "/live-analysis/pinpoints")
 
 
@@ -240,3 +242,41 @@ def test_browser_reader_stops_very_long_documents_with_a_clear_message():
 	js = Path(browser_live._ROOT, "private.js").read_text()
 	assert "MAX_CHARS = 500000" in js and "too long for the in-browser reader" in js and "Nothing was sent" in js
 	assert "50 * 1024 * 1024" in Path(browser_live._ROOT, "readers.js").read_text()
+
+
+def _pinpoint_db():
+	from pgvector.sqlalchemy import Vector
+	from sqlalchemy import create_engine
+	from sqlalchemy.ext.compiler import compiles
+	from sqlalchemy.orm import Session
+	from sqlalchemy.pool import StaticPool
+
+	from datetime import date
+
+	from backend.database import Base, Case
+
+	@compiles(Vector, "sqlite")
+	def _vec(_type, _compiler, **_kw):
+		return "JSON"
+
+	engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+	Base.metadata.create_all(engine, tables=[Case.__table__])
+	session = Session(engine)
+	body = "Some header\nREASONS FOR JUDGMENT\n[1] First paragraph text here.\n[2] Second paragraph text.\n[3] Third paragraph.\n"
+	for cid, court in ((1, "FC"), (2, "RPD"), (3, "SCC"), (4, "RAD"), (5, "Federal Court"), (6, "Refugee Protection Division")):
+		session.add(Case(id=cid, title=f"Case {cid}", citation=f"2020 {court} {cid}", court=court, date=date(2020, 1, 1), full_text=body))
+	session.commit()
+	return session
+
+
+def test_demo_visitors_get_pinpoint_text_for_fc_fca_and_scc_only(monkeypatch):
+	from backend import site_view
+
+	db = _pinpoint_db()
+	request = browser_live.PinpointRequest(wanted={1: [1], 2: [1], 3: [2], 4: [1], 5: [1], 6: [1]}, pins=[])
+	monkeypatch.setattr(site_view, "is_full_view", lambda: False)
+	demo = browser_live.lookup_pinpoints(db, request)
+	assert {k.split(":")[0] for k in demo["texts"]} == {"1", "3", "5"}, demo  # FC, SCC and a long-name "Federal Court" row; RPD, RAD and the long-name RPD row get nothing
+	monkeypatch.setattr(site_view, "is_full_view", lambda: True)
+	full = browser_live.lookup_pinpoints(db, request)
+	assert {k.split(":")[0] for k in full["texts"]} == {"1", "2", "3", "4", "5", "6"}  # the owner's view is unchanged

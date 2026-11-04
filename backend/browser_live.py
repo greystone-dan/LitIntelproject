@@ -205,24 +205,44 @@ class PinpointRequest(BaseModel):
 		return value
 
 
+def _demo_courts() -> tuple[str, ...]:
+	# The court column holds a short code or the long name, so use the same label set as the fingerprint store.
+	from .case_fingerprint_store import COURT_LABELS
+
+	return tuple(label for labels in COURT_LABELS.values() for label in labels)
+
+
 def lookup_pinpoints(db: Session, request: PinpointRequest) -> dict[str, Any]:
 	"""Stored text of the cited paragraphs and the cited-by counts, as ``_attach_pinpoint_text`` reads them for the standard page."""
 	from .live_reader import bracket_paragraph
 	from .paragraph_cited_by_db import load_pinpoint_cited_by
 	from .reader_service import paragraph_text_from_decision
 
+	from sqlalchemy import func
+
+	from .site_view import is_full_view
+
 	texts: dict[str, str] = {}
+	demo = not is_full_view()  # an anonymous demo visitor gets paragraph text and counts for FC, FCA and SCC cases only
+	pins = list(request.pins)
+	if demo:
+		ids = set(request.wanted) | {p.case_id for p in pins}
+		allowed = {row[0] for row in db.execute(select(Case.id).where(Case.id.in_(list(ids)), func.upper(Case.court).in_(_demo_courts())))} if ids else set()
+		pins = [p for p in pins if p.case_id in allowed]
+	else:
+		allowed = None
 	if request.wanted:
-		for case_id, full_text in db.execute(select(Case.id, Case.full_text).where(Case.id.in_(list(request.wanted)))):
+		wanted_ids = [c for c in request.wanted if allowed is None or c in allowed]
+		for case_id, full_text in db.execute(select(Case.id, Case.full_text).where(Case.id.in_(wanted_ids))) if wanted_ids else []:
 			for paragraph in request.wanted[case_id]:
 				text = paragraph_text_from_decision(full_text, paragraph)
 				if text:
 					texts[f"{case_id}:{paragraph}"] = bracket_paragraph(text, paragraph)
 	cited_by: list[dict[str, Any]] = []
-	if request.pins:
+	if pins:
 		try:
 			with db.begin_nested():
-				found = load_pinpoint_cited_by(db, {(p.case_id, tuple(p.paragraphs)) for p in request.pins})
+				found = load_pinpoint_cited_by(db, {(p.case_id, tuple(p.paragraphs)) for p in pins})
 		except Exception:  # noqa: BLE001 - optional stored data; a missing table must not break the page
 			found = {}
 		cited_by = [{"case_id": case_id, "paragraphs": list(paragraphs), "value": value} for (case_id, paragraphs), value in found.items()]

@@ -37,7 +37,7 @@ _DEMO_CLOSED = re.compile(
     r"^(?:"
     r"/workbench(?:/.*)?"
     r"|/docs(?:/.*)?|/redoc(?:/.*)?|/openapi\.json"
-    r"|/live-analysis/issue-matches|/memo-citation-check|/api/deidentify(?:/.*)?|/api/reidentify|/deidentify|/precedent-finder"
+    r"|/live-analysis/(?:analyze|resolve|issue-matches)|/memo-citation-check|/api/deidentify(?:/.*)?|/api/reidentify|/deidentify|/precedent-finder"
     r"|/research|/citation-map|/discussion-units-sandbox(?:/.*)?|/citation-pass|/statutes"
     r"|/api/fc-activity(?:/.*)?|/api/fc-history|/fc-history"
     r"|/ingest(?:/.*)?|/citation-metrics/recompute|/a2aj(?:/.*)?"

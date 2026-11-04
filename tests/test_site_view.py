@@ -29,7 +29,7 @@ CLOSED_GET = [
     "/api/judge-profiles", "/judges", "/saved-searches-ui", "/api/citation-intelligence/35874/judges",
 ]
 CLOSED_POST = [
-    "/live-analysis/issue-matches", "/memo-citation-check", "/ingest", "/ingest/merge",
+    "/live-analysis/analyze", "/live-analysis/resolve", "/live-analysis/issue-matches", "/memo-citation-check", "/ingest", "/ingest/merge",
     "/citation-metrics/recompute", "/a2aj/citation-network/convert", "/workbench/api/signin", "/workbench/api/pins",
     "/saved-searches",
 ]
@@ -325,10 +325,11 @@ def test_live_analysis_is_the_third_demo_tab_with_the_banner(demo):
 
 def test_live_analysis_routes_that_read_only_are_open_and_writers_stay_closed(demo):
     assert not is_demo_closed("/live-analysis")
-    for path in ("/live-analysis/analyze", "/live-analysis/resolve", "/live-analysis/reader", "/live-analysis/reader-text"):
+    for path in ("/live-analysis/reader", "/live-analysis/reader-text"):
         assert not is_demo_closed(path), path
-    assert is_demo_closed("/live-analysis/issue-matches")
-    assert demo.post("/live-analysis/issue-matches").status_code == 404
+    for path in ("/live-analysis/analyze", "/live-analysis/resolve", "/live-analysis/issue-matches"):
+        assert is_demo_closed(path), path
+        assert demo.post(path).status_code == 404, path
 
 
 def test_owner_sees_the_normal_live_analysis_page(demo):

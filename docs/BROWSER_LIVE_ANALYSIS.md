@@ -35,7 +35,7 @@ No draft text, file name, positions or tags. The server accepts any short string
 ## Limits and not done
 - Known limit: the extractor can take a capitalised word right before a party name as part of the name ("Clientname Smith v. Canada"), and that word would be sent. Words before a lowercase word are dropped. This cannot be fixed by a rule without losing real names; the skeleton is shown to the user after each run for that reason.
 - Not in the browser: experimental paragraph-role labels; the decided-issue search (sends text, so off here).
-- Long documents: reading time grows faster than length (about 12 s for 120,000 characters and over 3 minutes for 1,000,000 in one test run), so the page stops above 500,000 characters. Files up to 50 MB are accepted.
+- Long documents: reading time grows faster than length (about 12 s for 120,000 characters and over 3 minutes for 1,000,000 in one test run, before the citation finder was sped up on 2026-11-04), so the page still stops above 500,000 characters until the new speed is measured in the browser. Files up to 50 MB are accepted.
 - First run downloads about 15 MB (Python runtime) and takes a few seconds; a 122,000-character memo took about 4 s in Node.
 - DOCX: tables are read too (the server's python-docx skips them). PDF: scanned PDFs are not read; line breaks can split a citation (same as on the server).
 - A reference list is itself information (which cases a memo relies on); it travels over the site's normal HTTPS connection, through Cloudflare like every other request.

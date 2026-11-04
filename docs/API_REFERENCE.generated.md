@@ -3177,6 +3177,16 @@ Handler: `backend.pin_login.signin_submit`
 
 - Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
 
+### `GET /signin/logout`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.pin_login.signin_logout`
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
 ### `POST /signin/token`
 
 **Hidden from OpenAPI.**

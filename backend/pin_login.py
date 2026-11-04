@@ -23,10 +23,12 @@ import hmac
 import ipaddress
 import logging
 import os
+import threading
 import time
 from datetime import date
 
 from fastapi import APIRouter, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from .site_view import VIEW_COOKIE, demo_view_on, make_view_cookie
@@ -39,6 +41,7 @@ PIN_LIMIT = 10          # wrong PINs per address per window
 TOKEN_LIMIT = 10        # wrong tokens per address per window (separate counters)
 FAIL_TEXT = "Could not sign in."
 _fails: dict[str, dict[str, list[float]]] = {"pin": {}, "token": {}}
+_HASHING = threading.Semaphore(2)   # at most two PIN hashes at once, so a flood cannot stall the site
 _daily = {"day": "", "pin": 0, "token": 0}
 
 # Used when the PIN setting is missing, so the work done is the same either way.
@@ -70,6 +73,8 @@ def client_key(request: Request) -> str:
         if ipaddress.ip_address(peer).is_loopback:
             raw = request.headers.get("cf-connecting-ip", peer).strip()
         addr = ipaddress.ip_address(raw)
+        if addr.version == 6 and addr.ipv4_mapped:
+            return str(addr.ipv4_mapped)
         if addr.version == 6:                                     # a whole /64 is one visitor
             return str(ipaddress.ip_network(f"{addr}/64", strict=False))
         return str(addr)
@@ -80,7 +85,10 @@ def client_key(request: Request) -> str:
 def _blocked(kind: str, key: str, limit: int) -> bool:
     now = time.time()
     recent = [t for t in _fails[kind].get(key, []) if now - t < WINDOW]
-    _fails[kind][key] = recent
+    if recent:
+        _fails[kind][key] = recent
+    else:
+        _fails[kind].pop(key, None)                               # do not remember every address that ever posted
     return len(recent) >= limit
 
 
@@ -124,6 +132,16 @@ def _signed_in(role: str, to: str | None) -> RedirectResponse | JSONResponse:
     return response
 
 
+def _verify(pin: str, stored: str) -> tuple[bool, bool]:
+    """Run the hash off the event loop, at most two at a time. Returns (busy, ok)."""
+    if not _HASHING.acquire(blocking=False):
+        return True, False
+    try:
+        return False, check_pin(pin, stored or _DUMMY) and bool(stored) and bool(pin)
+    finally:
+        _HASHING.release()
+
+
 @router.get("/signin", include_in_schema=False)
 def signin_form():
     return _page() if demo_view_on() else _not_found()
@@ -141,7 +159,9 @@ async def signin_submit(request: Request):
 
     pin = (parse_qs(body).get("pin") or [""])[0].strip()
     stored = os.getenv("ILIT_DEV_PIN_HASH", "").strip()
-    ok = check_pin(pin, stored or _DUMMY) and bool(stored) and bool(pin)
+    busy, ok = await run_in_threadpool(_verify, pin, stored)
+    if busy:                                                     # too many hashes at once: plain message, not a wrong PIN
+        return _page(FAIL_TEXT)
     if not ok:
         _record_fail("pin", key)
         return _page(FAIL_TEXT)

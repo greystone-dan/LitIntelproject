@@ -18,7 +18,7 @@ from backend.pin_login import hash_pin
 
 def main() -> int:
     first = getpass.getpass("New PIN (digits, at least 4): ")
-    if not first.isdigit() or len(first) < 4:
+    if not (first.isascii() and first.isdigit()) or len(first) < 4:
         print("The PIN must be at least 4 digits.")
         return 1
     if getpass.getpass("Type it again: ") != first:

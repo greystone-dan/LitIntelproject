@@ -161,7 +161,8 @@ def apply_demo_view_to_page(html: str) -> str:
         return html
     html = re.sub(r'<button[^>]*data-tab="(?:citation-intelligence|fc-history)"[^>]*>.*?</button>', "", html, flags=re.S)
     html = html.replace("</head>", _DEMO_PAGE_HEAD + "</head>", 1)
-    return html.replace("</body>", _DEV_LINK + "</body>", 1) if "</body>" in html else html
+    at = html.rfind("</body>")
+    return html if at < 0 else html[:at] + _DEV_LINK + html[at:]
 
 
 def _cookie_from_scope(scope) -> str | None:

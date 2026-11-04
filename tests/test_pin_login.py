@@ -1,5 +1,6 @@
 import hashlib
 import logging
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -155,3 +156,42 @@ def test_corner_link_only_for_visitors_not_signed_in(client):
 def test_corner_link_absent_when_switch_off(monkeypatch):
     monkeypatch.delenv("ILIT_DEMO_VIEW", raising=False)
     assert 'id="devLink"' not in TestClient(app).get("/data-explorer").text
+
+
+def test_busy_cap_gives_plain_message_and_is_not_a_wrong_pin(client):
+    assert pin_login._HASHING.acquire(blocking=False) and pin_login._HASHING.acquire(blocking=False)
+    try:
+        r = post_pin(client, PIN)                    # right PIN, but two hashes are already running
+        assert "Could not sign in." in r.text and VIEW_COOKIE not in r.cookies
+        assert not pin_login._fails["pin"]           # not counted: nobody is locked out by a flood
+    finally:
+        pin_login._HASHING.release()
+        pin_login._HASHING.release()
+    assert read_view_cookie(post_pin(client, PIN).cookies.get(VIEW_COOKIE)) == "owner"
+
+
+def test_flood_of_bad_pins_from_many_addresses_leaves_health_answering(client, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr(pin_login, "client_key", lambda request: request.headers.get("x-test-addr", "a"))
+    monkeypatch.setenv("ILIT_DEV_PIN_HASH", hash_pin(PIN))            # real cost (n=2^15)
+
+    def bad(i):
+        return post_pin(TestClient(app, follow_redirects=False), "0000", **{"x-test-addr": f"a{i}"}).status_code
+
+    with ThreadPoolExecutor(20) as pool:
+        futures = [pool.submit(bad, i) for i in range(50)]
+        health = TestClient(app).get("/health")
+        assert health.status_code == 200
+        assert all(f.result() == 200 for f in futures)
+
+
+def test_fail_table_does_not_grow_for_old_addresses(client):
+    post_pin(client, "0000")
+    pin_login._fails["pin"]["testclient"] = [time.time() - 10_000]
+    pin_login._blocked("pin", "testclient", 10)
+    assert "testclient" not in pin_login._fails["pin"]
+
+
+def test_ipv4_mapped_ipv6_is_the_ipv4_address():
+    assert pin_login.client_key(_req("127.0.0.1", **{"cf-connecting-ip": "::ffff:203.0.113.9"})) == "203.0.113.9"

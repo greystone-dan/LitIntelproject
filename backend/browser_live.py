@@ -333,14 +333,14 @@ def browser_live_python(name: str) -> Response:
 	return FileResponse(_REPO / name, media_type="text/x-python", headers={"Cache-Control": "no-cache"})
 
 
-@router.post("/live-analysis/lookup")
+@router.post("/live-analysis/lookup", dependencies=[Depends(_require_enabled)])  # checked before the body, so a bare POST is 404 (not 422) while the flag is off
 def browser_live_lookup(body: LookupRequest, db: Session = Depends(get_db)) -> JSONResponse:
 	"""Library check for the references the browser found. Receives short strings only; nothing is stored."""
 	_require_enabled()
 	return JSONResponse(lookup_references(db, body), headers=_NO_STORE)
 
 
-@router.post("/live-analysis/pinpoints")
+@router.post("/live-analysis/pinpoints", dependencies=[Depends(_require_enabled)])
 def browser_live_pinpoints(body: PinpointRequest, db: Session = Depends(get_db)) -> JSONResponse:
 	"""Cited paragraphs of library cases the browser already knows by id. Receives numbers only; nothing is stored."""
 	_require_enabled()

@@ -462,6 +462,8 @@ def test_demo_live_reader_stays_the_server_page_when_switched_off(demo, monkeypa
     assert demo.get("/live-analysis/private").status_code == 404
     assert not site_view.is_demo_closed("/live-analysis/reader-text")  # today's server reader stays open to the demo
     assert demo.post("/live-analysis/lookup", json={"cases": [], "statutes": []}).status_code == 404
+    # a bare POST with no body is 404 as well, not a 422 that would show the route exists
+    assert demo.post("/live-analysis/lookup").status_code == 404 and demo.post("/live-analysis/pinpoints").status_code == 404
 
 
 def test_tour_warm_up_skips_the_server_reader_when_the_in_browser_reader_is_on(monkeypatch):

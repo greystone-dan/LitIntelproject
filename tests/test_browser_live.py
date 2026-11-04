@@ -234,3 +234,9 @@ def test_new_routes_are_load_shed_in_the_live_analysis_bucket_and_closed_in_the_
 	for path in ("/live-analysis/private", "/live-analysis/private/assets/private.js", "/live-analysis/private/py/manifest.json", "/live-analysis/lookup", "/live-analysis/pinpoints"):
 		assert site_view.is_demo_closed(path), path  # a demo visitor gets 404: this page is for the owner and Claude sessions
 	assert site_view.claude_may("POST", "/live-analysis/lookup") and site_view.claude_may("POST", "/live-analysis/pinpoints")
+
+
+def test_browser_reader_stops_very_long_documents_with_a_clear_message():
+	js = Path(browser_live._ROOT, "private.js").read_text()
+	assert "MAX_CHARS = 500000" in js and "too long for the in-browser reader" in js and "Nothing was sent" in js
+	assert "50 * 1024 * 1024" in Path(browser_live._ROOT, "readers.js").read_text()

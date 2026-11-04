@@ -591,7 +591,7 @@ A bounded non-XML dry run now has reviewed source snapshots for the official Jus
 `/live-analysis` is a separate, ephemeral document-reading workflow. It accepts
 `.docx` and text-based `.pdf` files, extracts text in memory, and returns source
 text plus deterministic case-citation and statute-reference rows. Upload reads
-are bounded in chunks; shared defaults are 10 MiB per upload, 100 MiB of
+are bounded in chunks; shared defaults are 50 MiB per upload, 100 MiB of
 expanded DOCX members, 2,000 DOCX archive entries, 500 PDF pages, and 5,000,000
 extracted characters. De-identification also caps pasted text at 1,000,000
 characters. `backend/resource_limits.py` owns these defaults and their
@@ -613,7 +613,7 @@ Local resolution intentionally does not call external services. Successful
 responses include the extracted source text and set `Cache-Control: no-store`
 and `Pragma: no-cache`; this is not access control. Multipart parsing can still
 spool data before route-level chunked reads begin; application limits are not
-proxy/server request-body limits. Upload or parser-cap violations return HTTP
+proxy/server request-body limits (Cloudflare Free allows about 100 MB; confirm in its Network setting). Parsing runs in a worker thread so a large file does not stall other requests. Upload or parser-cap violations return HTTP
 413 with a limit-specific explanation; invalid or unsupported documents retain
 validation errors. Memo Citation Check uses the same upload and parser limits,
 as do de-identification uploads and pasted text. Deployment-level request

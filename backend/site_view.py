@@ -329,7 +329,7 @@ def apply_demo_view_to_live_page(html: str) -> str:
     if is_full_view():
         return html
     html = re.sub(r'<header class="topbar">.*?</header>', lambda _m: _DEMO_LIVE_BAR, html, count=1, flags=re.S)
-    html = html.replace('<div class="la-privacy"', LIVE_ANALYSIS_BANNER + LIVE_PATH_DIAGRAM + '<div class="la-privacy"', 1)
+    html = html.replace('<div class="la-privacy"', LIVE_ANALYSIS_BANNER + ('' if 'id="laPathPrivate"' in html else LIVE_PATH_DIAGRAM) + '<div class="la-privacy"', 1)
     html = html.replace("</head>", '<style id="demoViewOff">#laPinAll,#laPinMsg{display:none!important}' + GREY_CSS + EMBED_CSS + '</style><script>if(window.self!==window.top)document.documentElement.classList.add("pv-embedded")</script></head>', 1)
     html = grey_closed_links(html)
     at = html.rfind("</body>")

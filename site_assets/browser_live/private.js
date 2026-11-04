@@ -3,6 +3,7 @@
    same reader payload the server would have built. */
 import { readFile, paragraphsFromText } from './readers.js';
 
+const MAX_CHARS = 500000;
 const worker = new Worker('/live-analysis/private/assets/engine-worker.js', { type: 'module' });
 let nextId = 1;
 const pending = new Map();
@@ -31,6 +32,9 @@ window.ilitPrivateRead = async (file, pasted) => {
   const isPdf = !!file && file.name.toLowerCase().endsWith('.pdf');
   const paragraphs = file ? await readFile(file) : paragraphsFromText(pasted);
   const filename = file ? file.name : 'Pasted text';
+  // Reading time grows faster than the length (about 12 s for 120,000 characters, over 3 minutes for 1,000,000 in testing), so a very long document stops here with a clear message.
+  const total = paragraphs.reduce((n, para) => n + (typeof para === 'string' ? para.length : String((para && para.text) || '').length), 0);
+  if (total > MAX_CHARS) throw new Error('This document is too long for the in-browser reader (over ' + MAX_CHARS.toLocaleString('en-CA') + ' characters). Nothing was sent.');
   const sk = await ask({ op: 'skeleton', paragraphs, filename, pages: isPdf });
   const sent = [['Cases and statutes found (POST /live-analysis/lookup)', sk]];
   let answers = { cases: [], statutes: [], lookup_error: null };

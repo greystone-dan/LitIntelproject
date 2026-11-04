@@ -70,6 +70,7 @@ def test_private_page_is_the_standard_page_reading_locally(on):
 	assert "/live-analysis/issue-matches" not in html  # the decided-issue search would send the pasted text
 	assert "Your draft&#x27;s text stays on this computer" in html or "Your draft's text stays on this computer" in html
 	assert "The names of cited cases and statutes are sent to look them up" in html
+	assert 'id="laPathPrivate"' in html and "What can still be sent" in html and "carried by Cloudflare" in html
 	standard = on.get("/live-analysis").text
 	assert "'/live-analysis/reader'" in standard  # the standard page is untouched
 	for name in OWN_FILES:

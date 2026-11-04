@@ -242,6 +242,26 @@ _PRIVACY_NOTE = (
 	'and if the draft names your own matter without a citation, those party names are sent. No AI is used. '
 	'<span class="la-private-caveat"><strong>Prototype:</strong> whether this suits protected material is for your organization\'s IT Security and privacy staff to decide. Use public or fictional documents until then.</span></div>'
 )
+_PATH_DIAGRAM = (
+	'<details class="la-path" id="laPathPrivate" open><summary>Where your document goes</summary><div class="lp-body">'
+	'<div class="lp-flow">'
+	'<div class="lp-step"><b>1. Your browser</b><small>You choose a file or paste text. It stays here.</small></div><span class="lp-arrow" aria-hidden="true">&rarr;</span>'
+	'<div class="lp-step"><b>2. Read in your browser</b><small>The text is read and checked on this computer with the same fixed rules as the standard page. The first run downloads about 15 MB of reading code from this site.</small></div><span class="lp-arrow" aria-hidden="true">&rarr;</span>'
+	'<div class="lp-step"><b>3. A short list is sent</b><small>Only the names of the cases and statutes found, then the numbers of cited paragraphs. Sent to the site\u2019s server (reached through Cloudflare).</small></div><span class="lp-arrow" aria-hidden="true">&rarr;</span>'
+	'<div class="lp-step"><b>4. Library lookup</b><small>The server answers from the public case library. The library is only read, never changed.</small></div><span class="lp-arrow" aria-hidden="true">&rarr;</span>'
+	'<div class="lp-step"><b>5. Result built here</b><small>The answers come back and your browser builds the result. The exact list sent is shown under the buttons after each run.</small></div>'
+	'</div>'
+	'<div class="lp-not"><b>What does not leave your computer</b><ul>'
+	'<li>The text of your document, its file name, its sentences and where things sit in it.</li>'
+	'<li>Nothing is saved by the site, and no AI is used. Nothing is passed on to any other service (the connection itself is carried by Cloudflare).</li>'
+	'</ul></div>'
+	'<div class="lp-not"><b>What can still be sent</b><ul>'
+	'<li>A capitalised word just before a case name can be sent with the name.</li>'
+	'<li>If the draft names your own matter without a citation, those party names are sent.</li>'
+	'</ul></div>'
+	'<p class="lp-note">Prototype. Use public or made-up documents only.</p>'
+	'</div></details>'
+)
 _ANALYZE_RE = re.compile(r"let response;\s*if\(chosen\)\{.*?open\(await response\.json\(\)\);", re.S)
 _SENT_PANEL = '<details id="laSent" class="la-sent" hidden open><summary>What was sent to the server in this run</summary><pre id="laSentBody"></pre></details>'
 
@@ -254,7 +274,7 @@ def private_page_html() -> str:
 	"""
 	html = live_analysis_page_html(issue_matches=False)
 	html = re.sub(r"<link[^>]*fonts\.g[^>]*>\n?", "", html)
-	html, n = re.subn(r'<div class="la-privacy".*?</div>', lambda _m: _PRIVACY_NOTE, html, count=1, flags=re.S)
+	html, n = re.subn(r'<div class="la-privacy".*?</div>', lambda _m: _PRIVACY_NOTE + _PATH_DIAGRAM, html, count=1, flags=re.S)
 	html, m = _ANALYZE_RE.subn("open(await window.ilitPrivateRead(chosen,text.value));", html, count=1)
 	if n != 1 or m != 1:
 		raise RuntimeError("private Live Analysis page: the standard page changed shape (privacy note or analyze step not found)")

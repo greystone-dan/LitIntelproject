@@ -1,6 +1,6 @@
 /* Reads a draft inside the browser. Every function here works on bytes already in memory; none makes a network
    request for the document. DOCX: a small zip reader plus the browser's own inflate. PDF: pdf.js, served by this site. */
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = 50 * 1024 * 1024;
 const MAX_XML = 50 * 1024 * 1024;
 
 export function paragraphsFromText(text) {
@@ -44,7 +44,7 @@ async function zipEntry(buf, wanted) {
 }
 
 export async function paragraphsFromDocx(file) {
-  if (file.size > MAX_BYTES) throw new Error('The file is over 10 MB.');
+  if (file.size > MAX_BYTES) throw new Error('The file is over 50 MB.');
   const buf = new Uint8Array(await file.arrayBuffer());
   const xmlBytes = await zipEntry(buf, 'word/document.xml');
   if (!xmlBytes) throw new Error('That file is not a Word document (no word/document.xml).');
@@ -70,7 +70,7 @@ export async function paragraphsFromDocx(file) {
 }
 
 export async function paragraphsFromPdf(file) {
-  if (file.size > MAX_BYTES) throw new Error('The file is over 10 MB.');
+  if (file.size > MAX_BYTES) throw new Error('The file is over 50 MB.');
   const base = new URL('./vendor/', import.meta.url).href;
   const pdfjs = await import(base + 'pdf.min.mjs');
   pdfjs.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs';

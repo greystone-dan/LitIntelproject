@@ -324,6 +324,7 @@ def test_coming_soon_tab_has_four_subtabs_and_preview_badges(demo):
     live = page.text
     assert "Demonstration only. Not to be used for work yet." in live
     assert "not sent to any AI or third party" in live
+    assert 'id="laPath"' in live and "Where your document goes" in live and "not sent to any AI model, and not passed on" in live
     bar = live[live.index('<header class="topbar">'): live.index("</header>")]
     assert "Statistics" not in bar and "Workbench" not in bar and ">Lab<" not in bar
     assert "Home" in bar and "Research" in bar and "Coming Soon" in bar
@@ -424,3 +425,12 @@ def test_owner_roadmap_page_keeps_its_demos_section(demo):
     demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
     html = demo.get("/roadmap/coming-soon").text
     assert 'id="s6"' in html and "coming-soon-demo" in html
+
+
+def test_server_path_diagram_is_not_added_to_the_in_browser_page(monkeypatch):
+    monkeypatch.setattr(site_view, "is_full_view", lambda: False)
+    server_page = '<header class="topbar">x</header><div class="la-privacy">n</div></head></body>'
+    private_page = server_page.replace('<div class="la-privacy"', '<div class="la-privacy"><details id="laPathPrivate"></details>', 1)
+    assert 'id="laPath"' in site_view.apply_demo_view_to_live_page(server_page)
+    out = site_view.apply_demo_view_to_live_page(private_page)
+    assert 'id="laPathPrivate"' in out and 'id="laPath"' not in out

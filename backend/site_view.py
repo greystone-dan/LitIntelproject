@@ -291,12 +291,45 @@ _DEMO_LIVE_BAR = (
 )
 
 
+LIVE_PATH_DIAGRAM = (
+    '<style id="laPathCss">'
+    '.la-path{margin:14px 0;border:1px solid #d8d5ca;border-radius:6px;background:#fffef9;color:#202522;font-size:13px;line-height:1.5}'
+    '.la-path summary{cursor:pointer;padding:10px 14px;font-weight:600;background:#f8f6ef;border-radius:6px}'
+    '.la-path[open] summary{border-bottom:1px solid #d8d5ca;border-radius:6px 6px 0 0}'
+    '.la-path .lp-body{padding:14px}'
+    '.la-path .lp-flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}'
+    '.la-path .lp-step{flex:1 1 150px;min-width:140px;border:1px solid #d8d5ca;border-radius:6px;background:#f8f6ef;padding:9px 11px}'
+    '.la-path .lp-step b{display:block;margin-bottom:2px}'
+    '.la-path .lp-step small{color:#5f6863;font-size:12px}'
+    '.la-path .lp-arrow{align-self:center;color:#5f6863}'
+    '.la-path .lp-not{margin-top:12px;padding:9px 12px;border:1px solid #d8d5ca;border-left:3px solid #8a5a00;border-radius:4px;background:#fffef9}'
+    '.la-path .lp-not ul{margin:4px 0 0 18px;padding:0}'
+    '.la-path .lp-note{margin-top:10px;color:#5f6863;font-size:12px}'
+    '@media(max-width:640px){.la-path .lp-arrow{display:none}}'
+    '</style>'
+    '<details class="la-path" id="laPath" open><summary>Where your document goes</summary><div class="lp-body">'
+    '<div class="lp-flow">'
+    '<div class="lp-step"><b>1. Your browser</b><small>You choose a file or paste text.</small></div><span class="lp-arrow" aria-hidden="true">&rarr;</span>'
+    '<div class="lp-step"><b>2. This site\u2019s server (reached through Cloudflare)</b><small>The file or text is sent over an encrypted connection to the site\u2019s own computer.</small></div><span class="lp-arrow" aria-hidden="true">&rarr;</span>'
+    '<div class="lp-step"><b>3. Read in memory</b><small>The text is pulled out and checked with fixed rules for case citations and statutes.</small></div><span class="lp-arrow" aria-hidden="true">&rarr;</span>'
+    '<div class="lp-step"><b>4. Library lookup</b><small>Citations are matched against the public case library. The library is only read, never changed.</small></div><span class="lp-arrow" aria-hidden="true">&rarr;</span>'
+    '<div class="lp-step"><b>5. Back to you</b><small>The result comes back to this page. The server then drops your document.</small></div>'
+    '</div>'
+    '<div class="lp-not"><b>What does not happen</b><ul>'
+    '<li>The document is not saved by the site and is not added to the library.</li>'
+    '<li>It is not sent to any AI model, and not passed on to any other service (the connection itself is carried by Cloudflare).</li>'
+    '</ul></div>'
+    '<p class="lp-note">This is how the Preview works today. Use public or made-up documents only.</p>'
+    '</div></details>'
+)
+
+
 def apply_demo_view_to_live_page(html: str) -> str:
     """Live Analysis for the demo view: three-tab top bar, the 'not for work yet' banner, no Workbench pin button, a Dev link."""
     if is_full_view():
         return html
     html = re.sub(r'<header class="topbar">.*?</header>', lambda _m: _DEMO_LIVE_BAR, html, count=1, flags=re.S)
-    html = html.replace('<div class="la-privacy"', LIVE_ANALYSIS_BANNER + '<div class="la-privacy"', 1)
+    html = html.replace('<div class="la-privacy"', LIVE_ANALYSIS_BANNER + ('' if 'id="laPathPrivate"' in html else LIVE_PATH_DIAGRAM) + '<div class="la-privacy"', 1)
     html = html.replace("</head>", '<style id="demoViewOff">#laPinAll,#laPinMsg{display:none!important}' + GREY_CSS + EMBED_CSS + '</style><script>if(window.self!==window.top)document.documentElement.classList.add("pv-embedded")</script></head>', 1)
     html = grey_closed_links(html)
     at = html.rfind("</body>")

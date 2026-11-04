@@ -68,6 +68,7 @@ _DEMO_PAGE_HEAD = """<style id="demoViewOff">
 </style>
 <script id="demoViewRedirect">
 window.ILIT_DEMO_VIEW=true;
+try{localStorage.setItem('ilit.reader.experimental','0')}catch(e){}
 (function(){try{var u=new URL(location.href),t=u.searchParams.get('tab');
 if(t==='citation-intelligence'||t==='fc-history'||t==='fc-analytics'||t==='judge-profile'||t==='judge-outcomes'||t==='judge'){
 ['tab','imm','judge','minister'].forEach(function(k){u.searchParams.delete(k)});history.replaceState(null,'',u.pathname+u.search+u.hash)}}catch(e){}})();
@@ -159,7 +160,14 @@ def apply_demo_view_to_page(html: str) -> str:
     """Hide the main intelligence tabs and the Workbench and FC links in the Data Explorer page for the demo view."""
     if is_full_view():
         return html
-    html = re.sub(r'<button[^>]*data-tab="(?:citation-intelligence|fc-history)"[^>]*>.*?</button>', "", html, flags=re.S)
+    html = re.sub(
+        r'<button[^>]*data-tab="(?:citation-intelligence|fc-history|judge-profile|fc-analytics|soon-home|dev-[a-z-]+)"[^>]*>.*?</button>',
+        "", html, flags=re.S,
+    )
+    # Intelligence / Statistics and Development groups, the Workbench link and every Experimental button belong to the dev side.
+    html = re.sub(r'<button[^>]*data-group="(?:intel|dev)"[^>]*>.*?</button>', "", html, flags=re.S)
+    html = re.sub(r'<button[^>]*id="(?:siteExperimentalToggle|readerExperimentalToggle)"[^>]*>.*?</button>', "", html, flags=re.S)
+    html = re.sub(r'<a[^>]*class="primary-link"[^>]*href="/workbench"[^>]*>.*?</a>', "", html, flags=re.S)
     html = html.replace("</head>", _DEMO_PAGE_HEAD + "</head>", 1)
     at = html.rfind("</body>")
     return html if at < 0 else html[:at] + _DEV_LINK + html[at:]

@@ -1,0 +1,402 @@
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend import site_view
+from backend.judge_feature import hide_judge_profiles_in_page, judge_profiles_enabled
+from backend.main import app
+from backend.site_view import (
+    CLAUDE_READ_ONLY_POSTS,
+    VIEW_COOKIE,
+    apply_demo_view_to_page,
+    claude_may,
+    is_demo_closed,
+    make_view_cookie,
+    read_view_cookie,
+)
+
+SECRET = "x" * 40
+
+# Every route the demo view must close for a visitor with no cookie.
+CLOSED_GET = [
+    "/workbench", "/workbench/api/me", "/workbench/api/pins", "/docs", "/redoc", "/openapi.json",
+    "/memo-citation-check", "/deidentify", "/research", "/citation-map", "/statutes",
+    "/discussion-units-sandbox", "/citation-pass",
+    "/api/fc-activity/judges", "/api/fc-activity/counsel", "/api/fc-activity/flow", "/api/fc-activity/case?imm=IMM-1-20", "/api/fc-history", "/fc-history",
+    "/api/fc-activity/dashboard?judge=Smith", "/api/fc-activity/dashboard?counsel=Jones", "/api/fc-activity/motions?judge=x",
+    "/api/judge-profiles", "/judges", "/saved-searches-ui", "/api/citation-intelligence/35874/judges",
+]
+CLOSED_POST = [
+    "/live-analysis/analyze", "/live-analysis/resolve", "/live-analysis/issue-matches", "/memo-citation-check", "/ingest", "/ingest/merge",
+    "/citation-metrics/recompute", "/a2aj/citation-network/convert", "/workbench/api/signin", "/workbench/api/pins",
+    "/saved-searches",
+]
+
+
+@pytest.fixture
+def demo(monkeypatch):
+    monkeypatch.setenv("ILIT_DEMO_VIEW", "1")
+    monkeypatch.setenv("ILIT_VIEW_SECRET", SECRET)
+    monkeypatch.delenv("ILIT_JUDGE_PROFILES", raising=False)
+    return TestClient(app, follow_redirects=False)
+
+
+def test_default_is_unchanged_without_the_switch(monkeypatch):
+    monkeypatch.delenv("ILIT_DEMO_VIEW", raising=False)
+    client = TestClient(app, follow_redirects=False)
+    assert client.get("/docs").status_code == 200
+    assert client.get("/workbench/api/me").status_code != 404
+    assert site_view.is_full_view()
+    assert 'id="demoViewOff"' not in apply_demo_view_to_page("<html><head></head></html>")
+
+
+@pytest.mark.parametrize("path", CLOSED_GET)
+def test_every_closed_route_is_404_with_no_cookie(demo, path):
+    assert demo.get(path).status_code == 404, path
+
+
+@pytest.mark.parametrize("path", CLOSED_POST)
+def test_closed_writes_are_404_with_no_cookie(demo, path):
+    assert demo.post(path, json={}).status_code == 404, path
+
+
+def test_demo_keeps_search_reader_and_health_open(demo):
+    for path in ("/health", "/api/version", "/data-explorer", "/favicon.ico"):
+        assert demo.get(path).status_code == 200, path
+    assert not is_demo_closed("/api/citation-intelligence/35874/overview")
+    assert not is_demo_closed("/analytics/search/cases")
+    assert not is_demo_closed("/api/statute-library/acts")
+
+
+def test_demo_page_hides_tabs_and_links(demo):
+    html = demo.get("/data-explorer").text
+    import re
+
+    assert not re.search(r'<button[^>]*data-tab="(?:citation-intelligence|fc-history)"', html)
+    assert 'id="demoViewOff"' in html and "ILIT_DEMO_VIEW" in html
+    assert demo.get("/data-explorer").headers["vary"] == "Cookie"
+
+
+def test_forged_and_expired_cookies_do_nothing(demo, monkeypatch):
+    good = make_view_cookie("owner")
+    assert read_view_cookie(good) == "owner"
+    role, issued, sig = good.split(".")
+    assert read_view_cookie(f"owner.{issued}.{'0' * 64}") is None
+    assert read_view_cookie(f"claude.{issued}.{sig}") is None            # role swapped, signature no longer matches
+    assert read_view_cookie("owner.1.2.3") is None and read_view_cookie("") is None and read_view_cookie(None) is None
+    assert read_view_cookie(make_view_cookie("owner", now=int(time.time()) - 13 * 3600)) is None   # expired
+    assert read_view_cookie(make_view_cookie("owner", now=int(time.time()) + 3600)) is None        # from the future
+    monkeypatch.setenv("ILIT_VIEW_SECRET", "y" * 40)                                                # other key
+    assert read_view_cookie(good) is None
+    for bad in ("owner.1.0", "owner." + "9" * 30 + ".00"):
+        demo.cookies.set(VIEW_COOKIE, bad)
+        assert demo.get("/docs").status_code == 404
+    demo.cookies.clear()
+
+
+def test_missing_or_short_secret_fails_closed(monkeypatch):
+    monkeypatch.setenv("ILIT_VIEW_SECRET", "short")
+    with pytest.raises(ValueError):
+        make_view_cookie("owner")
+    monkeypatch.setenv("ILIT_VIEW_SECRET", SECRET)
+    cookie = make_view_cookie("owner")
+    monkeypatch.delenv("ILIT_VIEW_SECRET")
+    assert read_view_cookie(cookie) is None
+
+
+def test_owner_cookie_opens_full_view(demo):
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    assert demo.get("/docs").status_code == 200
+    assert demo.get("/api/judge-profiles").status_code != 404
+    assert demo.get("/workbench/api/me").status_code == 200
+    resp = demo.get("/data-explorer")
+    assert 'id="demoViewOff"' not in resp.text
+    assert resp.headers["cache-control"] == "private, no-store" and resp.headers["vary"] == "Cookie"
+
+
+def test_full_view_then_public_view_for_the_same_page(demo):
+    page_full = None
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    page_full = demo.get("/data-explorer").text
+    demo.cookies.clear()
+    page_public = demo.get("/data-explorer").text
+    import re
+
+    tab = re.compile(r'<button[^>]*data-tab="judge-profile"')
+    assert tab.search(page_full) and not tab.search(page_public)
+    assert "judgeFeatureOff" in page_public and "judgeFeatureOff" not in page_full
+
+
+def test_judge_flag_is_per_visitor_only_in_demo_mode(monkeypatch):
+    monkeypatch.delenv("ILIT_JUDGE_PROFILES", raising=False)
+    monkeypatch.delenv("ILIT_DEMO_VIEW", raising=False)
+    assert judge_profiles_enabled() is False                      # today's behaviour
+    monkeypatch.setenv("ILIT_DEMO_VIEW", "1")
+    assert judge_profiles_enabled() is False                      # demo view, no cookie
+    token = site_view._role.set("owner")
+    try:
+        assert judge_profiles_enabled() is True
+        assert judge_profiles_enabled(per_visitor=False) is False  # cached tour data never depends on a visitor
+    finally:
+        site_view._role.reset(token)
+
+
+def test_claude_role_reads_and_runs_read_only_posts_only(demo):
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("claude"))
+    assert demo.get("/docs").status_code == 200
+    for path in ("/ingest", "/ingest/merge", "/citation-metrics/recompute", "/workbench/api/pins", "/workbench/api/signin",
+                 "/saved-searches", "/a2aj/citation-network/convert", "/research"):
+        assert demo.post(path, json={}).status_code == 403, path
+    for method in ("put", "patch", "delete"):
+        assert getattr(demo, method)("/workbench/api/pins/1").status_code == 403
+    assert demo.post("/search", json={"query": "x"}).status_code != 403
+    assert demo.get("/docs").headers["cache-control"] == "private, no-store"
+
+
+def test_every_route_that_changes_something_is_refused_for_claude_unless_listed():
+    changing = {
+        (route.path, m)
+        for route in app.routes
+        for m in (getattr(route, "methods", None) or ())
+        if m not in ("GET", "HEAD", "OPTIONS")
+    }
+    assert changing, "route list is empty"
+    allowed = {path for path, method in changing if method == "POST" and claude_may(method, path)}
+    assert allowed == CLAUDE_READ_ONLY_POSTS & {p for p, _ in changing}
+    assert CLAUDE_READ_ONLY_POSTS <= {p for p, _ in changing}, "an allowlisted route no longer exists"
+    for path, method in changing:
+        if path not in CLAUDE_READ_ONLY_POSTS:
+            assert not claude_may(method, path), (method, path)
+
+
+def test_cached_tour_data_ignores_the_visitor(monkeypatch):
+    from backend.site_tour import tour_steps
+
+    monkeypatch.setenv("ILIT_DEMO_VIEW", "1")
+    monkeypatch.delenv("ILIT_JUDGE_PROFILES", raising=False)
+    tour_steps.cache_clear()
+    token = site_view._role.set("owner")
+    try:
+        ids = {s["id"] for s in tour_steps()["steps"]}
+    finally:
+        site_view._role.reset(token)
+        tour_steps.cache_clear()
+    assert "sh-judges" not in ids
+
+
+def test_demo_page_hides_save_search_and_saved_searches(demo):
+    html = demo.get("/data-explorer").text
+    head = html.split('id="demoViewOff">')[1].split("</style>")[0]
+    assert "#saveCurrentSearch" in head and 'a[href^="/saved-searches"]' in head
+
+
+def test_vary_keeps_inner_values_and_adds_cookie():
+    import asyncio
+
+    seen = []
+
+    async def send(message):
+        seen.append(message)
+
+    wrapped = site_view.SiteViewMiddleware._vary(send, private=False)
+    asyncio.run(wrapped({"type": "http.response.start", "status": 200, "headers": [(b"vary", b"Accept-Encoding, Origin")]}))
+    assert seen[0]["headers"] == [(b"vary", b"Accept-Encoding, Origin, Cookie")]
+    seen.clear()
+    asyncio.run(wrapped({"type": "http.response.start", "status": 200, "headers": [(b"Vary", b"cookie")]}))
+    assert seen[0]["headers"] == [(b"vary", b"cookie")]
+
+
+# ---- DEV VIEW bar and sign-out ----
+def _cookie_client(role):
+    c = TestClient(app, follow_redirects=False)
+    c.cookies.set(VIEW_COOKIE, make_view_cookie(role))
+    return c
+
+
+def test_bar_added_to_html_for_cookie_holder(demo):
+    r = _cookie_client("owner").get("/data-explorer")
+    assert r.status_code == 200 and 'id="devViewBar"' in r.text and "DEV VIEW" in r.text and "owner" in r.text
+    assert 'href="/signin/logout"' in r.text and r.text.count('id="devViewBar"') == 1
+    assert int(r.headers["content-length"]) == len(r.content)
+    assert 'id="devLink"' not in r.text
+    assert "claude" in _cookie_client("claude").get("/data-explorer").text.split('id="devViewBar"')[1][:400]
+
+
+def test_no_bar_without_cookie_and_corner_link_instead(demo):
+    r = TestClient(app).get("/data-explorer")
+    assert 'id="devViewBar"' not in r.text and 'id="devLink"' in r.text
+
+
+def test_no_bar_when_switch_off(monkeypatch):
+    monkeypatch.delenv("ILIT_DEMO_VIEW", raising=False)
+    monkeypatch.setenv("ILIT_VIEW_SECRET", SECRET)
+    c = TestClient(app)
+    c.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    assert 'id="devViewBar"' not in c.get("/data-explorer").text
+
+
+def test_no_bar_on_json(demo):
+    r = _cookie_client("owner").get("/api/version")
+    assert "json" in r.headers["content-type"] and b"devViewBar" not in r.content
+
+
+def test_no_bar_on_non_get(demo):
+    r = _cookie_client("owner").post("/signin/token")
+    assert b"devViewBar" not in r.content
+
+
+def test_bar_skips_streaming_downloads_and_non_200():
+    import asyncio
+
+    from backend.site_view import SiteViewMiddleware
+
+    async def run(start_headers, chunks, status=200):
+        out = []
+
+        async def send(m):
+            out.append(m)
+
+        wrapped = SiteViewMiddleware._bar(send, "owner")
+        await wrapped({"type": "http.response.start", "status": status, "headers": start_headers})
+        for i, ch in enumerate(chunks):
+            await wrapped({"type": "http.response.body", "body": ch, "more_body": i < len(chunks) - 1})
+        return b"".join(m.get("body", b"") for m in out if m["type"] == "http.response.body")
+
+    html = [(b"content-type", b"text/html; charset=utf-8")]
+    page = b"<html><body><p>x</p></body></html>"
+    assert b"devViewBar" in asyncio.run(run(html, [page]))
+    assert asyncio.run(run(html, [page[:15], page[15:]])).count(b"devViewBar") == 1                  # chunked
+    assert asyncio.run(run(html, [b"<html><bo", b"dy>x</body>"])).count(b"devViewBar") == 1         # tag split
+    assert b"devViewBar" not in asyncio.run(run(html + [(b"content-disposition", b"attachment")], [page]))  # download
+    assert b"devViewBar" not in asyncio.run(run(html + [(b"content-encoding", b"gzip")], [page]))
+    assert b"devViewBar" not in asyncio.run(run(html, [page], status=404))
+    assert b"devViewBar" not in asyncio.run(run([(b"content-type", b"application/json")], [page]))
+
+
+def test_sign_out_clears_cookie_and_goes_to_demo(demo):
+    r = _cookie_client("owner").get("/signin/logout")
+    assert r.status_code == 303 and r.headers["location"] == "/data-explorer"
+    assert "no-store" in r.headers["cache-control"]
+    set_cookie = r.headers["set-cookie"].lower()
+    assert VIEW_COOKIE in set_cookie and ("max-age=0" in set_cookie or "1970" in set_cookie)
+
+
+def test_sign_out_is_404_when_switch_off(monkeypatch):
+    monkeypatch.delenv("ILIT_DEMO_VIEW", raising=False)
+    assert TestClient(app, follow_redirects=False).get("/signin/logout").status_code == 404
+
+
+def test_demo_page_has_no_experimental_intelligence_or_dev_controls(demo):
+    import re
+
+    html = demo.get("/data-explorer").text
+    assert 'id="siteExperimentalToggle"' not in html and 'id="readerExperimentalToggle"' not in html
+    assert not re.search(r'<button[^>]*data-group="(?:intel|dev)"', html)
+    assert not re.search(r'<button[^>]*data-tab="(?:judge-profile|fc-analytics|soon-home|dev-[a-z-]+)"', html)
+    assert not re.search(r'<a[^>]*class="primary-link"[^>]*href="/workbench"', html)
+    assert "!window.ILIT_DEMO_VIEW&&localStorage.getItem('ilit.reader.experimental')" in html
+    assert "setItem('ilit.reader.experimental','0')}catch(e)" not in html
+    assert 'data-tab="search"' in html  # basic search and the filters stay
+
+
+def test_owner_page_keeps_experimental_and_intelligence_controls(demo):
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    html = demo.get("/data-explorer").text
+    assert 'id="siteExperimentalToggle"' in html
+    assert 'data-group="intel"' in html and 'data-group="dev"' in html
+
+
+def test_coming_soon_tab_has_four_subtabs_and_preview_badges(demo):
+    import re
+
+    html = demo.get("/data-explorer").text
+    assert re.search(r'<button[^>]*data-group="csoon"[^>]*>Coming Soon</button>', html)
+    for key in ("cs-roadmap", "cs-live", "cs-fc", "cs-concepts"):
+        assert f'data-tab="{key}"' in html, key
+    assert html.count('class="pv-badge">PREVIEW<') == 2
+    assert 'data-tab="roadmap-overview"' not in html  # Home is About only
+    assert "Live Analysis (demo)" not in html
+    assert "pitchSoon[k]=pitchSoon['cs-roadmap']" in html
+    assert "<strong>PREVIEW.</strong>" in html  # the note at the top of the FC Activity panel
+    page = demo.get("/live-analysis")
+    assert page.status_code == 200 and page.headers["vary"] == "Cookie"
+    live = page.text
+    assert "Demonstration only. Not to be used for work yet." in live
+    assert "not sent to any AI or third party" in live
+    bar = live[live.index('<header class="topbar">'): live.index("</header>")]
+    assert "Statistics" not in bar and "Workbench" not in bar and ">Lab<" not in bar
+    assert "Home" in bar and "Research" in bar and "Coming Soon" in bar
+    assert 'id="siteExperimentalToggle"' not in live
+    assert "#laPinAll" in live and 'id="devLink"' in live
+    assert demo.get("/roadmap/future-concepts").status_code == 200
+
+
+def test_fc_activity_opens_without_judge_or_counsel_data(demo):
+    for path in ("timeline", "breakdowns", "analytics", "insights", "motions", "dashboard"):
+        assert not is_demo_closed(f"/api/fc-activity/{path}"), path
+    for path in ("judges", "counsel", "case", "flow"):  # flow scans every classified file (about 30 s); nothing on the site calls it
+        assert is_demo_closed(f"/api/fc-activity/{path}"), path
+    for path in ("dashboard", "timeline", "analytics", "insights"):
+        for param in ("judge", "counsel"):
+            assert demo.get(f"/api/fc-activity/{path}?{param}=x").status_code == 404, (path, param)
+    assert site_view.fc_person_filter_refused("/api/fc-activity/dashboard", b"year_from=2015&judge=x")
+    assert not site_view.fc_person_filter_refused("/api/fc-activity/dashboard", b"year_from=2015")
+    html = demo.get("/data-explorer").text
+    assert ".fcx-card:has(#fcxJudges)" in html
+
+
+def test_owner_still_gets_judge_and_counsel_routes_and_the_old_home_tab(demo):
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    html = demo.get("/data-explorer").text
+    assert 'data-tab="roadmap-overview"' in html and 'data-group="csoon"' not in html
+    assert not site_view.is_demo_closed("/live-analysis")
+    assert not site_view.fc_person_filter_refused("/api/fc-activity/dashboard", b"") 
+
+
+def test_live_analysis_routes_that_read_only_are_open_and_writers_stay_closed(demo):
+    assert not is_demo_closed("/live-analysis")
+    for path in ("/live-analysis/reader", "/live-analysis/reader-text"):
+        assert not is_demo_closed(path), path
+    for path in ("/live-analysis/analyze", "/live-analysis/resolve", "/live-analysis/issue-matches"):
+        assert is_demo_closed(path), path
+        assert demo.post(path).status_code == 404, path
+
+
+def test_owner_sees_the_normal_live_analysis_page(demo):
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    html = demo.get("/live-analysis").text
+    assert "demoLiveBanner" not in html and "Intelligence / Statistics" in html
+
+
+def _internal_anchor_paths(html):
+    import re
+    from urllib.parse import urlparse
+
+    return {urlparse(m.replace("&amp;", "&")).path for m in re.findall(r'<a\b[^>]*?\shref=["\'](/[^"\']*)["\']', html)}
+
+
+def test_demo_pages_grey_out_links_to_closed_pages(demo):
+    for page in ("/data-explorer", "/live-analysis"):
+        html = demo.get(page).text
+        dead = [p for p in _internal_anchor_paths(html) if is_demo_closed(p)]
+        assert not dead, (page, dead)
+        assert "data-demo-greyed" in html
+        assert "a[data-demo-greyed]" in html
+
+
+def test_owner_pages_keep_their_links_live(demo):
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    html = demo.get("/data-explorer").text
+    assert "data-demo-greyed" not in html
+    assert any(is_demo_closed(p) for p in _internal_anchor_paths(html))
+
+
+def test_roadmap_frames_grey_links_to_closed_pages_in_demo_only(demo):
+    for path in ("/roadmap/coming-soon", "/roadmap/future-concepts"):
+        html = demo.get(path).text
+        dead = [p for p in _internal_anchor_paths(html) if is_demo_closed(p)]
+        assert not dead, (path, dead)
+        assert demo.get(path).headers["vary"] == "Cookie"
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    assert "data-demo-greyed" not in demo.get("/roadmap/coming-soon").text

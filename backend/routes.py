@@ -337,8 +337,9 @@ from .models import (
 def _data_explorer_page_html() -> str:
 	"""Render the active Data Explorer page."""
 	from .judge_feature import hide_judge_profiles_in_page
+	from .site_view import apply_demo_view_to_page
 
-	return hide_judge_profiles_in_page(data_explorer_page_html())
+	return apply_demo_view_to_page(hide_judge_profiles_in_page(data_explorer_page_html()))
 
 router = APIRouter(tags=["cases"])
 router.include_router(statute_consideration_router)
@@ -1277,7 +1278,12 @@ async def precedent_finder_analyze(request: Request, db: Session = Depends(get_d
 
 @router.get("/live-analysis", response_class=HTMLResponse, include_in_schema=False)
 def live_analysis_page(request: Request) -> Response:
-	return HTMLResponse(content=resource_limits.apply_upload_limit_label(live_analysis_page_html()), status_code=status.HTTP_200_OK)
+	from .site_view import apply_demo_view_to_live_page
+
+	return HTMLResponse(
+		content=apply_demo_view_to_live_page(resource_limits.apply_upload_limit_label(live_analysis_page_html())),
+		status_code=status.HTTP_200_OK,
+	)
 
 
 @router.post("/live-analysis/analyze", response_model=LiveAnalysisResponse)
@@ -1634,8 +1640,20 @@ def coming_soon_preview_html() -> HTMLResponse:
 
 @router.get("/roadmap/coming-soon", include_in_schema=False)
 def coming_soon_home_page() -> HTMLResponse:
+	from .site_view import grey_closed_links, is_full_view
+
 	page = Path(__file__).resolve().parent / "pages" / "coming_soon_home.html"
-	return HTMLResponse(page.read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=300"})
+	html = page.read_text(encoding="utf-8")
+	return HTMLResponse(html if is_full_view() else grey_closed_links(html), headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.get("/roadmap/future-concepts", include_in_schema=False)
+def future_concepts_page() -> HTMLResponse:
+	from .site_view import grey_closed_links, is_full_view
+
+	page = Path(__file__).resolve().parent / "pages" / "future_features.html"
+	html = page.read_text(encoding="utf-8")
+	return HTMLResponse(html if is_full_view() else grey_closed_links(html), headers={"Cache-Control": "public, max-age=300"})
 
 
 @router.get("/roadmap/coming-soon-demo", include_in_schema=False)

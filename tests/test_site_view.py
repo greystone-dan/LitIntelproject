@@ -447,6 +447,9 @@ def test_demo_live_reader_is_the_in_browser_page_when_switched_on(demo, monkeypa
     for upload in ("'/live-analysis/reader'", "'/live-analysis/reader-text'", "/live-analysis/analyze", "/live-analysis/resolve", "/live-analysis/issue-matches"):
         assert upload not in html, upload
     assert demo.get("/live-analysis/private/assets/private.js").status_code == 200
+    assert 'id="devLink"' in html and "data-demo-greyed" in html  # the Dev link and greyed dead links are on this page too
+    owner = _cookie_client("owner")
+    assert 'id="devViewBar"' in owner.get("/live-analysis/private").text  # a signed-in owner still sees the DEV bar on it
     assert demo.post("/live-analysis/analyze", files={"file": ("a.txt", b"x")}).status_code == 404
     assert demo.post("/live-analysis/reader-text", json={"text": "x"}).status_code == 404
     assert demo.post("/live-analysis/reader", files={"file": ("a.txt", b"x")}).status_code == 404
@@ -459,3 +462,17 @@ def test_demo_live_reader_stays_the_server_page_when_switched_off(demo, monkeypa
     assert demo.get("/live-analysis/private").status_code == 404
     assert not site_view.is_demo_closed("/live-analysis/reader-text")  # today's server reader stays open to the demo
     assert demo.post("/live-analysis/lookup", json={"cases": [], "statutes": []}).status_code == 404
+
+
+def test_tour_warm_up_skips_the_server_reader_when_the_in_browser_reader_is_on(monkeypatch):
+    from backend import site_tour
+
+    def posts():
+        site_tour.tour_steps.cache_clear()
+        return [w.get("post") for w in site_tour.tour_steps().get("warm", []) if isinstance(w, dict) and w.get("post")]
+
+    monkeypatch.delenv("ILIT_BROWSER_LIVE", raising=False)
+    assert "/live-analysis/reader" in posts()  # today's warm-up is unchanged
+    monkeypatch.setenv("ILIT_BROWSER_LIVE", "1")
+    assert "/live-analysis/reader" not in posts()  # the demo closes that route for visitors, so do not ask for it
+    site_tour.tour_steps.cache_clear()

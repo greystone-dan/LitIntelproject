@@ -1,7 +1,7 @@
 """Demo view and full view of one site.
 
 ``ILIT_DEMO_VIEW=1`` makes the demo view the default for every visitor: the main intelligence tabs, FC Activity,
-judge profiles, Workbench, Live Analysis, the API listing and the write endpoints are closed. A visitor holding a
+judge profiles, Workbench, the API listing and the write endpoints are closed. A visitor holding a
 valid signed ``ilit_view`` cookie gets the full view, which is the site as it was before this switch, with judge
 profiles on. With ``ILIT_DEMO_VIEW`` unset nothing here changes anything (everyone sees the full site, as today).
 
@@ -37,7 +37,7 @@ _DEMO_CLOSED = re.compile(
     r"^(?:"
     r"/workbench(?:/.*)?"
     r"|/docs(?:/.*)?|/redoc(?:/.*)?|/openapi\.json"
-    r"|/live-analysis(?:/.*)?|/memo-citation-check|/api/deidentify(?:/.*)?|/api/reidentify|/deidentify|/precedent-finder"
+    r"|/live-analysis/(?:analyze|resolve|issue-matches)|/memo-citation-check|/api/deidentify(?:/.*)?|/api/reidentify|/deidentify|/precedent-finder"
     r"|/research|/citation-map|/discussion-units-sandbox(?:/.*)?|/citation-pass|/statutes"
     r"|/api/fc-activity(?:/.*)?|/api/fc-history|/fc-history"
     r"|/ingest(?:/.*)?|/citation-metrics/recompute|/a2aj(?:/.*)?"
@@ -168,6 +168,39 @@ def apply_demo_view_to_page(html: str) -> str:
     html = re.sub(r'<button[^>]*id="(?:siteExperimentalToggle|readerExperimentalToggle)"[^>]*>.*?</button>', "", html, flags=re.S)
     html = re.sub(r'<a[^>]*class="primary-link"[^>]*href="/workbench"[^>]*>.*?</a>', "", html, flags=re.S)
     html = html.replace("</head>", _DEMO_PAGE_HEAD + "</head>", 1)
+    # The third demo tab: Live Analysis (demo), next to Home and Research.
+    html = re.sub(r'(<nav class="research-nav primary-groups"[^>]*>.*?)(</nav>)', lambda m: m.group(1) + _DEMO_LIVE_LINK + m.group(2), html, count=1, flags=re.S)
+    at = html.rfind("</body>")
+    return html if at < 0 else html[:at] + _DEV_LINK + html[at:]
+
+
+_DEMO_LIVE_LINK = '<a class="primary-link" href="/live-analysis">Live Analysis (demo)</a>'
+
+LIVE_ANALYSIS_BANNER = (
+    '<div id="demoLiveBanner" role="note" style="margin:0 0 14px;padding:12px 16px;border:2px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:6px">'
+    "<strong>Demonstration only. Not to be used for work yet.</strong> Use public or made-up documents only: no real client or case "
+    "information. Your document is read in memory, not saved, and not sent to any AI or third party. Results are experimental and unchecked."
+    "</div>"
+)
+
+_DEMO_LIVE_BAR = (
+    '<header class="topbar">\n'
+    '<a class="brand-home" id="brandHome" href="/data-explorer?tab=about&amp;group=info" title="Back to Home" aria-label="ILIT, Immigration Litigation Intelligence System: back to Home"><span class="brand-name">ILIT</span><span class="brand-sub">Immigration Litigation Intelligence System</span></a>\n'
+    '<nav class="research-nav primary-groups" aria-label="Primary navigation">\n'
+    '<a class="primary-link" href="/data-explorer?tab=about&amp;group=info">Home</a>\n'
+    '<a class="primary-link" href="/data-explorer?tab=search&amp;group=research">Research</a>\n'
+    '<a class="primary-link active" href="/live-analysis" aria-current="page">Live Analysis (demo)</a>\n'
+    "</nav>\n</header>"
+)
+
+
+def apply_demo_view_to_live_page(html: str) -> str:
+    """Live Analysis for the demo view: three-tab top bar, the 'not for work yet' banner, no Workbench pin button, a Dev link."""
+    if is_full_view():
+        return html
+    html = re.sub(r'<header class="topbar">.*?</header>', lambda _m: _DEMO_LIVE_BAR, html, count=1, flags=re.S)
+    html = html.replace('<div class="la-privacy"', LIVE_ANALYSIS_BANNER + '<div class="la-privacy"', 1)
+    html = html.replace("</head>", '<style id="demoViewOff">#laPinAll,#laPinMsg{display:none!important}</style></head>', 1)
     at = html.rfind("</body>")
     return html if at < 0 else html[:at] + _DEV_LINK + html[at:]
 

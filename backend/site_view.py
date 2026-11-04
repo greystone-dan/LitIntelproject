@@ -37,7 +37,7 @@ _DEMO_CLOSED = re.compile(
     r"^(?:"
     r"/workbench(?:/.*)?"
     r"|/docs(?:/.*)?|/redoc(?:/.*)?|/openapi\.json"
-    r"|/live-analysis/(?:analyze|resolve|issue-matches)|/memo-citation-check|/api/deidentify(?:/.*)?|/api/reidentify|/deidentify|/precedent-finder"
+    r"|/live-analysis/(?:analyze|resolve|issue-matches|lookup|pinpoints)|/live-analysis/private(?:/.*)?|/memo-citation-check|/api/deidentify(?:/.*)?|/api/reidentify|/deidentify|/precedent-finder"
     r"|/research|/citation-map|/discussion-units-sandbox(?:/.*)?|/citation-pass|/statutes"
     r"|/api/fc-activity(?:/.*)?|/api/fc-history|/fc-history"
     r"|/ingest(?:/.*)?|/citation-metrics/recompute|/a2aj(?:/.*)?"
@@ -58,6 +58,8 @@ CLAUDE_READ_ONLY_POSTS = frozenset(
         "/live-analysis/issue-matches",
         "/live-analysis/reader",
         "/live-analysis/reader-text",
+        "/live-analysis/lookup",
+        "/live-analysis/pinpoints",
         "/memo-citation-check",
         "/api/deidentify",
     }

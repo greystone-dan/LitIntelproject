@@ -26,6 +26,12 @@ No draft text, file name, positions or tags. The server accepts any short string
 - Real browser (Node + Playwright + Chromium; skipped where absent, so not in CI): paste, DOCX and PDF with a marker phrase. Asserts the only POSTs are lookup and pinpoints, no request URL or body holds the marker, every request is to this site, the skeleton equals what the server's own extractor finds in the same text, the pinpoint request is numbers only, and the standard reader opens with the document in it. It caught two leaks while being written (see limits).
 - By hand: the in-browser payload (outline, formatted blocks, tags, citations, summary) equals the server's on the mock memo, and citation/statute results were identical on a 122,000-character memo (520 and 400 references).
 
+## Site wiring (decided after review)
+- Load shedding: `/live-analysis/lookup` and `/live-analysis/pinpoints` are in the `live_analysis` bucket (a lookup can be up to 2000 case and 2000 statute lookups). Pinpoint request caps match the server's own: 12 cases, 6 paragraphs each.
+- Demo view: the private page, its assets and both POSTs are closed (404) to demo visitors; only the owner and Claude views reach them. Claude-role sessions may call the two POSTs (they only read the database).
+- The flag `ILIT_BROWSER_LIVE` stays OFF on the live site, including for 18 Nov, unless Daniel says otherwise.
+- Known leaks, stated on the page: a capitalised word before a party name can be sent; a draft naming the client's own matter without a neutral citation sends those party names.
+
 ## Limits and not done
 - Known limit: the extractor can take a capitalised word right before a party name as part of the name ("Clientname Smith v. Canada"), and that word would be sent. Words before a lowercase word are dropped. This cannot be fixed by a rule without losing real names; the skeleton is shown to the user after each run for that reason.
 - Not in the browser: experimental paragraph-role labels; the decided-issue search (sends text, so off here).

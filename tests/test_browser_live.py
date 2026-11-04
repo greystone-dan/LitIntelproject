@@ -68,7 +68,8 @@ def test_private_page_is_the_standard_page_reading_locally(on):
 	assert "fonts.googleapis" not in html and "fonts.gstatic" not in html  # no third-party request at all
 	assert "window.ilitPrivateRead" in html and "'/live-analysis/reader'" not in html and "'/live-analysis/reader-text'" not in html
 	assert "/live-analysis/issue-matches" not in html  # the decided-issue search would send the pasted text
-	assert "Your draft stays on this computer" in html
+	assert "Your draft&#x27;s text stays on this computer" in html or "Your draft's text stays on this computer" in html
+	assert "The names of cited cases and statutes are sent to look them up" in html
 	standard = on.get("/live-analysis").text
 	assert "'/live-analysis/reader'" in standard  # the standard page is untouched
 	for name in OWN_FILES:
@@ -109,6 +110,8 @@ def test_server_takes_any_short_skeleton_and_limits_only_size(on):
 	assert on.post("/live-analysis/lookup", json={"cases": [{"kind": "neutral", "text": "2019 FC 1"}] * 2001}).status_code == 422
 	assert on.post("/live-analysis/pinpoints", json={"wanted": {"7": [10, 99]}, "pins": [{"case_id": 7, "paragraphs": [10, 99]}]}).status_code == 200
 	assert on.post("/live-analysis/pinpoints", json={"wanted": {"7": ["a paragraph of the draft"]}}).status_code == 422  # numbers only
+	assert on.post("/live-analysis/pinpoints", json={"wanted": {"7": list(range(1, 8))}}).status_code == 422  # the server's own cap: 6 paragraphs a case
+	assert on.post("/live-analysis/pinpoints", json={"wanted": {str(i): [1] for i in range(1, 14)}}).status_code == 422  # and 12 cases
 
 
 def test_lookup_skeleton_resolution(monkeypatch):
@@ -220,3 +223,13 @@ def test_skeleton_rule_drops_words_from_the_sentence_before():
 	assert ref("case_short", "Clientname", "Canada (Minister) v. Vavilov, 2019 SCC 65") == ("", "2019 SCC 65")
 	# known limit: a capitalised word directly before a party name is indistinguishable from the name
 	assert "Clientname" in ref("case_name", "Clientname Smith v. Canada", "Clientname Smith v. Canada")[0]
+
+
+def test_new_routes_are_load_shed_in_the_live_analysis_bucket_and_closed_in_the_demo(monkeypatch):
+	from backend import load_shedding, site_view
+
+	assert load_shedding.classify_route("/live-analysis/lookup", "POST")[1] == "live_analysis"
+	assert load_shedding.classify_route("/live-analysis/pinpoints", "POST")[1] == "live_analysis"
+	for path in ("/live-analysis/private", "/live-analysis/private/assets/private.js", "/live-analysis/private/py/manifest.json", "/live-analysis/lookup", "/live-analysis/pinpoints"):
+		assert site_view.is_demo_closed(path), path  # a demo visitor gets 404: this page is for the owner and Claude sessions
+	assert site_view.claude_may("POST", "/live-analysis/lookup") and site_view.claude_may("POST", "/live-analysis/pinpoints")

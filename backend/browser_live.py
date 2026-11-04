@@ -18,12 +18,13 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .citations import RawCitationMatch
 from .database import Case, get_db
+from .pinpoint_fields import MAX_PINPOINT_TEXT_CASES, MAX_PINPOINT_TEXT_PARAGRAPHS
 from .pages.live_analysis import live_analysis_page_html
 from .live_analysis import _case_alias_terms, _citation_variants, _embedded_identifiers, _resolve_local_cases, _resolve_statute, _row
 
@@ -193,8 +194,15 @@ class PinpointCase(BaseModel):
 class PinpointRequest(BaseModel):
 	"""Which paragraphs of which library cases the pinpoints name: numbers only, no text. ``wanted`` is the capped set to fetch text for; ``pins`` the full pinpoints for the cited-by counts."""
 
-	wanted: dict[int, list[int]] = Field(default_factory=dict, max_length=64)
+	wanted: dict[int, list[int]] = Field(default_factory=dict, max_length=MAX_PINPOINT_TEXT_CASES)
 	pins: list[PinpointCase] = Field(default_factory=list, max_length=MAX_REFERENCES)
+
+	@field_validator("wanted")
+	@classmethod
+	def _per_case_cap(cls, value: dict[int, list[int]]) -> dict[int, list[int]]:
+		if any(len(paragraphs) > MAX_PINPOINT_TEXT_PARAGRAPHS for paragraphs in value.values()):
+			raise ValueError("too many paragraphs for one case")
+		return value
 
 
 def lookup_pinpoints(db: Session, request: PinpointRequest) -> dict[str, Any]:
@@ -227,10 +235,11 @@ def _require_enabled() -> None:
 
 
 _PRIVACY_NOTE = (
-	'<div class="la-privacy" role="note"><strong>Your draft stays on this computer.</strong> This page reads the document '
-	'here and does the whole analysis in your browser, with the same rules as the standard Live Analysis. It sends the library only a '
-	'short list of the cases and statutes it found (for example <em>2019 FC 100</em> or <em>IRPA s. 96</em>), then the numbers of cited paragraphs. '
-	'The text, file name, sentences and positions are never sent; the exact list is shown under the buttons after each run. No AI is used. '
+	'<div class="la-privacy" role="note"><strong>Your draft\'s text stays on this computer. The names of cited cases and statutes are sent to look them up.</strong> This page reads the document '
+	'here and does the whole analysis in your browser, with the same rules as the standard Live Analysis. What is sent is a '
+	'short list of the cases and statutes it found (for example <em>2019 FC 100</em> or <em>IRPA s. 96</em>), then the numbers of cited paragraphs; '
+	'never the text, file name, sentences or positions. The exact list is shown under the buttons after each run. A capitalised word just before a case name can be sent with it, '
+	'and if the draft names your own matter without a citation, those party names are sent. No AI is used. '
 	'<span class="la-private-caveat"><strong>Prototype:</strong> whether this suits protected material is for your organization\'s IT Security and privacy staff to decide. Use public or fictional documents until then.</span></div>'
 )
 _ANALYZE_RE = re.compile(r"let response;\s*if\(chosen\)\{.*?open\(await response\.json\(\)\);", re.S)

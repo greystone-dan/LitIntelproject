@@ -273,7 +273,9 @@ def _resolve_local_cases(session: Session, matches: list[Any]) -> tuple[dict[str
 			return _lookup_cases(session, matches), None
 	except Exception as exc:  # noqa: BLE001 - reported per row as a failed lookup, not a missing case
 		logger.exception("live analysis library lookup failed")
-		return {}, f"{type(exc).__name__}: {' '.join(str(exc).split())[:160]}"
+		# A fixed reason only: driver text can repeat query values taken from the user's draft.
+		reason = "statement timeout" if "statement timeout" in str(exc).lower() else "database error"
+		return {}, f"{type(exc).__name__}: {reason}"
 
 
 def _resolve_statute(session: Session, match: Any, cache: dict[str, Any]) -> Any:

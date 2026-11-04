@@ -75,7 +75,8 @@ def _database_url() -> str | URL:
 
 DATABASE_URL = _database_url()
 
-engine = create_engine(DATABASE_URL, pool_pre_ping=True, **engine_kwargs(DATABASE_URL))
+# hide_parameters keeps query values (citation text taken from a user's draft) out of logged and returned errors.
+engine = create_engine(DATABASE_URL, pool_pre_ping=True, hide_parameters=True, **engine_kwargs(DATABASE_URL))
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 

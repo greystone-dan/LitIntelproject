@@ -20,8 +20,18 @@ _HIDDEN_PATH = re.compile(
 _SESSION_TAB = ("judge-profile", "judge-outcomes", "judge")
 
 
-def judge_profiles_enabled() -> bool:
-    return os.getenv("ILIT_JUDGE_PROFILES", "").strip().lower() in _TRUE
+def judge_profiles_enabled(per_visitor: bool = True) -> bool:
+    """On when ILIT_JUDGE_PROFILES is set, or, while the demo view is on, for a visitor with the full view.
+
+    Pass per_visitor=False from anything cached for all visitors (the tour): it then follows the setting only.
+    """
+    if os.getenv("ILIT_JUDGE_PROFILES", "").strip().lower() in _TRUE:
+        return True
+    if per_visitor:
+        from .site_view import demo_view_on, is_full_view
+
+        return demo_view_on() and is_full_view()
+    return False
 
 
 def is_hidden_judge_path(path: str) -> bool:
@@ -54,7 +64,7 @@ def hide_judge_profiles_in_page(html: str) -> str:
 
 def filter_tour_data(data: dict) -> dict:
     """Drop the tour steps and warm-up requests that open judge profiles while the feature is hidden."""
-    if judge_profiles_enabled():
+    if judge_profiles_enabled(per_visitor=False):
         return data
 
     def scrub(value):
@@ -80,7 +90,7 @@ _TOUR_DROP = {"sh-side-judge", "sh-judges", "sh-judge-open", "sh-judge-charts"}
 
 def filter_window_data(data: dict) -> dict:
     """Drop the recorded tour's judge profile steps while the feature is hidden, and renumber what is left."""
-    if judge_profiles_enabled():
+    if judge_profiles_enabled(per_visitor=False):
         return data
     moments = [dict(m) for m in data["moments"] if m.get("id") not in _TOUR_DROP]
     totals: dict[str, int] = {}

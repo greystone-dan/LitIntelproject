@@ -19,6 +19,8 @@ from .database import init_db
 from .db_limits import register_timeout_handlers
 from .degraded_mode import register_degraded_mode
 from .judge_feature import is_hidden_judge_path, judge_profiles_enabled
+from .dev_login import router as dev_login_router
+from .site_view import SiteViewMiddleware
 from .health import liveness, readiness
 from .request_context import (
     RequestContextMiddleware,
@@ -148,6 +150,9 @@ async def private_access_and_noindex(request: Request, call_next):
     return response
 
 
+# Outside the judge-hiding and access-gate middleware above (it must set the visitor's view first) and inside the
+# security headers, audit and request-id middleware below, so a closed route is still logged and carries its headers.
+app.add_middleware(SiteViewMiddleware)
 if os.getenv("CASELIBRARY_SECURITY_HEADERS") == "1":
     app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RequestAuditMiddleware)
@@ -157,6 +162,7 @@ app.add_middleware(RequestContextMiddleware)
 app.include_router(router)
 app.include_router(overruling_risk_router)
 app.include_router(workbench_router)
+app.include_router(dev_login_router)
 
 
 @app.get("/")

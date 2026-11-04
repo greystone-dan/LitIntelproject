@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iLit Coming Soon Mock-ups</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
+<style>
+/* Layout: the site's paper look. Top bar, left list of the areas of work, one working screen on the right. Desktop only, one light look to match the site. */
+:root{color-scheme:light;
+--page:#efede4;--paper:#fffef9;--alt:#f8f6ef;--line:#d8d5ca;--ink:#202522;--muted:#5f6863;
+--rust:#a4412b;--rust-s:#f7e8e3;--blue:#315d8d;--blue-s:#e7eef6;--teal:#176c68;--teal-s:#edf5f3;--amber:#8a6418;--amber-s:#f8f0dc;--purple:#5b3f86;--purple-s:#efe9f6;
+--serif:"Newsreader",Georgia,serif;--sans:"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.55 var(--sans);min-width:1180px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{max-width:1360px;margin:18px auto 0;background:var(--paper);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.top{display:flex;align-items:center;gap:24px;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--alt)}
+.brand{font:600 22px var(--serif);letter-spacing:.02em}.brand small{font:400 11px var(--sans);color:var(--muted);margin-left:10px;letter-spacing:0}
+.top .sp{flex:1}
+.ribbon{display:flex;gap:10px;align-items:center;padding:8px 24px;background:var(--amber-s);border-bottom:1px solid var(--line);font-size:13px;color:var(--amber)}
+.ribbon b{letter-spacing:.06em;text-transform:uppercase;font-size:11px}
+.shell{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:760px}
+.side{border-right:1px solid var(--line);background:var(--alt);padding:18px 12px}
+.side h2{margin:0 8px 10px;font:700 11px var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.side button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:10px 12px;border-radius:5px;margin-bottom:2px}
+.side button b{display:block;font-size:14px}.side button span{display:block;font-size:12px;color:var(--muted);line-height:1.35}
+.side button:hover{background:var(--paper)}
+.side button[aria-current=true]{background:var(--ink);color:#fff}.side button[aria-current=true] span{color:#d5d9d6}
+.main{padding:26px 32px 40px;min-width:0}
+.head{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;margin-bottom:6px}
+.head h1{font:600 30px/1.15 var(--serif);margin:0}
+.head p{margin:6px 0 0;color:var(--muted);max-width:74ch}
+.eb{font:700 11px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--rust);margin-bottom:6px}
+.tag{display:inline-block;padding:1px 9px;border-radius:5px;font-size:11px;font-weight:700;white-space:nowrap;vertical-align:1px}
+.t-live{background:var(--teal-s);color:var(--teal)}.t-exp{background:var(--amber-s);color:var(--amber)}.t-test{background:var(--blue-s);color:var(--blue)}.t-con{background:var(--purple-s);color:var(--purple)}
+.tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.status{margin:14px 0 18px;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:var(--alt);font-size:13px;color:var(--muted)}
+.status b{color:var(--ink)}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 0 18px}
+.tabs button{border:0;background:transparent;padding:10px 16px;font-weight:600;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-1px}
+.tabs button:hover{color:var(--ink)}.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--rust)}
+.btn{border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:5px;padding:8px 16px;font-weight:600}
+.btn.alt{background:var(--paper);color:var(--ink)}.btn.sm{padding:4px 10px;font-size:12px}
+.btn:hover{opacity:.88}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.pane{border:1px solid var(--line);border-radius:6px;background:var(--paper);padding:16px 18px}
+.pane h3{margin:0 0 4px;font:700 14px var(--sans)}
+.lbl{font:700 11px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.mut{color:var(--muted)}.small{font-size:12px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.cols{display:grid;gap:16px}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.row:first-child{border-top:0}
+.chip{display:inline-block;border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:600}
+button.chip[aria-pressed=true],button.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.p-g{background:var(--teal-s);color:var(--teal)}.p-b{background:var(--blue-s);color:var(--blue)}.p-a{background:var(--amber-s);color:var(--amber)}.p-r{background:var(--rust-s);color:var(--rust)}.p-n{background:var(--alt);color:var(--muted);border:1px solid var(--line)}
+input[type=text],textarea,select{font:inherit;border:1px solid var(--line);border-radius:5px;padding:9px 12px;background:#fff;color:var(--ink);width:100%}
+textarea{min-height:170px;line-height:1.6;resize:vertical}
+mark{background:var(--amber-s);color:inherit;padding:0 2px;border-radius:2px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);font-size:13px}th{font-size:12px;color:var(--muted);font-weight:600}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.bar{display:grid;grid-template-columns:150px minmax(0,1fr) 54px;gap:10px;align-items:center;margin:7px 0;font-size:13px}.bar i{display:block;height:15px;border-radius:3px;background:var(--blue)}.bar b{text-align:right;font-variant-numeric:tabular-nums}
+/* reader */
+.reader{display:grid;grid-template-columns:210px minmax(0,1fr) 300px;gap:0;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.reader>div{padding:16px 18px;min-width:0}.reader>div+div{border-left:1px solid var(--line)}
+.rail button{display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--paper);padding:8px 10px;margin-bottom:6px;border-radius:5px;font-size:13px}
+.rail button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.rail small{display:block;font-size:11px;opacity:.75}
+.para{display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;padding:8px 8px;border-radius:5px;border:1px solid transparent}
+.para.hl{background:var(--amber-s);border-color:var(--amber)}.para.dim{opacity:.38}
+.para .num{font-weight:700;color:var(--muted);font-size:12px;text-align:right;padding-top:2px}
+.note{display:block;margin-top:5px;padding:4px 8px;border-left:3px solid var(--amber);background:var(--amber-s);font-size:12px;color:var(--amber)}
+.q{width:100%;text-align:left;border:1px solid var(--line);background:var(--paper);border-radius:6px;padding:10px 12px;margin-bottom:8px}
+.q.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}.q b{display:block;font-size:13px}.q span{font-size:12px;color:var(--muted)}
+.switch{display:flex;gap:8px;align-items:center;margin-top:6px;font-size:13px}
+.switch input{width:auto}
+/* statute */
+.law{padding:14px 16px;border:1px solid var(--line);border-radius:6px;background:var(--alt);font-family:var(--serif);font-size:17px;line-height:1.55}
+.diff{background:var(--rust-s);color:var(--rust);text-decoration:none;padding:0 2px;border-radius:2px}
+.spark{display:flex;align-items:flex-end;gap:5px;height:70px}.spark i{flex:1;background:var(--blue);border-radius:2px 2px 0 0;position:relative}.spark i span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font:11px var(--sans);color:var(--muted);font-style:normal}
+/* citation paragraph bars */
+.cb{display:grid;grid-template-columns:92px minmax(0,1fr) 60px;gap:10px;align-items:center;font-size:13px;margin:6px 0}.cb i{display:block;height:14px;background:var(--blue);border-radius:3px}
+.foot{margin-top:18px;font-size:12px;color:var(--muted)}
+.hide{display:none}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:6px;font-size:13px}
+.toast[hidden]{display:none}
+</style>
+
+<style>
+/* v4 additions */
+.rh{border:1px solid var(--line);border-top:4px solid var(--ink);border-radius:6px;background:var(--paper);padding:12px 18px 14px;margin-bottom:14px}
+.rh .r1{display:flex;justify-content:space-between;align-items:center;font-size:12px}
+.rh h2{font:600 24px/1.2 var(--serif);margin:6px 0 8px}
+.rh .r3{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.a{color:var(--teal);text-decoration:underline;cursor:pointer;background:none;border:0;padding:0;font:inherit}
+.rd{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.tool{position:sticky;top:0;z-index:3;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:var(--alt);border:1px solid var(--line);border-radius:6px 6px 0 0;padding:8px 12px}
+.tool label{display:flex;gap:5px;align-items:center;font-size:13px;font-weight:600;margin-right:6px}.tool input[type=checkbox]{width:auto}
+.tool input[type=text]{width:200px;padding:5px 9px;margin-left:auto}
+.text{border:1px solid var(--line);border-top:0;border-radius:0 0 6px 6px;background:var(--paper);padding:8px 10px;max-height:640px;overflow:auto}
+.para{position:relative}
+.para.role-facts{border-left:3px solid var(--muted)}.para.role-args{border-left:3px solid var(--blue)}.para.role-analysis{border-left:3px solid var(--teal)}.para.role-result{border-left:3px solid var(--rust)}
+.rl{display:block;font:700 10px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.cit{border-bottom:2px solid var(--teal);cursor:pointer;color:inherit;background:var(--teal-s);padding:0 2px;border-radius:2px}.cit.on{background:var(--amber-s);border-color:var(--amber)}
+.stat{border-bottom:2px dotted var(--purple);background:var(--purple-s);padding:0 2px;cursor:pointer;border-radius:2px}
+.sf{background:var(--amber-s);outline:1px solid var(--amber)}
+.panel{border:1px solid var(--line);border-radius:6px;background:var(--paper)}
+.panel .tabs{margin:0;padding:0 8px}.panel .pb{padding:14px 16px;max-height:600px;overflow:auto}
+.kv{display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px 10px;font-size:13px;margin:0}.kv dt{color:var(--muted)}.kv dd{margin:0}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.tiles div{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--alt)}.tiles b{display:block;font:600 20px var(--serif)}.tiles span{font-size:11px;color:var(--muted)}
+.drawer{border:1px solid var(--ink);border-radius:6px;padding:12px 14px;background:var(--alt);margin-bottom:12px}
+.card{border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:var(--paper);margin-bottom:8px}
+.card.click{cursor:pointer;width:100%;text-align:left;display:block}.card.click:hover{border-color:var(--ink)}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}.seg button{border:0;background:var(--paper);padding:6px 12px;font-size:13px;font-weight:600;border-right:1px solid var(--line)}.seg button:last-child{border-right:0}.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.ok{color:var(--teal)}.bad{color:var(--rust)}
+.flow{display:flex;gap:8px;align-items:stretch}.flow>div{flex:1;border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:var(--paper);font-size:13px;min-width:0}.flow>i{align-self:center;font-style:normal;color:var(--muted)}
+.flow .on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
+.range{width:100%;padding:0}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:6px 0}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.timeline{position:relative;margin:12px 0 4px;padding-left:18px;border-left:2px solid var(--line)}.timeline>div{position:relative;margin-bottom:12px}.timeline>div::before{content:"";position:absolute;left:-24px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--ink)}
+.ribbon b{white-space:nowrap}
+.df{background:var(--rust-s);color:var(--rust);font-style:normal;padding:0 2px;border-radius:2px}
+.cit{border:0;border-bottom:2px solid var(--teal);font:inherit}
+code{background:var(--alt);padding:1px 5px;border-radius:3px;font-size:12px}
+</style>
+<style id="pvFramed">html.pv-framed .top,html.pv-framed #side{display:none}html.pv-framed .shell{grid-template-columns:minmax(0,1fr);min-height:0}html.pv-framed body{min-width:0}</style>
+<script>if(window.self!==window.top)document.documentElement.classList.add("pv-framed")</script>
+</head>
+<body>
+<div class="app">
+  <div class="top"><div class="brand">iLit<small>Immigration Litigation Intelligence System</small></div><div class="sp"></div><span class="mut small">Coming soon: mock-ups</span></div>
+  <div class="ribbon"><b>Mock-up</b> Every screen runs in your browser on invented cases and invented figures. Nothing here reads the library, saves what you type or calls an AI. Tags: Live, Tested, Concept, and Experimental where a result can be wrong.</div>
+  <div class="shell">
+    <nav class="side" aria-label="Areas of work" id="side"></nav>
+    <main class="main" id="main"></main>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script>
+var $=function(s,r){return (r||document).querySelector(s)};
+var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+var T={live:['t-live','Live'],exp:['t-exp','Experimental'],test:['t-test','Tested'],con:['t-con','Concept'],full:['t-test','Built, not public']};
+function tag(k){return '<span class="tag '+T[k][0]+'">'+T[k][1]+'</span>'}
+function tags(a){return '<div class="tags">'+a.map(tag).join('')+'</div>'}
+function toast(m){var t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(function(){t.hidden=true},2400)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function tabsBar(id,arr,cur){return '<div class="tabs" role="tablist">'+arr.map(function(x){return '<button role="tab" data-'+id+'="'+x[0]+'" aria-selected="'+(cur==x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'}
+function seg(id,arr,cur){return '<div class="seg">'+arr.map(function(x){return '<button data-'+id+'="'+x[0]+'" aria-pressed="'+(cur==x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'}
+function wireData(m,key,fn){$$('[data-'+key+']',m).forEach(function(b){b.addEventListener('click',function(){fn(b.dataset[key],b)})})}
+function pill(c,t){return '<span class="pill p-'+c+'">'+t+'</span>'}
+function note(t){return '<p class="small mut" style="margin:8px 0 0">'+t+'</p>'}
+var AREAS=[],VIEW={};
+function reg(a,render,wire){AREAS.push(a);VIEW[a.id]=[render,wire]}
+var cur=(function(){try{return location.hash.slice(1)}catch(e){return ''}})();
+function draw(){
+ if(!VIEW[cur])cur=AREAS[0].id;
+ var a=AREAS.filter(function(x){return x.id==cur})[0];
+ $('#side').innerHTML='<h2>Areas of work</h2>'+AREAS.map(function(x){return '<button data-a="'+x.id+'" aria-current="'+(x.id==cur)+'"><b>'+x.n+'</b><span>'+x.d+'</span></button>'}).join('');
+ var m=$('#main');var sy=window.scrollY,ts=$('#txt')?$('#txt').scrollTop:0;
+ m.innerHTML='<div class="head"><div><div class="eb">Coming soon</div><h1>'+a.h+'</h1><p>'+a.p+'</p></div>'+tags(a.t)+'</div><div class="status">'+a.s+'</div><div id="v">'+VIEW[cur][0]()+'</div>';
+ VIEW[cur][1]($('#v'));
+ wireData($('#side'),'a',function(v){cur=v;try{location.hash=cur}catch(e){}draw();window.scrollTo(0,0)});
+ window.scrollTo(0,sy);if($('#txt'))$('#txt').scrollTop=ts;
+}
+
+/* Shared invented library. Poshteh and Vavilov are real cases used only as examples; every other name and number is invented. */
+var AUTH={
+ '2005 FCA 85':{n:'Poshteh v. Canada',court:'FCA',fared:'followed',by:41,pt:'Example point on membership (placeholder, not the real holding).'},
+ '2019 SCC 65':{n:'Canada (MCI) v. Vavilov',court:'SCC',fared:'followed',by:312,pt:'Example point on reasons (placeholder, not the real holding).'},
+ '2015 FC 300':{n:'Example v. Canada (invented)',court:'FC',fared:'questioned',by:12,later:'2022 FC 410',pt:'Attendance at meetings can support a finding of membership.'},
+ '2022 FC 410':{n:'Moreau v. Canada (invented)',court:'FC',fared:'followed',by:6,pt:'Attendance alone is not enough; the officer must tie an act to the group.'},
+ '2023 FC 804':{n:'Bernier v. Canada (invented)',court:'FC',fared:'followed',by:9,pt:'Reasons must connect a personal act to the group.'},
+ '2021 FC 118':{n:'Fontaine v. Canada (invented)',court:'FC',fared:'followed',by:14,pt:'Membership is read broadly but needs a link to conduct.'},
+ '2020 FC 311':{n:'Okafor v. Canada (invented)',court:'FC',fared:'applied',by:7,pt:'An officer cannot rely on a reason not given in the decision.'},
+ '2019 FC 700':{n:'Hassan v. Canada (invented)',court:'FC',fared:'followed',by:11,pt:'A court cannot supply missing reasons.'},
+ '2018 FC 551':{n:'Rahman v. Canada (invented)',court:'FC',fared:'overruled',by:5,later:'2024 FCA 31',pt:'Two meetings are enough to show membership.'},
+ '2024 FCA 31':{n:'Lavoie v. Canada (invented)',court:'FCA',fared:'followed',by:5,pt:'Sets aside the approach in Rahman; conduct must be tied to the group.'},
+ '2013 FC 431':{n:'Daoud v. Canada (invented)',court:'FC',fared:'followed',by:18,pt:'A later affidavit cannot stand in for missing reasons.'},
+ '2025 FCA 88':{n:'Marchand v. Canada (invented)',court:'FCA',fared:'followed',by:2,pt:'The reviewing judge must defer to internally consistent reasoning.'},
+ '2024 SCC 12':{n:'Chen v. Canada (invented)',court:'SCC',fared:'applied',by:3,pt:'Applies the reasonableness test to inadmissibility findings.'}
+};
+var FARED={followed:['g','Still followed'],applied:['b','Applied'],questioned:['a','Questioned since'],overruled:['r','Overruled'],none:['n','Cannot say']};
+var ACT={name:'Example Act',sec:'section 12(2)',inv:true};
+var CASES={
+ c1:{key:'c1',cite:'2026 FC 1200',title:'Haddad v. Canada (Citizenship and Immigration)',court:'FC',judge:'Justice Fontaine',date:'12 February 2026',outcome:['g','Judicial review allowed'],
+  glance:{parties:'Haddad (applicant) / the Minister',path:'Officer refused → judicial review in the Federal Court',about:'Reasons for a finding of membership in a group',subject:'An officer refused a permanent residence application for membership in a student association. The Court asked whether the reasons tied any act of the applicant to the group.'},
+  facts:[['Applicant','A student from Examplia'],['Decision under review','Refusal, March 2024'],['Ground','Inadmissibility for membership'],['Hearing','Ottawa, 4 December 2025']],
+  topics:['Inadmissibility','Membership','Adequacy of reasons'],
+  paras:[
+   [1,'facts','The applicant, a citizen of Examplia, came to Canada in 2019 on a study permit and later applied for permanent residence.','Background of the applicant.'],
+   [2,'facts','In March 2024 an officer refused the application, finding the applicant inadmissible under {s:A|section 12(2) of the Example Act} for membership in a student association said to have supported violence.','The refusal and its stated reason.'],
+   [3,'facts','The applicant says the officer relied on two public meetings he attended, and on nothing else.','What the applicant says the officer relied on.'],
+   [4,'args','The applicant argues the decision is unreasonable because the officer never said what he personally did. He relies on {c:2022 FC 410|Moreau} and on {c:2019 SCC 65|Vavilov}.','Applicant: no personal act was named.'],
+   [5,'args','The Minister argues that attendance, repeated over two years, is enough for a reasonable finding. The Minister relies on {c:2015 FC 300|Example v. Canada}.','Minister: repeated attendance is enough.'],
+   [6,'analysis','Reasons must show a line of reasoning that is justified, transparent and intelligible: {c:2019 SCC 65|Vavilov}. A bare conclusion does not do that.','The test for adequate reasons.'],
+   [7,'analysis','Membership is read broadly ({c:2005 FCA 85|Poshteh}), but the officer set out the group’s history without connecting any act of the applicant to it.','No act of the applicant is tied to the group.'],
+   [8,'analysis','{c:2015 FC 300|Example v. Canada}, on which the Minister relies, has been questioned in {c:2022 FC 410|Moreau}. It does not help here.','The Minister’s case has been questioned.'],
+   [9,'analysis','The Minister’s point about repeated attendance was not the officer’s reason. The Court cannot supply a reason the officer did not give: {c:2019 FC 700|Hassan}.','The Court cannot add reasons.'],
+   [10,'result','The application for judicial review is allowed. The decision is set aside and sent back to a different officer.','Allowed; sent back.'],
+   [11,'result','No question of general importance is certified.','No question certified.']],
+  qs:[{t:'Was the finding of membership reasonable?',r:'The applicant succeeded',ps:[6,7,9],quote:'The officer set out the group’s history without connecting any act of the applicant to it.',qp:7},
+      {t:'Can attendance alone support a finding of membership?',r:'Not without more',ps:[5,7,8],quote:'[The Minister’s case] has been questioned in Moreau. It does not help here.',qp:8},
+      {t:'Can the Court supply reasons the officer did not give?',r:'No',ps:[9],quote:'The Court cannot supply a reason the officer did not give.',qp:9}],
+  stats:['A'],
+  similar:[['2023 FC 804',92,['Same question: membership','Same outcome: set aside','Shares 3 citations']],['2021 FC 118',88,['Same question: membership','Different outcome']],['2020 FC 311',61,['Reasons not given','No shared citations']]],
+  cites:{n:6,p:11}},
+ c2:{key:'c2',cite:'2025 FCA 88',title:'Canada (Citizenship and Immigration) v. Marchand',court:'FCA',judge:'Justice Okonkwo-Example',date:'9 May 2025',outcome:['b','Appeal allowed'],
+  glance:{parties:'The Minister (appellant) / Marchand (respondent)',path:'Judicial review allowed in the Federal Court → appeal',about:'The standard a Federal Court judge applies on judicial review',subject:'The Minister appeals a judicial review decision. The Court of Appeal asks whether the judge applied the reasonableness standard correctly.'},
+  facts:[['Court below','Federal Court, 2024'],['Issue','Standard of review applied'],['Hearing','Ottawa, 11 March 2025']],
+  topics:['Standard of review','Judicial review'],
+  paras:[
+   [1,'facts','The Minister appeals a decision of the Federal Court that set aside an officer’s refusal of a work permit.','The appeal and what it is about.'],
+   [2,'facts','The judge found the officer’s reasons were not intelligible and sent the matter back.','What the judge decided.'],
+   [3,'args','The Minister argues the judge reweighed the evidence instead of reviewing the reasons: {c:2019 SCC 65|Vavilov}.','Minister: the judge reweighed evidence.'],
+   [4,'args','The respondent argues the judge was entitled to find the reasons did not hold together.','Respondent: the reasons did not hold together.'],
+   [5,'analysis','The appeal court steps into the shoes of the judge below and asks whether that judge chose the right standard and applied it properly: {c:2024 SCC 12|Chen}.','The test on appeal.'],
+   [6,'analysis','The judge did not defer to the officer’s reasoning where it was internally consistent.','The judge did not defer.'],
+   [7,'result','The appeal is allowed, the judgment below is set aside and the application is dismissed.','Allowed; application dismissed.']],
+  qs:[{t:'Did the judge apply the reasonableness standard correctly?',r:'The Minister succeeded',ps:[5,6],quote:'The judge did not defer to the officer’s reasoning where it was internally consistent.',qp:6}],
+  stats:[],
+  similar:[['2024 FCA 31',84,['Same court','Same standard of review question']],['2024 SCC 12',71,['Cites the same SCC authority']]],
+  cites:{n:2,p:7}}
+};
+var ROLE={facts:['Facts and background','var(--muted)'],args:['What each side argues','var(--blue)'],analysis:['The Court’s analysis','var(--teal)'],result:['Disposition','var(--rust)']};
+
+/* ---------- Reading a decision ---------- */
+var PC={c1:{6:14,7:9,9:4,8:2},c2:{5:6}};
+var R={c:'c1',pc:false,roles:false,notes:false,cites:true,find:'',tab:'about',auth:null,q:null,role:null,saved:{},para:null};
+function markup(t){
+ return t.replace(/\{c:([^|]+)\|([^}]+)\}/g,function(_,k,l){return R.cites?'<button class="cit'+(R.auth===k?' on':'')+'" data-cit="'+k+'">'+l+'</button>':l})
+  .replace(/\{s:([^|]+)\|([^}]+)\}/g,function(_,k,l){return R.cites?'<span class="stat" data-stat="'+k+'">'+l+'</span>':l});
+}
+function hlFind(html,q){
+ if(!q||q.length<2)return html;var re=new RegExp('('+q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig');
+ return html.split(/(<[^>]+>)/).map(function(p){return p[0]=='<'?p:p.replace(re,'<mark>$1</mark>')}).join('');
+}
+function readerText(C){
+ var q=R.q!=null?C.qs[R.q].ps:[];
+ var hits=0;
+ var body=C.paras.map(function(p){
+  var inQ=q.indexOf(p[0])>-1,inRole=R.role&&p[1]==R.role,hl=inQ||inRole||R.para==p[0];
+  var dim=(R.q!=null||R.role)&&!hl;
+  var h=hlFind(markup(p[2]),R.find);if(R.find&&h.indexOf('<mark>')>-1)hits++;
+  return '<div class="para'+(R.roles?' role-'+p[1]:'')+(hl?' hl':'')+(dim?' dim':'')+'" id="pp'+p[0]+'"><div class="num">'+p[0]+'</div><div>'+(R.roles?'<span class="rl" style="color:'+ROLE[p[1]][1]+'">'+ROLE[p[1]][0]+'</span>':'')+h+(R.pc&&PC[R.c][p[0]]?' <span class="pill p-b">cited by '+PC[R.c][p[0]]+' later decisions</span>':'')+(R.notes?'<span class="note">Note: '+p[3]+'</span>':'')+'</div></div>'}).join('');
+ return '<div><div class="tool"><label><input type="checkbox" id="lc" '+(R.cites?'checked':'')+'>Citations and statutes</label><label><input type="checkbox" id="lr" '+(R.roles?'checked':'')+'>Paragraph roles '+tag('exp')+'</label><label><input type="checkbox" id="ln" '+(R.notes?'checked':'')+'>Notes '+tag('exp')+'</label><label><input type="checkbox" id="lp2" '+(R.pc?'checked':'')+'>Cited by later decisions '+tag('con')+'</label><input type="text" id="lf" placeholder="Search this decision" value="'+esc(R.find)+'" aria-label="Search this decision">'+(R.find?'<span class="small mut">'+hits+' paragraph'+(hits==1?'':'s')+'</span>':'')+'</div><div class="text" id="txt">'+body+'</div></div>';
+}
+function readerAbout(C){
+ var cnt={};C.paras.forEach(function(p){cnt[p[1]]=(cnt[p[1]]||0)+1});
+ return '<div class="lbl">Case at a glance '+tag('exp')+'</div><dl class="kv"><dt>Parties</dt><dd>'+C.glance.parties+'</dd><dt>How it got here</dt><dd>'+C.glance.path+'</dd><dt>About</dt><dd>'+C.glance.about+'</dd></dl><p style="font-size:13px;margin:10px 0">'+C.glance.subject+'</p>'+
+ '<div class="tiles"><div><b>'+C.paras.length+'</b><span>paragraphs</span></div><div><b>'+C.cites.n+'</b><span>cases cited</span></div><div><b>'+C.stats.length+'</b><span>statutes</span></div></div>'+
+ '<div class="lbl">Outline '+tag('exp')+'</div>'+Object.keys(ROLE).filter(function(k){return cnt[k]}).map(function(k){var first=C.paras.filter(function(p){return p[1]==k})[0][0];return '<button class="card click" data-role="'+k+'" style="padding:8px 10px;'+(R.role==k?'border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset':'')+'"><b style="font-size:13px">'+ROLE[k][0]+'</b><span class="small mut"> paragraph'+(cnt[k]>1?'s ':' ')+C.paras.filter(function(p){return p[1]==k})[0][0]+(cnt[k]>1?' to '+C.paras.filter(function(p){return p[1]==k}).slice(-1)[0][0]:'')+'</span></button>'}).join('')+
+ '<div class="lbl" style="margin-top:12px">Key facts</div><dl class="kv">'+C.facts.map(function(f){return '<dt>'+f[0]+'</dt><dd>'+f[1]+'</dd>'}).join('')+'</dl><div class="lbl" style="margin-top:12px">Topics</div><div style="display:flex;gap:6px;flex-wrap:wrap">'+C.topics.map(function(t){return '<span class="chip">'+t+'</span>'}).join('')+'</div>'+note('Roles, notes, outline and case at a glance are worked out from the text by a program. They can be wrong, so they are marked Experimental.');
+}
+function citedKeys(C){var o={};C.paras.forEach(function(p){(p[2].match(/\{c:[^|]+/g)||[]).forEach(function(m){var k=m.slice(3);(o[k]=o[k]||[]).push(p[0])})});return o}
+function readerAuth(C){
+ var ck=citedKeys(C),keys=Object.keys(ck);
+ var d='';if(R.auth&&AUTH[R.auth]){var a=AUTH[R.auth],f=FARED[a.fared];d='<div class="drawer"><b>'+a.n+'</b><div class="small mut">'+R.auth+' · '+a.court+'</div><p style="margin:6px 0;font-size:13px">'+a.pt+'</p><div class="small">Cited in this decision at paragraph'+(ck[R.auth].length>1?'s ':' ')+ck[R.auth].join(', ')+'. Cited by '+a.by+' decisions in all (invented).</div><div style="margin-top:6px">'+pill(f[0],f[1])+' '+tag('con')+(a.later?' <span class="small mut">see '+a.later+'</span>':'')+'</div><div style="margin-top:8px;display:flex;gap:6px"><button class="btn sm" data-open="'+R.auth+'">Open decision</button><button class="btn alt sm" data-who="'+R.auth+'">Who relies on it</button></div></div>'}
+ return d+'<div class="lbl">Authorities cited '+tag('live')+'</div>'+keys.map(function(k){var a=AUTH[k],f=FARED[a.fared];return '<button class="card click" data-auth="'+k+'" style="'+(R.auth==k?'border-color:var(--ink)':'')+'"><b style="font-size:13px">'+a.n+'</b><div class="small mut">'+k+' · cited '+ck[k].length+'× here (¶ '+ck[k].join(', ')+')</div>'+(R.treat?'<div style="margin-top:4px">'+pill(f[0],f[1])+'</div>':'')+'</button>'}).join('')+
+ '<div class="switch"><input type="checkbox" id="tr" '+(R.treat?'checked':'')+'><label for="tr">Show how each case has fared since '+tag('con')+'</label></div>'+note('Each citation link is live today. How a case fared is a concept and would be built from later decisions that cite it.')+
+ (C.stats.length?'<div class="lbl" style="margin-top:14px">Statutes considered</div><div class="card"><b style="font-size:13px">Example Act, section 12(2)</b><div class="small mut">Considered at paragraph 2 · invented Act</div><button class="btn alt sm" style="margin-top:6px" data-golaw="1">See the section and its history</button></div>':'');
+}
+function readerIntel(C){
+ return '<div class="lbl">Questions decided '+tag('exp')+'</div>'+C.qs.map(function(q,i){return '<button class="card click" data-q="'+i+'" style="'+(R.q==i?'border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset':'')+'"><b style="font-size:13px">'+q.t+'</b><div class="small mut">'+q.r+' · paragraphs '+q.ps.join(', ')+'</div>'+(R.q==i?'<blockquote style="margin:8px 0 0;padding-left:10px;border-left:3px solid var(--amber);font-size:13px">“'+q.quote+'” <span class="small mut">¶ '+q.qp+'</span></blockquote>':'')+'</button>'}).join('')+
+ '<div class="lbl" style="margin-top:14px">Decisions built like this one '+tag('test')+'</div>'+C.similar.map(function(s){var a=AUTH[s[0]];return '<div class="card"><div style="display:flex;justify-content:space-between"><b style="font-size:13px">'+(a?a.n:s[0])+'</b><span class="small mut">'+s[0]+'</span></div><div style="height:6px;background:var(--line);border-radius:3px;margin:6px 0"><div style="height:6px;width:'+s[1]+'%;background:var(--blue);border-radius:3px"></div></div><div class="small mut">'+s[2].join(' · ')+'</div></div>'}).join('')+note('Matched on how the decisions are built, so they can share no citations at all.');
+}
+function reader(){
+ var C=CASES[R.c];
+ var saved=R.saved[R.c];
+ var panel={about:readerAbout,auth:readerAuth,intel:readerIntel}[R.tab](C);
+ return '<div style="margin-bottom:12px;display:flex;gap:8px;align-items:center"><span class="lbl" style="margin:0">Example decision</span>'+seg('case',[['c1','2026 FC 1200'],['c2','2025 FCA 88']],R.c)+'</div>'+
+ '<div class="rh"><div class="r1"><button class="a" data-act="search">Search cases</button><span style="position:relative"><button class="btn '+(saved?'':'alt')+' sm" data-act="save">'+(saved?'Saved to Workbench':'Save to Workbench')+'</button>'+(R.menu?'<span class="drawer" style="position:absolute;right:0;top:34px;z-index:5;width:240px;margin:0"><span class="small mut" style="display:block;margin-bottom:6px">Save to library</span>'+W.libs.map(function(l,i){var has=l.items.some(function(x){return x.c==C.cite});return '<button class="card click" data-sv="'+i+'" style="padding:6px 10px;margin-bottom:4px">'+l.name+(has?' <span class="pill p-g">saved</span>':'')+'</button>'}).join('')+'</span>':'')+'</span></div><h2>'+C.title+'</h2><div class="r3"><span class="chip">'+C.court+'</span>'+pill(C.outcome[0],C.outcome[1])+'<span>'+C.cite+'</span><span>Decided '+C.date+'</span><span>'+C.judge+'</span></div></div>'+
+ '<div class="rd">'+readerText(C)+'<div class="panel">'+tabsBar('rt',[['about','About'],['auth','Authorities'],['intel','Intelligence']],R.tab)+'<div class="pb">'+panel+'</div></div></div>'+
+ '<p class="foot">Try: switch layers on and off, click a citation, click a question, search the text, change decision. The reader layers are the same ones the Coming soon page describes.</p>';
+}
+function readerWire(m){
+ var keep=$('#txt',m)?0:0;
+ wireData(m,'case',function(v){R.c=v;R.q=null;R.role=null;R.auth=null;R.para=null;R.find='';draw()});
+ wireData(m,'rt',function(v){R.tab=v;draw()});
+ wireData(m,'cit',function(v){R.auth=v;R.tab='auth';draw();var f=$('[data-auth="'+v+'"]');if(f)f.scrollIntoView({block:'nearest'})});
+ wireData(m,'auth',function(v){R.auth=R.auth==v?null:v;draw()});
+ wireData(m,'q',function(v){v=+v;R.q=R.q===v?null:v;R.role=null;draw();var q=CASES[R.c].qs[v];var el=$('#pp'+q.qp);if(R.q!=null&&el)el.scrollIntoView({block:'center'})});
+ wireData(m,'role',function(v){R.role=R.role==v?null:v;R.q=null;draw()});
+ wireData(m,'stat',function(){R.tab='auth';draw()});
+ wireData(m,'golaw',function(){cur='law';try{location.hash='law'}catch(e){}draw();window.scrollTo(0,0)});
+ wireData(m,'sv',function(i){var l=W.libs[+i],C=CASES[R.c],k=l.items.map(function(x){return x.c}).indexOf(C.cite);if(k<0){l.items.push({c:C.cite,tag:'check',by:W.prof.name});R.saved[R.c]=true;toast('Saved to '+l.name)}else{l.items.splice(k,1);toast('Removed from '+l.name)}R.menu=false;draw()});
+ wireData(m,'open',function(v){toast('Would open '+v+' in the reader')});
+ wireData(m,'who',function(v){toast('Would list the '+AUTH[v].by+' decisions that cite '+v)});
+ wireData(m,'act',function(v){if(v=='save'){R.menu=!R.menu;draw()}else toast('Would go back to search results')});
+ var lc=$('#lc',m);lc.onchange=function(){R.cites=lc.checked;draw()};
+ $('#lr',m).onchange=function(e){R.roles=e.target.checked;draw()};
+ $('#ln',m).onchange=function(e){R.notes=e.target.checked;draw()};
+ $('#lp2',m).onchange=function(e){R.pc=e.target.checked;draw()};
+ var tr=$('#tr',m);if(tr)tr.onchange=function(){R.treat=tr.checked;draw()};
+ var lf=$('#lf',m);lf.oninput=function(){R.find=lf.value;var p=lf.selectionStart;draw();var n=$('#lf');n.focus();n.setSelectionRange(p,p)};
+}
+reg({id:'reader',n:'Reading a decision',d:'Outline, case at a glance, questions decided, notes, authorities, similar decisions',t:['live','test'],
+ h:'A decision you can read in layers',p:'The full text stays on the page. Layers sit on top of it and can be switched off: citations and statutes, paragraph roles, one-line notes, questions decided and similar decisions.',
+ s:'<b>Where it stands.</b> Citation and statute links are live. Outline, case at a glance, questions decided and notes are live on a set of decisions and marked Experimental, so they can be wrong. Similar decisions were tested on a sample. How a case has fared since, and paragraph citation counts, are concepts. Save to Workbench is built in the full view of the site, not in the public view.'},reader,readerWire);
+
+/* ---------- Check a draft ---------- */
+var DRAFT='1. The officer’s finding must be justified, transparent and intelligible: Canada (MCI) v. Vavilov, 2019 SCC 65. The officer did not say what the applicant did, so the reasons do not hold together.\n\n2. Membership in a group must be read in context, but attendance at meetings without more does not show membership. See Poshteh v. Canada, 2005 FCA 85, and Example v. Canada, 2015 FC 300 at para 85. The applicant also relies on Nowhere v. Canada, 2021 FC 9999.\n\n3. Under section 12(2) of the Example Act the officer must be satisfied the person knew of the acts. The Court cannot supply reasons the officer did not give.';
+var REPLY='The Minister says the officer gave adequate reasons, and that attendance over two years supports a finding of membership.';
+var D={tab:'cites',text:DRAFT,reply:REPLY,ran:false,res:null};
+var LEN={'2015 FC 300':30};
+var BANK=[
+ ['2023 FC 804','Reasons must connect a personal act of the applicant to the group, not only describe the group.'],
+ ['2021 FC 118','Membership is read broadly but the officer still needs a link between the person’s conduct and the group.'],
+ ['2019 FC 700','A court cannot supply reasons that the officer did not give in the decision.'],
+ ['2020 FC 311','Attendance at public meetings without more is thin evidence of membership.'],
+ ['2013 FC 431','A later affidavit cannot stand in for reasons that were never written.'],
+ ['2024 FCA 31','An approach that treats two meetings as enough is wrong; conduct must be tied to the group.']];
+var STOP='the a an of to in on and or that is are was were not be by for with did do does it its this as at from but so any no more than then also under must can cannot said say'.split(' ');
+function words(t){return t.toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(function(w){return w.length>3&&STOP.indexOf(w)<0})}
+function overlap(a,b){var sb={};b.forEach(function(w){sb[w]=1});var n=0;a.forEach(function(w){if(sb[w])n++});return n}
+function analyse(){
+ var t=D.text,res={cites:[],stats:[],args:[],missed:[]};
+ var re=/(\d{4}) (FCA|FC|SCC) (\d{1,4})(?: at paras? (\d+))?/g,m,seen={};
+ var paras=t.split(/\n\s*\n/);
+ paras.forEach(function(p,pi){re.lastIndex=0;while((m=re.exec(p))){var k=m[1]+' '+m[2]+' '+m[3];var a=AUTH[k];
+  var item={k:k,para:pi+1,pin:m[4]?+m[4]:null,found:!!a,a:a};
+  if(a&&item.pin&&LEN[k]&&item.pin>LEN[k])item.pinbad=LEN[k];
+  if(!seen[k]){seen[k]=1;res.cites.push(item)}}});
+ var sr=/section (\d+)\((\d+)\) of the Example Act/g;
+ if(sr.test(t))res.stats.push({t:'Example Act, section 12(2)',ok:true});
+ var mm=/section (\d+)\((\d+)\) of the ([A-Z][a-z]+ [A-Z][a-z]+)/.exec(t);
+ if(mm&&mm[3]!='Example Act')res.stats.push({t:mm[0],ok:false});
+ BANK.forEach(function(b){if(!seen[b[0]])res.missed.push({k:b[0],txt:b[1],n:[9,7,5,4,3,2][BANK.indexOf(b)]})});
+ res.args=paras.map(function(p,i){var w=words(p.replace(/\d{4} (FCA|FC|SCC) \d+/g,''));
+  var sc=BANK.map(function(b){return {k:b[0],txt:b[1],s:overlap(w,words(b[1]))}}).sort(function(x,y){return y.s-x.s}).slice(0,2).filter(function(x){return x.s>0});
+  return {i:i+1,txt:p.replace(/^\d+\.\s*/,'').slice(0,110)+'…',m:sc,w:w}});
+ var rp=D.reply.split(/\n\s*\n|(?<=\.)\s+/).filter(function(x){return x.length>8});var rw=words(D.reply);
+ res.args.forEach(function(a){a.ans=overlap(a.w,rw)>=2});
+ return res;
+}
+function markDraft(t,res){
+ var h=esc(t);res.cites.forEach(function(c){var re=new RegExp(c.k.replace(/ /g,' '),'g');h=h.replace(re,'<span class="pill '+(c.found?'p-g':'p-r')+'">'+c.k+'</span>')});
+ return h.replace(/section 12\(2\) of the Example Act/g,'<span class="pill p-g">section 12(2) of the Example Act</span>');
+}
+function live(){
+ var res=D.res;
+ var st=res?'<div style="display:flex;gap:10px;margin:14px 0"><div class="tiles" style="grid-template-columns:repeat(4,1fr);margin:0;flex:1"><div><b>'+res.cites.length+'</b><span>cases cited</span></div><div><b class="ok">'+res.cites.filter(function(c){return c.found}).length+'</b><span>found</span></div><div><b class="bad">'+res.cites.filter(function(c){return !c.found||c.pinbad}).length+'</b><span>to check</span></div><div><b>'+res.stats.length+'</b><span>statute references</span></div></div></div>':'';
+ var out='';
+ if(!res)out='<div class="pane mut" style="margin-top:14px">Press <b>Check draft</b>. The sample draft cites four cases: one with a page reference that is too high and one that is not in the library.</div>';
+ else if(D.tab=='cites'){
+  out='<div class="two" style="margin-top:14px;grid-template-columns:1.1fr 1fr"><div class="pane"><p class="lbl">Your draft, marked '+tag('full')+'</p><div style="white-space:pre-wrap;line-height:1.7;font-size:13.5px">'+markDraft(D.text,res)+'</div></div><div class="pane"><p class="lbl">Checked</p>'+res.cites.map(function(c){var a=c.a;return '<div class="row" style="align-items:flex-start"><span><b>'+(a?a.n:'Not in the library')+'</b><br><span class="small mut">'+c.k+' · paragraph '+c.para+' of the draft'+(c.pin?' · at para '+c.pin:'')+'</span>'+(c.pinbad?'<br><span class="small bad">Pinpoint '+c.pin+' is past the end: that decision has '+c.pinbad+' paragraphs.</span>':'')+(c.found?'':'<br><span class="small bad">No such citation. Check for a typing slip.</span>')+'</span>'+(c.found?(c.pinbad?pill('a','Check pinpoint'):pill('g','Found')):pill('r','Not found'))+'</div>'}).join('')+res.stats.map(function(s){return '<div class="row"><span><b>'+s.t+'</b></span>'+(s.ok?pill('g','Found'):pill('r','Not found'))+'</div>'}).join('')+note('Matching citations is live and stores nothing. A pinpoint check would compare "at para N" with the length of the decision.')+'</div></div>';
+ } else if(D.tab=='fared'){
+  var ord={overruled:0,questioned:1,applied:2,followed:3};
+  out='<div class="pane" style="margin-top:14px"><div style="margin-bottom:8px">'+tag('con')+'</div>'+res.cites.filter(function(c){return c.found}).sort(function(a,b){return ord[a.a.fared]-ord[b.a.fared]}).map(function(c){var f=FARED[c.a.fared];return '<div class="row"><span><b>'+c.a.n+'</b> <span class="small mut">'+c.k+'</span>'+(c.a.later?'<br><span class="small">Later decision: <b>'+c.a.later+'</b>. <button class="a small" data-peek="'+c.a.later+'">'+AUTH[c.a.later].n+'</button></span>':'')+'</span>'+pill(f[0],f[1])+'</div>'}).join('')+note('Cases that look questioned or overruled come first. These are prompts to look again, not advice on who is right.')+'</div>';
+ } else if(D.tab=='missed'){
+  out='<div class="pane" style="margin-top:14px"><div style="margin-bottom:8px">'+tag('con')+'</div><p class="lbl">Cited in similar decisions, not in your draft (invented examples)</p>'+(res.missed.length?res.missed.map(function(x){return '<div class="row"><span><b>'+AUTH[x.k].n+'</b> <span class="small mut">'+x.k+'</span><br><span class="small">'+x.txt+'</span></span><span style="text-align:right"><span class="small mut">cited in '+x.n+' of 12 similar decisions</span><br><button class="btn alt sm" data-add="'+x.k+'">Add to draft</button></span></div>'}).join(''):'<p class="mut">Nothing missed. Every common authority is already in the draft.</p>')+note('Add one to see the list update. Prompts to look at, not advice on who is right.')+'</div>';
+ } else if(D.tab=='args'){
+  out='<div class="pane" style="margin-top:14px"><div style="margin-bottom:8px">'+tag('test')+'</div>'+res.args.map(function(a){return '<div class="card"><div class="small mut">Argument '+a.i+'</div><div style="font-size:13.5px;margin:2px 0 8px">'+esc(a.txt)+'</div>'+(a.m.length?a.m.map(function(x){return '<div style="display:grid;grid-template-columns:210px 1fr 64px;gap:10px;align-items:center;font-size:13px;margin:3px 0"><span><b>'+AUTH[x.k].n+'</b> '+x.k+'</span><span class="small mut">'+x.txt+'</span><span class="mut">'+x.s+' words</span></div>'}).join(''):'<div class="small mut">No close earlier argument found.</div>')+'</div>'}).join('')+note('This matching runs by shared words, with no AI, and is the same kind of match the site does today. An extra step that uses a free model to pick the best match was tried on 60 arguments; that figure has not been re-checked.')+'</div>';
+ } else {
+  out='<div class="pane" style="margin-top:14px"><div style="margin-bottom:8px">'+tag('con')+'</div><p class="lbl">The other side’s reply (paste it here)</p><textarea id="rp" style="min-height:70px" aria-label="Reply">'+esc(D.reply)+'</textarea>'+res.args.map(function(a){return '<div class="row"><span style="font-size:13.5px"><span class="small mut">Argument '+a.i+'</span><br>'+esc(a.txt)+'</span>'+(a.ans?pill('g','Answered by the other side'):pill('a','Not yet answered'))+'</div>'}).join('')+note('Matched on shared key words, so it only flags arguments for you to look at.')+'</div>';
+ }
+ return '<div class="pane"><p class="lbl">Your draft <span class="small mut" style="text-transform:none;letter-spacing:0">Stays in this page. Nothing is saved or sent.</span></p><textarea id="dr" aria-label="Draft" style="min-height:210px">'+esc(D.text)+'</textarea><div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="go">Check draft</button><button class="btn alt" id="reset">Reset sample</button><span class="small mut" style="align-self:center">'+(D.res?'Rechecks a moment after you stop typing.':'')+'</span></div></div>'+st+tabsBar('dt',[['cites','Citations found'],['fared','How they fared'],['missed','Authorities missed'],['args','Arguments matched'],['ans','Answered by the other side']],D.tab)+out;
+}
+function liveWire(m){
+ $('#dr',m).oninput=function(e){D.text=e.target.value;if(D.res){clearTimeout(liveWire.h);liveWire.h=setTimeout(function(){var p=e.target.selectionStart,sc=window.scrollY;D.res=analyse();draw();var n=$('#dr');if(n){n.focus();n.setSelectionRange(p,p)}window.scrollTo(0,sc)},700)}};
+ $('#go',m).onclick=function(){D.res=analyse();draw();toast('Checked '+D.res.cites.length+' citations')};
+ $('#reset',m).onclick=function(){D.text=DRAFT;D.reply=REPLY;D.res=null;draw()};
+ wireData(m,'dt',function(v){D.tab=v;if(D.res)D.res=analyse();draw()});
+ wireData(m,'add',function(k){D.text=D.text.replace(/\s*$/,'')+'\n\n4. See also '+AUTH[k].n+', '+k+'.';D.res=analyse();draw()});
+ wireData(m,'peek',function(k){toast(AUTH[k].n+': '+AUTH[k].pt)});
+ var rp=$('#rp',m);if(rp)rp.onchange=function(){D.reply=rp.value;D.res=analyse();draw()};
+}
+reg({id:'live',n:'Check a draft',d:'Citations, how cases fared, missed authorities, matching arguments, replies',t:['full','con'],
+ h:'Check a draft while you write it',p:'Paste or edit a draft and press Check draft. Every case and law in it is found and checked. Further tabs flag cases that look questioned, authorities the draft missed, arguments an earlier decision made, and arguments the other side has not answered.',
+ s:'<b>Where it stands.</b> Finding and checking citations is built and shown in the full view of the site, not in the public demo view. It stores nothing. Matching arguments to earlier ones was tested on a sample. How cases fared, missed authorities and unanswered arguments are concepts. This screen really runs on what you type, using a small invented library.'},live,liveWire);
+
+/* ---------- Statutes and citations ---------- */
+var VERS=[
+ {d:'2026-01-10',lab:'Current',txt:'A foreign national is inadmissible if they were a member of a group that <i class="df">has engaged in or will engage in</i> acts of violence, <i class="df">unless the officer is satisfied that the person had no knowledge of those acts</i>.',n:14,a:6,x:8,yrs:[2,3,3,2,4]},
+ {d:'2022-06-01',lab:'Amended 2022',txt:'A foreign national is inadmissible if they were a member of a group that <i class="df">has engaged in</i> acts of violence.',n:21,a:7,x:14,yrs:[3,5,6,4,3]},
+ {d:'2018-03-15',lab:'Original',txt:'A foreign national is inadmissible if they were a member of a group that <i class="df">is involved in</i> acts of violence.',n:9,a:2,x:7,yrs:[1,2,3,2,1]}];
+var TREE=[['Example Act',['Section 11: Application','Section 12: Inadmissibility','Section 13: Removal']],['Example Regulations',['Section 4: Study permits','Section 9: Work permits']]];
+var VP=[['¶ A','A paragraph on reasons',74],['¶ B','A paragraph on the standard of review',61],['¶ C','A paragraph on the record',33],['¶ D','A paragraph on remedy',22]];
+var VCITERS={0:[['2024 FC 640 (invented)','applied','Applied the test'],['2023 FC 112 (invented)','none','Set apart on the facts'],['2022 FC 933 (invented)','followed','Followed']],1:[['2024 FC 301 (invented)','followed','Followed'],['2021 FC 520 (invented)','questioned','Doubted']],2:[['2020 FC 77 (invented)','followed','Followed']],3:[['2025 FC 15 (invented)','applied','Applied the test']]};
+var FRAG=[['v. Canada','Fragment, not a case name','Removed'],['para 12 of the','Fragment, not a case name','Removed'],['Minister of Citizenship','Part of a longer name','Joined to the full case name'],['2019 FC 7','Cut off: the number is 700','Fixed to 2019 FC 700']];
+var Lw={tab:'lib',v:0,sec:1,vp:0,tr:'all',after:false,para:0};
+function law(){
+ var out='';
+ if(Lw.tab=='lib'){
+  out='<div class="two" style="grid-template-columns:260px 1fr"><div class="pane"><p class="lbl">Statute library '+tag('con')+'</p>'+TREE.map(function(a,i){return '<div style="margin-bottom:10px"><b>'+a[0]+'</b>'+a[1].map(function(s,j){var id=i+'-'+j;return '<button class="card click" data-sec="'+id+'" style="margin:4px 0 0;padding:6px 10px;'+(Lw.sec==id||(Lw.sec==1&&id=='0-1')?'border-color:var(--ink)':'')+'">'+s+'</button>'}).join('')+'</div>'}).join('')+note('Invented Acts. The real library would hold the main immigration Act and Regulations first.')+'</div><div class="pane"><p class="lbl">Example Act, section 12(2)</p><div class="law">'+VERS[0].txt.replace(/<i class="df">|<\/i>/g,'')+'</div><div style="margin-top:12px;display:flex;gap:8px"><button class="btn" data-tab2="hist">See how it changed</button><button class="btn alt" data-tab2="int">See cases that considered it</button></div>'+note('Open a section and see the wording that applied at the time. Jump from a decision to the exact section it discusses.')+'</div></div>';
+ } else if(Lw.tab=='hist'){
+  var v=VERS[Lw.v];
+  out='<div class="pane"><p class="lbl">Example Act, section 12(2): wording by date '+tag('con')+'</p><div style="display:flex;gap:10px;margin-bottom:12px">'+VERS.map(function(x,i){return '<button class="chip" data-v="'+i+'" aria-pressed="'+(Lw.v==i)+'">'+x.lab+' · '+x.d+'</button>'}).join('')+'</div><div class="law">'+v.txt+'</div>'+
+  '<div style="margin:10px 0 0" class="small mut">Marked words differ from the other versions. Slide through the dates:</div><input type="range" class="range" min="0" max="2" step="1" value="'+(2-Lw.v)+'" id="vr" aria-label="Date"><div class="small mut" style="display:flex;justify-content:space-between"><span>2018</span><span>2022</span><span>2026</span></div>'+
+  '<p style="margin-top:10px;font-size:13px">A decision made on '+(Lw.v==0?'or after 10 January 2026':Lw.v==1?'between 1 June 2022 and 9 January 2026':'between 15 March 2018 and 31 May 2022')+' applies this wording. The reader would show the version in force at the decision date.</p></div>';
+ } else if(Lw.tab=='int'){
+  var v2=VERS[Lw.v],mx=Math.max.apply(null,v2.yrs);
+  out='<div class="pane"><p class="lbl">Statute intelligence: cases that considered section 12(2) '+tag('con')+'</p><div style="display:flex;gap:10px;margin-bottom:12px">'+VERS.map(function(x,i){return '<button class="chip" data-v="'+i+'" aria-pressed="'+(Lw.v==i)+'">'+x.lab+'</button>'}).join('')+'</div><div class="two"><div><div style="font:600 36px var(--serif)">'+v2.n+'<span class="small mut" style="font:13px var(--sans)"> decisions considered this wording</span></div><div class="bar"><span>Applicant succeeded</span><i style="width:'+(v2.a/v2.n*100)+'%;background:var(--teal)"></i><b>'+v2.a+'</b></div><div class="bar"><span>Minister succeeded</span><i style="width:'+(v2.x/v2.n*100)+'%;background:var(--rust)"></i><b>'+v2.x+'</b></div><p class="lbl" style="margin-top:16px">Decisions per year</p><div class="spark" style="margin-bottom:22px">'+v2.yrs.map(function(h,i){return '<i style="height:'+(h/mx*66)+'px"><span>'+(2022+i)+'</span></i>'}).join('')+'</div></div><div><p class="lbl">Open a decision</p>'+['2024 FCA 31','2023 FC 804','2022 FC 410','2021 FC 118'].map(function(k){var a=AUTH[k];return '<button class="card click" data-open="'+k+'"><b style="font-size:13px">'+a.n+'</b> <span class="small mut">'+k+'</span><br><span class="small">'+a.pt+'</span></button>'}).join('')+'</div></div>'+note('All figures are invented. Real counts would come from the stored statute references: about 738,069 in the three courts as of 2 Nov (from the 2 Nov report, not re-queried).')+'</div>';
+ } else if(Lw.tab=='cit'){
+  var sel=Lw.vp,L=VCITERS[sel]||[];
+  out='<div class="pane"><p class="lbl">Citation intelligence: a leading case, paragraph by paragraph '+tag('live')+' '+tag('con')+'</p><div class="small mut" style="margin-bottom:10px">Example leading case (placeholder paragraphs, not taken from any real judgment)</div><div class="two" style="grid-template-columns:1fr 1.1fr"><div>'+VP.map(function(x,i){return '<div class="cb" style="grid-template-columns:50px 1fr 40px"><button class="chip'+(sel==i?' on':'')+'" data-vp="'+i+'">'+x[0]+'</button><i style="width:'+x[2]+'%;'+(sel==i?'background:var(--ink)':'')+'"></i><b>'+x[2]+'</b></div><div class="small mut" style="margin:-3px 0 6px 60px">'+x[1]+'</div>'}).join('')+note('Later decisions citing each paragraph (invented).')+'</div><div><div style="margin-bottom:8px">'+seg('tr',[['all','All'],['followed','Followed'],['questioned','Doubted'],['none','Set apart']],Lw.tr)+'</div>'+L.filter(function(x){return Lw.tr=='all'||x[1]==Lw.tr||(Lw.tr=='followed'&&x[1]=='applied')}).map(function(x){var f=FARED[x[1]];return '<div class="row"><span>'+x[0]+'</span>'+pill(f[0],x[2])+'</div>'}).join('')+(L.length?'':'<div class="mut">None.</div>')+note('Followed, set apart, doubted: the idea of citation treatment. It is a concept and is not built.')+'</div></div></div>';
+ } else {
+  out='<div class="pane"><p class="lbl">Citation quality '+tag('live')+'</p><div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">'+seg('af',[['0','Before'],['1','After']],Lw.after?'1':'0')+'<span class="small mut">Same decision, same text. Pointing each citation at the right paragraph and dropping false matches.</span></div><table><tr><th>Found in the text</th><th>What it is</th><th>'+(Lw.after?'Now':'Today')+'</th></tr>'+FRAG.map(function(f){return '<tr><td><code>'+f[0]+'</code></td><td>'+f[1]+'</td><td>'+(Lw.after?pill('g',f[2]):pill('r','Counted as a case'))+'</td></tr>'}).join('')+'</table>'+
+  '<p class="lbl" style="margin-top:16px">Pinpoint</p><div class="row"><span>A citation to "2019 FC 700, para 14"</span><span>'+(Lw.after?pill('g','Opens paragraph 14'):pill('a','Opens the case only'))+'</span></div>'+note('About 1.6 million citation links work today. Pointing each one at the exact paragraph is partly done. Re-reading about 6,000 decisions to improve this is planned, not started.')+'</div>';
+ }
+ return tabsBar('lt',[['lib','Statute library'],['hist','Wording by date'],['int','Statute intelligence'],['cit','Citation intelligence'],['q','Citation quality']],Lw.tab)+out;
+}
+function lawWire(m){
+ wireData(m,'lt',function(v){Lw.tab=v;draw()});
+ wireData(m,'tab2',function(v){Lw.tab=v;draw()});
+ wireData(m,'sec',function(v){Lw.sec=v;toast('Would open that section')});
+ wireData(m,'v',function(v){Lw.v=+v;draw()});
+ wireData(m,'vp',function(v){Lw.vp=+v;draw()});
+ wireData(m,'tr',function(v){Lw.tr=v;draw()});
+ wireData(m,'af',function(v){Lw.after=v=='1';draw()});
+ wireData(m,'open',function(v){toast('Would open '+v+' in the reader')});
+ var r=$('#vr',m);if(r)r.oninput=function(){Lw.v=2-(+r.value);draw();var n=$('#vr');n.focus()};
+}
+reg({id:'law',n:'Statutes and citations',d:'Statute library, wording by date, statute intelligence, citation intelligence and quality',t:['con','live'],
+ h:'Start from the section, or from the paragraph',p:'See the wording that applied on the date of a decision, every case that considered it and how those cases ended. Look at a leading case paragraph by paragraph. See citations land on the right paragraph.',
+ s:'<b>Where it stands.</b> Citation links are live. The statute library, statute intelligence and paragraph-level citation intelligence are concepts. The Act is invented, so no real wording is shown.'},law,lawWire);
+
+/* ---------- Find and ask ---------- */
+var PASS=[
+ ['2013 FC 431',6,'The Court cannot accept an affidavit sworn months later as a substitute for the decision maker’s reasons.'],
+ ['2019 FC 700',14,'A court cannot supply reasons that the officer did not give in the decision.'],
+ ['2020 FC 311',22,'An explanation offered afterwards cannot rescue a decision that lacked an analysis.'],
+ ['2023 FC 804',19,'Presence at two gatherings does not by itself show the person belonged to the group.'],
+ ['2021 FC 118',31,'Membership is read broadly, but a link to the person’s own conduct is still needed.'],
+ ['2022 FC 410',12,'Attendance alone is not enough; the officer must tie an act to the group.'],
+ ['2024 FCA 31',40,'An approach that treats two meetings as enough is set aside.'],
+ ['2025 FCA 88',18,'The reviewing judge must defer to reasoning that is internally consistent.']];
+var CONC=[['later','afterwards','subsequent','months','afterward'],['statement','affidavit','explanation','evidence','justification'],['reasons','reasoning','analysis','decision','rationale'],['write','written','give','given','supply','provide'],['attending','attendance','present','presence','gathering','gatherings','meetings','meeting'],['member','membership','belonged','group','association'],['enough','sufficient','alone','only']];
+function conc(ws){var s={};ws.forEach(function(w){CONC.forEach(function(g,i){if(g.indexOf(w)>-1)s[i]=1});s['w'+w]=1});return s}
+function stem(w){return w.replace(/(ing|ed|es|s)$/,'')}
+var Fd={tab:'sem',q:'Can a later statement fill in for reasons that were never written?',mode:'both',fpc:'c1',fpf:{q:true,o:true,c:true,k:false},askc:'c1',ask:'Could the Court supply a reason the officer did not give?',asked:false};
+function searchRun(q,meaning){
+ var qw=words(q);return PASS.map(function(p){var pw=words(p[2]);var s;
+  if(!meaning)s=overlap(qw.map(stem),pw.map(stem));
+  else{var a=conc(qw.map(function(w){return w})),b=conc(pw);var n=0;Object.keys(a).forEach(function(k){if(b[k])n+=(k[0]=='w'?1:2)});s=n}
+  return {p:p,s:s}}).filter(function(x){return x.s>0}).sort(function(a,b){return b.s-a.s}).slice(0,4)}
+var FPD=[['2026 FC 1200','Haddad (invented)',{q:'membership',o:'allowed',c:['2019 SCC 65','2005 FCA 85','2015 FC 300','2022 FC 410'],k:'FC'}],
+ ['2023 FC 804','Bernier (invented)',{q:'membership',o:'allowed',c:['2019 SCC 65','2005 FCA 85'],k:'FC'}],
+ ['2021 FC 118','Fontaine (invented)',{q:'membership',o:'dismissed',c:['2005 FCA 85'],k:'FC'}],
+ ['2020 FC 311','Okafor (invented)',{q:'reasons',o:'allowed',c:['2013 FC 431'],k:'FC'}],
+ ['2024 FCA 31','Lavoie (invented)',{q:'membership',o:'allowed',c:['2018 FC 551','2019 SCC 65'],k:'FCA'}],
+ ['2019 FC 700','Hassan (invented)',{q:'reasons',o:'allowed',c:['2013 FC 431','2020 FC 311'],k:'FC'}],
+ ['2025 FCA 88','Marchand (invented)',{q:'standard',o:'allowed',c:['2019 SCC 65','2024 SCC 12'],k:'FCA'}]];
+function find(){
+ var out='';
+ if(Fd.tab=='sem'){
+  var chips=['Can a later statement fill in for reasons that were never written?','Does attending meetings amount to membership?','Must the judge defer to the officer?'];
+  var W=searchRun(Fd.q,false),M=searchRun(Fd.q,true);
+  var col=function(t,r,tg){return '<div class="pane"><p class="lbl">'+t+' '+tag(tg)+'</p>'+(r.length?r.map(function(x){return '<div class="card"><b style="font-size:13px">'+(AUTH[x.p[0]]?AUTH[x.p[0]].n:x.p[0])+'</b> <span class="small mut">'+x.p[0]+', ¶ '+x.p[1]+'</span><div style="font-size:13px;margin-top:3px">“'+x.p[2]+'”</div></div>'}).join(''):'<div class="mut">No match.</div>')+'</div>'};
+  out='<div class="pane"><p class="lbl">Ask in your own words</p><input type="text" id="fq" value="'+esc(Fd.q)+'" aria-label="Question"><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+chips.map(function(c,i){return '<button class="chip" data-fqc="'+i+'">'+c+'</button>'}).join('')+'</div></div><div class="two" style="margin-top:14px">'+col('By the words you typed (today)',W,'live')+col('By meaning',M,'test')+'</div>'+note('The right column treats words that mean the same thing as one idea. It was tried on a small sample and is paused: the index is empty on the live site. These are invented passages and a tiny list of word groups.');
+ } else if(Fd.tab=='fp'){
+  var base=FPD.filter(function(x){return x[0]=='2026 FC 1200'})[0];var f=Fd.fpf;
+  var scored=FPD.filter(function(x){return x[0]!=base[0]}).map(function(x){var s=0,why=[];
+   if(f.q&&x[2].q==base[2].q){s++;why.push('Same question: '+x[2].q)}
+   if(f.o&&x[2].o==base[2].o){s++;why.push('Same outcome: '+x[2].o)}
+   var sh=x[2].c.filter(function(c){return base[2].c.indexOf(c)>-1});if(f.c&&sh.length){s++;why.push('Shares '+sh.length+' citation'+(sh.length>1?'s':''))}
+   if(f.k&&x[2].k==base[2].k){s++;why.push('Same court')}
+   return {x:x,s:s,why:why}}).sort(function(a,b){return b.s-a.s});
+  var n=['q','o','c','k'].filter(function(k){return f[k]}).length||1;
+  out='<div class="pane"><p class="lbl">Decisions built like Haddad v. Canada, 2026 FC 1200 '+tag('test')+'</p><div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap">'+[['q','Same question'],['o','Same outcome'],['c','Shared citations'],['k','Same court']].map(function(x){return '<button class="chip" data-fpf="'+x[0]+'" aria-pressed="'+!!f[x[0]]+'">'+x[1]+'</button>'}).join('')+'</div>'+scored.map(function(r){return '<div class="card"><div style="display:flex;justify-content:space-between"><b style="font-size:13px">'+r.x[1]+'</b><span class="small mut">'+r.x[0]+'</span></div><div style="height:6px;background:var(--line);border-radius:3px;margin:6px 0"><div style="height:6px;width:'+Math.round(r.s/n*100)+'%;background:var(--blue);border-radius:3px"></div></div><div class="small mut">'+(r.why.length?r.why.join(' · '):'Nothing in common on the chosen points')+'</div></div>'}).join('')+note('Turn points on and off and the order changes. Two decisions can be built alike while sharing no citations, which a list of citations alone would miss.')+'</div>';
+ } else {
+  var C=CASES[Fd.askc],ans=null;
+  if(Fd.asked){var qw=words(Fd.ask).map(stem);ans=C.paras.map(function(p){return {p:p,s:overlap(qw,words(p[2].replace(/\{[cs]:[^|]+\|([^}]+)\}/g,'$1')).map(stem))}}).sort(function(a,b){return b.s-a.s}).filter(function(x){return x.s>0}).slice(0,2)}
+  out='<div class="pane"><p class="lbl">Ask a case a question '+tag('con')+'</p><div style="margin-bottom:10px">'+seg('askc',[['c1','2026 FC 1200'],['c2','2025 FCA 88']],Fd.askc)+'</div><div style="display:flex;gap:8px"><input type="text" id="ak" value="'+esc(Fd.ask)+'" aria-label="Question"><button class="btn" id="aks">Ask</button></div>'+
+  (Fd.asked?(ans.length?'<div class="drawer" style="margin-top:12px"><b>The paragraphs that answer it</b>'+ans.map(function(a){return '<div style="margin-top:8px;font-size:13.5px"><button class="a" data-jump="'+a.p[0]+'">¶ '+a.p[0]+'</button> “'+a.p[2].replace(/\{[cs]:[^|]+\|([^}]+)\}/g,'$1')+'”</div>'}).join('')+'</div>':'<div class="mut" style="margin-top:12px">Nothing in this decision matches that question.</div>'):'<p class="small mut" style="margin:10px 0 0">Try: Could the Court supply a reason the officer did not give? Or: What did the Minister argue?</p>')+
+  note('In the real feature a private model on a computer the agency owns would write a short answer and cite the paragraphs. This mock-up only shows the paragraphs it would use, picked by shared words. Not built.')+'</div>';
+ }
+ return tabsBar('ft',[['sem','Search by meaning'],['fp','Decisions like this one'],['ask','Ask a case a question']],Fd.tab)+'<div style="margin-top:14px">'+out+'</div>';
+}
+function findWire(m){
+ wireData(m,'ft',function(v){Fd.tab=v;draw()});
+ var q=$('#fq',m);if(q)q.oninput=function(){Fd.q=q.value;clearTimeout(findWire.h);findWire.h=setTimeout(function(){var p=q.selectionStart;draw();var n=$('#fq');n.focus();n.setSelectionRange(p,p)},250)};
+ wireData(m,'fqc',function(i){Fd.q=['Can a later statement fill in for reasons that were never written?','Does attending meetings amount to membership?','Must the judge defer to the officer?'][+i];draw()});
+ wireData(m,'fpf',function(k){Fd.fpf[k]=!Fd.fpf[k];draw()});
+ wireData(m,'askc',function(v){Fd.askc=v;Fd.asked=false;draw()});
+ var a=$('#ak',m);if(a)a.oninput=function(){Fd.ask=a.value};
+ var s=$('#aks',m);if(s)s.onclick=function(){Fd.asked=true;draw()};
+ wireData(m,'jump',function(v){R.c=Fd.askc;R.para=+v;R.q=null;R.role=null;R.tab='about';cur='reader';draw();var e=$('#pp'+v);if(e)e.scrollIntoView({block:'center'})});
+}
+reg({id:'find',n:'Find and ask',d:'Search by meaning, decisions like this one, ask a case a question',t:['test','con'],
+ h:'Find the decision, even when the words differ',p:'Search for what a paragraph says instead of the words it uses. Find decisions built like the one you are reading. Ask a case a question in plain words and see the paragraphs behind the answer.',
+ s:'<b>Where it stands.</b> Decisions like this one and search by meaning were tried on small samples. Search by meaning is paused. Asking a case a question is a concept: it needs a private model on a computer the agency owns. Nothing you type here leaves the page.'},find,findWire);
+
+/* ---------- Private AI and reading new material ---------- */
+var A={tab:'read',step:-1,run:null,len:1,arg:'all',sim:null,own:'rented',ben:0};
+var STEPS=[['A new decision arrives','Published by the court and picked up for the library.'],['A private model could read it','On a computer the agency owns. Nothing would leave the building.'],['The results could be stored as data','A summary card, the questions decided and a note on each paragraph.'],['People search and read it','Searching would use no AI. The stored results simply appear in the reader.']];
+var PLAIN=[['One line','An officer refused a man for attending two meetings. The Court said that was not enough and sent it back.'],['A short paragraph','An officer refused a permanent residence application, finding the applicant inadmissible for membership in a student association. The only basis was two public meetings. The Court held that the officer had not tied any act of the applicant to the group, and that the Court could not supply that reason itself. The refusal was set aside and sent to a different officer.'],['The full decision','Eleven paragraphs in the reader, with the layers from Reading a decision. The Court’s analysis is paragraphs 6 to 9.']];
+var ARGS=[
+ {side:'Applicant',txt:'The officer never said what the applicant personally did.',tr:'accepted',cases:[['2022 FC 410','Accepted'],['2023 FC 804','Accepted']]},
+ {side:'Applicant',txt:'The decision cannot be saved by reasons first given in an affidavit.',tr:'accepted',cases:[['2013 FC 431','Accepted'],['2019 FC 700','Accepted']]},
+ {side:'Minister',txt:'Repeated attendance over two years is enough to find membership.',tr:'rejected',cases:[['2015 FC 300','Accepted earlier'],['2022 FC 410','Rejected'],['2024 FCA 31','Rejected']]},
+ {side:'Minister',txt:'The Court should read the officer’s notes as part of the reasons.',tr:'mixed',cases:[['2020 FC 311','Rejected'],['2021 FC 118','Accepted in part']]}];
+var MODELS=[['Pick the best passage for an argument (out of 60)','36','35'],['List the questions a judge decided','94%','94%'],['Write faithful one-line questions','93%','98%']];
+var BEN=[['Resilient','It keeps working when the AI market changes. A downloaded model does not stop if a company raises prices or retires a model.'],['Controlled inside the agency','The agency decides who can use it, what it can see and when it is updated.'],['Stays the same until you change it','The version is fixed, so results do not shift because a supplier quietly updated a model.'],['Nothing leaves the building','Documents and questions are never sent to an outside company.'],['A cost you can predict','No fee for each use. The cost is the computer and its electricity.']];
+var timer=null;
+function ai(){
+ var out='';
+ if(A.tab=='read'){
+  out='<div class="pane"><p class="lbl">What happens to a new decision '+tag('test')+' '+tag('con')+'</p><div class="flow">'+STEPS.map(function(s,i){return (i?'<i>→</i>':'')+'<div class="'+(A.step>=i?'on':'')+'" style="'+(A.step>=i?'':'opacity:.55')+'"><b>'+s[0]+'</b><div class="small mut" style="margin-top:3px">'+s[1]+'</div></div>'}).join('')+'</div><div style="margin-top:12px"><button class="btn" id="arrive">'+(A.step<0?'A new decision arrives':'Run again')+'</button></div>'+
+  (A.step>=2?'<div class="two" style="margin-top:14px"><div class="drawer"><p class="lbl">Summary card '+tag('exp')+'</p>'+CASES.c1.glance.subject+'</div><div class="drawer"><p class="lbl">Questions decided '+tag('exp')+'</p>'+CASES.c1.qs.map(function(q){return '<div class="row"><span style="font-size:13px">'+q.t+'</span>'+pill('b',q.r)+'</div>'}).join('')+'</div></div>':'')+
+  note('Free models were tried on public case law: about 9 in 10 results were right on samples (from the site’s Coming soon page). Doing this privately, and later on internal documents, is the idea. Searching and reading would use no AI, and nothing you type would be sent to one.')+'</div>';
+ } else if(A.tab=='plain'){
+  out='<div class="pane"><p class="lbl">Explain it in plain words '+tag('test')+'</p><div style="margin-bottom:10px">'+seg('len',[['0','One line'],['1','Short paragraph'],['2','Full decision']],''+A.len)+'</div><div class="drawer" style="font-size:15px;line-height:1.6">'+PLAIN[A.len][1]+'</div>'+note('Paragraph notes are already a small version of this: about 87% were faithful on one sample and none were wrong. Smaller models were too weak, so a bigger private computer is needed.')+'</div>';
+ } else if(A.tab=='args'){
+  var list=ARGS.filter(function(a){return A.arg=='all'||a.side==A.arg});
+  out='<div class="pane"><p class="lbl">Argument extraction and analysis '+tag('test')+' <span class="small mut" style="text-transform:none;letter-spacing:0">Advanced research</span></p><div style="margin-bottom:10px">'+seg('arg',[['all','Both sides'],['Applicant','Applicant'],['Minister','Minister']],A.arg)+'</div>'+list.map(function(a,i){var id=ARGS.indexOf(a);return '<div class="card"><div style="display:flex;justify-content:space-between"><span class="small mut">'+a.side+' argued</span><button class="a small" data-sim="'+id+'">'+(A.sim==id?'Hide':'How did courts treat this?')+'</button></div><div style="font-size:14px;margin:2px 0">'+a.txt+'</div>'+(A.sim==id?'<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px">'+a.cases.map(function(c){return '<div class="row"><span>'+(AUTH[c[0]]?AUTH[c[0]].n:c[0])+' <span class="small mut">'+c[0]+'</span></span>'+pill(/Accepted/.test(c[1])&&!/earlier/.test(c[1])?'g':/Rejected/.test(c[1])?'r':'a',c[1])+'</div>'}).join('')+'</div>':'')+'</div>'}).join('')+note('Invented arguments. In a test 99% of listed arguments were real and about 9 in 10 were found. Judging how a case was used (followed, doubted, set aside) is designed but not built.')+'</div>';
+ } else {
+  out='<div class="pane"><p class="lbl">A private model that stays inside '+tag('con')+'</p><div style="margin-bottom:10px">'+seg('own',[['rented','A rented AI'],['private','A private AI']],A.own)+'</div><div class="flow">'+(A.own=='rented'?'<div><b>Your text</b><div class="small mut">sent over the internet</div></div><i>→</i><div style="border-color:var(--rust)"><b>A company’s computer reads it</b><div class="small mut">outside the agency</div></div><i>→</i><div><b>The answer comes back</b></div>':'<div><b>Your text</b><div class="small mut">stays on the agency network</div></div><i>→</i><div style="border-color:var(--teal)"><b>An agency computer reads it</b><div class="small mut">inside the building</div></div><i>→</i><div><b>The answer appears</b></div>')+'</div>'+
+  '<div class="two" style="margin-top:14px"><div><p class="lbl">Why it is worth having</p>'+BEN.map(function(b,i){return '<button class="card click" data-ben="'+i+'" style="'+(A.ben==i?'border-color:var(--ink)':'')+'"><b style="font-size:13px">'+b[0]+'</b>'+(A.ben==i?'<div class="small" style="margin-top:3px">'+b[1]+'</div>':'')+'</button>'}).join('')+'</div><div><p class="lbl">Free model against paid model</p><table><tr><th>Test</th><th class="n">Free</th><th class="n">Paid</th></tr>'+MODELS.map(function(r){return '<tr><td>'+r[0]+'</td><td class="n">'+r[1]+'</td><td class="n">'+r[2]+'</td></tr>'}).join('')+'</table>'+note('Figures from the site’s Coming soon page, graded by a model on small samples; not re-checked here.')+'<p class="lbl" style="margin-top:14px">What it takes</p><div class="small">A strong computer owned by the agency, a model downloaded once, and the freedom to swap it for a better one. About C$5,000 for a used 32 GB machine to start, my estimate, not a quote.</div></div></div></div>';
+ }
+ return tabsBar('at',[['read','Read new material'],['plain','Plain words'],['args','Arguments'],['own','A private model']],A.tab)+'<div style="margin-top:14px">'+out+'</div>';
+}
+function aiWire(m){
+ wireData(m,'at',function(v){A.tab=v;draw()});
+ wireData(m,'len',function(v){A.len=+v;draw()});
+ wireData(m,'arg',function(v){A.arg=v;draw()});
+ wireData(m,'sim',function(v){A.sim=A.sim==+v?null:+v;draw()});
+ wireData(m,'own',function(v){A.own=v;draw()});
+ wireData(m,'ben',function(v){A.ben=+v;draw()});
+ var b=$('#arrive',m);if(b)b.onclick=function(){clearInterval(timer);A.step=0;draw();timer=setInterval(function(){A.step++;if(A.step>3)clearInterval(timer);if(cur=='ai')draw()},900)};
+}
+reg({id:'ai',n:'Private AI',d:'Read new material, plain words, arguments, a private model',t:['test','con'],
+ h:'A private model reading for the agency',p:'A private model could read new decisions and store the results as data, on a computer the agency owns. It could read the agency\u2019s own documents too. Searching and reading would use no AI.',
+ s:'<b>Where it stands.</b> Free models were tried on public case law, on samples. A private model has not been set up, so everything about it is a concept. The site needs no AI for normal use, and nothing you type is sent to a model.'},ai,aiWire);
+
+/* ---------- Library, extraction and quality ---------- */
+var I={tab:'judge',merged:false,court:'All',dstep:1,sched:false,qopen:null};
+var JN=[['J. Smith',4],['John Smith',9],['Justice John Smith',11],['Smith, J.',3]];
+var FEED=[['FC','2026 FC 1412','added today'],['FC','2026 FC 1409','added today'],['FCA','2026 FCA 201','added yesterday'],['SCC','2026 SCC 14','added 2 days ago'],['FC','2026 FC 1401','added 2 days ago'],['FCA','2026 FCA 198','added 3 days ago']];
+var DK=[['Filed','12 Jan 2024','Application for leave and judicial review filed'],['Leave','2 Apr 2024','Leave granted'],['Hearing','4 Dec 2025','Heard in Ottawa'],['Decision','12 Feb 2026','Judicial review allowed. 2026 FC 1200 is published'],['After','12 Feb 2026','Sent back to a different officer']];
+var QR=[['Outline labels','Example measure'],['Case at a glance','Example measure'],['Questions decided','Example measure'],['Citation to the paragraph','Example measure']];
+var QW=['What the check covered: a sample of decisions chosen at random, from FC, FCA and SCC.','Who checked: a lawyer reading the original text, not a model.','Known weak spots listed here, in plain words.','The date of the check and the version of the feature that was checked.'];
+function ins(){
+ var out='';
+ if(I.tab=='judge'){
+  out='<div class="pane"><p class="lbl">One judge, one name '+tag('con')+'</p><div style="margin-bottom:10px">'+seg('jm',[['0','Today'],['1','After the fix']],I.merged?'1':'0')+'</div>'+(I.merged?'<div class="card"><b>Justice John Smith</b><div class="small mut">One judge. All 27 decisions in one list. Counts add up.</div><div style="margin-top:6px"><span class="chip">Federal Court</span></div></div>':JN.map(function(j){return '<div class="card" style="margin-bottom:6px"><b>'+j[0]+'</b> <span class="small mut">'+j[1]+' decisions</span></div>'}).join('')+'<p class="small bad" style="margin:6px 0 0">The same person is split across four names, so no single list is complete.</p>')+note('Invented name. The aim is filters you can trust across the whole library. Not every Federal Court judge record is clean yet, so a lawyer would check a sample. This is a research resource for finding decisions, not a way to rate judges.')+'</div>';
+ } else if(I.tab=='docket'){
+  out='<div class="pane"><p class="lbl">Federal Court docket: one file from filing to decision '+tag('full')+'</p><p style="font-size:14px;margin:0 0 10px"><b>316,940 records = record of ALL IMM cases ever filed.</b> The docket shows every step of every file, not only the ones with a published decision.</p><div class="two" style="grid-template-columns:1fr 1fr"><div><div class="timeline">'+DK.map(function(d,i){return '<button class="card click" data-ds="'+i+'" style="'+(I.dstep==i?'border-color:var(--ink)':'')+'"><span class="small mut">'+d[1]+'</span><br><b style="font-size:13px">'+d[0]+'</b>: '+d[2]+'</button>'}).join('')+'</div></div><div class="drawer"><p class="lbl">Step '+(I.dstep+1)+' of '+DK.length+'</p><b>'+DK[I.dstep][0]+'</b><p style="font-size:13px">'+DK[I.dstep][2]+'. '+(I.dstep==3?'This file links to the published decision, which opens in the reader.':'This is a docket entry, so it exists even when no decision is published.')+'</p>'+(I.dstep==3?'<button class="btn sm" data-open="2026 FC 1200">Open 2026 FC 1200</button>':'')+'</div></div>'+note('Invented file. Docket entries are counted by filing, so they are never used to say how a judge decides.')+'</div>';
+ } else if(I.tab=='intake'){
+  var f=['All','FC','FCA','SCC'];
+  out='<div class="pane"><p class="lbl">New decisions '+tag('con')+'</p><div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">'+f.map(function(x){return '<button class="chip" data-ic="'+x+'" aria-pressed="'+(I.court==x)+'">'+(x=='All'?'All courts':x=='FC'?'Federal Court':x=='FCA'?'Federal Court of Appeal':'Supreme Court')+'</button>'}).join('')+'<span style="margin-left:auto" class="small mut">Daily update</span><button class="btn alt sm" data-sched="1">'+(I.sched?'On':'Off')+'</button></div>'+
+  (I.sched?'':'<div class="small mut" style="margin-bottom:8px">The daily schedule is switched off today, so the list below is a picture of what it would look like.</div>')+FEED.filter(function(r){return I.court=='All'||r[0]==I.court}).map(function(r){return '<div class="row"><span><b>'+r[0]+'</b> '+r[1]+'</span><span class="mut">'+r[2]+'</span></div>'}).join('')+note('The tools to add decisions are built. Older years would be filled in the same way. Scope is the Federal Court, the Federal Court of Appeal and the Supreme Court. Invented citations.')+'</div>';
+ } else {
+  out='<div class="pane"><p class="lbl">Quality checks '+tag('con')+'</p><p style="font-size:14px;margin:0 0 10px">Today every figure was graded by a model or by the builder. No lawyer has checked any of it. This is how a figure would sit beside each feature once counsel has checked a sample.</p><table><tr><th>Feature</th><th>What was measured</th><th class="n">Result</th><th>Checked by</th><th></th></tr>'+QR.map(function(r,i){return '<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td class="n">xx%</td><td>'+pill('n','No review yet')+'</td><td><button class="a" data-qo="'+i+'">'+(I.qopen==i?'Hide':'Details')+'</button></td></tr>'+(I.qopen==i?'<tr><td colspan="5" style="background:var(--alt)"><ul style="margin:4px 0 4px 18px;padding:0;font-size:13px">'+QW.map(function(w){return '<li>'+w+'</li>'}).join('')+'</ul></td></tr>':'')}).join('')+'</table>'+note('Placeholders (xx%) show the layout only. They are not our results.')+'</div>';
+ }
+ return tabsBar('it',[['judge','Judge names'],['docket','Docket'],['intake','New decisions'],['qual','Quality checks']],I.tab)+'<div style="margin-top:14px">'+out+'</div>';
+}
+function insWire(m){
+ wireData(m,'it',function(v){I.tab=v;draw()});
+ wireData(m,'jm',function(v){I.merged=v=='1';draw()});
+ wireData(m,'ds',function(v){I.dstep=+v;draw()});
+ wireData(m,'ic',function(v){I.court=v;draw()});
+ wireData(m,'sched',function(){I.sched=!I.sched;draw()});
+ wireData(m,'qo',function(v){I.qopen=I.qopen==+v?null:+v;draw()});
+ wireData(m,'open',function(v){toast('Would open '+v+' in the reader')});
+}
+reg({id:'ins',n:'Library and quality',d:'Judge names, docket, new decisions each day, checked samples',t:['full','con'],
+ h:'A library that stays current and says how accurate it is',p:'More reliable judge names and filters, the full Federal Court docket, new decisions as they are published, and a plain accuracy figure beside each feature.',
+ s:'<b>Where it stands.</b> The docket is built and shown in the full view of the site, not in the public demo view. Judge names are partly fixed and the merged view here is a concept: not every Federal Court judge record is clean yet, and judge profiles are hidden on the live site. New decisions are a concept because the daily schedule is off. Quality checks are a concept: no lawyer has checked any result.'},ins,insWire);
+
+/* ---------- Analyst workspace (v2) ---------- */
+var DEC=[
+ ['2026 FC 1412','Ibrahim v. Canada','FC','2026-02-20',['membership','attendance','reasons'],'Allowed'],
+ ['2026 FC 1409','Tran v. Canada','FC','2026-02-18',['study permit','credibility'],'Dismissed'],
+ ['2026 FCA 201','Canada v. Okoye','FCA','2026-02-16',['membership','standard of review'],'Allowed'],
+ ['2026 SCC 14','Reyes v. Canada','SCC','2026-02-12',['reasons','procedural fairness'],'Allowed'],
+ ['2026 FC 1401','Nasser v. Canada','FC','2026-02-10',['attendance','membership'],'Dismissed'],
+ ['2026 FC 1200','Haddad v. Canada','FC','2026-02-12',['membership','reasons'],'Allowed'],
+ ['2025 FCA 88','Marchand v. Canada','FCA','2025-05-09',['standard of review'],'Allowed'],
+ ['2024 FCA 31','Lavoie v. Canada','FCA','2024-03-04',['membership','reasons'],'Allowed'],
+ ['2023 FC 804','Bernier v. Canada','FC','2023-09-11',['membership','reasons','attendance'],'Allowed'],
+ ['2022 FC 410','Moreau v. Canada','FC','2022-04-12',['membership','attendance'],'Allowed'],
+ ['2021 FC 118','Fontaine v. Canada','FC','2021-01-29',['membership'],'Dismissed'],
+ ['2020 FC 311','Okafor v. Canada','FC','2020-03-09',['reasons'],'Allowed'],
+ ['2019 FC 700','Hassan v. Canada','FC','2019-06-20',['reasons'],'Allowed']];
+function dec(c){return DEC.filter(function(d){return d[0]==c})[0]}
+function decName(c){var d=dec(c);return d?d[1]:c}
+function openCase(c){if(c=='2026 FC 1200'||c=='2025 FCA 88'){R.c=c=='2026 FC 1200'?'c1':'c2';R.q=null;R.role=null;R.para=null;R.tab='about';cur='reader';try{location.hash='reader'}catch(e){}draw();window.scrollTo(0,0)}else toast('Would open '+c+' in the reader. This mock-up has full text only for 2026 FC 1200 and 2025 FCA 88.')}
+var W={in:false,pg:'home',lib:0,tagf:'all',sel:{},adding:false,addq:'',newlib:'',rename:false,
+ libs:[{name:'Hearing prep',folder:'Hearings',vis:'edit',items:[{c:'2023 FC 804',tag:'strong',by:'A. Morin'},{c:'2021 FC 118',tag:'distinguish',by:'S. Kaur'},{c:'2020 FC 311',tag:'strong',by:'A. Morin'},{c:'2022 FC 410',tag:'check',by:'T. Lavoie'}]},
+  {name:'Study permits',folder:'Files',vis:'me',items:[{c:'2026 FC 1409',tag:'check',by:'A. Morin'}]},
+  {name:'Judicial review',folder:'Files',vis:'view',items:[{c:'2026 FC 1200',tag:'strong',by:'A. Morin'},{c:'2024 FCA 31',tag:'strong',by:'A. Morin'},{c:'2025 FCA 88',tag:'check',by:'A. Morin'}]}],
+ ss:[{q:'membership attendance',court:'All',freq:'daily',on:true,seen:0},{q:'reasons procedural fairness',court:'SCC',freq:'weekly',on:true,seen:0},{q:'standard of review',court:'FCA',freq:'daily',on:false,seen:0}],
+ nq:'',nc:'All',nf:'daily',
+ hl:[{c:'c1',p:7,col:'amber',t:'Use at the hearing: no act of the applicant is tied to the group.',vis:'me'},{c:'c1',p:9,col:'blue',t:'Court cannot supply reasons. Cite with Hassan.',vis:'team'}],hc:'c1',hp:7,hcol:'amber',hvis:'me',ht:'',hf:'all',
+ feed:[{by:'S. Kaur',when:'2 hours ago',txt:'Two decisions on attendance and membership. The second distinguishes the first.',pin:true,re:[{by:'T. Lavoie',txt:'Agreed. I added both to Hearing prep.'}]},{by:'T. Lavoie',when:'yesterday',txt:'Added the paragraphs on reasons to the hearing folder.',pin:false,re:[]}],post:'',rep:{},
+ team:0,teams:[['Hearings and Litigation',[['A. Morin','Analyst'],['S. Kaur','Lead'],['T. Lavoie','Analyst']]],['Judicial review working group',[['A. Morin','Analyst'],['M. Desrosiers','Lead']]]],inv:'',pending:[],
+ audit:[['S. Kaur','opened','2023 FC 804','today 10:42'],['A. Morin','opened','2026 FC 1200','yesterday 11:20'],['T. Lavoie','opened','2021 FC 118','yesterday 09:55']],af:'All',
+ prof:{name:'A. Morin',FC:true,FCA:true,SCC:true,digest:'daily',expert:false}};
+var WP=[['home','Home'],['libs','Libraries'],['ss','Saved searches'],['notes','Notes and highlights'],['team','Team'],['audit','Records'],['prof','Profile and privacy']];
+function ssMatch(s){var qw=s.q.toLowerCase().split(/\s+/).filter(Boolean);return DEC.filter(function(d){if(s.court!='All'&&d[2]!=s.court)return false;var txt=(d[1]+' '+d[4].join(' ')).toLowerCase();return qw.every(function(w){return txt.indexOf(w)>-1})})}
+function visLabel(v){return v=='me'?'Only me':v=='view'?'Team can view':'Team can edit'}
+function nNotes(){return W.hl.length}
+function wsLogin(){
+ return '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px"><div class="pane"><p class="lbl">Sign in '+tag('con')+'</p><label class="small mut" for="lu">Agency account</label><input type="text" id="lu" value="a.morin" aria-label="Account"><div style="height:8px"></div><label class="small mut" for="lp">Password</label><input type="password" id="lp" value="12345678" aria-label="Password"><div style="margin-top:12px"><button class="btn" id="signin">Sign in</button></div>'+note('Nothing is checked in this mock-up. Real sign-in would use the agency’s own accounts.')+'</div><div class="pane" style="background:var(--alt)"><p class="lbl">After you sign in</p><ul style="margin:0 0 0 18px;font-size:13.5px;line-height:1.8"><li>A home page with what is new for you</li><li>Libraries in folders, with tags and sharing</li><li>Saved searches that tell you about new matches</li><li>Private notes and highlights kept with a paragraph</li><li>A team space with threads</li><li>A record of who opened what</li></ul></div></div>';
+}
+function wsHome(){
+ var newHits=0;W.ss.forEach(function(s){if(s.on)newHits+=Math.max(0,ssMatch(s).filter(function(d){return d[3]>='2026-02-10'}).length-s.seen)});
+ var pinned=W.feed.filter(function(f){return f.pin})[0];
+ return '<div class="tiles" style="grid-template-columns:repeat(4,1fr)"><button class="card click" data-pg="libs" style="margin:0"><b style="font:600 24px var(--serif)">'+W.libs.length+'</b><br><span class="small mut">libraries, '+W.libs.reduce(function(n,l){return n+l.items.length},0)+' decisions</span></button><button class="card click" data-pg="ss" style="margin:0"><b style="font:600 24px var(--serif)">'+newHits+'</b><br><span class="small mut">new matches for you</span></button><button class="card click" data-pg="notes" style="margin:0"><b style="font:600 24px var(--serif)">'+nNotes()+'</b><br><span class="small mut">notes and highlights</span></button><button class="card click" data-pg="team" style="margin:0"><b style="font:600 24px var(--serif)">'+W.feed.length+'</b><br><span class="small mut">team threads</span></button></div>'+
+ '<div class="two" style="margin-top:6px"><div class="pane"><p class="lbl">Pick up where you left off</p>'+[['2026 FC 1200','Reading, paragraph 7'],['2023 FC 804','Hearing prep'],['2025 FCA 88','Judicial review']].map(function(r){return '<div class="row"><span><b>'+decName(r[0])+'</b> <span class="small mut">'+r[0]+' · '+r[1]+'</span></span><button class="btn alt sm" data-open="'+r[0]+'">Open</button></div>'}).join('')+'<p class="lbl" style="margin-top:14px">Coming up</p><div class="row"><span><b>Hearing, 18 November</b><br><span class="small mut">Library: Hearing prep, 4 decisions</span></span><button class="btn alt sm" data-golib="0">Open library</button></div></div>'+
+ '<div class="pane"><p class="lbl">New for you</p>'+W.ss.filter(function(s){return s.on}).map(function(s){var m=ssMatch(s).filter(function(d){return d[3]>='2026-02-10'});return '<div class="row"><span><b>'+esc(s.q)+'</b><br><span class="small mut">'+(m.length?m.map(function(d){return d[0]}).join(', '):'nothing new')+'</span></span>'+(m.length?pill('a',m.length+' new'):pill('n','none'))+'</div>'}).join('')+(pinned?'<p class="lbl" style="margin-top:14px">Pinned in the team folder</p><div class="card" style="margin:0"><b style="font-size:13px">'+pinned.by+'</b> <span class="small mut">'+pinned.when+'</span><div style="font-size:13px">'+esc(pinned.txt)+'</div></div>':'')+'</div></div>';
+}
+function wsLibs(){
+ var folders=['Hearings','Files'],l=W.libs[W.lib];
+ var rows=l.items.filter(function(i){return W.tagf=='all'||i.tag==W.tagf});
+ var tagc={strong:'g',distinguish:'a',check:'b'};
+ var sel=Object.keys(W.sel).filter(function(k){return W.sel[k]});
+ var side='<div class="pane"><p class="lbl">Libraries</p>'+folders.map(function(f){return '<div style="margin-bottom:10px"><div class="small mut" style="font-weight:700;margin-bottom:4px">'+f+'</div>'+W.libs.map(function(x,i){return x.folder==f?'<button class="card click" data-lib="'+i+'" style="margin-bottom:5px;padding:7px 10px;'+(W.lib==i?'border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset':'')+'"><b style="font-size:13px">'+x.name+'</b><div class="small mut">'+x.items.length+(x.items.length==1?' decision':' decisions')+' · '+visLabel(x.vis)+'</div></button>':''}).join('')+'</div>'}).join('')+'<div style="display:flex;gap:6px"><input type="text" id="nl" placeholder="New library" value="'+esc(W.newlib)+'" aria-label="New library"><button class="btn sm" id="mk">Create</button></div></div>';
+ var cand=DEC.filter(function(d){return !l.items.some(function(i){return i.c==d[0]})&&(!W.addq||(d[0]+' '+d[1]+' '+d[4].join(' ')).toLowerCase().indexOf(W.addq.toLowerCase())>-1)});
+ var main='<div class="pane"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px">'+(W.rename?'<input type="text" id="rn" value="'+esc(l.name)+'" aria-label="Rename" style="max-width:260px"><button class="btn sm" id="rns">Save</button>':'<h3 style="font:600 20px var(--serif);margin:0">'+esc(l.name)+'</h3>')+'<span style="display:flex;gap:6px"><button class="btn alt sm" data-act="rename">Rename</button><button class="btn alt sm" data-act="copy">Copy citations</button><button class="btn sm" data-act="add">'+(W.adding?'Done adding':'Add decisions')+'</button></span></div>'+
+ '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span class="small mut">Who can see it</span><select id="vis" style="width:auto" aria-label="Sharing"><option value="me"'+(l.vis=='me'?' selected':'')+'>Only me</option><option value="view"'+(l.vis=='view'?' selected':'')+'>Team can view</option><option value="edit"'+(l.vis=='edit'?' selected':'')+'>Team can edit</option></select><span class="small mut">Filter by tag</span>'+seg('tagf',[['all','All'],['strong','Strong'],['distinguish','Distinguish'],['check','To check']],W.tagf)+'</div>'+
+ (W.adding?'<div class="drawer"><p class="lbl">Add decisions (invented list)</p><input type="text" id="aq" placeholder="Search by name, citation or topic" value="'+esc(W.addq)+'" aria-label="Find decisions">'+cand.slice(0,6).map(function(d){return '<div class="row"><span><b>'+d[1]+'</b> <span class="small mut">'+d[0]+' · '+d[4].join(', ')+'</span></span><button class="btn sm" data-addc="'+d[0]+'">Add</button></div>'}).join('')+(cand.length?'':'<div class="mut small" style="margin-top:6px">Nothing else matches.</div>')+'</div>':'')+
+ (rows.length?'<table><tr><th></th><th>Decision</th><th>Court</th><th>Outcome</th><th>Tag</th><th>Added by</th><th></th></tr>'+rows.map(function(i){var d=dec(i.c);return '<tr><td><input type="checkbox" data-sel="'+i.c+'" '+(W.sel[i.c]?'checked':'')+' aria-label="Select" style="width:auto"></td><td><b>'+d[1]+'</b><br><span class="small mut">'+i.c+'</span></td><td>'+d[2]+'</td><td>'+d[5]+'</td><td><select data-tag="'+i.c+'" style="width:auto;padding:3px 6px" aria-label="Tag"><option value="strong"'+(i.tag=='strong'?' selected':'')+'>Strong</option><option value="distinguish"'+(i.tag=='distinguish'?' selected':'')+'>Distinguish</option><option value="check"'+(i.tag=='check'?' selected':'')+'>To check</option></select></td><td class="small">'+i.by+'</td><td><button class="btn alt sm" data-open="'+i.c+'">Open</button></td></tr>'}).join('')+'</table>':'<div class="mut" style="padding:14px 0">No decisions with that tag.</div>')+
+ (sel.length?'<div style="margin-top:10px;display:flex;gap:8px;align-items:center"><b>'+sel.length+' selected</b><select id="mv" style="width:auto" aria-label="Move to"><option value="">Move to…</option>'+W.libs.map(function(x,i){return i!=W.lib?'<option value="'+i+'">'+x.name+'</option>':''}).join('')+'</select><button class="btn alt sm" data-act="rmsel">Remove from this library</button></div>':'')+
+ (l.vis!='me'?note('Shared with Hearings and Litigation: S. Kaur, T. Lavoie. '+(l.vis=='edit'?'They can add and remove decisions.':'They can read but not change it.')):note('Only you can see this library.'))+'</div>';
+ return '<div class="two" style="grid-template-columns:260px 1fr">'+side+main+'</div>';
+}
+function wsSS(){
+ return '<div class="pane"><p class="lbl">New saved search</p><div style="display:flex;gap:8px"><input type="text" id="nq" placeholder="Words, for example: membership attendance" value="'+esc(W.nq)+'" aria-label="Search words"><select id="nc" style="width:auto" aria-label="Court"><option>All</option><option>FC</option><option>FCA</option><option>SCC</option></select><select id="nf" style="width:auto" aria-label="How often"><option value="daily">Daily</option><option value="weekly">Weekly</option></select><button class="btn" id="nss">Save</button></div>'+(W.nq?'<div class="small mut" style="margin-top:6px">Matches today: <b>'+ssMatch({q:W.nq,court:W.nc}).length+'</b> of '+DEC.length+' invented decisions (every word must appear)</div>':'')+'</div>'+
+ W.ss.map(function(s,i){var m=ssMatch(s),nu=m.filter(function(d){return d[3]>='2026-02-10'}).length-s.seen;return '<div class="pane" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:center"><span><b>'+esc(s.q)+'</b> <span class="small mut">'+s.court+' · '+s.freq+'</span></span><span style="display:flex;gap:6px"><button class="btn alt sm" data-ssoff="'+i+'">'+(s.on?'Alerts on':'Alerts off')+'</button><button class="btn alt sm" data-ssdel="'+i+'">Delete</button></span></div>'+
+ (s.on&&nu>0?'<div style="margin:8px 0"><span class="pill p-a">'+nu+' new since you last looked</span> <button class="a small" data-ssseen="'+i+'">Mark as seen</button></div>':'')+
+ m.slice(0,4).map(function(d,j){return '<div class="row"><span><b>'+d[1]+'</b> <span class="small mut">'+d[0]+' · '+d[3]+'</span></span><span>'+(d[3]>='2026-02-10'&&s.on&&j<nu?pill('a','New')+' ':'')+'<button class="btn alt sm" data-open="'+d[0]+'">Open</button></span></div>'}).join('')+(m.length?'':'<div class="mut small" style="margin-top:6px">No matches today.</div>')+'</div>'}).join('')+note('A saved search lists what matches today and tells you when something new matches. It works by words, with no AI. Your searches stay inside the agency.');
+}
+function wsNotes(){
+ var C=CASES[W.hc],list=W.hl.filter(function(n){return W.hf=='all'||n.vis==(W.hf=='team'?'team':'me')});
+ var colv={amber:'var(--amber-s)',blue:'var(--blue-s)',green:'var(--teal-s)'};
+ var text=C.paras.map(function(p){var h=W.hl.filter(function(n){return n.c==W.hc&&n.p==p[0]});var plain=p[2].replace(/\{[cs]:[^|]+\|([^}]+)\}/g,'$1');return '<button class="card click" data-hp="'+p[0]+'" style="padding:7px 10px;'+(h.length?'background:'+colv[h[0].col]+';':'')+(W.hp==p[0]?'border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset':'')+'"><span class="small mut">¶ '+p[0]+'</span> '+plain+(h.length?' <span class="pill p-n">'+h.length+(h.length>1?' notes':' note')+'</span>':'')+'</button>'}).join('');
+ return '<div class="two" style="grid-template-columns:1.25fr 1fr"><div class="pane"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><p class="lbl" style="margin:0">Highlight a paragraph</p>'+seg('hc',[['c1','2026 FC 1200'],['c2','2025 FCA 88']],W.hc)+'</div>'+text+'</div>'+
+ '<div><div class="pane" style="border-style:dashed"><p class="lbl">Note on ¶ '+W.hp+' of '+C.cite+'</p><div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span class="small mut">Colour</span>'+['amber','blue','green'].map(function(c){return '<button class="chip" data-hcol="'+c+'" aria-pressed="'+(W.hcol==c)+'" style="background:'+(W.hcol==c?'':colv[c])+'">'+c+'</button>'}).join('')+'</div><textarea id="wn" style="min-height:70px" aria-label="Note">'+esc(W.ht)+'</textarea><div style="display:flex;gap:8px;align-items:center;margin-top:8px"><select id="hv" style="width:auto" aria-label="Who sees it"><option value="me"'+(W.hvis=='me'?' selected':'')+'>Only me</option><option value="team"'+(W.hvis=='team'?' selected':'')+'>Shared with the team</option></select><button class="btn sm" id="addn">Save note</button></div></div>'+
+ '<div class="pane" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:center"><p class="lbl" style="margin:0">All my notes</p>'+seg('hf',[['all','All'],['me','Only me'],['team','Shared']],W.hf)+'</div>'+list.map(function(n){var i=W.hl.indexOf(n);return '<div class="row" style="align-items:flex-start"><span style="font-size:13px"><button class="a" data-hjump="'+i+'">'+CASES[n.c].cite+' ¶ '+n.p+'</button> '+esc(n.t)+'<br>'+pill(n.col=='amber'?'a':n.col=='blue'?'b':'g',n.col)+' '+pill(n.vis=='me'?'n':'g',n.vis=='me'?'Only me':'Team')+'</span><button class="btn alt sm" data-dn="'+i+'">Delete</button></div>'}).join('')+(list.length?'':'<div class="mut small">No notes.</div>')+note('Kept with the paragraph. A note you share appears in the team space with your name on it.')+'</div></div></div>';
+}
+function wsTeam(){
+ var t=W.teams[W.team];
+ var lib=W.libs.filter(function(l){return l.vis!='me'});
+ return '<div style="margin-bottom:10px">'+seg('tm',W.teams.map(function(x,i){return [''+i,x[0]]}),''+W.team)+'</div><div class="two" style="grid-template-columns:1.4fr 1fr"><div><div class="pane"><p class="lbl">Share with '+t[0]+'</p><div style="display:flex;gap:8px"><input type="text" id="tp" placeholder="What did you find?" value="'+esc(W.post)+'" aria-label="Share"><button class="btn" id="tps">Post</button></div></div>'+
+ W.feed.map(function(f,i){return '<div class="pane" style="margin-top:12px"><div style="display:flex;justify-content:space-between"><span><b>'+f.by+'</b> <span class="small mut">'+f.when+'</span>'+(f.pin?' '+pill('a','Pinned'):'')+'</span><button class="a small" data-pin="'+i+'">'+(f.pin?'Unpin':'Pin')+'</button></div><div style="font-size:14px;margin:4px 0">'+esc(f.txt)+'</div>'+f.re.map(function(r){return '<div style="margin:6px 0 0 14px;padding-left:10px;border-left:2px solid var(--line);font-size:13px"><b>'+r.by+'</b> '+esc(r.txt)+'</div>'}).join('')+'<div style="display:flex;gap:6px;margin-top:8px"><input type="text" data-rep="'+i+'" placeholder="Reply" value="'+esc(W.rep[i]||'')+'" aria-label="Reply" style="padding:5px 9px"><button class="btn alt sm" data-repgo="'+i+'">Reply</button></div></div>'}).join('')+'</div>'+
+ '<div><div class="pane"><p class="lbl">Members</p>'+t[1].map(function(m){return '<div class="row"><span><b>'+m[0]+'</b></span>'+pill(m[1]=='Lead'?'b':'n',m[1])+'</div>'}).join('')+W.pending.map(function(p){return '<div class="row"><span>'+esc(p)+'</span>'+pill('a','Invited')+'</div>'}).join('')+'<div style="display:flex;gap:6px;margin-top:8px"><input type="text" id="iv" placeholder="Invite by agency account" value="'+esc(W.inv)+'" aria-label="Invite"><button class="btn sm" id="ivs">Invite</button></div></div>'+
+ '<div class="pane" style="margin-top:12px"><p class="lbl">Shared libraries</p>'+(lib.length?lib.map(function(l){return '<div class="row"><span><b>'+l.name+'</b><br><span class="small mut">'+visLabel(l.vis)+' · '+l.items.length+' decisions</span></span><button class="btn alt sm" data-golib="'+W.libs.indexOf(l)+'">Open</button></div>'}).join(''):'<div class="mut small">Nothing shared yet. Set a library to Team can view in Libraries.</div>')+'</div></div></div>';
+}
+function wsAudit(){
+ var rows=W.audit.filter(function(a){return W.af=='All'||a[3].indexOf('today')==0||a[3]=='just now'});
+ return '<div class="pane"><p class="lbl">Access record: who opened which decision '+tag('con')+'</p><div style="display:flex;gap:6px;align-items:center;margin-bottom:10px"><span class="small mut">When</span>'+seg('af',[['All','All'],['Today','Today']],W.af)+'</div><table><tr><th>Person</th><th>Opened</th><th>Decision</th><th>When</th></tr>'+rows.map(function(a){return '<tr><td><b>'+a[0]+'</b></td><td>'+a[1]+'</td><td>'+a[2]+'</td><td class="small mut">'+a[3]+'</td></tr>'}).join('')+'</table>'+(rows.length?'':'<div class="mut small" style="padding:10px 0">Nothing today.</div>')+note('Seen by the records officer for security and audit, not by team leads, and never used to judge how an analyst works. It lists which decisions were opened. It does not list searches, notes or drafts.')+'</div>';
+}
+function wsProf(){
+ var p=W.prof;
+ return '<div class="two"><div class="pane"><p class="lbl">Your settings</p><label class="small mut" for="pn">Display name</label><input type="text" id="pn" value="'+esc(p.name)+'" aria-label="Name"><p class="lbl" style="margin-top:12px">Courts I work in</p>'+['FC','FCA','SCC'].map(function(c){return '<label style="margin-right:12px"><input type="checkbox" data-pc="'+c+'" '+(p[c]?'checked':'')+' style="width:auto"> '+c+'</label>'}).join('')+'<p class="lbl" style="margin-top:12px">Email me about new matches</p><p class="small mut" style="margin:-2px 0 6px">Sent on the agency\u2019s own mail system. It shows case citations only, not your search words.</p>'+seg('dg',[['daily','Daily'],['weekly','Weekly'],['never','Never']],p.digest)+'<div class="switch" style="margin-top:12px"><input type="checkbox" id="ex" '+(p.expert?'checked':'')+'><label for="ex">Show Experimental layers by default '+tag('exp')+'</label></div></div>'+
+ '<div class="pane" style="background:var(--alt)"><p class="lbl">What stays private</p><ul style="margin:0 0 0 18px;font-size:13.5px;line-height:1.8"><li>Your private notes and libraries are visible to you only</li><li>A draft you check is never saved or sent</li><li>Nothing you type goes to an AI model or an outside service</li><li>The agency keeps an access record of which decisions were opened, for audit only</li><li>Everything runs inside the agency’s own network</li></ul>'+note('A description of what would be true in an agency version. Not built.')+'</div></div>';
+}
+function workspace(){
+ if(!W.in)return wsLogin();
+ var body={home:wsHome,libs:wsLibs,ss:wsSS,notes:wsNotes,team:wsTeam,audit:wsAudit,prof:wsProf}[W.pg]();
+ return '<div style="display:grid;grid-template-columns:190px 1fr;gap:18px"><div><div class="small mut" style="margin-bottom:8px">Signed in as <b>'+esc(W.prof.name)+'</b><br>Hearings and Litigation (invented)</div>'+WP.map(function(x){return '<button class="card click" data-pg="'+x[0]+'" style="padding:8px 12px;margin-bottom:4px;'+(W.pg==x[0]?'background:var(--ink);color:#fff;border-color:var(--ink)':'')+'">'+x[1]+'</button>'}).join('')+'<button class="btn alt sm" id="out" style="margin-top:8px">Sign out</button></div><div style="min-width:0">'+body+'</div></div>';
+}
+function wsWire(m){
+ var s=$('#signin',m);if(s)s.onclick=function(){W.in=true;draw()};
+ var o=$('#out',m);if(o)o.onclick=function(){W.in=false;draw()};
+ wireData(m,'pg',function(v){W.pg=v;draw()});
+ wireData(m,'open',function(c){W.audit.unshift([W.prof.name,'opened',c,'just now']);openCase(c)});
+ wireData(m,'golib',function(v){W.lib=+v;W.pg='libs';draw()});
+ wireData(m,'lib',function(v){W.lib=+v;W.sel={};W.rename=false;draw()});
+ wireData(m,'tagf',function(v){W.tagf=v;draw()});
+ wireData(m,'addc',function(c){var l=W.libs[W.lib];l.items.push({c:c,tag:'check',by:W.prof.name});draw()});
+ wireData(m,'act',function(v){var l=W.libs[W.lib];
+  if(v=='add'){W.adding=!W.adding;draw()}
+  else if(v=='rename'){W.rename=!W.rename;draw()}
+  else if(v=='copy'){var t=l.items.map(function(i){return i.c}).join('\n');try{navigator.clipboard.writeText(t).then(function(){toast('Copied '+l.items.length+' citations')},function(){toast('Copy is not available here: '+l.items.map(function(i){return i.c}).join(', '))})}catch(e){toast('Copy is not available here')}}
+  else if(v=='rmsel'){l.items=l.items.filter(function(i){return !W.sel[i.c]});W.sel={};draw()}
+  else if(v=='exp'){toast('Copied the list (mock-up)')}});
+ $$('[data-sel]',m).forEach(function(b){b.onchange=function(){W.sel[b.dataset.sel]=b.checked;draw()}});
+ $$('[data-tag]',m).forEach(function(b){b.onchange=function(){W.libs[W.lib].items.filter(function(i){return i.c==b.dataset.tag})[0].tag=b.value;draw()}});
+ var v=$('#vis',m);if(v)v.onchange=function(){W.libs[W.lib].vis=v.value;draw()};
+ var mv=$('#mv',m);if(mv)mv.onchange=function(){if(mv.value==='')return;var to=W.libs[+mv.value],from=W.libs[W.lib];from.items=from.items.filter(function(i){if(W.sel[i.c]){to.items.push(i);return false}return true});W.sel={};draw()};
+ var mk=$('#mk',m);if(mk)mk.onclick=function(){var x=$('#nl').value.trim();if(x){W.libs.push({name:x,folder:'Files',vis:'me',items:[]});W.lib=W.libs.length-1;W.newlib='';draw()}};
+ var nl=$('#nl',m);if(nl)nl.oninput=function(){W.newlib=nl.value};
+ var rns=$('#rns',m);if(rns)rns.onclick=function(){var x=$('#rn').value.trim();if(x)W.libs[W.lib].name=x;W.rename=false;draw()};
+ var aq=$('#aq',m);if(aq)aq.oninput=function(){W.addq=aq.value;var p=aq.selectionStart;draw();var n=$('#aq');n.focus();n.setSelectionRange(p,p)};
+ /* searches */
+ var nq=$('#nq',m);if(nq){nq.oninput=function(){W.nq=nq.value;var p=nq.selectionStart;draw();var n=$('#nq');n.focus();n.setSelectionRange(p,p)};$('#nc',m).value=W.nc;$('#nf',m).value=W.nf;$('#nc',m).onchange=function(e){W.nc=e.target.value;draw()};$('#nf',m).onchange=function(e){W.nf=e.target.value};$('#nss',m).onclick=function(){if(W.nq.trim()){W.ss.unshift({q:W.nq.trim(),court:W.nc,freq:W.nf,on:true,seen:0});W.nq='';draw()}}}
+ wireData(m,'ssoff',function(i){W.ss[+i].on=!W.ss[+i].on;draw()});
+ wireData(m,'ssdel',function(i){W.ss.splice(+i,1);draw()});
+ wireData(m,'ssseen',function(i){var s=W.ss[+i];s.seen=ssMatch(s).filter(function(d){return d[3]>='2026-02-10'}).length;draw()});
+ /* notes */
+ wireData(m,'hc',function(v){W.hc=v;W.hp=1;draw()});
+ wireData(m,'hp',function(v){W.hp=+v;draw()});
+ wireData(m,'hcol',function(v){W.hcol=v;draw()});
+ wireData(m,'hf',function(v){W.hf=v;draw()});
+ wireData(m,'dn',function(i){W.hl.splice(+i,1);draw()});
+ wireData(m,'hjump',function(i){var n=W.hl[+i];R.c=n.c;R.para=n.p;R.q=null;R.role=null;R.tab='about';cur='reader';draw();var e=$('#pp'+n.p);if(e)e.scrollIntoView({block:'center'})});
+ var wn=$('#wn',m);if(wn)wn.oninput=function(){W.ht=wn.value};
+ var hv=$('#hv',m);if(hv)hv.onchange=function(){W.hvis=hv.value};
+ var an=$('#addn',m);if(an)an.onclick=function(){var t=($('#wn').value||'').trim();if(t){W.hl.unshift({c:W.hc,p:W.hp,col:W.hcol,t:t,vis:W.hvis});if(W.hvis=='team')W.feed.unshift({by:W.prof.name,when:'just now',txt:CASES[W.hc].cite+' ¶ '+W.hp+': '+t,pin:false,re:[]});W.ht='';draw()}};
+ /* team */
+ wireData(m,'tm',function(v){W.team=+v;draw()});
+ wireData(m,'pin',function(i){W.feed[+i].pin=!W.feed[+i].pin;draw()});
+ var tp=$('#tp',m);if(tp)tp.oninput=function(){W.post=tp.value};
+ var tps=$('#tps',m);if(tps)tps.onclick=function(){var t=$('#tp').value.trim();if(t){W.feed.unshift({by:W.prof.name,when:'just now',txt:t,pin:false,re:[]});W.post='';draw()}};
+ $$('[data-rep]',m).forEach(function(b){b.oninput=function(){W.rep[b.dataset.rep]=b.value}});
+ wireData(m,'repgo',function(i){var t=(W.rep[i]||'').trim();if(t){W.feed[+i].re.push({by:W.prof.name,txt:t});W.rep[i]='';draw()}});
+ var iv=$('#iv',m);if(iv)iv.oninput=function(){W.inv=iv.value};
+ var ivs=$('#ivs',m);if(ivs)ivs.onclick=function(){var t=$('#iv').value.trim();if(t){W.pending.push(t);W.inv='';draw()}};
+ /* records, profile */
+ wireData(m,'af',function(v){W.af=v;draw()});
+ wireData(m,'at',function(v){W.at=v;draw()});
+ var pn=$('#pn',m);if(pn)pn.oninput=function(){W.prof.name=pn.value||'A. Morin'};
+ $$('[data-pc]',m).forEach(function(b){b.onchange=function(){W.prof[b.dataset.pc]=b.checked}});
+ wireData(m,'dg',function(v){W.prof.digest=v;draw()});
+ var ex=$('#ex',m);if(ex)ex.onchange=function(){W.prof.expert=ex.checked;if(ex.checked){R.roles=true;R.notes=true}};
+}
+reg({id:'ws',n:'Analyst workspace',d:'Home, libraries and folders, saved searches, notes, team, records, profile',t:['con'],
+ h:'A place for each analyst and each team',p:'Sign in to a home page of what is new for you. Keep decisions in libraries and folders with tags and sharing. Save searches that alert you. Highlight paragraphs with notes. Work with a team, and keep a record of who opened what.',
+ s:'<b>Where it stands.</b> Concept. Not built. A first Workbench for saving decisions exists in the full view, not in the public view. Each analyst or team would see only their own work unless they share it. Everything you do here stays in this page, on invented decisions.'},workspace,wsWire);
+
+
+draw();
+</script>
+
+</body>
+</html>

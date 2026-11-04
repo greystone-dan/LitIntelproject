@@ -278,6 +278,8 @@ test checks that these paths continue to exist.
 | `backend/pages/coming_soon_page.py` | Coming soon: the roadmap, one overview page plus one page per section |
 | `backend/pages/coming_soon_preview.html` | Guided, Next-only tour of the Coming soon ideas (library, tags, teams, future local AI) using real screenshots and clearly labelled mock-ups. |
 | `backend/pages/coming_soon_preview_page.py` | Coming soon: the public preview of what iLit is adding, written to be shown in a demo |
+| `backend/pages/concept_mockups.html` | TODO: describe this file |
+| `backend/pages/concepts_shell.html` | TODO: describe this file |
 | `backend/pages/data_explorer.py` | Primary Data Explorer interface builder |
 | `backend/pages/deidentify.py` | De-identification page builder |
 | `backend/pages/discussion_units_sandbox.py` | Experimental discussion-unit page builder |

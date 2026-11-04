@@ -1637,20 +1637,37 @@ def coming_soon_preview_html() -> HTMLResponse:
 
 @router.get("/roadmap/coming-soon", include_in_schema=False)
 def coming_soon_home_page() -> HTMLResponse:
-	from .site_view import grey_closed_links, is_full_view
+	from .site_view import drop_demos_section
 
 	page = Path(__file__).resolve().parent / "pages" / "coming_soon_home.html"
+	return HTMLResponse(_demo_greyed(drop_demos_section(page.read_text(encoding="utf-8"))), headers={"Cache-Control": "public, max-age=300"})
+
+
+def _demo_greyed(html: str) -> str:
+	from .site_view import grey_closed_links, is_full_view
+
+	return html if is_full_view() else grey_closed_links(html)
+
+
+def _static_page(name: str, *, grey: bool = False) -> HTMLResponse:
+	page = Path(__file__).resolve().parent / "pages" / name
 	html = page.read_text(encoding="utf-8")
-	return HTMLResponse(html if is_full_view() else grey_closed_links(html), headers={"Cache-Control": "public, max-age=300"})
+	return HTMLResponse(_demo_greyed(html) if grey else html, headers={"Cache-Control": "public, max-age=300"})
 
 
 @router.get("/roadmap/future-concepts", include_in_schema=False)
 def future_concepts_page() -> HTMLResponse:
-	from .site_view import grey_closed_links, is_full_view
+	return _static_page("concepts_shell.html")
 
-	page = Path(__file__).resolve().parent / "pages" / "future_features.html"
-	html = page.read_text(encoding="utf-8")
-	return HTMLResponse(html if is_full_view() else grey_closed_links(html), headers={"Cache-Control": "public, max-age=300"})
+
+@router.get("/roadmap/future-overview", include_in_schema=False)
+def future_overview_page() -> HTMLResponse:
+	return _static_page("future_features.html", grey=True)
+
+
+@router.get("/roadmap/concept-mockups", include_in_schema=False)
+def concept_mockups_page() -> HTMLResponse:
+	return _static_page("concept_mockups.html")
 
 
 @router.get("/roadmap/coming-soon-demo", include_in_schema=False)

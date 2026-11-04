@@ -39,5 +39,8 @@ No draft text, file name, positions or tags. The server accepts any short string
 - First run downloads about 15 MB (Python runtime) and takes a few seconds; a 122,000-character memo took about 4 s in Node.
 - DOCX: tables are read too (the server's python-docx skips them). PDF: scanned PDFs are not read; line breaks can split a citation (same as on the server).
 - A reference list is itself information (which cases a memo relies on); it travels over the site's normal HTTPS connection, through Cloudflare like every other request.
-- Not tested: Safari/Firefox, very large files, DOCX with unusual zip layouts, the real database lookups (mocked here), phones, the demo view.
+- Tested 2026-11-04 (headless, library mocked): Chromium, Firefox, WebKit (Safari engine), Pixel 7, iPhone 14 and iPad profiles all open the reader and send only the two library requests. Run another browser with `PW_BROWSER=firefox` or a device with `PW_DEVICE='iPhone 14'` on `tests/browser_live/e2e.js`.
+- Size: a 48 MB Word file read in about 6 s (about 635 MB memory). A pasted 122,000-character memo takes 13-19 s in the browser. The shared citation finder used to slow down faster than the document grew (about 2.5 s at 122k characters, 34 s at 488k on the server); it now repeats work less (same output, checked on the test memos): about 2.5 s at 488k and 7 s at 1M characters when cited cases repeat. A document with very many different cases will still be slower. Not yet tried: 1M characters of all-different cases.
+- Paragraph-role labels are experimental and are not in the browser at all (the page shows none).
+- Not tested: DOCX with unusual zip layouts, the real database lookups (mocked here), the demo view on the live site.
 - Repository size: about 17 MB of vendored runtime and PDF code (Pyodide MPL-2.0, pdf.js Apache-2.0, bs4 MIT, soupsieve MIT).

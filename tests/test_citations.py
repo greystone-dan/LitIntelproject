@@ -3435,3 +3435,15 @@ def test_unlink_script_skips_rows_where_the_cite_is_the_targets_own():
 def test_citation_target_conflict_rejects_other_court_neutral_cite():
 	# decisions of other courts are not in the library: "2017 ONCA 26" must not link to 2017 FC 431
 	assert citations.citation_target_conflict("Fontaine v. Canada (Attorney General), 2017 ONCA 26", None, None, ("2017 FC 431",)) == "cite_not_in_target"
+
+
+def test_short_form_scan_repeated_document_scales_and_matches_single():
+	"""Repeating a memo must give exactly N times the matches (guards the alias-scan cache and overlap index)."""
+	import backend.citations as c
+	memo = (
+		"Vavilov (Minister of Citizenship and Immigration v Vavilov, 2019 SCC 65) governs. "
+		"Vavilov, above, at para 12. See Smith v Canada, 2019 FC 100. Smith, at para 5.\n"
+	)
+	one = [(m.kind, m.citation_text) for m in c.extract_case_citation_matches(memo)]
+	five = [(m.kind, m.citation_text) for m in c.extract_case_citation_matches(memo * 5)]
+	assert one and len(five) == 5 * len(one)

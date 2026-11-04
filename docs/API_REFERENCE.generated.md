@@ -2,11 +2,11 @@
 
 This file is generated from `backend.main:app.openapi()` by `scripts/generate_api_reference.py`. Do not edit it manually.
 
-Generated: 2026-11-04T16:45:31.406314+00:00
+Generated: 2026-11-04T17:56:23.879967+00:00
 OpenAPI title: FastAPI
 OpenAPI version: 0.1.0
 OpenAPI operations: 142 across 139 paths
-Hidden operations: 124 excluded from OpenAPI
+Hidden operations: 127 excluded from OpenAPI
 
 The live OpenAPI UI is available at `/docs`. This appendix records the route contract present when it was generated. Request/response component definitions remain available in the live schema. Routes deliberately hidden from OpenAPI are appended with their handler signature.
 
@@ -3166,6 +3166,36 @@ Handler: `backend.routes.coming_soon_home_page`
 **Hidden from OpenAPI.**
 
 Handler: `backend.routes.coming_soon_home_demo`
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /roadmap/concept-mockups`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.routes.concept_mockups_page`
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /roadmap/future-concepts`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.routes.future_concepts_page`
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /roadmap/future-overview`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.routes.future_overview_page`
 
 **Responses**
 

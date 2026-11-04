@@ -146,6 +146,7 @@ def test_model_endpoint_probe_checks_selected_and_embedding_endpoints(monkeypatc
     monkeypatch.setenv("TEXT_GENERATION_PROVIDER", "local")
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://local-model.invalid:11434/v1")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("ILIT_HEALTH_PROBE_OPENAI", "1")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://embedding.invalid/v1")
     monkeypatch.setattr(health.httpx, "get", fake_get)
 
@@ -232,6 +233,7 @@ def test_model_endpoint_probe_reports_configured_openai_outage(monkeypatch):
 
     monkeypatch.setenv("TEXT_GENERATION_PROVIDER", "openai")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("ILIT_HEALTH_PROBE_OPENAI", "1")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://private-host.invalid/v1")
     monkeypatch.setattr(health.httpx, "get", fake_get)
 
@@ -280,3 +282,16 @@ def test_public_readiness_route_returns_503_when_a_required_probe_fails(monkeypa
 
     assert response.status_code == 503
     assert response.json()["status"] == "error"
+
+
+def test_model_endpoint_probe_never_calls_openai_by_default(monkeypatch):
+    calls = []
+    monkeypatch.setenv("TEXT_GENERATION_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.delenv("ILIT_HEALTH_PROBE_OPENAI", raising=False)
+    monkeypatch.setattr(health.httpx, "get", lambda *a, **k: calls.append(a))
+
+    result = health._model_endpoint_probe()
+
+    assert calls == []
+    assert result["checks"]["embeddings"]["status"] == "not_configured"

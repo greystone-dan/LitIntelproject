@@ -23,9 +23,8 @@ CLOSED_GET = [
     "/workbench", "/workbench/api/me", "/workbench/api/pins", "/docs", "/redoc", "/openapi.json",
     "/memo-citation-check", "/deidentify", "/research", "/citation-map", "/statutes",
     "/discussion-units-sandbox", "/citation-pass",
-    "/api/fc-activity/timeline", "/api/fc-activity/breakdowns", "/api/fc-activity/flow", "/api/fc-activity/analytics",
-    "/api/fc-activity/insights", "/api/fc-activity/judges", "/api/fc-activity/counsel", "/api/fc-activity/motions",
-    "/api/fc-activity/dashboard", "/api/fc-activity/case?imm=IMM-1-20", "/api/fc-history", "/fc-history",
+    "/api/fc-activity/judges", "/api/fc-activity/counsel", "/api/fc-activity/flow", "/api/fc-activity/case?imm=IMM-1-20", "/api/fc-history", "/fc-history",
+    "/api/fc-activity/dashboard?judge=Smith", "/api/fc-activity/dashboard?counsel=Jones", "/api/fc-activity/motions?judge=x",
     "/api/judge-profiles", "/judges", "/saved-searches-ui", "/api/citation-intelligence/35874/judges",
 ]
 CLOSED_POST = [
@@ -308,19 +307,51 @@ def test_owner_page_keeps_experimental_and_intelligence_controls(demo):
     assert 'data-group="intel"' in html and 'data-group="dev"' in html
 
 
-def test_live_analysis_is_the_third_demo_tab_with_the_banner(demo):
-    explorer = demo.get("/data-explorer").text
-    assert 'href="/live-analysis">Live Analysis (demo)</a>' in explorer
+def test_coming_soon_tab_has_four_subtabs_and_preview_badges(demo):
+    import re
+
+    html = demo.get("/data-explorer").text
+    assert re.search(r'<button[^>]*data-group="csoon"[^>]*>Coming Soon</button>', html)
+    for key in ("cs-roadmap", "cs-live", "cs-fc", "cs-concepts"):
+        assert f'data-tab="{key}"' in html, key
+    assert html.count('class="pv-badge">PREVIEW<') == 2
+    assert 'data-tab="roadmap-overview"' not in html  # Home is About only
+    assert "Live Analysis (demo)" not in html
+    assert "pitchSoon[k]=pitchSoon['cs-roadmap']" in html
+    assert "<strong>PREVIEW.</strong>" in html  # the note at the top of the FC Activity panel
     page = demo.get("/live-analysis")
     assert page.status_code == 200 and page.headers["vary"] == "Cookie"
-    html = page.text
-    assert "Demonstration only. Not to be used for work yet." in html
-    assert "not sent to any AI or third party" in html
-    bar = html[html.index('<header class="topbar">'): html.index("</header>")]
+    live = page.text
+    assert "Demonstration only. Not to be used for work yet." in live
+    assert "not sent to any AI or third party" in live
+    bar = live[live.index('<header class="topbar">'): live.index("</header>")]
     assert "Statistics" not in bar and "Workbench" not in bar and ">Lab<" not in bar
-    assert "Home" in bar and "Research" in bar and "Live Analysis (demo)" in bar
-    assert 'id="siteExperimentalToggle"' not in html
-    assert "#laPinAll" in html and 'id="devLink"' in html
+    assert "Home" in bar and "Research" in bar and "Coming Soon" in bar
+    assert 'id="siteExperimentalToggle"' not in live
+    assert "#laPinAll" in live and 'id="devLink"' in live
+    assert demo.get("/roadmap/future-concepts").status_code == 200
+
+
+def test_fc_activity_opens_without_judge_or_counsel_data(demo):
+    for path in ("timeline", "breakdowns", "analytics", "insights", "motions", "dashboard"):
+        assert not is_demo_closed(f"/api/fc-activity/{path}"), path
+    for path in ("judges", "counsel", "case", "flow"):  # flow scans every classified file (about 30 s); nothing on the site calls it
+        assert is_demo_closed(f"/api/fc-activity/{path}"), path
+    for path in ("dashboard", "timeline", "analytics", "insights"):
+        for param in ("judge", "counsel"):
+            assert demo.get(f"/api/fc-activity/{path}?{param}=x").status_code == 404, (path, param)
+    assert site_view.fc_person_filter_refused("/api/fc-activity/dashboard", b"year_from=2015&judge=x")
+    assert not site_view.fc_person_filter_refused("/api/fc-activity/dashboard", b"year_from=2015")
+    html = demo.get("/data-explorer").text
+    assert ".fcx-card:has(#fcxJudges)" in html
+
+
+def test_owner_still_gets_judge_and_counsel_routes_and_the_old_home_tab(demo):
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    html = demo.get("/data-explorer").text
+    assert 'data-tab="roadmap-overview"' in html and 'data-group="csoon"' not in html
+    assert not site_view.is_demo_closed("/live-analysis")
+    assert not site_view.fc_person_filter_refused("/api/fc-activity/dashboard", b"") 
 
 
 def test_live_analysis_routes_that_read_only_are_open_and_writers_stay_closed(demo):
@@ -359,3 +390,37 @@ def test_owner_pages_keep_their_links_live(demo):
     html = demo.get("/data-explorer").text
     assert "data-demo-greyed" not in html
     assert any(is_demo_closed(p) for p in _internal_anchor_paths(html))
+
+
+def test_roadmap_frames_grey_links_to_closed_pages_in_demo_only(demo):
+    for path in ("/roadmap/coming-soon", "/roadmap/future-overview", "/roadmap/future-concepts", "/roadmap/concept-mockups"):
+        html = demo.get(path).text
+        dead = [p for p in _internal_anchor_paths(html) if is_demo_closed(p)]
+        assert not dead, (path, dead)
+        assert demo.get(path).headers["vary"] == "Cookie"
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    assert "data-demo-greyed" not in demo.get("/roadmap/coming-soon").text
+
+
+def test_demos_move_from_roadmap_to_future_concepts(demo):
+    roadmap = demo.get("/roadmap/coming-soon").text
+    assert 'id="s6"' not in roadmap and "coming-soon-demo" not in roadmap
+    assert 'id="s5"' in roadmap and 'id="s7"' in roadmap  # the rest of the Roadmap page is untouched
+    shell = demo.get("/roadmap/future-concepts")
+    assert shell.status_code == 200
+    html = shell.text
+    for key in ("overview", "library", "tags", "coverage", "teams", "ai", "reader", "scc", "decision", "draft"):
+        assert f"['{key}'," in html, key
+    assert "<strong>CONCEPT.</strong>" in html and "not working features" in html
+    for path in ("/roadmap/future-overview", "/roadmap/concept-mockups", "/roadmap/coming-soon-demo"):
+        assert demo.get(path).status_code == 200, path
+    mockups = demo.get("/roadmap/concept-mockups").text
+    assert "invented cases and invented figures" in mockups and "fetch(" not in mockups
+    explorer = demo.get("/data-explorer").text
+    assert "pitchSoon['roadmap-demos']=pitchSoon['cs-concepts']" in explorer
+
+
+def test_owner_roadmap_page_keeps_its_demos_section(demo):
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    html = demo.get("/roadmap/coming-soon").text
+    assert 'id="s6"' in html and "coming-soon-demo" in html

@@ -217,6 +217,22 @@ def test_a_failed_lookup_names_its_reason_in_the_summary() -> None:
 	assert isinstance(summary["library_lookup_ms"], int)
 
 
+def test_a_failed_lookup_does_not_return_driver_text_from_the_draft() -> None:
+	class _Leaky(_NoLibrary):
+		def execute(self, *args, **kwargs):
+			raise RuntimeError("bad query [parameters: ('%Secret Applicant Name%',)]")
+
+	text, paragraphs = paragraphs_from_pasted_text("See Canada v Vavilov, 2019 SCC 65 at para 99.")
+	summary = build_live_reader_payload(text, paragraphs, "memo", _Leaky())["summary"]
+	assert "Secret" not in summary["library_lookup_error"]
+
+
+def test_the_app_database_engine_hides_query_parameters() -> None:
+	from backend.database import engine
+
+	assert engine.hide_parameters is True
+
+
 def test_statute_extraction_time_grows_gently_with_text_length() -> None:
 	"""Statute extraction rescanned the whole text for every provision, so a long memo took many seconds."""
 	import time

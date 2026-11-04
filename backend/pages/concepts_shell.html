@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iLit: future concepts</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
+<style>
+:root{--page:#efede4;--paper:#fffef9;--alt:#f8f6ef;--line:#d8d5ca;--ink:#202522;--muted:#5f6863;--purple:#5b3f86;--purple-s:#efe9f6;--amber:#8a6418;--amber-s:#f8f0dc;--serif:"Newsreader",Georgia,serif;--sans:"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.5 var(--sans)}
+.note{margin:0 0 14px;padding:10px 14px;border:1px solid var(--amber);background:var(--amber-s);border-radius:6px;font-size:14px}
+.wrap{display:grid;grid-template-columns:268px minmax(0,1fr);gap:18px;padding:16px;align-items:start}
+nav{position:sticky;top:8px;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px}
+nav h2{margin:10px 8px 6px;font:700 11px var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+nav h2:first-child{margin-top:2px}
+nav a{display:block;padding:8px 10px;border-radius:5px;color:var(--ink);text-decoration:none;margin-bottom:2px;cursor:pointer}
+nav a b{display:block;font-size:14px}
+nav a span{display:block;font-size:12px;color:var(--muted);line-height:1.35}
+nav a:hover{background:var(--alt)}
+nav a[aria-current=true]{background:var(--ink);color:#fff}nav a[aria-current=true] span{color:#d5d9d6}
+.chip{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--purple);border-radius:3px;background:var(--purple-s);color:var(--purple);font:700 10px var(--sans);letter-spacing:.06em;vertical-align:middle}
+nav a[aria-current=true] .chip{background:#fff}
+main{min-width:0}
+iframe{width:100%;min-height:720px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+@media(max-width:820px){.wrap{grid-template-columns:1fr}nav{position:static}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Future concepts" id="nav"></nav>
+<main>
+<div class="note"><strong>CONCEPT.</strong> These are pictures of what the site could become, drawn on invented names and figures. They are not working features. Nothing here reads the library, saves what you type or calls an AI.</div>
+<iframe id="view" title="Future concept"></iframe>
+</main>
+</div>
+<script>
+var ITEMS=[
+ ['Overview',null,null],
+ ['overview','Future features and the work still to do','Where iLit could go next and what stands in the way','/roadmap/future-overview'],
+ ['Mock-ups on invented data',null,null],
+ ['library','Reference library','Search the law, select a paragraph, see what is tied to it','/roadmap/coming-soon-demo#library'],
+ ['tags','Smarter tags','See the exact words that triggered a tag','/roadmap/coming-soon-demo#tags'],
+ ['coverage','Coverage','Choose sources and years; a pretend daily update','/roadmap/coming-soon-demo#coverage'],
+ ['teams','Profiles and teams','Share an insight, follow a team','/roadmap/coming-soon-demo#teams'],
+ ['ai','Argument breakdown','A decision as positions, issues and citations','/roadmap/coming-soon-demo#ai'],
+ ['reader','Live document reader','A draft read beside its authorities','/roadmap/coming-soon-demo#reader'],
+ ['scc','Supreme Court expansion','What wider Supreme Court coverage would add','/roadmap/coming-soon-demo#scc'],
+ ['Newer mock-ups',null,null],
+ ['decision','Reading a decision','A decision you can read in layers','/roadmap/concept-mockups#reader'],
+ ['draft','Check a draft','Check a draft while you write it','/roadmap/concept-mockups#live']
+];
+var nav=document.getElementById('nav'),view=document.getElementById('view'),cur=(location.hash||'').slice(1);
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+var keys=ITEMS.filter(function(i){return i[1]}).map(function(i){return i[0]});
+if(keys.indexOf(cur)<0)cur='overview';
+function fit(){try{var d=view.contentDocument;if(!d||!d.documentElement)return;view.style.height=Math.max(720,Math.ceil(d.documentElement.scrollHeight))+'px'}catch(e){}}
+view.addEventListener('load',function(){fit();try{var d=view.contentDocument;if(window.ResizeObserver)new ResizeObserver(fit).observe(d.documentElement);if(d.fonts&&d.fonts.ready)d.fonts.ready.then(fit)}catch(e){}});
+function draw(){
+ nav.innerHTML=ITEMS.map(function(i){
+  if(!i[1])return '<h2>'+esc(i[0])+'</h2>';
+  return '<a data-k="'+i[0]+'" aria-current="'+(i[0]===cur)+'"><b>'+esc(i[1])+(i[0]==='overview'?'':'<span class="chip">CONCEPT</span>')+'</b><span>'+esc(i[2])+'</span></a>'}).join('');
+ var item=ITEMS.filter(function(i){return i[0]===cur})[0];
+ if(view.getAttribute('data-k')!==cur){view.setAttribute('data-k',cur);view.setAttribute('src',item[3])}
+ Array.prototype.forEach.call(nav.querySelectorAll('a'),function(a){a.addEventListener('click',function(){cur=a.getAttribute('data-k');try{history.replaceState(null,'','#'+cur)}catch(e){}draw();window.scrollTo(0,0)})})
+}
+draw();
+</script>
+</body>
+</html>

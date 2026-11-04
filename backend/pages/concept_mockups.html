@@ -132,7 +132,7 @@ code{background:var(--alt);padding:1px 5px;border-radius:3px;font-size:12px}
 <body>
 <div class="app">
   <div class="top"><div class="brand">iLit<small>Immigration Litigation Intelligence System</small></div><div class="sp"></div><span class="mut small">Coming soon: mock-ups</span></div>
-  <div class="ribbon"><b>Mock-up</b> Every screen runs in your browser on invented cases and invented figures. Nothing here reads the library, saves what you type or calls an AI. Tags: Live, Tested, Concept, and Experimental where a result can be wrong.</div>
+  <div class="ribbon"><b>Mock-up</b> Every screen runs in your browser on invented cases and invented figures. Nothing here reads the library, saves what you type or calls an AI. Tags: Live (built on the full site, not necessarily in this public view), Tested, Concept, and Experimental where a result can be wrong.</div>
   <div class="shell">
     <nav class="side" aria-label="Areas of work" id="side"></nav>
     <main class="main" id="main"></main>
@@ -500,7 +500,7 @@ function ai(){
  if(A.tab=='read'){
   out='<div class="pane"><p class="lbl">What happens to a new decision '+tag('test')+' '+tag('con')+'</p><div class="flow">'+STEPS.map(function(s,i){return (i?'<i>→</i>':'')+'<div class="'+(A.step>=i?'on':'')+'" style="'+(A.step>=i?'':'opacity:.55')+'"><b>'+s[0]+'</b><div class="small mut" style="margin-top:3px">'+s[1]+'</div></div>'}).join('')+'</div><div style="margin-top:12px"><button class="btn" id="arrive">'+(A.step<0?'A new decision arrives':'Run again')+'</button></div>'+
   (A.step>=2?'<div class="two" style="margin-top:14px"><div class="drawer"><p class="lbl">Summary card '+tag('exp')+'</p>'+CASES.c1.glance.subject+'</div><div class="drawer"><p class="lbl">Questions decided '+tag('exp')+'</p>'+CASES.c1.qs.map(function(q){return '<div class="row"><span style="font-size:13px">'+q.t+'</span>'+pill('b',q.r)+'</div>'}).join('')+'</div></div>':'')+
-  note('Free models were tried on public case law: about 9 in 10 results were right on samples (from the site’s Coming soon page). Doing this privately, and later on internal documents, is the idea. Searching and reading would use no AI, and nothing you type would be sent to one.')+'</div>';
+  note('Free models were tried on public case law: about 9 in 10 results were right on small samples (figures from the site’s Coming soon page, not a full check). Doing this privately, and later on internal documents, is the idea. Searching and reading would use no AI, and nothing you type would be sent to one.')+'</div>';
  } else if(A.tab=='plain'){
   out='<div class="pane"><p class="lbl">Explain it in plain words '+tag('test')+'</p><div style="margin-bottom:10px">'+seg('len',[['0','One line'],['1','Short paragraph'],['2','Full decision']],''+A.len)+'</div><div class="drawer" style="font-size:15px;line-height:1.6">'+PLAIN[A.len][1]+'</div>'+note('Paragraph notes are already a small version of this: about 87% were faithful on one sample and none were wrong. Smaller models were too weak, so a bigger private computer is needed.')+'</div>';
  } else if(A.tab=='args'){

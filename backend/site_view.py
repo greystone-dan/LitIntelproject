@@ -211,6 +211,14 @@ def grey_closed_links(html: str) -> str:
     return _ANCHOR.sub(fix, html)
 
 
+_DEMOS_SECTION = re.compile(r'<section id="s6">.*?</section>\s*', re.S)
+
+
+def drop_demos_section(html: str) -> str:
+    """Demo view: the "Try it" demos move to the Future concepts subtab, so the Roadmap page no longer embeds them."""
+    return html if is_full_view() else _DEMOS_SECTION.sub("", html, count=1)
+
+
 _PREVIEW_NOTE = (
     '<div class="pv-note" role="note"><strong>PREVIEW.</strong> A working feature, not fully connected to the rest of the site yet. '
     "Not for work.</div>"
@@ -243,7 +251,7 @@ _COMING_SOON_SCRIPT = (
     "'cs-fc':{name:'FC Activity',text:'',kind:'panel',target:'fc-analytics',group:'csoon',navTab:'cs-fc'},"
     "'cs-concepts':{name:'Future concepts',text:'',kind:'page',target:'/roadmap/future-concepts',group:'csoon',navTab:'cs-concepts',flat:true}});\n"
     "for(const k of ['roadmap-overview','roadmap-tour'])pitchSoon[k]=pitchSoon['cs-roadmap'];\n"
-    "pitchSoon['roadmap-demos']=Object.assign({},pitchSoon['cs-roadmap'],{target:'/roadmap/coming-soon#demos'});\n"
+    "pitchSoon['roadmap-demos']=pitchSoon['cs-concepts'];\n"
     "researchGroups.csoon=['soon'];lastGroupTabs.csoon='cs-roadmap';pitchLabels.csoon='Coming soon';pitchCleanStart.csoon='cs-roadmap';\n"
 )
 _SCRIPT_MARKER = "function restoreResearchNavigation(){"

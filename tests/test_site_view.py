@@ -393,10 +393,34 @@ def test_owner_pages_keep_their_links_live(demo):
 
 
 def test_roadmap_frames_grey_links_to_closed_pages_in_demo_only(demo):
-    for path in ("/roadmap/coming-soon", "/roadmap/future-concepts"):
+    for path in ("/roadmap/coming-soon", "/roadmap/future-overview", "/roadmap/future-concepts", "/roadmap/concept-mockups"):
         html = demo.get(path).text
         dead = [p for p in _internal_anchor_paths(html) if is_demo_closed(p)]
         assert not dead, (path, dead)
         assert demo.get(path).headers["vary"] == "Cookie"
     demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
     assert "data-demo-greyed" not in demo.get("/roadmap/coming-soon").text
+
+
+def test_demos_move_from_roadmap_to_future_concepts(demo):
+    roadmap = demo.get("/roadmap/coming-soon").text
+    assert 'id="s6"' not in roadmap and "coming-soon-demo" not in roadmap
+    assert 'id="s5"' in roadmap and 'id="s7"' in roadmap  # the rest of the Roadmap page is untouched
+    shell = demo.get("/roadmap/future-concepts")
+    assert shell.status_code == 200
+    html = shell.text
+    for key in ("overview", "library", "tags", "coverage", "teams", "ai", "reader", "scc", "decision", "draft"):
+        assert f"['{key}'," in html, key
+    assert "<strong>CONCEPT.</strong>" in html and "not working features" in html
+    for path in ("/roadmap/future-overview", "/roadmap/concept-mockups", "/roadmap/coming-soon-demo"):
+        assert demo.get(path).status_code == 200, path
+    mockups = demo.get("/roadmap/concept-mockups").text
+    assert "invented cases and invented figures" in mockups and "fetch(" not in mockups
+    explorer = demo.get("/data-explorer").text
+    assert "pitchSoon['roadmap-demos']=pitchSoon['cs-concepts']" in explorer
+
+
+def test_owner_roadmap_page_keeps_its_demos_section(demo):
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    html = demo.get("/roadmap/coming-soon").text
+    assert 'id="s6"' in html and "coming-soon-demo" in html

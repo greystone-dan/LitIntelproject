@@ -307,13 +307,15 @@ def test_owner_page_keeps_experimental_and_intelligence_controls(demo):
     assert 'data-group="intel"' in html and 'data-group="dev"' in html
 
 
-def test_coming_soon_tab_has_four_subtabs_and_preview_badges(demo):
+def test_coming_soon_tab_has_three_subtabs_and_preview_badges(demo):
     import re
 
     html = demo.get("/data-explorer").text
     assert re.search(r'<button[^>]*data-group="csoon"[^>]*>Coming Soon</button>', html)
-    for key in ("cs-roadmap", "cs-live", "cs-fc", "cs-concepts"):
+    for key in ("cs-roadmap", "cs-live", "cs-fc"):
         assert f'data-tab="{key}"' in html, key
+    assert 'data-tab="cs-concepts"' not in html  # Future concepts stays on the signed-in side
+    assert ">About this demo</button>" in html
     assert html.count('class="pv-badge">PREVIEW<') == 2
     assert 'data-tab="roadmap-overview"' not in html  # Home is About only
     assert "Live Analysis (demo)" not in html
@@ -406,7 +408,7 @@ def test_roadmap_frames_grey_links_to_closed_pages_in_demo_only(demo):
 def test_demos_move_from_roadmap_to_future_concepts(demo):
     roadmap = demo.get("/roadmap/coming-soon").text
     assert 'id="s6"' not in roadmap and "coming-soon-demo" not in roadmap
-    assert 'id="s5"' in roadmap and 'id="s7"' in roadmap  # the rest of the Roadmap page is untouched
+    assert "This is a demonstration" in roadmap and 'id="s5"' not in roadmap  # the demo gets the short page
     shell = demo.get("/roadmap/future-concepts")
     assert shell.status_code == 200
     html = shell.text
@@ -418,13 +420,32 @@ def test_demos_move_from_roadmap_to_future_concepts(demo):
     mockups = demo.get("/roadmap/concept-mockups").text
     assert "invented cases and invented figures" in mockups and "fetch(" not in mockups
     explorer = demo.get("/data-explorer").text
-    assert "pitchSoon['roadmap-demos']=pitchSoon['cs-concepts']" in explorer
+    assert "pitchSoon['roadmap-demos']=pitchSoon['cs-roadmap']" in explorer
 
 
 def test_owner_roadmap_page_keeps_its_demos_section(demo):
     demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
     html = demo.get("/roadmap/coming-soon").text
     assert 'id="s6"' in html and "coming-soon-demo" in html
+    assert "This is a demonstration" not in html  # the signed-in site keeps the full Roadmap, untouched
+
+
+def test_demo_home_is_the_short_one_and_the_owner_keeps_the_full_home(demo):
+    html = demo.get("/data-explorer").text
+    assert 'id="homeButtons"' in html and 'id="homeSearchLib"' in html
+    assert "Where AI is used at all" not in html and "AI notes (optional)" not in html and "decisions and counting" not in html
+    assert "Private for now" not in html and 'id="homeConnects"' not in html
+    assert "toFixed(2)" in html  # 1.53 million, not 1.5 million
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    full = demo.get("/data-explorer").text
+    assert 'id="homeConnects"' in full and "decisions and counting" in full and 'id="homeSearchLib"' not in full
+
+
+def test_demo_about_page_has_no_dates_and_no_ai_claims_beyond_none_used(demo):
+    html = demo.get("/roadmap/coming-soon").text
+    for needle in ("Accuracy", "Additional features", "A closed alpha", "No dates are promised", "No AI in use"):
+        assert needle in html, needle
+    assert "2027" not in html and "Feb" not in html and "Dec" not in html
 
 
 def test_server_path_diagram_is_not_added_to_the_in_browser_page(monkeypatch):

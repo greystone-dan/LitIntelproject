@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 201
+Active scripts documented: 202
 
 ## Catalog
 
@@ -96,6 +96,7 @@ Active scripts documented: 201
 | `evaluate_statute_extraction.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\evaluate_statute_extraction.py --help` |
 | `evaluate_statute_sections.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\evaluate_statute_sections.py --help` |
 | `evidence_gate.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\evidence_gate.py --help` |
+| `export_citation_graph.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\export_citation_graph.py --help` |
 | `export_fc_activity_package.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\export_fc_activity_package.py --help` |
 | `extract_a2aj_case_citations_resumable.py` | Citation extraction maintenance | database writer | `.\venv\Scripts\python.exe scripts\extract_a2aj_case_citations_resumable.py --help` |
 | `extract_a2aj_provincial_acts.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\extract_a2aj_provincial_acts.py --help` |
@@ -1414,6 +1415,20 @@ Active scripts documented: 201
 
 ```powershell
 .\venv\Scripts\python.exe scripts\evidence_gate.py --help
+```
+
+## `scripts/export_citation_graph.py`
+
+**Purpose:** Export the FC / FCA / SCC citation graph to a file for the citation map prototype (read-only). Only SELECT statements are issued, inside a READ ONLY transaction; nothing is written to the database. The output holds public case metadata only (citation, title, court, year) and the links between decisions that are in the library. Links to anything outside FC, FCA and SCC (for example RPD or RAD decisions) and unresolved citations are left out and counted. Dry run first (prints counts, the 20 most-cited and 20 random decisions, year range; writes no file): python scripts/export_citation_graph.py --dry-run Then the real export (writes one .json.gz file; default goes under exports/, which is not committed): python scripts/export_citation_graph.py --out exports/citation_graph.json.gz Load the file in side_projects/citation_map_prototype/index.html with "Load an export file".
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\export_citation_graph.py --help
 ```
 
 ## `scripts/export_fc_activity_package.py`

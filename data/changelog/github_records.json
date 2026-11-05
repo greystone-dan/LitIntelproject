@@ -1596,6 +1596,108 @@
    "title": "Add /dev login: check the Cloudflare Access token and issue the full-view cookie (PR 2 of 2)",
    "merged_at": "2026-11-03T22:29:53Z",
    "author": "greystone-dan"
+  },
+  {
+   "number": 698,
+   "title": "In-browser reader routes: 404 (not 422) for a bare POST while off",
+   "merged_at": "2026-11-04T19:16:01Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 696,
+   "title": "Demo: Live reader becomes the in-browser version when switched on",
+   "merged_at": "2026-11-04T18:39:55Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 697,
+   "title": "Speed up the citation finder on long documents; browser Live Analysis cross-browser notes",
+   "merged_at": "2026-11-04T18:31:17Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 695,
+   "title": "In-browser Live Analysis: 500,000-character stop and diagram guard",
+   "merged_at": "2026-11-04T18:22:36Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 690,
+   "title": "In-browser Live Analysis: the standard reader view built in the browser by the server's own code (off by default)",
+   "merged_at": "2026-11-04T18:06:06Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 694,
+   "title": "Live reader demo: show where the document goes",
+   "merged_at": "2026-11-04T18:05:46Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 679,
+   "title": "Raise upload limit to 50 MB and parse uploads off the main loop",
+   "merged_at": "2026-11-04T17:56:12Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 693,
+   "title": "Demo view: Future concepts as a sidebar of features; demos move off the Roadmap",
+   "merged_at": "2026-11-04T17:52:45Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 680,
+   "title": "Keep draft text out of DB errors and stop the health page calling OpenAI",
+   "merged_at": "2026-11-04T17:49:14Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 692,
+   "title": "Demo view: close /api/fc-activity/flow (slow, unused)",
+   "merged_at": "2026-11-04T16:48:33Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 691,
+   "title": "Demo view: Coming Soon tab (Roadmap, Live reader, FC Activity, Future concepts)",
+   "merged_at": "2026-11-04T16:38:17Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 689,
+   "title": "Demo view: grey out links to pages the demo closes",
+   "merged_at": "2026-11-04T15:33:44Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 688,
+   "title": "Demo view: Live Analysis as the third demo tab, with a \"not for work yet\" banner",
+   "merged_at": "2026-11-04T15:28:28Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 687,
+   "title": "Demo view: hide Experimental, Intelligence/Statistics, Development and Workbench controls",
+   "merged_at": "2026-11-04T15:03:50Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 686,
+   "title": "DEV VIEW bar with Sign out (behind ILIT_DEMO_VIEW)",
+   "merged_at": "2026-11-04T14:02:17Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 685,
+   "title": "Add on-site PIN sign-in for the full view, with a Dev link on the demo",
+   "merged_at": "2026-11-04T13:08:08Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 684,
+   "title": "Add parity test guarding the full site during demo work",
+   "merged_at": "2026-11-04T12:49:33Z",
+   "author": "greystone-dan"
   }
  ],
  "commits": [

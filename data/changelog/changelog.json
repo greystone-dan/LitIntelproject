@@ -68,10 +68,79 @@
  ],
  "entries": [
   {
+   "date": "2026-11-04",
+   "theme": "security",
+   "title": "Live Analysis runs in your browser",
+   "text": "Merged, not live yet: with its switch turned on, the Live reader reads your document inside your own browser, using the site's own citation code, so only short citation strings go to the site. Documents over 500,000 characters get a clear stop message, and a \"where your document goes\" diagram explains the path. Off by default; lookups limited to FC, FCA and SCC.",
+   "refs": [
+    "#690",
+    "#694",
+    "#695",
+    "#696",
+    "#698"
+   ],
+   "auto": false
+  },
+  {
+   "date": "2026-11-04",
+   "theme": "performance",
+   "title": "Faster citation finder on long documents",
+   "text": "Merged, not live yet: the citation finder is much faster on long documents, with the same results.",
+   "refs": [
+    "#697"
+   ],
+   "auto": false
+  },
+  {
+   "date": "2026-11-04",
+   "theme": "navigation",
+   "title": "Future concepts as a sidebar",
+   "text": "Merged, not live yet: on the Coming Soon tab, Future concepts shows as a sidebar of features, and the demos move off the Roadmap page.",
+   "refs": [
+    "#693"
+   ],
+   "auto": false
+  },
+  {
+   "date": "2026-11-04",
+   "theme": "navigation",
+   "title": "Demo view: Research, Coming Soon and Live Analysis tabs",
+   "text": "The demo now has a Research tab, a Coming Soon tab (Roadmap, Live reader preview, FC Activity preview, Future concepts) and a Live Analysis tab with a \"not for work yet\" banner. Experimental tools and the Intelligence/Statistics, Development and Workbench controls are hidden, and links to closed pages are greyed out. Live.",
+   "refs": [
+    "#687",
+    "#688",
+    "#689",
+    "#691"
+   ],
+   "auto": false
+  },
+  {
+   "date": "2026-11-04",
+   "theme": "security",
+   "title": "Sign in to the full site with a PIN",
+   "text": "A \"Dev\" link on the demo lets the owner sign in with a PIN to see the full site, with a bar and Sign out button while signed in. Live. (The PIN is not set yet, so no sign-in works until it is.)",
+   "refs": [
+    "#685",
+    "#686"
+   ],
+   "auto": false
+  },
+  {
+   "date": "2026-11-04",
+   "theme": "library",
+   "title": "Uploads up to 50 MB, and draft text kept out of errors",
+   "text": "Merged, not live yet: documents up to 50 MB can be uploaded, read without slowing the rest of the site. Draft text is also kept out of database error messages, and the health page no longer calls an outside AI service.",
+   "refs": [
+    "#679",
+    "#680"
+   ],
+   "auto": false
+  },
+  {
    "date": "2026-11-03",
    "theme": "security",
    "title": "Owner sign-in to see the full site",
-   "text": "Merged, not live yet: a /dev sign-in that checks the owner's Cloudflare Access login and then unlocks the full view of the site, while everyone else sees the demo view. Off unless the demo setting is on.",
+   "text": "A /dev sign-in that checks the owner's Cloudflare Access login and then unlocks the full view of the site, while everyone else sees the demo view. Off unless the demo setting is on.",
    "refs": [
     "#682"
    ],
@@ -81,7 +150,7 @@
    "date": "2026-11-03",
    "theme": "navigation",
    "title": "Demo view for visitors",
-   "text": "Merged, not live yet: a simpler demo view of the site for visitors, which hides the unfinished tools. It is switched off by default and only shows when the demo setting is turned on.",
+   "text": "A simpler demo view of the site for visitors, which hides the unfinished tools. It is switched off by default and only shows when the demo setting is turned on.",
    "refs": [
     "#681"
    ],

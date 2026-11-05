@@ -23,6 +23,7 @@ import os
 import re
 import time
 from contextvars import ContextVar
+from pathlib import Path
 
 VIEW_COOKIE = "ilit_view"
 ROLES = ("owner", "claude")
@@ -193,9 +194,28 @@ def apply_demo_view_to_page(html: str) -> str:
     html = re.sub(r'<a[^>]*class="primary-link"[^>]*href="/workbench"[^>]*>.*?</a>', "", html, flags=re.S)
     html = html.replace("</head>", _DEMO_PAGE_HEAD + "</head>", 1)
     html = _add_coming_soon_tab(html)
+    html = _swap_demo_home(html)
     html = grey_closed_links(html)
     at = html.rfind("</body>")
     return html if at < 0 else html[:at] + _DEV_LINK + html[at:]
+
+
+_HOME_START = '<section id="homeAboutPanel"'
+_HOME_END = '<section id="aboutPanel"'
+
+
+def _swap_demo_home(html: str) -> str:
+    """Demo view: the shorter Home (home_about_demo.html) replaces the full Home. The signed-in site keeps the full one."""
+    start, end = html.find(_HOME_START), html.find(_HOME_END)
+    if start < 0 or end < start:
+        return html
+    fragment = (Path(__file__).resolve().parent / "pages" / "home_about_demo.html").read_text(encoding="utf-8")
+    return html[:start] + _HOME_START + ' class="panel-card search-layout" hidden>\n' + fragment + "</section>\n" + html[end:]
+
+
+def demo_about_page_html() -> str:
+    """Demo view: the Roadmap sub-tab of Coming Soon is one short "About this demo" page."""
+    return (Path(__file__).resolve().parent / "pages" / "coming_soon_demo_about.html").read_text(encoding="utf-8")
 
 
 _ANCHOR = re.compile(r'<a\b([^>]*?)\shref=(["\'])(/[^"\']*)\2([^>]*)>', re.I)
@@ -243,29 +263,27 @@ def _cs_tab(key: str, label: str, panel: str) -> str:
 
 _COMING_SOON_TABS = "\n".join(
     [
-        _cs_tab("cs-roadmap", "Roadmap", "comingSoonPanel"),
+        _cs_tab("cs-roadmap", "About this demo", "comingSoonPanel"),
         _cs_tab("cs-live", 'Live reader<span class="pv-badge">PREVIEW</span>', "comingSoonPanel"),
         _cs_tab("cs-fc", 'FC Activity<span class="pv-badge">PREVIEW</span>', "fcAnalyticsPanel"),
-        _cs_tab("cs-concepts", "Future concepts", "comingSoonPanel"),
     ]
 )
 
 # Runs inside the explorer's own script, after the pitch navigation, so it can use pitchSoon, researchGroups and friends.
 _COMING_SOON_SCRIPT = (
     "Object.assign(pitchSoon,{"
-    "'cs-roadmap':{name:'Roadmap',text:'',kind:'page',target:'/roadmap/coming-soon',group:'csoon',navTab:'cs-roadmap',flat:true},"
+    "'cs-roadmap':{name:'About this demo',text:'',kind:'page',target:'/roadmap/coming-soon',group:'csoon',navTab:'cs-roadmap',flat:true},"
     "'cs-live':{name:'Live reader',text:'',kind:'page',target:'/live-analysis',group:'csoon',navTab:'cs-live',flat:true},"
-    "'cs-fc':{name:'FC Activity',text:'',kind:'panel',target:'fc-analytics',group:'csoon',navTab:'cs-fc'},"
-    "'cs-concepts':{name:'Future concepts',text:'',kind:'page',target:'/roadmap/future-concepts',group:'csoon',navTab:'cs-concepts',flat:true}});\n"
+    "'cs-fc':{name:'FC Activity',text:'',kind:'panel',target:'fc-analytics',group:'csoon',navTab:'cs-fc'}});\n"
     "for(const k of ['roadmap-overview','roadmap-tour'])pitchSoon[k]=pitchSoon['cs-roadmap'];\n"
-    "pitchSoon['roadmap-demos']=pitchSoon['cs-concepts'];\n"
+    "pitchSoon['roadmap-demos']=pitchSoon['cs-roadmap'];\n"
     "researchGroups.csoon=['soon'];lastGroupTabs.csoon='cs-roadmap';pitchLabels.csoon='Coming soon';pitchCleanStart.csoon='cs-roadmap';\n"
 )
 _SCRIPT_MARKER = "function restoreResearchNavigation(){"
 
 
 def _add_coming_soon_tab(html: str) -> str:
-    """Demo view: Home is About only; a Coming Soon tab holds Roadmap, Live reader, FC Activity and Future concepts."""
+    """Demo view: Home is About only; a Coming Soon tab holds About this demo, Live reader and FC Activity."""
     html = re.sub(r'<button[^>]*data-tab="roadmap-overview"[^>]*>.*?</button>', "", html, flags=re.S)
     html = re.sub(r'(<button[^>]*data-group="research"[^>]*>.*?</button>)', lambda m: m.group(1) + "\n" + _COMING_SOON_BUTTON, html, count=1, flags=re.S)
     html = re.sub(r'(<nav id="researchViews".*?)(</nav>)', lambda m: m.group(1) + _COMING_SOON_TABS + "\n" + m.group(2), html, count=1, flags=re.S)
@@ -312,7 +330,7 @@ LIVE_PATH_DIAGRAM = (
     '.la-path .lp-note{margin-top:10px;color:#5f6863;font-size:12px}'
     '@media(max-width:640px){.la-path .lp-arrow{display:none}}'
     '</style>'
-    '<details class="la-path" id="laPath" open><summary>Where your document goes</summary><div class="lp-body">'
+    '<details class="la-path" id="laPath"><summary>Where your document goes</summary><div class="lp-body">'
     '<div class="lp-flow">'
     '<div class="lp-step"><b>1. Your browser</b><small>You choose a file or paste text.</small></div><span class="lp-arrow" aria-hidden="true">&rarr;</span>'
     '<div class="lp-step"><b>2. This site\u2019s server (reached through Cloudflare)</b><small>The file or text is sent over an encrypted connection to the site\u2019s own computer.</small></div><span class="lp-arrow" aria-hidden="true">&rarr;</span>'

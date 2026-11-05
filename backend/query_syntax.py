@@ -465,6 +465,9 @@ class _ExpressionParser:
                 right = self.parse_and()
                 if right:
                     operands.append(right)
+            else:
+                # A stray operator such as the AND in "a OR AND b": skip it, or this loop would never advance.
+                self.consume()
         
         if len(operands) == 1:
             return operands[0]

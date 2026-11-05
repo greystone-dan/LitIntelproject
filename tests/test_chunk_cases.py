@@ -390,3 +390,37 @@ def test_reader_layout_keeps_a_quoted_paragraph_number_inside_the_real_paragraph
     numbers = [entry["num"] for entry in reader_paragraph_layout(text) if entry["kind"] == "paragraph"]
 
     assert numbers == [1, 2, 3, 4, 5, 6]
+
+
+def test_scoped_rebuild_needs_replace_existing_and_dry_run_never_writes(monkeypatch):
+    import pytest
+
+    from scripts import chunk_cases
+
+    class FakeSession:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def scalars(self, *a, **k):
+            return type("R", (), {"all": lambda self: []})()
+
+        def scalar(self, *a, **k):
+            return 0
+
+    monkeypatch.setattr(chunk_cases, "SessionLocal", FakeSession)
+    monkeypatch.setattr(chunk_cases, "rebuild_case_chunks", lambda *a, **k: pytest.fail("dry run or missing flag must not rebuild"))
+
+    monkeypatch.setattr("sys.argv", ["chunk_cases.py", "--case-id", "5"])
+    with pytest.raises(SystemExit) as stop:
+        chunk_cases.main()
+    assert "--replace-existing" in str(stop.value)
+
+    monkeypatch.setattr("sys.argv", ["chunk_cases.py", "--case-id", "5", "--replace-existing", "--dry-run"])
+    chunk_cases.main()
+
+    # A preview needs no other flag.
+    monkeypatch.setattr("sys.argv", ["chunk_cases.py", "--case-id", "5", "--dry-run"])
+    chunk_cases.main()

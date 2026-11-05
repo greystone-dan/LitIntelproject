@@ -98,7 +98,8 @@ def _model_endpoint_probe() -> dict[str, Any]:
             # Never include exception text: it may contain a URL or credential.
             generation["status"] = _ERROR
 
-    api_key = os.getenv("OPENAI_API_KEY")
+    # No call to OpenAI unless the deployment opts in: a public health page must not trigger one (Daniel, 2026-11-02).
+    api_key = os.getenv("OPENAI_API_KEY") if os.getenv("ILIT_HEALTH_PROBE_OPENAI") == "1" else None
     if api_key:
         try:
             base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").strip()

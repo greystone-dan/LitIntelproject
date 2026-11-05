@@ -155,6 +155,7 @@ test checks that these paths continue to exist.
 | `backend/audit.py` | Optional metadata-only request audit middleware |
 | `backend/batch_jobs.py` | Batch calculations and cache handling for discussion-unit work |
 | `backend/batch_safety.py` | Safety rails for batch jobs next to the live site: low priority, one connection, time limits, throttling, site health gate, stop file |
+| `backend/browser_live.py` | In-browser Live Analysis (prototype, behind ILIT_BROWSER_LIVE=1) |
 | `backend/case_compare.py` | Stored ID/citation input resolution and comparison of stored cross-citations and pinpoints |
 | `backend/case_comparison.py` | Read-only case facts, outcome provenance, and distinct shared/unique legal signals |
 | `backend/case_fingerprint.py` | Case fingerprint: deterministic "similar cases by subject" and "shares authorities" (no AI) |
@@ -278,6 +279,8 @@ test checks that these paths continue to exist.
 | `backend/pages/coming_soon_page.py` | Coming soon: the roadmap, one overview page plus one page per section |
 | `backend/pages/coming_soon_preview.html` | Guided, Next-only tour of the Coming soon ideas (library, tags, teams, future local AI) using real screenshots and clearly labelled mock-ups. |
 | `backend/pages/coming_soon_preview_page.py` | Coming soon: the public preview of what iLit is adding, written to be shown in a demo |
+| `backend/pages/concept_mockups.html` | TODO: describe this file |
+| `backend/pages/concepts_shell.html` | TODO: describe this file |
 | `backend/pages/data_explorer.py` | Primary Data Explorer interface builder |
 | `backend/pages/deidentify.py` | De-identification page builder |
 | `backend/pages/discussion_units_sandbox.py` | Experimental discussion-unit page builder |
@@ -343,6 +346,8 @@ test checks that these paths continue to exist.
 | `backend/paragraph_markers.py` | Shared recognition of paragraph markers that the line-start pattern ``[n] text`` misses |
 | `backend/paragraph_search.py` | Plain-language search over the paragraph keyword index (table paragraph_search); no model or AI call |
 | `backend/paragraph_similarity.py` | Bounded paragraph matching using stored evidence |
+| `backend/pin_login.py` | On-site sign-in for the full view: ``/signin`` (a PIN for the owner) and ``/signin/token`` (a long token for Claude) |
+| `backend/pinpoint_fields.py` | Pinpoint fields for a citation row: the cited paragraphs, their label and the stored text of the leading ones |
 | `backend/position_holder.py` | Deterministic "whose position is this paragraph reporting" rules (applicant, respondent, earlier decision maker, court, authority, witness); no model |
 | `backend/position_tags.py` | Whose-position tags for the reader (preview) |
 | `backend/precedent_finder.py` | Bounded V3 tag matching and resolved-authority ranking without storing propositions |
@@ -358,6 +363,7 @@ test checks that these paths continue to exist.
 | `backend/prompts/research_system.txt` | Experimental `/research` system prompt |
 | `backend/query_embedding_providers.py` | Applies enhanced-mode policy to query and case-ingestion provider selection, errors, and vector dimensions |
 | `backend/query_syntax.py` | Parses Case Search query operators and builds the interpretation echo |
+| `backend/reader_keyword_tags.py` | The reader's fixed keyword tags (forum, statute, issue, analysis) for a piece of text |
 | `backend/reader_layers.py` | Stored layers for one decision in the reader: decided issues and one-line paragraph notes |
 | `backend/reader_service.py` | Case-reader, citation-pass, and metadata formatting services |
 | `backend/request_context.py` | Request ID generation, validation, and optional slow-request logging for observability |

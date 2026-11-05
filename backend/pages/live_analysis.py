@@ -227,7 +227,8 @@ _MAIN_BAR_STYLE = (
 )
 
 
-def live_analysis_page_html() -> str:
+def live_analysis_page_html(issue_matches: bool | None = None) -> str:
+	"""The page. ``issue_matches`` forces the decided-issue search on or off; ``None`` follows the server setting."""
 	from ..judge_feature import hide_judge_profiles_in_page
 
 	html = hide_judge_profiles_in_page(data_explorer_page_html(pitch_navigation=False))
@@ -247,7 +248,7 @@ def live_analysis_page_html() -> str:
 		"activateResearchTab(params.get('tab')||(researchGroups[group]?lastGroupTabs[group]:'live-analysis'),false)",
 	)
 	# The decided-issue search is off unless CASELIBRARY_ISSUE_MATCHES_ENABLED=1; with it off the page is unchanged.
-	matches = issue_match.is_enabled()
+	matches = issue_match.is_enabled() if issue_matches is None else issue_matches
 	panel_html = PANEL_HTML.replace("</section>", MATCH_HTML + "</section>", 1) if matches else PANEL_HTML
 	html = _replace_once(html, '<section id="caseReaderPanel"', panel_html + '<section id="caseReaderPanel"')
 	# This page reads your document in markup mode, so the paused-markup lock on the case reader is lifted here.

@@ -32,6 +32,8 @@ from .citations import (
 	resolve_legislation_reference,
 )
 from .case_formatter import format_decision
+from .pinpoint_fields import MAX_PINPOINT_TEXT_CASES, MAX_PINPOINT_TEXT_PARAGRAPHS, _pinpoint_response_fields  # noqa: F401 - re-exported
+from .reader_keyword_tags import keyword_tags
 from .document_structure import locate_chunk_layers, map_span_to_located_layers
 from .database import (
 	Case,
@@ -582,9 +584,7 @@ def _build_reader_extracted_summary(
 
 
 
-MAX_PINPOINT_TEXT_CASES = 12
 # A pinpoint such as "paras 45-60" shows text for its first few paragraphs only, to keep the payload small.
-MAX_PINPOINT_TEXT_PARAGRAPHS = 6
 
 
 def _starts_with_paragraph(text: str | None, paragraph: int) -> bool:
@@ -639,24 +639,6 @@ def _citation_target_paragraph(
 	"""The first cited paragraph (``target_paragraphs`` has all of them)."""
 	pins = target_paragraphs(citation_text, normalized_citation, stored_target_paragraph)
 	return pins.first if pins is not None else None
-
-
-def _pinpoint_response_fields(pins: Any, target_case_id: int | None, target_chunks: dict[tuple[int, int], str]) -> dict[str, Any]:
-	"""Every paragraph the pinpoint names, the label, and stored text for the leading ones."""
-	if pins is None or target_case_id is None:
-		return {}
-	texts = {
-		str(paragraph): target_chunks[(target_case_id, paragraph)]
-		for paragraph in pins.paragraphs[:MAX_PINPOINT_TEXT_PARAGRAPHS]
-		if (target_case_id, paragraph) in target_chunks
-	}
-	return {
-		"target_paragraphs": list(pins.paragraphs),
-		"target_pinpoint_label": pins.label,
-		"target_pinpoint_open_ended": pins.open_ended,
-		"target_pinpoint_capped": pins.capped,
-		"target_chunk_texts": texts,
-	}
 
 
 def _match_pinpoint_chunks(pinpoints_by_case: dict[int, list[int]], chunks: Any) -> dict[tuple[int, int], str]:
@@ -747,114 +729,7 @@ def _compute_reader_inferred_tags(case: Case, chunks: list[CaseChunk]) -> list[C
 	if not content.strip():
 		return []
 
-	catalog: list[tuple[str, str, str]] = [
-		("forum", "federal_court", r"\bFederal Court\b|\bFC\b"),
-		("forum", "rad", r"\bRAD\b|Refugee Appeal Division"),
-		("forum", "rpd", r"\bRPD\b|Refugee Protection Division"),
-		("forum", "iad", r"\bIAD\b|Immigration Appeal Division"),
-		("forum", "id", r"\bID\b|Immigration Division"),
-		("forum", "irb", r"\bIRB\b|Immigration and Refugee Board"),
-		("statute", "irpa", r"\b(?:IRPA|Immigration and Refugee Protection Act)\b"),
-		("statute", "irpr", r"\b(?:IRPR|Immigration and Refugee Protection Regulations?)\b"),
-		("issue", "procedural_fairness", r"procedural fairness|natural justice|right to be heard|fair hearing"),
-		("issue", "reasonableness", r"\breasonableness\b|unreasonable decision|reasonable decision"),
-		("issue", "standard_of_review", r"standard of review|palpable and overriding error|correctness standard"),
-		("issue", "credibility", r"\bcredibility\b|credible evidence|credibility finding"),
-		("issue", "jurisdiction", r"\bjurisdiction\b|jurisdictional error"),
-		("issue", "delay", r"\bdelay\b|unreasonable delay|mandamus"),
-		("issue", "detention", r"\bdetention\b|detained|detention review"),
-		("issue", "removal", r"\bremoval\b|removal order|pre-removal risk assessment|\bPRRA\b"),
-		("issue", "inadmissibility", r"inadmissib|security certificate|organized criminality|misrepresentation"),
-		("issue", "refugee_protection", r"refugee protection|Convention refugee|person in need of protection|\bclaimant\b"),
-		("issue", "humanitarian_compassionate", r"humanitarian and compassionate|\bH&C\b|\bH[.]\s*&\s*C[.]\b"),
-		("issue", "family_reunification", r"family reunification|family class|spousal sponsorship|sponsorship application"),
-		("issue", "temporary_residence", r"temporary resident|study permit|work permit|visitor visa|temporary foreign worker"),
-		("issue", "citizenship", r"\bcitizenship\b|citizenship application|citizenship revocation"),
-		("analysis", "ifa", r"\bIFA\b|internal flight alternative|alternative of internal flight"),
-		("analysis", "charter", r"\bCharter\b|Canadian Charter of Rights and Freedoms|section 7 of the Charter"),
-		("analysis", "statutory_interpretation", r"statutory interpretation|purposive interpretation|modern principle of interpretation"),
-		("analysis", "adr", r"\bADR\b|\bAdministrative\s+Deferral\s+of\s+Removal\b"),
-	]
-
-	tags: list[CaseReaderTagResponse] = []
-	max_occurrences_per_tag = 50
-	for category, value, pattern in catalog:
-		for match in islice(re.finditer(pattern, content, flags=re.IGNORECASE), max_occurrences_per_tag):
-			evidence = content[max(0, match.start() - 80) : min(len(content), match.end() + 80)].strip()
-			tags.append(
-				CaseReaderTagResponse(
-					category=category,
-					value=value,
-					score=0.9,
-					evidence=evidence,
-						offset_start=match.start(),
-						offset_end=match.end(),
-					source="reader_keyword",
-					taxonomy_version="reader_v1",
-				)
-			)
-
-	section_hits: dict[str, str] = {}
-
-	def add_section_tag(tag_value: str, evidence: str) -> None:
-		if not tag_value or tag_value in section_hits:
-			return
-		section_hits[tag_value] = evidence
-
-	for match in re.finditer(
-		r"\b(?:IRPA|IRPR)\s+(?:s\.|section)\s*(\d{1,3}[A-Za-z]?(?:\s*\(\s*[A-Za-z0-9]+\s*\))*)",
-		content,
-		flags=re.IGNORECASE,
-	):
-		section = _normalize_whitespace(match.group(1))
-		prefix = "irpr" if re.search(r"\bIRPR\b", match.group(0), flags=re.IGNORECASE) else "irpa"
-		add_section_tag(
-			f"{prefix}_s_{section}",
-			content[max(0, match.start() - 80) : min(len(content), match.end() + 80)].strip(),
-		)
-		if len(section_hits) >= 20:
-			break
-
-	for match in re.finditer(
-		r"\b(?:ss?\.|sections?|subsections?|paragraphs?)\s*(\d{1,3}[A-Za-z]?(?:\s*\(\s*[A-Za-z0-9]+\s*\))*(?:\s*(?:to|-|and|or)\s*\d{1,3}[A-Za-z]?(?:\s*\(\s*[A-Za-z0-9]+\s*\))*)*)\s+of\s+(?:the\s+)?(IRPA|IRPR|Immigration and Refugee Protection Act|Immigration and Refugee Protection Regulations|Canadian Charter of Rights and Freedoms|Charter|Criminal Code)\b",
-		content,
-		flags=re.IGNORECASE,
-	):
-		sections = match.group(1)
-		law = match.group(2)
-		prefix = (
-			"irpr"
-			if re.search(r"\bIRPR\b", law, flags=re.IGNORECASE)
-			else "charter"
-			if re.search(r"\bCharter\b", law, flags=re.IGNORECASE)
-			else "criminal_code"
-			if re.search(r"\bCriminal Code\b", law, flags=re.IGNORECASE)
-			else "irpa"
-		)
-		for section_match in re.finditer(r"\d{1,3}[A-Za-z]?(?:\s*\(\s*[A-Za-z0-9]+\s*\))*", sections):
-			section = _normalize_whitespace(section_match.group(0))
-			add_section_tag(
-				f"{prefix}_s_{section}",
-				content[max(0, match.start() - 80) : min(len(content), match.end() + 80)].strip(),
-			)
-		if len(section_hits) >= 20:
-			break
-
-	for section, evidence in section_hits.items():
-		tags.append(
-			CaseReaderTagResponse(
-				category="statute_section",
-				value=section,
-				score=0.85,
-				evidence=evidence,
-					offset_start=None,
-					offset_end=None,
-				source="reader_keyword",
-				taxonomy_version="reader_v1",
-			)
-		)
-
-	return tags
+	return [CaseReaderTagResponse(**tag) for tag in keyword_tags(content)]
 
 
 def _build_reader_extracted_metadata(

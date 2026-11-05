@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 200
+Active scripts documented: 201
 
 ## Catalog
 
@@ -199,6 +199,7 @@ Active scripts documented: 200
 | `score_search_gold.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\score_search_gold.py --help` |
 | `seed_tour_fixture.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\seed_tour_fixture.py --help` |
 | `select_discussion_unit_cohort.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\select_discussion_unit_cohort.py --help` |
+| `set_dev_pin.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\set_dev_pin.py --help` |
 | `study_name_only_context.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\study_name_only_context.py --help` |
 | `tag_cases.py` | Canonical enrichment or maintenance | database writer unless dry-run is documented | `.\venv\Scripts\python.exe scripts\tag_cases.py --help` |
 | `tag_cases_v2.py` | Canonical enrichment or maintenance | database writer unless dry-run is documented | `.\venv\Scripts\python.exe scripts\tag_cases_v2.py --help` |
@@ -2855,6 +2856,20 @@ Active scripts documented: 200
 
 ```powershell
 .\venv\Scripts\python.exe scripts\select_discussion_unit_cohort.py --help
+```
+
+## `scripts/set_dev_pin.py`
+
+**Purpose:** Make the setting line for the full-view PIN. Run on the P5: ``python scripts/set_dev_pin.py``. Asks for the PIN twice (nothing shown, never on the command line), prints one line ``ILIT_DEV_PIN_HASH=...`` to put in the site's settings, and writes nothing else. The hash of a 4-digit PIN is easy to reverse, so keep that line on the P5 only. Do not use a PIN you use anywhere else.
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\set_dev_pin.py --help
 ```
 
 ## `scripts/study_name_only_context.py`

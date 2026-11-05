@@ -187,8 +187,8 @@ async function load(){const mine=++seq;renderChips();$('fcxDashboardBody').class
  const isCurrent=()=>mine===seq;
  await Promise.allSettled([
   fetchCurrentPanel(`/api/fc-activity/dashboard?${q}`,$('fcxKpis'),{isCurrent,onError:()=>{state.data=null;Object.entries(VIEWS).filter(([key])=>key!=='judges').forEach(([,view])=>empty($(view.box),'This section could not load.'));$('fcxStatus').textContent='Dashboard unavailable.'},render:d=>{state.data=d;fillOptions(d);renderDashboard();$('fcxStatus').textContent=`${num(d.kpis.files)} files in this view.`+(Object.keys(state.chips).length||Object.values(state.filters).some(Boolean)?' Clear all to return to every file.':'')}}),
-  fetchCurrentPanel(`/api/fc-activity/judges?${judgeQ}`,$('fcxJudges'),{isCurrent,onError:()=>{state.judges=null},render:j=>{state.judges=j.judges||[];renderView('judges')}}),
-  fetchCurrentPanel(`/api/fc-activity/counsel?${counselQ}`,$('fcxCounsel'),{isCurrent,onError:()=>{state.counsel=null},render:c=>{state.counsel=c.counsel||[];renderCounsel()}})
+  window.ILIT_DEMO_VIEW?Promise.resolve():fetchCurrentPanel(`/api/fc-activity/judges?${judgeQ}`,$('fcxJudges'),{isCurrent,onError:()=>{state.judges=null},render:j=>{state.judges=j.judges||[];renderView('judges')}}),
+  window.ILIT_DEMO_VIEW?Promise.resolve():fetchCurrentPanel(`/api/fc-activity/counsel?${counselQ}`,$('fcxCounsel'),{isCurrent,onError:()=>{state.counsel=null},render:c=>{state.counsel=c.counsel||[];renderCounsel()}})
  ]);
  if(mine===seq)$('fcxDashboardBody').classList.remove('is-loading');
 }

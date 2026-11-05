@@ -58,6 +58,10 @@ def _paragraphs_from_docx(content: bytes) -> tuple[str, list[LiveParagraph]]:
 
 def _paragraphs_from_pdf(content: bytes) -> tuple[str, list[LiveParagraph]]:
 	page_texts = resource_limits.extract_pdf_pages(content)
+	if page_texts and sum(len(page.strip()) for page in page_texts) < 10 * len(page_texts):
+		raise ValueError(
+			"This PDF looks scanned (it has little or no selectable text). Scanned PDFs are not supported yet."
+		)
 	paragraphs: list[LiveParagraph] = []
 	parts: list[str] = []
 	offset = 0
@@ -273,7 +277,9 @@ def _resolve_local_cases(session: Session, matches: list[Any]) -> tuple[dict[str
 			return _lookup_cases(session, matches), None
 	except Exception as exc:  # noqa: BLE001 - reported per row as a failed lookup, not a missing case
 		logger.exception("live analysis library lookup failed")
-		return {}, f"{type(exc).__name__}: {' '.join(str(exc).split())[:160]}"
+		# A fixed reason only: driver text can repeat query values taken from the user's draft.
+		reason = "statement timeout" if "statement timeout" in str(exc).lower() else "database error"
+		return {}, f"{type(exc).__name__}: {reason}"
 
 
 def _resolve_statute(session: Session, match: Any, cache: dict[str, Any]) -> Any:

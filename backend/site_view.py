@@ -1,7 +1,7 @@
 """Demo view and full view of one site.
 
 ``ILIT_DEMO_VIEW=1`` makes the demo view the default for every visitor: the main intelligence tabs, FC Activity,
-judge profiles, Workbench, Live Analysis, the API listing and the write endpoints are closed. A visitor holding a
+judge profiles, Workbench, the API listing and the write endpoints are closed. A visitor holding a
 valid signed ``ilit_view`` cookie gets the full view, which is the site as it was before this switch, with judge
 profiles on. With ``ILIT_DEMO_VIEW`` unset nothing here changes anything (everyone sees the full site, as today).
 
@@ -37,9 +37,9 @@ _DEMO_CLOSED = re.compile(
     r"^(?:"
     r"/workbench(?:/.*)?"
     r"|/docs(?:/.*)?|/redoc(?:/.*)?|/openapi\.json"
-    r"|/live-analysis(?:/.*)?|/memo-citation-check|/api/deidentify(?:/.*)?|/api/reidentify|/deidentify|/precedent-finder"
+    r"|/live-analysis/(?:analyze|resolve|issue-matches)|/memo-citation-check|/api/deidentify(?:/.*)?|/api/reidentify|/deidentify|/precedent-finder"
     r"|/research|/citation-map|/discussion-units-sandbox(?:/.*)?|/citation-pass|/statutes"
-    r"|/api/fc-activity(?:/.*)?|/api/fc-history|/fc-history"
+    r"|/api/fc-activity/(?:judges|counsel|case|flow)|/api/fc-history|/fc-history"
     r"|/ingest(?:/.*)?|/citation-metrics/recompute|/a2aj(?:/.*)?"
     r"|/saved-searches(?:/.*)?|/saved-searches-ui"
     r")/?$"
@@ -58,12 +58,18 @@ CLAUDE_READ_ONLY_POSTS = frozenset(
         "/live-analysis/issue-matches",
         "/live-analysis/reader",
         "/live-analysis/reader-text",
+        "/live-analysis/lookup",
+        "/live-analysis/pinpoints",
         "/memo-citation-check",
         "/api/deidentify",
     }
 )
 
 _DEMO_PAGE_HEAD = """<style id="demoViewOff">
+.fcx-card:has(#fcxJudges),.fcx-card:has(#fcxCounsel){display:none!important}
+.pv-badge{margin-left:6px;padding:1px 6px;border:1px solid currentColor;border-radius:3px;font-size:10px;font-weight:600;letter-spacing:.06em;vertical-align:middle}
+.pv-note{margin:0 0 14px;padding:10px 14px;border:1px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:6px;font-size:14px}
+a[data-demo-greyed]{color:#8a8f8c!important;opacity:.65!important;pointer-events:none!important;cursor:default!important;text-decoration:none!important}
 [data-tab="citation-intelligence"],[data-tab="fc-history"],[data-v6-isub="fc"],#v6SaveWb,#saveCurrentSearch,a[href*="tab=fc-history"],a[href^="/workbench"],a[href^="/saved-searches"]{display:none!important}
 </style>
 <script id="demoViewRedirect">
@@ -138,8 +144,26 @@ def read_view_cookie(value: str | None, now: int | None = None) -> str | None:
     return role if 0 <= age <= _lifetime() else None
 
 
+_SERVER_READER_PATHS = frozenset({"/live-analysis/reader", "/live-analysis/reader-text"})
+
+
 def is_demo_closed(path: str) -> bool:
+    if os.getenv("ILIT_BROWSER_LIVE") == "1" and path.rstrip("/") in _SERVER_READER_PATHS:
+        return True  # the in-browser reader replaces the server one in the demo: no route takes a document
     return bool(_DEMO_CLOSED.match(path))
+
+
+_FC_PERSON_PARAMS = ("judge", "counsel")
+
+
+def fc_person_filter_refused(path: str, query_string: bytes) -> bool:
+    """Demo view: the FC Activity routes refuse a judge or counsel filter, so no per-judge or per-counsel slice leaves the site."""
+    if not path.startswith("/api/fc-activity"):
+        return False
+    from urllib.parse import parse_qs
+
+    params = parse_qs(query_string.decode("latin-1"), keep_blank_values=False)
+    return any(name in params for name in _FC_PERSON_PARAMS)
 
 
 def claude_may(method: str, path: str) -> bool:
@@ -148,12 +172,192 @@ def claude_may(method: str, path: str) -> bool:
     return method == "POST" and path.rstrip("/") in CLAUDE_READ_ONLY_POSTS
 
 
+# Small "Dev" link in the corner of the demo, for visitors who are not signed in. No script.
+_DEV_LINK = (
+    '<a id="devLink" href="/signin" rel="nofollow" style="position:fixed;top:6px;right:10px;z-index:50;'
+    'font:12px system-ui,sans-serif;color:#5f6662;text-decoration:none;opacity:.7">Dev</a>'
+)
+
+
 def apply_demo_view_to_page(html: str) -> str:
     """Hide the main intelligence tabs and the Workbench and FC links in the Data Explorer page for the demo view."""
     if is_full_view():
         return html
-    html = re.sub(r'<button[^>]*data-tab="(?:citation-intelligence|fc-history)"[^>]*>.*?</button>', "", html, flags=re.S)
-    return html.replace("</head>", _DEMO_PAGE_HEAD + "</head>", 1)
+    html = re.sub(
+        r'<button[^>]*data-tab="(?:citation-intelligence|fc-history|judge-profile|fc-analytics|soon-home|dev-[a-z-]+)"[^>]*>.*?</button>',
+        "", html, flags=re.S,
+    )
+    # Intelligence / Statistics and Development groups, the Workbench link and every Experimental button belong to the dev side.
+    html = re.sub(r'<button[^>]*data-group="(?:intel|dev)"[^>]*>.*?</button>', "", html, flags=re.S)
+    html = re.sub(r'<button[^>]*id="(?:siteExperimentalToggle|readerExperimentalToggle)"[^>]*>.*?</button>', "", html, flags=re.S)
+    html = re.sub(r'<a[^>]*class="primary-link"[^>]*href="/workbench"[^>]*>.*?</a>', "", html, flags=re.S)
+    html = html.replace("</head>", _DEMO_PAGE_HEAD + "</head>", 1)
+    html = _add_coming_soon_tab(html)
+    html = grey_closed_links(html)
+    at = html.rfind("</body>")
+    return html if at < 0 else html[:at] + _DEV_LINK + html[at:]
+
+
+_ANCHOR = re.compile(r'<a\b([^>]*?)\shref=(["\'])(/[^"\']*)\2([^>]*)>', re.I)
+EMBED_CSS = (
+    ".pv-embedded #devLink,.pv-embedded .page-header:has(>#researchViews)>:not(#researchViews){display:none!important}"
+)
+GREY_CSS = "a[data-demo-greyed]{color:#8a8f8c!important;opacity:.65!important;pointer-events:none!important;cursor:default!important;text-decoration:none!important}"
+
+
+def grey_closed_links(html: str) -> str:
+    """Demo view: a link whose target the demo closes keeps its text but is greyed and not clickable (no href)."""
+
+    def fix(match):
+        path = match.group(3).replace("&amp;", "&").split("?")[0].split("#")[0]
+        if not is_demo_closed(path):
+            return match.group(0)
+        rest = match.group(1) + match.group(4)
+        return f'<a{rest} aria-disabled="true" tabindex="-1" title="Not available in the demo" data-demo-greyed>'
+
+    return _ANCHOR.sub(fix, html)
+
+
+_DEMOS_SECTION = re.compile(r'<section id="s6">.*?</section>\s*', re.S)
+
+
+def drop_demos_section(html: str) -> str:
+    """Demo view: the "Try it" demos move to the Future concepts subtab, so the Roadmap page no longer embeds them."""
+    return html if is_full_view() else _DEMOS_SECTION.sub("", html, count=1)
+
+
+_PREVIEW_NOTE = (
+    '<div class="pv-note" role="note"><strong>PREVIEW.</strong> A working feature, not fully connected to the rest of the site yet. '
+    "Not for work.</div>"
+)
+
+_COMING_SOON_BUTTON = '<button type="button" data-group="csoon" aria-pressed="false" aria-controls="researchViews">Coming Soon</button>'
+
+
+def _cs_tab(key: str, label: str, panel: str) -> str:
+    return (
+        f'<button class="tab" type="button" data-nav-group="csoon" data-tab="{key}" aria-pressed="false" '
+        f'aria-controls="{panel}" hidden>{label}</button>'
+    )
+
+
+_COMING_SOON_TABS = "\n".join(
+    [
+        _cs_tab("cs-roadmap", "Roadmap", "comingSoonPanel"),
+        _cs_tab("cs-live", 'Live reader<span class="pv-badge">PREVIEW</span>', "comingSoonPanel"),
+        _cs_tab("cs-fc", 'FC Activity<span class="pv-badge">PREVIEW</span>', "fcAnalyticsPanel"),
+        _cs_tab("cs-concepts", "Future concepts", "comingSoonPanel"),
+    ]
+)
+
+# Runs inside the explorer's own script, after the pitch navigation, so it can use pitchSoon, researchGroups and friends.
+_COMING_SOON_SCRIPT = (
+    "Object.assign(pitchSoon,{"
+    "'cs-roadmap':{name:'Roadmap',text:'',kind:'page',target:'/roadmap/coming-soon',group:'csoon',navTab:'cs-roadmap',flat:true},"
+    "'cs-live':{name:'Live reader',text:'',kind:'page',target:'/live-analysis',group:'csoon',navTab:'cs-live',flat:true},"
+    "'cs-fc':{name:'FC Activity',text:'',kind:'panel',target:'fc-analytics',group:'csoon',navTab:'cs-fc'},"
+    "'cs-concepts':{name:'Future concepts',text:'',kind:'page',target:'/roadmap/future-concepts',group:'csoon',navTab:'cs-concepts',flat:true}});\n"
+    "for(const k of ['roadmap-overview','roadmap-tour'])pitchSoon[k]=pitchSoon['cs-roadmap'];\n"
+    "pitchSoon['roadmap-demos']=pitchSoon['cs-concepts'];\n"
+    "researchGroups.csoon=['soon'];lastGroupTabs.csoon='cs-roadmap';pitchLabels.csoon='Coming soon';pitchCleanStart.csoon='cs-roadmap';\n"
+)
+_SCRIPT_MARKER = "function restoreResearchNavigation(){"
+
+
+def _add_coming_soon_tab(html: str) -> str:
+    """Demo view: Home is About only; a Coming Soon tab holds Roadmap, Live reader, FC Activity and Future concepts."""
+    html = re.sub(r'<button[^>]*data-tab="roadmap-overview"[^>]*>.*?</button>', "", html, flags=re.S)
+    html = re.sub(r'(<button[^>]*data-group="research"[^>]*>.*?</button>)', lambda m: m.group(1) + "\n" + _COMING_SOON_BUTTON, html, count=1, flags=re.S)
+    html = re.sub(r'(<nav id="researchViews".*?)(</nav>)', lambda m: m.group(1) + _COMING_SOON_TABS + "\n" + m.group(2), html, count=1, flags=re.S)
+    if html.count(_SCRIPT_MARKER) == 1:
+        html = html.replace(_SCRIPT_MARKER, _COMING_SOON_SCRIPT + _SCRIPT_MARKER, 1)
+    html = html.replace(
+        '<section id="fcAnalyticsPanel" class="panel-card search-layout fcx" hidden>',
+        '<section id="fcAnalyticsPanel" class="panel-card search-layout fcx" hidden>' + _PREVIEW_NOTE,
+        1,
+    )
+    return html
+
+LIVE_ANALYSIS_BANNER = (
+    '<div id="demoLiveBanner" role="note" style="margin:0 0 14px;padding:12px 16px;border:2px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:6px">'
+    "<strong>Demonstration only. Not to be used for work yet.</strong> Use public or made-up documents only: no real client or case "
+    "information. Your document is read in memory, not saved, and not sent to any AI or third party. Results are experimental and unchecked."
+    "</div>"
+)
+
+_DEMO_LIVE_BAR = (
+    '<header class="topbar">\n'
+    '<a class="brand-home" id="brandHome" href="/data-explorer?tab=about&amp;group=info" title="Back to Home" aria-label="ILIT, Immigration Litigation Intelligence System: back to Home"><span class="brand-name">ILIT</span><span class="brand-sub">Immigration Litigation Intelligence System</span></a>\n'
+    '<nav class="research-nav primary-groups" aria-label="Primary navigation">\n'
+    '<a class="primary-link" href="/data-explorer?tab=about&amp;group=info">Home</a>\n'
+    '<a class="primary-link" href="/data-explorer?tab=search&amp;group=research">Research</a>\n'
+    '<a class="primary-link active" href="/data-explorer?tab=cs-live&amp;group=csoon" aria-current="page">Coming Soon</a>\n'
+    "</nav>\n</header>"
+)
+
+
+LIVE_PATH_DIAGRAM = (
+    '<style id="laPathCss">'
+    '.la-path{margin:14px 0;border:1px solid #d8d5ca;border-radius:6px;background:#fffef9;color:#202522;font-size:13px;line-height:1.5}'
+    '.la-path summary{cursor:pointer;padding:10px 14px;font-weight:600;background:#f8f6ef;border-radius:6px}'
+    '.la-path[open] summary{border-bottom:1px solid #d8d5ca;border-radius:6px 6px 0 0}'
+    '.la-path .lp-body{padding:14px}'
+    '.la-path .lp-flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}'
+    '.la-path .lp-step{flex:1 1 150px;min-width:140px;border:1px solid #d8d5ca;border-radius:6px;background:#f8f6ef;padding:9px 11px}'
+    '.la-path .lp-step b{display:block;margin-bottom:2px}'
+    '.la-path .lp-step small{color:#5f6863;font-size:12px}'
+    '.la-path .lp-arrow{align-self:center;color:#5f6863}'
+    '.la-path .lp-not{margin-top:12px;padding:9px 12px;border:1px solid #d8d5ca;border-left:3px solid #8a5a00;border-radius:4px;background:#fffef9}'
+    '.la-path .lp-not ul{margin:4px 0 0 18px;padding:0}'
+    '.la-path .lp-note{margin-top:10px;color:#5f6863;font-size:12px}'
+    '@media(max-width:640px){.la-path .lp-arrow{display:none}}'
+    '</style>'
+    '<details class="la-path" id="laPath" open><summary>Where your document goes</summary><div class="lp-body">'
+    '<div class="lp-flow">'
+    '<div class="lp-step"><b>1. Your browser</b><small>You choose a file or paste text.</small></div><span class="lp-arrow" aria-hidden="true">&rarr;</span>'
+    '<div class="lp-step"><b>2. This site\u2019s server (reached through Cloudflare)</b><small>The file or text is sent over an encrypted connection to the site\u2019s own computer.</small></div><span class="lp-arrow" aria-hidden="true">&rarr;</span>'
+    '<div class="lp-step"><b>3. Read in memory</b><small>The text is pulled out and checked with fixed rules for case citations and statutes.</small></div><span class="lp-arrow" aria-hidden="true">&rarr;</span>'
+    '<div class="lp-step"><b>4. Library lookup</b><small>Citations are matched against the public case library. The library is only read, never changed.</small></div><span class="lp-arrow" aria-hidden="true">&rarr;</span>'
+    '<div class="lp-step"><b>5. Back to you</b><small>The result comes back to this page. The server then drops your document.</small></div>'
+    '</div>'
+    '<div class="lp-not"><b>What does not happen</b><ul>'
+    '<li>The document is not saved by the site and is not added to the library.</li>'
+    '<li>It is not sent to any AI model, and not passed on to any other service (the connection itself is carried by Cloudflare).</li>'
+    '</ul></div>'
+    '<p class="lp-note">This is how the Preview works today. Use public or made-up documents only.</p>'
+    '</div></details>'
+)
+
+
+def apply_demo_view_to_live_page(html: str) -> str:
+    """Live Analysis for the demo view: three-tab top bar, the 'not for work yet' banner, no Workbench pin button, a Dev link."""
+    if is_full_view():
+        return html
+    html = re.sub(r'<header class="topbar">.*?</header>', lambda _m: _DEMO_LIVE_BAR, html, count=1, flags=re.S)
+    html = html.replace('<div class="la-privacy"', LIVE_ANALYSIS_BANNER + ('' if 'id="laPathPrivate"' in html else LIVE_PATH_DIAGRAM) + '<div class="la-privacy"', 1)
+    html = html.replace("</head>", '<style id="demoViewOff">#laPinAll,#laPinMsg{display:none!important}' + GREY_CSS + EMBED_CSS + '</style><script>if(window.self!==window.top)document.documentElement.classList.add("pv-embedded")</script></head>', 1)
+    html = grey_closed_links(html)
+    at = html.rfind("</body>")
+    return html if at < 0 else html[:at] + _DEV_LINK + html[at:]
+
+
+# Thin black bar for a signed-in visitor on every HTML page. No script. Sign out clears the cookie and returns to the demo.
+_BAR_MAX = 8 * 1024 * 1024
+_BODY_TAG = re.compile(rb"<body\b[^>]*>", re.I)
+
+
+def dev_bar_html(role: str) -> bytes:
+    return (
+        '<div id="devViewBar" style="background:#111;color:#fff;font:600 12px/1 system-ui,sans-serif;letter-spacing:.08em;'
+        'padding:6px 12px;display:flex;justify-content:space-between;align-items:center;position:relative;z-index:2147483000">'
+        f'<span>DEV VIEW \u00b7 {role}</span>'
+        '<a href="/signin/logout" rel="nofollow" style="color:#fff;font-weight:400;letter-spacing:0;text-decoration:underline">Sign out</a></div>'
+    ).encode("utf-8")
+
+
+def add_dev_bar(body: bytes, role: str) -> bytes:
+    match = _BODY_TAG.search(body)
+    return body if match is None else body[: match.end()] + dev_bar_html(role) + body[match.end():]
 
 
 def _cookie_from_scope(scope) -> str | None:
@@ -179,13 +383,59 @@ class SiteViewMiddleware:
         token = _role.set(role)
         try:
             path, method = scope.get("path", ""), scope.get("method", "GET")
-            if role is None and is_demo_closed(path):
+            if role is None and (is_demo_closed(path) or fc_person_filter_refused(path, scope.get("query_string", b""))):
                 return await self._refuse(send, 404, "Not Found", private=False)
             if role == "claude" and not claude_may(method, path):
                 return await self._refuse(send, 403, "This session may read but not change the site.", private=True)
-            return await self.app(scope, receive, self._vary(send, private=role is not None))
+            send = self._vary(send, private=role is not None)
+            if role is not None and method == "GET":
+                send = self._bar(send, role)
+            return await self.app(scope, receive, send)
         finally:
             _role.reset(token)
+
+    @staticmethod
+    def _bar(send, role: str):
+        """Add the DEV VIEW bar to a 200 text/html response that is uncompressed and not a download. The body is held until
+        complete (the site has no streaming HTML), up to _BAR_MAX; anything larger passes through untouched."""
+        held: list = []
+        chunks: list[bytes] = []
+
+        async def wrapped(message):
+            if message["type"] == "http.response.start" and not held:
+                headers = {n.lower(): v for n, v in message.get("headers") or []}
+                ctype = headers.get(b"content-type", b"").lower()
+                eligible = (
+                    message.get("status") == 200
+                    and ctype.startswith(b"text/html")
+                    and b"content-encoding" not in headers
+                    and b"content-disposition" not in headers
+                )
+                if eligible:
+                    held.append(message)
+                    return
+                await send(message)
+                return
+            if held and message["type"] == "http.response.body":
+                chunks.append(message.get("body", b""))
+                if sum(map(len, chunks)) > _BAR_MAX:                           # too big: send what we hold, untouched
+                    await send(held.pop())
+                    for ch in chunks[:-1]:
+                        await send({"type": "http.response.body", "body": ch, "more_body": True})
+                    await send({**message, "body": chunks[-1]})
+                    chunks.clear()
+                    return
+                if message.get("more_body"):
+                    return
+                start, body = held.pop(), add_dev_bar(b"".join(chunks), role)
+                headers = [(n, v) for n, v in start.get("headers") or [] if n.lower() != b"content-length"]
+                headers.append((b"content-length", str(len(body)).encode()))
+                await send({**start, "headers": headers})
+                await send({"type": "http.response.body", "body": body})
+                return
+            await send(message)
+
+        return wrapped
 
     @staticmethod
     def _vary(send, private: bool):

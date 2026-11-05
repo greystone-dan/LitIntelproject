@@ -1278,7 +1278,17 @@ async def precedent_finder_analyze(request: Request, db: Session = Depends(get_d
 
 @router.get("/live-analysis", response_class=HTMLResponse, include_in_schema=False)
 def live_analysis_page(request: Request) -> Response:
-	return HTMLResponse(content=live_analysis_page_html(), status_code=status.HTTP_200_OK)
+	from . import browser_live
+	from .site_view import apply_demo_view_to_live_page, is_full_view
+
+	if browser_live.is_enabled() and not is_full_view():
+		# Demo view with the in-browser reader switched on: visitors get that page, which has no upload to the server.
+		return browser_live.browser_live_page()
+
+	return HTMLResponse(
+		content=apply_demo_view_to_live_page(resource_limits.apply_upload_limit_label(live_analysis_page_html())),
+		status_code=status.HTTP_200_OK,
+	)
 
 
 @router.post("/live-analysis/analyze", response_model=LiveAnalysisResponse)
@@ -1289,7 +1299,7 @@ async def live_analysis_analyze(
 ) -> JSONResponse:
 	content = await _read_upload_bounded(file)
 	try:
-		payload = analyze_document(content, file.filename or "document.docx", file.content_type, db if resolve else None)
+		payload = await run_in_threadpool(analyze_document, content, file.filename or "document.docx", file.content_type, db if resolve else None)
 	except resource_limits.ResourceLimitError as exc:
 		raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
 	except ValueError as exc:
@@ -1307,7 +1317,7 @@ async def live_analysis_resolve(
 ) -> JSONResponse:
 	content = await _read_upload_bounded(file)
 	try:
-		payload = analyze_document(content, file.filename or "document.docx", file.content_type, db)
+		payload = await run_in_threadpool(analyze_document, content, file.filename or "document.docx", file.content_type, db)
 	except resource_limits.ResourceLimitError as exc:
 		raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
 	except ValueError as exc:
@@ -1369,7 +1379,7 @@ async def live_analysis_reader(file: UploadFile = File(...), db: Session = Depen
 			get_analytics_cache().set("live_reader_demo_file", payload, name=name)
 		return payload
 
-	return _live_reader_response(build)
+	return await run_in_threadpool(_live_reader_response, build)
 
 
 @router.post("/live-analysis/reader-text")
@@ -1399,7 +1409,7 @@ def live_analysis_reader_text(body: LiveReaderTextRequest, db: Session = Depends
 
 @router.get("/memo-citation-check", response_class=HTMLResponse, include_in_schema=False)
 def memo_citation_check_page() -> HTMLResponse:
-	return HTMLResponse(content=memo_citation_check_page_html(), status_code=status.HTTP_200_OK)
+	return HTMLResponse(content=resource_limits.apply_upload_limit_label(memo_citation_check_page_html()), status_code=status.HTTP_200_OK)
 
 
 @router.post("/memo-citation-check", response_model=MemoCitationCheckResponse)
@@ -1409,7 +1419,7 @@ async def memo_citation_check_analyze(
 ) -> MemoCitationCheckResponse:
 	content = await _read_upload_bounded(file)
 	try:
-		payload = analyze_memo_citations(content, file.filename or "document.docx", file.content_type, db)
+		payload = await run_in_threadpool(analyze_memo_citations, content, file.filename or "document.docx", file.content_type, db)
 	except resource_limits.ResourceLimitError as exc:
 		raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
 	except ValueError as exc:
@@ -1426,7 +1436,7 @@ _NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 
 @router.get("/deidentify", response_class=HTMLResponse, include_in_schema=False)
 def deidentify_page() -> HTMLResponse:
-	html = deidentify_page_html()
+	html = resource_limits.apply_upload_limit_label(deidentify_page_html())
 	if enhanced_mode() == "off":
 		# Automatic name finding uses a trained language model; it stays off unless the deployment opts in.
 		html = html.replace(
@@ -1445,7 +1455,7 @@ async def _deidentify_input_text(file: UploadFile | None, text: str) -> tuple[st
 	if file is not None and file.filename:
 		content = await _read_upload_bounded(file)
 		try:
-			return text_from_upload(file.filename, content), file.filename
+			return await run_in_threadpool(text_from_upload, file.filename, content), file.filename
 		except ValueError:
 			raise
 		except Exception as exc:
@@ -1635,8 +1645,37 @@ def coming_soon_preview_html() -> HTMLResponse:
 
 @router.get("/roadmap/coming-soon", include_in_schema=False)
 def coming_soon_home_page() -> HTMLResponse:
+	from .site_view import drop_demos_section
+
 	page = Path(__file__).resolve().parent / "pages" / "coming_soon_home.html"
-	return HTMLResponse(page.read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=300"})
+	return HTMLResponse(_demo_greyed(drop_demos_section(page.read_text(encoding="utf-8"))), headers={"Cache-Control": "public, max-age=300"})
+
+
+def _demo_greyed(html: str) -> str:
+	from .site_view import grey_closed_links, is_full_view
+
+	return html if is_full_view() else grey_closed_links(html)
+
+
+def _static_page(name: str, *, grey: bool = False) -> HTMLResponse:
+	page = Path(__file__).resolve().parent / "pages" / name
+	html = page.read_text(encoding="utf-8")
+	return HTMLResponse(_demo_greyed(html) if grey else html, headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.get("/roadmap/future-concepts", include_in_schema=False)
+def future_concepts_page() -> HTMLResponse:
+	return _static_page("concepts_shell.html")
+
+
+@router.get("/roadmap/future-overview", include_in_schema=False)
+def future_overview_page() -> HTMLResponse:
+	return _static_page("future_features.html", grey=True)
+
+
+@router.get("/roadmap/concept-mockups", include_in_schema=False)
+def concept_mockups_page() -> HTMLResponse:
+	return _static_page("concept_mockups.html")
 
 
 @router.get("/roadmap/coming-soon-demo", include_in_schema=False)

@@ -22,9 +22,9 @@ def _positive_int(name: str, default: int) -> int:
 	return value
 
 
-# Defaults retain the existing 10 MiB upload contract while limiting expanded
-# archive and parser work independently of the compressed upload size.
-MAX_UPLOAD_BYTES = _positive_int("LITINTEL_MAX_UPLOAD_BYTES", 10 * 1024 * 1024)
+# Default is 50 MiB (was 10). Expanded archive and parser work are limited
+# independently of the compressed upload size.
+MAX_UPLOAD_BYTES = _positive_int("LITINTEL_MAX_UPLOAD_BYTES", 50 * 1024 * 1024)
 MAX_DOCX_UNCOMPRESSED_BYTES = _positive_int(
 	"LITINTEL_MAX_DOCX_UNCOMPRESSED_BYTES", 100 * 1024 * 1024
 )
@@ -60,6 +60,13 @@ def upload_limit_message() -> str:
 	if limit_mb.is_integer():
 		return f"The uploaded file exceeds the {int(limit_mb)} MB limit"
 	return f"The uploaded file exceeds the {MAX_UPLOAD_BYTES} byte limit"
+
+
+def apply_upload_limit_label(html: str) -> str:
+	"""Make the "10 MB" wording on upload pages follow the configured limit."""
+	limit_mb = MAX_UPLOAD_BYTES / (1024 * 1024)
+	label = f"{int(limit_mb)} MB" if limit_mb.is_integer() else f"{limit_mb:.1f} MB"
+	return html.replace("10 MB", label)
 
 
 def validate_docx_archive(content: bytes) -> None:

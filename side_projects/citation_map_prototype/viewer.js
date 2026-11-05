@@ -247,6 +247,56 @@
     }
     return JSON.parse(new TextDecoder().decode(bytes));
   }
+
+  /* ---------- CSV loader (P5 export: nodes.csv + edges.csv) ---------- */
+  function parseCSV(text) {
+    var rows = [], row = [], f = "", q = false;
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true;
+      else if (c === ",") { row.push(f); f = ""; }
+      else if (c === "\n") { row.push(f); rows.push(row); row = []; f = ""; }
+      else if (c !== "\r") f += c;
+    }
+    if (f.length || row.length) { row.push(f); rows.push(row); }
+    return rows.filter(function (r) { return r.length > 1 || (r[0] || "").length; });
+  }
+  function normCourt(c) {
+    var u = String(c || "").trim().toUpperCase();
+    if (u === "FC" || u === "FCA" || u === "SCC") return u;
+    if (u.indexOf("APPEAL") >= 0) return "FCA"; if (u.indexOf("SUPREME") >= 0) return "SCC"; if (u.indexOf("FEDERAL") >= 0) return "FC";
+    return u || "FC";
+  }
+  function csvToRaw(nodeRows, edgeRows) {
+    if (nodeRows.length && isNaN(+nodeRows[0][0])) nodeRows = nodeRows.slice(1);   // header row
+    if (edgeRows.length && isNaN(+edgeRows[0][0])) edgeRows = edgeRows.slice(1);
+    var idx = new Map(), nodes = [];
+    nodeRows.forEach(function (r) {   // id, neutral citation, court, year, title
+      var id = r[0].trim(); if (idx.has(id)) return; idx.set(id, nodes.length);
+      var yr = parseInt(String(r[3] || "").slice(0, 4), 10);
+      nodes.push([r[1] || "", r[4] || "", normCourt(r[2]), isNaN(yr) ? 0 : yr, id]);
+    });
+    var edges = [], dropped = 0;
+    edgeRows.forEach(function (r) {   // citing id, cited id, times cited
+      var a = idx.get(String(r[0]).trim()), b = idx.get(String(r[1]).trim());
+      if (a === undefined || b === undefined) { dropped++; return; }
+      edges.push([a, b, parseInt(r[2], 10) || 1]);
+    });
+    return { version: 1, generated: "P5 CSV export" + (dropped ? " (" + dropped.toLocaleString() + " links skipped: case not in nodes file)" : ""), nodes: nodes, edges: edges };
+  }
+  async function readCsvFiles(files) {
+    var parsed = [];
+    for (var i = 0; i < files.length; i++) parsed.push({ name: files[i].name.toLowerCase(), rows: parseCSV(await files[i].text()) });
+    var nodesF = parsed.find(function (p) { return p.name.indexOf("node") >= 0; }), edgesF = parsed.find(function (p) { return p.name.indexOf("edge") >= 0; });
+    if (!nodesF || !edgesF) {   // fall back to column count: nodes have 4+ columns, edges 3
+      nodesF = nodesF || parsed.find(function (p) { return p !== edgesF && p.rows[0] && p.rows[0].length >= 4; });
+      edgesF = edgesF || parsed.find(function (p) { return p !== nodesF; });
+    }
+    if (!nodesF || !edgesF) throw new Error("choose both nodes.csv and edges.csv together");
+    return csvToRaw(nodesF.rows, edgesF.rows);
+  }
   async function start(raw) {
     var myRun = ++runId; sel = -1; nb = new Set(); matches = new Set(); lastBucket = -1;
     $("datatag").textContent = raw.sample ? "SAMPLE DATA · made-up cases and links" : "REAL EXPORT · " + (raw.generated || "date unknown");
@@ -261,8 +311,12 @@
   function startSample(n) { return start(makeSample(n)); }
   $("src").onchange = function () { var v = $("src").value.split(":"); startSample(+v[1]); };
   $("file").onchange = async function () {
-    var f = $("file").files[0]; if (!f) return;
-    try { status("Reading file..."); await start(await readFile(f)); } catch (err) { status("Could not read that file: " + err.message); }
+    var fl = Array.from($("file").files); if (!fl.length) return;
+    try {
+      status("Reading file...");
+      var isCsv = fl.some(function (f) { return /\.csv$/i.test(f.name); });
+      await start(isCsv ? await readCsvFiles(fl) : await readFile(fl[0]));
+    } catch (err) { status("Could not read that: " + err.message); }
   };
   var p = new URLSearchParams(location.search);
   var size = +p.get("sample") || 54700; $("src").value = "sample:" + (["5000", "20000", "54700"].indexOf(String(size)) >= 0 ? size : 54700);

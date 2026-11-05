@@ -63,8 +63,8 @@ button:hover{border-color:var(--accent)}
         <option value="sample:20000">Sample: 20,000 made-up cases</option>
         <option value="sample:54700" selected>Sample: 54,700 made-up cases</option>
       </select>
-      <p class="hint" style="margin:8px 0 4px">Or load an export from <code>scripts/export_citation_graph.py</code>:</p>
-      <input type="file" id="file" accept=".json,.gz,application/json,application/gzip" aria-label="Load an export file"></div>
+      <p class="hint" style="margin:8px 0 4px">Or load the P5 export: pick <code>nodes.csv</code> and <code>edges.csv</code> together (or a .json/.json.gz from <code>scripts/export_citation_graph.py</code>).</p>
+      <input type="file" id="file" multiple accept=".csv,.json,.gz,text/csv,application/json,application/gzip" aria-label="Load an export file"></div>
     <div class="field"><h2>Find a case</h2>
       <input type="search" id="q" placeholder="Name or citation, e.g. 2016 FC" autocomplete="off" aria-label="Find a case by name or citation">
       <ul class="res" id="res"></ul></div>

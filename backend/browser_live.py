@@ -34,6 +34,7 @@ MAX_ITEM_CHARS = 300
 OTHER_COURT_RE = re.compile(r"^(19|20)\d{2} (RPD|RAD|SST|IRB|ID|IAD) \d+$", re.IGNORECASE)
 _REPO = Path(__file__).resolve().parent.parent
 _ROOT = _REPO / "site_assets" / "browser_live"
+_FONT_NAME_RE = re.compile(r"vendor/standard_fonts/[A-Za-z0-9][A-Za-z0-9._-]*")  # one plain file name: no slash, backslash or ".."
 _NO_STORE = {"Cache-Control": "no-store"}
 # The page may talk only to this site; no script, font, image or frame from anywhere else.
 _PAGE_CSP = (
@@ -316,11 +317,17 @@ def browser_live_page() -> Response:
 def browser_live_asset(name: str) -> Response:
 	_require_enabled()
 	media = _ASSETS.get(name)
-	if media is None and name.startswith("vendor/standard_fonts/") and "/" not in name[22:] and (_ROOT / name).is_file():
-		media = "application/octet-stream"  # pdf.js's stock fonts for PDFs that do not embed theirs
+	path = None
+	if media is None and _FONT_NAME_RE.fullmatch(name):
+		fonts = (_ROOT / "vendor" / "standard_fonts").resolve()
+		candidate = (fonts / name[len("vendor/standard_fonts/"):]).resolve()
+		# A plain file name only (no slash, backslash or dots at the start); and it must still sit inside the fonts folder.
+		if candidate.parent == fonts and candidate.is_file():
+			media = "application/octet-stream"  # pdf.js's stock fonts for PDFs that do not embed theirs
+			path = candidate
 	if media is None:
 		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
-	return FileResponse(_ROOT / name, media_type=media, headers={"Cache-Control": "public, max-age=3600"})
+	return FileResponse(path or _ROOT / name, media_type=media, headers={"Cache-Control": "public, max-age=3600"})
 
 
 @router.get("/live-analysis/private/py/{name:path}", include_in_schema=False)

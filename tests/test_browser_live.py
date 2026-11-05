@@ -148,6 +148,22 @@ def _node_path():
 	return r.stdout.strip() if r.returncode == 0 else ""
 
 
+def test_font_route_serves_only_plain_font_names(on):
+	font = sorted(p.name for p in (browser_live._ROOT / "vendor" / "standard_fonts").iterdir() if p.is_file())[0]
+	assert on.get(f"/live-analysis/private/assets/vendor/standard_fonts/{font}").status_code == 200
+	# Windows treats a backslash as a folder separator, so none of these may reach files outside the fonts folder.
+	for bad in (
+		"vendor/standard_fonts/..\\..\\..\\.env",
+		"vendor/standard_fonts/..%5C..%5C..%5C.env",
+		"vendor/standard_fonts/..%5C..%5Cprivate.js",
+		"vendor/standard_fonts/../private.js",
+		"vendor/standard_fonts/sub\\x",
+		"vendor/standard_fonts/.hidden",
+		"vendor/standard_fonts/",
+	):
+		assert on.get(f"/live-analysis/private/assets/{bad}").status_code == 404, bad
+
+
 @pytest.mark.skipif(not _chromium_ready(), reason="needs node + playwright + chromium (run locally)")
 def test_no_draft_text_in_any_network_request_and_same_findings_as_server(tmp_path, monkeypatch):
 	from backend.citations import extract_case_citation_matches, extract_statute_reference_matches
@@ -280,3 +296,19 @@ def test_demo_visitors_get_pinpoint_text_for_fc_fca_and_scc_only(monkeypatch):
 	monkeypatch.setattr(site_view, "is_full_view", lambda: True)
 	full = browser_live.lookup_pinpoints(db, request)
 	assert {k.split(":")[0] for k in full["texts"]} == {"1", "2", "3", "4", "5", "6"}  # the owner's view is unchanged
+
+
+def test_font_name_rule_rejects_backslash_and_dot_names():
+    # The live site runs on Windows, where "\" separates folders; Linux test runs cannot show the walk-out itself, so the rule is checked directly.
+    ok = browser_live._FONT_NAME_RE
+    assert ok.fullmatch("vendor/standard_fonts/FoxitFixed.pfb")
+    for bad in (
+        "vendor/standard_fonts/..\\..\\..\\.env",
+        "vendor/standard_fonts/sub\\x",
+        "vendor/standard_fonts/../x",
+        "vendor/standard_fonts/.env",
+        "vendor/standard_fonts/a/b",
+        "vendor/standard_fonts/",
+        "vendor/standard_fonts/x\n",
+    ):
+        assert not ok.fullmatch(bad), bad

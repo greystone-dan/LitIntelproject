@@ -247,8 +247,7 @@ def drop_demos_section(html: str) -> str:
 
 
 _PREVIEW_NOTE = (
-    '<div class="pv-note" role="note"><strong>PREVIEW.</strong> A working feature, not fully connected to the rest of the site yet. '
-    "Not for work.</div>"
+    '<div class="pv-note" role="note"><strong>PREVIEW.</strong> Demonstration only. Not to be used for work yet.</div>'
 )
 
 _COMING_SOON_BUTTON = '<button type="button" data-group="csoon" aria-pressed="false" aria-controls="researchViews">Coming Soon</button>'
@@ -303,6 +302,16 @@ LIVE_ANALYSIS_BANNER = (
     "</div>"
 )
 
+# The in-browser page reads the draft in the browser and sends only the cited case and statute names to the site.
+LIVE_ANALYSIS_BANNER_PRIVATE = (
+    '<div id="demoLiveBanner" role="note" style="margin:0 0 14px;padding:12px 16px;border:2px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:6px">'
+    "<strong>Demonstration only. Not to be used for work yet.</strong> Use public or made-up documents only: no real client or case "
+    "information. Your document\u2019s text is read in your browser and not saved. Only the names of cited cases and statutes are sent to the site "
+    "to look them up. It is not sent to any AI model or passed on to any other service (the connection is carried by Cloudflare). "
+    "Results are experimental and unchecked."
+    "</div>"
+)
+
 _DEMO_LIVE_BAR = (
     '<header class="topbar">\n'
     '<a class="brand-home" id="brandHome" href="/data-explorer?tab=about&amp;group=info" title="Back to Home" aria-label="ILIT, Immigration Litigation Intelligence System: back to Home"><span class="brand-name">ILIT</span><span class="brand-sub">Immigration Litigation Intelligence System</span></a>\n'
@@ -347,13 +356,36 @@ LIVE_PATH_DIAGRAM = (
 )
 
 
+_PRIVATE_NOTICES = re.compile(
+    r'(<div class="la-privacy".*?</div>)(<details class="la-path" id="laPathPrivate"[^>]*>.*?</details>)', re.S
+)
+_NOTICE_FOLD_CSS = (
+    "details.la-fold{margin:0 0 14px;border:1px solid #d8d5ca;border-radius:6px;background:#fffef9}"
+    "details.la-fold>summary{cursor:pointer;padding:10px 14px;font-weight:600;color:#315d8d}"
+    "details.la-fold[open]>summary{border-bottom:1px solid #d8d5ca}"
+    "details.la-fold>.la-privacy,details.la-fold>.la-path{margin:12px 14px}"
+)
+
+
+def fold_private_notices(html: str) -> str:
+    """Demo view, in-browser Live Analysis: the privacy note and the path strip sit behind one closed link, so the
+    demonstration banner is the only notice before the paste box. Their text is unchanged; it says exactly what is sent."""
+    return _PRIVATE_NOTICES.sub(
+        lambda m: '<details class="la-fold" id="laNotices"><summary>Where your document goes, and what is sent</summary>'
+        + m.group(1) + m.group(2) + "</details>",
+        html, count=1,
+    )
+
+
 def apply_demo_view_to_live_page(html: str) -> str:
     """Live Analysis for the demo view: three-tab top bar, the 'not for work yet' banner, no Workbench pin button, a Dev link."""
     if is_full_view():
         return html
     html = re.sub(r'<header class="topbar">.*?</header>', lambda _m: _DEMO_LIVE_BAR, html, count=1, flags=re.S)
-    html = html.replace('<div class="la-privacy"', LIVE_ANALYSIS_BANNER + ('' if 'id="laPathPrivate"' in html else LIVE_PATH_DIAGRAM) + '<div class="la-privacy"', 1)
-    html = html.replace("</head>", '<style id="demoViewOff">#laPinAll,#laPinMsg{display:none!important}' + GREY_CSS + EMBED_CSS + '</style><script>if(window.self!==window.top)document.documentElement.classList.add("pv-embedded")</script></head>', 1)
+    private = 'id="laPathPrivate"' in html
+    html = html.replace('<div class="la-privacy"', (LIVE_ANALYSIS_BANNER_PRIVATE if private else LIVE_ANALYSIS_BANNER) + ('' if 'id="laPathPrivate"' in html else LIVE_PATH_DIAGRAM) + '<div class="la-privacy"', 1)
+    html = fold_private_notices(html)
+    html = html.replace("</head>", '<style id="demoViewOff">#laPinAll,#laPinMsg{display:none!important}' + _NOTICE_FOLD_CSS + GREY_CSS + EMBED_CSS + '</style><script>if(window.self!==window.top)document.documentElement.classList.add("pv-embedded")</script></head>', 1)
     html = grey_closed_links(html)
     at = html.rfind("</body>")
     return html if at < 0 else html[:at] + _DEV_LINK + html[at:]

@@ -320,7 +320,7 @@ def test_coming_soon_tab_has_three_subtabs_and_preview_badges(demo):
     assert 'data-tab="roadmap-overview"' not in html  # Home is About only
     assert "Live Analysis (demo)" not in html
     assert "pitchSoon[k]=pitchSoon['cs-roadmap']" in html
-    assert "<strong>PREVIEW.</strong>" in html  # the note at the top of the FC Activity panel
+    assert "<strong>PREVIEW.</strong> Demonstration only. Not to be used for work yet." in html  # one sentence, as on the Live reader
     page = demo.get("/live-analysis")
     assert page.status_code == 200 and page.headers["vary"] == "Cookie"
     live = page.text
@@ -464,10 +464,18 @@ def test_demo_live_reader_is_the_in_browser_page_when_switched_on(demo, monkeypa
     html = page.text
     assert "window.ilitPrivateRead" in html and 'id="laPathPrivate"' in html and 'id="laPath"' not in html
     assert "Demonstration only. Not to be used for work yet." in html
+    banner = html[html.index('id="demoLiveBanner"'): html.index('id="laNotices"')]
+    assert "Only the names of cited cases and statutes are sent to the site" in banner and "carried by Cloudflare" in banner
+    assert "not sent to any AI or third party" not in banner and "Results are experimental and unchecked." in banner
     # no path that sends the document to the server
     for upload in ("'/live-analysis/reader'", "'/live-analysis/reader-text'", "/live-analysis/analyze", "/live-analysis/resolve", "/live-analysis/issue-matches"):
         assert upload not in html, upload
     assert demo.get("/live-analysis/private/assets/private.js").status_code == 200
+    # one banner before the paste box: the privacy note and the path strip sit, in full, behind one closed link
+    fold = html.index('id="laNotices"')
+    assert html.index('id="demoLiveBanner"') < fold < html.index('class="la-privacy"') < html.index('id="laPathPrivate"')
+    assert 'id="laNotices"' in html and '<details class="la-fold" id="laNotices" open' not in html
+    assert "Prototype:" in html and "party names are sent" in html  # what is sent stays stated in full
     assert 'id="devLink"' in html and "data-demo-greyed" in html  # the Dev link and greyed dead links are on this page too
     owner = _cookie_client("owner")
     assert 'id="devViewBar"' in owner.get("/live-analysis/private").text  # a signed-in owner still sees the DEV bar on it

@@ -420,3 +420,7 @@ def test_scoped_rebuild_needs_replace_existing_and_dry_run_never_writes(monkeypa
 
     monkeypatch.setattr("sys.argv", ["chunk_cases.py", "--case-id", "5", "--replace-existing", "--dry-run"])
     chunk_cases.main()
+
+    # A preview needs no other flag.
+    monkeypatch.setattr("sys.argv", ["chunk_cases.py", "--case-id", "5", "--dry-run"])
+    chunk_cases.main()

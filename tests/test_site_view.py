@@ -464,6 +464,9 @@ def test_demo_live_reader_is_the_in_browser_page_when_switched_on(demo, monkeypa
     html = page.text
     assert "window.ilitPrivateRead" in html and 'id="laPathPrivate"' in html and 'id="laPath"' not in html
     assert "Demonstration only. Not to be used for work yet." in html
+    banner = html[html.index('id="demoLiveBanner"'): html.index('id="laNotices"')]
+    assert "Only the names of cited cases and statutes are sent to the site" in banner and "carried by Cloudflare" in banner
+    assert "not sent to any AI or third party" not in banner and "Results are experimental and unchecked." in banner
     # no path that sends the document to the server
     for upload in ("'/live-analysis/reader'", "'/live-analysis/reader-text'", "/live-analysis/analyze", "/live-analysis/resolve", "/live-analysis/issue-matches"):
         assert upload not in html, upload

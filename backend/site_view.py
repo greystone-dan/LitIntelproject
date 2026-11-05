@@ -302,6 +302,16 @@ LIVE_ANALYSIS_BANNER = (
     "</div>"
 )
 
+# The in-browser page reads the draft in the browser and sends only the cited case and statute names to the site.
+LIVE_ANALYSIS_BANNER_PRIVATE = (
+    '<div id="demoLiveBanner" role="note" style="margin:0 0 14px;padding:12px 16px;border:2px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:6px">'
+    "<strong>Demonstration only. Not to be used for work yet.</strong> Use public or made-up documents only: no real client or case "
+    "information. Your document\u2019s text is read in your browser and not saved. Only the names of cited cases and statutes are sent to the site "
+    "to look them up. It is not sent to any AI model or passed on to any other service (the connection is carried by Cloudflare). "
+    "Results are experimental and unchecked."
+    "</div>"
+)
+
 _DEMO_LIVE_BAR = (
     '<header class="topbar">\n'
     '<a class="brand-home" id="brandHome" href="/data-explorer?tab=about&amp;group=info" title="Back to Home" aria-label="ILIT, Immigration Litigation Intelligence System: back to Home"><span class="brand-name">ILIT</span><span class="brand-sub">Immigration Litigation Intelligence System</span></a>\n'
@@ -372,7 +382,8 @@ def apply_demo_view_to_live_page(html: str) -> str:
     if is_full_view():
         return html
     html = re.sub(r'<header class="topbar">.*?</header>', lambda _m: _DEMO_LIVE_BAR, html, count=1, flags=re.S)
-    html = html.replace('<div class="la-privacy"', LIVE_ANALYSIS_BANNER + ('' if 'id="laPathPrivate"' in html else LIVE_PATH_DIAGRAM) + '<div class="la-privacy"', 1)
+    private = 'id="laPathPrivate"' in html
+    html = html.replace('<div class="la-privacy"', (LIVE_ANALYSIS_BANNER_PRIVATE if private else LIVE_ANALYSIS_BANNER) + ('' if 'id="laPathPrivate"' in html else LIVE_PATH_DIAGRAM) + '<div class="la-privacy"', 1)
     html = fold_private_notices(html)
     html = html.replace("</head>", '<style id="demoViewOff">#laPinAll,#laPinMsg{display:none!important}' + _NOTICE_FOLD_CSS + GREY_CSS + EMBED_CSS + '</style><script>if(window.self!==window.top)document.documentElement.classList.add("pv-embedded")</script></head>', 1)
     html = grey_closed_links(html)

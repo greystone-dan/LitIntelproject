@@ -51,8 +51,8 @@ def test_backend_jobs_use_module_mode_for_import_safety():
     )
 
 
-def test_v2_pipeline_job_points_to_the_complete_runner_without_apply_flag():
-    assert run_overnight.JOBS["v2_pipeline"].arguments == ("scripts/run_v2_pipeline.py",)
+def test_v2_pipeline_job_points_to_the_complete_runner_in_dry_run_only():
+    assert run_overnight.JOBS["v2_pipeline"].arguments == ("scripts/run_v2_pipeline.py", "--dry-run")
     assert "--apply" not in run_overnight.JOBS["v2_pipeline"].arguments
 
 

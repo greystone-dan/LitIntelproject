@@ -92,6 +92,14 @@ def test_browser_runs_the_servers_own_files_unchanged(on):
 		assert on.get("/live-analysis/private/py/" + bad).status_code == 404
 
 
+def test_manifest_names_use_forward_slashes_on_every_system():
+	# On the Windows PC that runs the site, str(path) gave "backend\\case_formatter.py": the browser then asked for a
+	# name the route did not know and the Live reader stopped with "Could not load" (found on www.ilit.ca, 2026-11-06).
+	assert all("\\" not in name for name in browser_live.python_files())
+	source = Path(browser_live.__file__).read_text(encoding="utf-8")
+	assert ".relative_to(_REPO).as_posix()" in source and "str(p.relative_to(_REPO))" not in source
+
+
 def test_only_the_two_library_requests_leave_the_page():
 	glue = Path(browser_live._ROOT, "private.js").read_text()
 	worker = Path(browser_live._ROOT, "engine-worker.js").read_text()

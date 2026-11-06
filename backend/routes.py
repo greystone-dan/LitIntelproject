@@ -1645,8 +1645,10 @@ def coming_soon_preview_html() -> HTMLResponse:
 
 @router.get("/roadmap/coming-soon", include_in_schema=False)
 def coming_soon_home_page() -> HTMLResponse:
-	from .site_view import drop_demos_section
+	from .site_view import demo_about_page_html, drop_demos_section, is_full_view
 
+	if not is_full_view():  # the demo view gets the short "About this demo" page; the signed-in site keeps the full Roadmap
+		return HTMLResponse(demo_about_page_html(), headers={"Cache-Control": "public, max-age=300"})
 	page = Path(__file__).resolve().parent / "pages" / "coming_soon_home.html"
 	return HTMLResponse(_demo_greyed(drop_demos_section(page.read_text(encoding="utf-8"))), headers={"Cache-Control": "public, max-age=300"})
 

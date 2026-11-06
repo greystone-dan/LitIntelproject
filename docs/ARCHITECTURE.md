@@ -273,6 +273,7 @@ test checks that these paths continue to exist.
 | `backend/pages/coming_soon_argument.py` | Coming soon: the long page on the argument-breakdown work (whose position) |
 | `backend/pages/coming_soon_content.py` | Words for the Coming soon pages |
 | `backend/pages/coming_soon_demo.html` | Seven clickable Coming soon demos (reference library, smarter tags, coverage, Supreme Court data expansion, profiles and teams, argument breakdown, live document reader) that run on fixed, invented data in the browser with no network calls. |
+| `backend/pages/coming_soon_demo_about.html` | TODO: describe this file |
 | `backend/pages/coming_soon_examples.json` | TODO: describe this file |
 | `backend/pages/coming_soon_home.html` | TODO: describe this file |
 | `backend/pages/coming_soon_home_demo.html` | TODO: describe this file |
@@ -291,6 +292,7 @@ test checks that these paths continue to exist.
 | `backend/pages/feature_inventory.py` | The single inventory of future features and tabs |
 | `backend/pages/future_features.html` | TODO: describe this file |
 | `backend/pages/home_about.html` | TODO: describe this file |
+| `backend/pages/home_about_demo.html` | TODO: describe this file |
 | `backend/pages/issue_brief.py` | Printable source-linked issue brief page |
 | `backend/pages/judge_outcomes.py` | Judge outcomes page builder |
 | `backend/pages/lab_page.py` | The Lab home: one page that lists every experimental tool as a card, under five headings |

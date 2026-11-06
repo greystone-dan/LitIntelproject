@@ -934,10 +934,20 @@ def main() -> None:
             scoped_case_ids = sorted(set(scoped_case_ids + load_case_ids_from_csv(args.case_ids_csv)))
 
         if scoped_case_ids:
+            # Rebuilding named cases deletes their existing chunks (and, by cascade, their embeddings),
+            # so it needs --replace-existing, and --dry-run must never write.
+            if args.dry_run:
+                cases = db.scalars(select(Case).where(Case.id.in_(scoped_case_ids)).order_by(Case.id)).all()
+                existing = db.scalar(select(func.count()).select_from(CaseChunk).where(CaseChunk.case_id.in_(scoped_case_ids))) or 0
+                estimated_chunks = sum(len(build_case_chunk_layers(case)) for case in cases)
+                print(f"dry_run cases={len(cases)} existing_chunks_that_would_be_deleted={existing} estimated_new_chunks={estimated_chunks}")
+                return
+            if not args.replace_existing:
+                raise SystemExit("--case-id / --case-ids-csv rebuild deletes the cases' existing chunks: add --replace-existing (or --dry-run to preview)")
             cases_chunked, chunks_created = rebuild_case_chunks(
                 db,
                 case_ids=scoped_case_ids,
-                replace_existing=args.replace_existing or True,
+                replace_existing=True,
             )
             print(f"cases_chunked={cases_chunked} chunks_created={chunks_created}")
             return

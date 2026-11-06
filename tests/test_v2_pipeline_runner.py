@@ -45,3 +45,26 @@ def test_runner_checkpoints_by_interval():
     from scripts.run_v2_pipeline import run
 
     assert inspect.signature(run).parameters["checkpoint_interval"].default == 100
+
+
+def test_main_refuses_whole_library_run_without_limit_or_case_id(monkeypatch):
+    import pytest
+
+    from scripts import run_v2_pipeline
+
+    monkeypatch.setattr("sys.argv", ["run_v2_pipeline.py"])
+    monkeypatch.setattr(run_v2_pipeline, "run", lambda **kwargs: pytest.fail("must not start a run"))
+    with pytest.raises(SystemExit) as stop:
+        run_v2_pipeline.main()
+    assert "whole library" in str(stop.value)
+
+
+def test_main_allows_dry_run_and_scoped_runs(monkeypatch):
+    from scripts import run_v2_pipeline
+
+    seen = []
+    monkeypatch.setattr(run_v2_pipeline, "run", lambda **kwargs: seen.append(kwargs) or {"status": "dry_run", "cases": {}})
+    for argv in (["x", "--dry-run"], ["x", "--limit", "3"], ["x", "--case-id", "7"]):
+        monkeypatch.setattr("sys.argv", argv)
+        run_v2_pipeline.main()
+    assert len(seen) == 3

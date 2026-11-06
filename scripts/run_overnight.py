@@ -127,7 +127,7 @@ JOBS: dict[str, Job] = {
     "v2_pipeline": Job(
         "v2_pipeline",
         "Run the bounded complete V2 Pipeline coordinator",
-        ("scripts/run_v2_pipeline.py",),
+        ("scripts/run_v2_pipeline.py", "--dry-run"),  # unattended: report only; real runs need --limit or --case-id typed by a person
         needs_database=True,
         network=True,
     ),

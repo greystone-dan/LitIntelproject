@@ -708,3 +708,23 @@ def test_parametrize_case_count():
     
     # This is just a documentation test that verifies we meet the requirement
     assert True
+
+
+class TestStrayOperatorsTerminate:
+    """A query with a stray operator must finish, not loop (finding A4-01)."""
+
+    @pytest.mark.parametrize("query", ["a OR AND b", "a OR AND", "a OR AND AND b", "OR AND", "a AND OR AND b OR c", "AND AND OR OR"])
+    def test_parse_finishes(self, query):
+        import multiprocessing
+
+        def run(queue):
+            queue.put(isinstance(parse_query(query), dict))
+
+        queue = multiprocessing.Queue()
+        proc = multiprocessing.Process(target=run, args=(queue,))
+        proc.start()
+        proc.join(10)
+        if proc.is_alive():
+            proc.kill()
+            pytest.fail(f"parse_query({query!r}) did not finish in 10 seconds")
+        assert queue.get(timeout=5) is True

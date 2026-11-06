@@ -189,6 +189,10 @@ def main() -> None:
         raise SystemExit("batch-size, timeout, and retries must be positive")
     if args.stage_timeout <= 0:
         raise SystemExit("stage-timeout must be positive")
+    if not args.dry_run and not args.case_id and args.limit is None:
+        raise SystemExit("refusing to run on the whole library: give --limit N or one or more --case-id, or use --dry-run")
+    if args.limit is not None and args.limit < 1:
+        raise SystemExit("limit must be positive")
     excluded = set() if args.allow_scc else TEXT_ONLY_DEFAULT_EXCLUDED_COURTS
     stages = tuple(stage for stage in STAGES if not (args.skip_source_html and stage == "source_html"))
     state = run(limit=args.limit, case_ids=sorted(set(args.case_id)), batch_size=args.batch_size, timeout=args.timeout, retries=args.retries, stage_timeout=args.stage_timeout, run_dir=args.run_dir, dry_run=args.dry_run, excluded_courts=excluded, detailed_snapshots=args.detailed_snapshots, stages=stages)

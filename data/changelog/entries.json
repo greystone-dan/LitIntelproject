@@ -1507,7 +1507,7 @@
   "date": "2026-11-04",
   "theme": "navigation",
   "title": "Future concepts as a sidebar",
-  "text": "Merged, not live yet: on the Coming Soon tab, Future concepts shows as a sidebar of features, and the demos move off the Roadmap page.",
+  "text": "On the Coming Soon tab, Future concepts shows as a sidebar of features, and the demos move off the Roadmap page. Live.",
   "refs": [
    "#693"
   ]
@@ -1516,7 +1516,7 @@
   "date": "2026-11-04",
   "theme": "library",
   "title": "Uploads up to 50 MB, and draft text kept out of errors",
-  "text": "Merged, not live yet: documents up to 50 MB can be uploaded, read without slowing the rest of the site. Draft text is also kept out of database error messages, and the health page no longer calls an outside AI service.",
+  "text": "Documents up to 50 MB can be uploaded, read without slowing the rest of the site. Draft text is also kept out of database error messages, and the health page no longer calls an outside AI service. Live.",
   "refs": [
    "#679",
    "#680"
@@ -1526,7 +1526,7 @@
   "date": "2026-11-04",
   "theme": "security",
   "title": "Live Analysis runs in your browser",
-  "text": "Merged, not live yet: with its switch turned on, the Live reader reads your document inside your own browser, using the site's own citation code, so only short citation strings go to the site. Documents over 500,000 characters get a clear stop message, and a \"where your document goes\" diagram explains the path. Off by default; lookups limited to FC, FCA and SCC.",
+  "text": "With its switch turned on, the Live reader reads your document inside your own browser, using the site's own citation code, so only short citation strings go to the site. Documents over 500,000 characters get a clear stop message, and a \"where your document goes\" diagram explains the path. Off by default; lookups limited to FC, FCA and SCC. Live.",
   "refs": [
    "#690",
    "#694",
@@ -1539,9 +1539,36 @@
   "date": "2026-11-04",
   "theme": "performance",
   "title": "Faster citation finder on long documents",
-  "text": "Merged, not live yet: the citation finder is much faster on long documents, with the same results.",
+  "text": "The citation finder is much faster on long documents, with the same results. Live.",
   "refs": [
    "#697"
+  ]
+ },
+ {
+  "date": "2026-11-05",
+  "theme": "navigation",
+  "title": "Shorter demo Home and a one-screen \"About this demo\"",
+  "text": "The demo Home is shorter, and the Coming Soon Roadmap tab is now a single \"About this demo\" screen: what it is, what works today, and what comes next. Live.",
+  "refs": [
+   "#700"
+  ]
+ },
+ {
+  "date": "2026-11-05",
+  "theme": "reader",
+  "title": "Live reader and FC Activity notices match the design",
+  "text": "On the demo view, the Live reader and FC Activity previews now show the notices from the approved design. Live.",
+  "refs": [
+   "#701"
+  ]
+ },
+ {
+  "date": "2026-11-05",
+  "theme": "security",
+  "title": "Safety fixes from the code review",
+  "text": "Closes a way to read files outside the font folder, stops one badly typed search from looping forever, and makes two maintenance scripts refuse to run on the whole library unless told to. Live.",
+  "refs": [
+   "#702"
   ]
  }
 ]

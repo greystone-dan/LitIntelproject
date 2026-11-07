@@ -110,7 +110,7 @@ def python_files() -> frozenset[str]:
 				stack.extend(f"{base}.{alias.name}" for alias in node.names)
 			elif isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "backend":
 				stack.append(node.module)
-	return frozenset(str(p.relative_to(_REPO)) for p in seen.values()) | _EXTRA_FILES | _DATA_FILES
+	return frozenset(p.relative_to(_REPO).as_posix() for p in seen.values()) | _EXTRA_FILES | _DATA_FILES
 
 
 router = APIRouter()

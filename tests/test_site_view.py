@@ -78,6 +78,15 @@ def test_demo_page_hides_tabs_and_links(demo):
     assert demo.get("/data-explorer").headers["vary"] == "Cookie"
 
 
+def test_reader_greys_the_full_citation_intelligence_button_in_the_demo(demo):
+    # The reader's Intelligence side panel links to a page the demo closes: in the demo it is a grey label, not a link.
+    html = demo.get("/data-explorer").text
+    assert "span.v6-link.v6-link-off{" in html
+    assert "window.ILIT_DEMO_VIEW?'<span class=\"v6-link v6-link-off\"" in html
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    assert "span.v6-link.v6-link-off{" not in demo.get("/data-explorer").text   # the signed-in view keeps the live link
+
+
 def test_forged_and_expired_cookies_do_nothing(demo, monkeypatch):
     good = make_view_cookie("owner")
     assert read_view_cookie(good) == "owner"

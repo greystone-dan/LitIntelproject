@@ -71,6 +71,7 @@ _DEMO_PAGE_HEAD = """<style id="demoViewOff">
 .pv-badge{margin-left:6px;padding:1px 6px;border:1px solid currentColor;border-radius:3px;font-size:10px;font-weight:600;letter-spacing:.06em;vertical-align:middle}
 .pv-note{margin:0 0 14px;padding:10px 14px;border:1px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:6px;font-size:14px}
 a[data-demo-greyed]{color:#8a8f8c!important;opacity:.65!important;pointer-events:none!important;cursor:default!important;text-decoration:none!important}
+span.v6-link.v6-link-off{background:#ecebe4!important;border-color:#d8d5ca!important;color:#8a8f8c!important;cursor:default!important;opacity:1!important}
 [data-tab="citation-intelligence"],[data-tab="fc-history"],[data-v6-isub="fc"],#v6SaveWb,#saveCurrentSearch,a[href*="tab=fc-history"],a[href^="/workbench"],a[href^="/saved-searches"]{display:none!important}
 </style>
 <script id="demoViewRedirect">

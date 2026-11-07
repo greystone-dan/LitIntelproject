@@ -8,6 +8,10 @@ outside request, no AI call, and nothing is written. The visitor only presses Ne
 ``/tour-window.js`` is the small script that opens the window over any page; the window itself is the
 page at ``/tour-window/``. After a re-capture, bump ``config.version`` in the data so browsers fetch the
 new pictures.
+
+Two tours share the player: ``tour_data.json`` walks the full site (signed-in view, or the site with the demo view
+off), and ``tour_data_demo.json`` walks only the demo view (Home, Research, Coming Soon), recorded on 6 Nov 2026.
+Its pictures are the ``d_*.webp`` files.
 """
 
 from __future__ import annotations
@@ -28,7 +32,7 @@ def window_html() -> str:
 
 
 @lru_cache(maxsize=1)
-def window_data() -> str:
+def full_window_data() -> str:
     from .judge_feature import filter_window_data, judge_profiles_enabled
 
     text = (_ASSETS / "tour_data.json").read_text(encoding="utf-8")
@@ -36,8 +40,31 @@ def window_data() -> str:
 
 
 @lru_cache(maxsize=1)
+def demo_window_data() -> str:
+    return (_ASSETS / "tour_data_demo.json").read_text(encoding="utf-8")
+
+
+def demo_tour_active() -> bool:
+    """True for a visitor who sees the demo view: the demo switch is on and they hold no valid sign-in cookie."""
+    from .site_view import demo_view_on, is_full_view
+
+    return demo_view_on() and not is_full_view()
+
+
+def window_data() -> str:
+    """The tour this visitor gets: the demo tour in the demo view, the full-site tour otherwise."""
+    return demo_window_data() if demo_tour_active() else full_window_data()
+
+
+@lru_cache(maxsize=1)
 def window_steps() -> list[dict]:
-    return json.loads(window_data())["moments"]
+    """Steps of the full-site tour."""
+    return json.loads(full_window_data())["moments"]
+
+
+@lru_cache(maxsize=1)
+def demo_window_steps() -> list[dict]:
+    return json.loads(demo_window_data())["moments"]
 
 
 @lru_cache(maxsize=1)
@@ -54,12 +81,14 @@ def window_image(name: str) -> bytes | None:
 
 
 def referenced_images() -> set[str]:
-    """Every picture the data names (used by the tests to catch a missing or an unused file)."""
-    data = json.loads(window_data())
-    names = {data["config"]["intro"]["frame"]}
-    for step in data["moments"]:
-        names.add(step["final"])
-        for action in step["actions"]:
-            names.update([action["src"]] if "src" in action else [])
-            names.update(action.get("frames", []))
+    """Every picture either tour names (used by the tests to catch a missing or an unused file)."""
+    names: set[str] = set()
+    for text in ((_ASSETS / "tour_data.json").read_text(encoding="utf-8"), demo_window_data()):
+        data = json.loads(text)
+        names.add(data["config"]["intro"]["frame"])
+        for step in data["moments"]:
+            names.add(step["final"])
+            for action in step["actions"]:
+                names.update([action["src"]] if "src" in action else [])
+                names.update(action.get("frames", []))
     return {Path(name).name for name in names}

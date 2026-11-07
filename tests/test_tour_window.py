@@ -103,3 +103,75 @@ def test_data_is_one_file_the_player_reads():
 
 def test_data_carries_a_version_so_a_recapture_skips_the_picture_cache():
     assert json.loads(window_data())["config"]["version"]
+
+
+# ---- The demo tour (tour_data_demo.json): what a visitor sees while the demo view is on ----
+
+from backend.site_view import VIEW_COOKIE, make_view_cookie  # noqa: E402
+from backend.tour_window import demo_window_data, demo_window_steps  # noqa: E402
+
+
+@pytest.fixture
+def demo(monkeypatch):
+    monkeypatch.setenv("ILIT_DEMO_VIEW", "1")
+    monkeypatch.setenv("ILIT_VIEW_SECRET", "x" * 40)
+    return TestClient(app, follow_redirects=False)
+
+
+def test_demo_visitor_gets_the_demo_tour_and_signed_in_gets_the_full_one(demo):
+    data = json.loads(demo.get("/tour-window/tour_data.json").text)
+    assert [m["id"] for m in data["moments"]] == [m["id"] for m in demo_window_steps()]
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    full = json.loads(demo.get("/tour-window/tour_data.json").text)
+    assert any(m["id"] == "sh-workbench" for m in full["moments"])
+
+
+def test_without_the_demo_switch_everyone_gets_the_full_tour(monkeypatch):
+    monkeypatch.delenv("ILIT_DEMO_VIEW", raising=False)
+    assert window_data() != demo_window_data()
+
+
+def test_demo_tour_covers_only_the_demo_pages():
+    steps = demo_window_steps()
+    assert [s["step"] for s in steps] == list(range(1, len(steps) + 1)) and len({s["id"] for s in steps}) == len(steps)
+    assert {s["section"] for s in steps} == {"Welcome", "Research", "Reading a decision", "Coming Soon", "Summing up"}
+    text = " ".join(f"{s['title']} {s['text']}" for s in steps).lower()
+    for hidden in ("workbench", "judge profile", "intelligence / statistics", "roadmap", "in memory", "pulled from the fc website"):
+        assert hidden not in text, hidden
+    for phrase in ("feel free", "try for yourself", "try hovering", "not a pre-recorded"):
+        assert phrase not in text, phrase
+    assert "well known decision" in text
+    for step in steps:
+        assert step["title"].strip() and step["text"].strip() and step["final"].startswith("img/d_"), step["id"]
+        for action in step["actions"]:
+            assert action.get("src", "img/d_").startswith("img/d_"), step["id"]   # only the demo recording's pictures
+    assert steps[-1]["buttons"] and "Explore the site yourself" in steps[-1]["buttons"][0]["label"]
+
+
+def test_demo_tour_uses_the_approved_wording():
+    by_id = {s["id"]: s["text"] for s in demo_window_steps()}
+    live = by_id["dm-live"]
+    for words in ("Demonstration only. Not to be used for work yet.", "Use public or made-up documents only.",
+                  "read in your browser and not saved", "Only the names of cited cases and statutes are sent to the site",
+                  "not sent to any AI model", "carried by Cloudflare", "Results are experimental and unchecked."):
+        assert words in live, words
+    assert "about 15 MB" in by_id["dm-live-drop"]
+    assert "316,940 records = record of ALL IMM cases ever filed" in by_id["dm-fc"]
+    assert "218" not in " ".join(by_id.values())
+    assert "Federal Court, Federal Court of Appeal and Supreme Court" in by_id["dm-wrap"]
+
+
+def test_demo_tour_cards_rings_and_pointer_stay_on_the_screen():
+    for step in demo_window_steps():
+        width = 520 if step["large"] else 400
+        assert 0 <= step["card"]["x"] and step["card"]["x"] + width <= 1440, step["id"]
+        for ring in step["rings"]:
+            assert ring["x"] >= 0 and ring["y"] >= 0 and ring["x"] + ring["w"] <= 1440 and ring["y"] + ring["h"] <= 900, step["id"]
+        for action in step["actions"]:
+            if action["do"] == "move":
+                assert 0 <= action["x"] <= 1440 and 0 <= action["y"] <= 900, step["id"]
+
+
+def test_demo_tour_has_its_own_version_and_intro():
+    config = json.loads(demo_window_data())["config"]
+    assert config["version"] and config["intro"]["frame"].startswith("img/d_") and config["timing"]["typeMs"] > 0

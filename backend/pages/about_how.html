@@ -57,7 +57,6 @@
           <tr><td>Federal Court (FC)</td><td class="num">–</td><td>–</td></tr>
           <tr><td>Supreme Court of Canada (SCC)</td><td class="num">–</td><td>–</td></tr>
           <tr><td>Federal Court of Appeal (FCA)</td><td class="num">–</td><td>–</td></tr>
-          <tr><td>Refugee Protection Division (RPD)</td><td class="num">–</td><td>–</td></tr>
         </tbody>
       </table>
     </div>
@@ -226,8 +225,6 @@
           <tr><td>Federal Court (FC)</td><td class="num">35,999</td><td>2001–2026</td></tr>
           <tr><td>Supreme Court of Canada (SCC)</td><td class="num">10,893</td><td>1877–2026</td></tr>
           <tr><td>Federal Court of Appeal (FCA)</td><td class="num">7,817</td><td>2001–2026</td></tr>
-          <tr><td>Immigration and Refugee Board, Refugee Appeal Division (RAD)</td><td class="num">14,214</td><td>2013–2025</td></tr>
-          <tr><td>Immigration and Refugee Board, Refugee Protection Division (RPD)</td><td class="num">6,729</td><td>2002–2020</td></tr>
         </tbody>
       </table>
     </div>
@@ -306,7 +303,7 @@
   fetch('/api/about/library').then(function(r){return r.ok?r.json():null}).then(function(d){
     if(!d||!d.courts||!d.courts.length)return;
     var merged={},order=[];
-    d.courts.forEach(function(row){
+    d.courts.filter(function(row){return row.court==='FC'||row.court==='FCA'||row.court==='SCC'}).forEach(function(row){
       var name=names[row.court]||row.court||'Other';
       if(!merged[name]){merged[name]={name:name,decisions:0,first:null,last:null};order.push(name)}
       var m=merged[name];m.decisions+=row.decisions||0;

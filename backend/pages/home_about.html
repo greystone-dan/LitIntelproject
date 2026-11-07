@@ -159,15 +159,13 @@
       <div class="ha-card ha-w ha-chart">
         <span class="ha-k">What is in the library</span>
         <h3 style="font:600 20px/1.2 var(--serif)"><span data-home="cases">75,677</span> decisions in the library</h3>
-        <div class="ha-stackbar" id="homeCourtBar" role="img" aria-label="Share of decisions by court"><i class="ha-s1" style="width:47.6%"></i><i class="ha-s2" style="width:18.8%"></i><i class="ha-s3" style="width:14.4%"></i><i class="ha-s4" style="width:10.3%"></i><i class="ha-s5" style="width:8.9%"></i></div>
+        <div class="ha-stackbar" id="homeCourtBar" role="img" aria-label="Share of decisions by court"><i class="ha-s1" style="width:65.8%"></i><i class="ha-s3" style="width:19.9%"></i><i class="ha-s4" style="width:14.3%"></i></div>
         <div class="ha-legend" id="homeCourtLegend">
-          <div class="ha-lg"><i class="ha-s1"></i><span>Federal Court</span><span class="ha-v">35,999</span><span class="ha-p">48%</span></div>
-          <div class="ha-lg"><i class="ha-s2"></i><span>Refugee Appeal Division</span><span class="ha-v">14,214</span><span class="ha-p">19%</span></div>
-          <div class="ha-lg"><i class="ha-s3"></i><span>Supreme Court of Canada</span><span class="ha-v">10,893</span><span class="ha-p">14%</span></div>
-          <div class="ha-lg"><i class="ha-s4"></i><span>Federal Court of Appeal</span><span class="ha-v">7,817</span><span class="ha-p">10%</span></div>
-          <div class="ha-lg"><i class="ha-s5"></i><span>Refugee Protection Division</span><span class="ha-v">6,729</span><span class="ha-p">9%</span></div>
+          <div class="ha-lg"><i class="ha-s1"></i><span>Federal Court</span><span class="ha-v">35,999</span><span class="ha-p">66%</span></div>
+          <div class="ha-lg"><i class="ha-s3"></i><span>Supreme Court of Canada</span><span class="ha-v">10,893</span><span class="ha-p">20%</span></div>
+          <div class="ha-lg"><i class="ha-s4"></i><span>Federal Court of Appeal</span><span class="ha-v">7,817</span><span class="ha-p">14%</span></div>
         </div>
-        <div class="ha-big2"><div><b data-home="citations">1.6 million</b>citations found in those decisions, down to the paragraph</div><div><b data-home="fcFiles">316,940</b>Federal Court files on the docket, with the Court's record of each</div></div>
+        <div class="ha-big2"><div><b data-home="citations">1.5 million</b>citations found in those decisions, down to the paragraph</div><div><b data-home="fcFiles">316,940</b>Federal Court files on the docket, with the Court's record of each</div></div>
       </div>
     </div>
     <p class="ha-fine" style="margin-top:14px">A research aid, not legal advice or a prediction of results. It sits beside CanLII, not in place of it. A design goal for the CBSA, not an endorsement.</p>
@@ -181,9 +179,9 @@
       <div class="ha-dg">
         <p class="ha-cap2">One library, three kinds of public information</p>
         <div class="ha-conn2">
-          <div class="ha-node"><div class="ha-chips"><em>FC</em><em>FCA</em><em>SCC</em><em>RAD</em><em>RPD</em></div><b>Published decisions</b><span class="ha-n" data-home="cases">75,677</span><span>from the courts and the Board, split into numbered paragraphs</span></div>
+          <div class="ha-node"><div class="ha-chips"><em>FC</em><em>FCA</em><em>SCC</em></div><b>Published decisions</b><span class="ha-n" data-home="cases">75,677</span><span>from the courts and the Board, split into numbered paragraphs</span></div>
           <div class="ha-arr"><span>cite</span><span class="ha-a">→</span></div>
-          <div class="ha-stack"><div class="ha-node ha-b"><b>Cases cited</b><span class="ha-n" data-home="citations">1.6 million</span><span>citations found in the text of those decisions</span></div><div class="ha-node ha-p"><b>Statutes cited</b><span>Acts and regulations, by section</span></div></div>
+          <div class="ha-stack"><div class="ha-node ha-b"><b>Cases cited</b><span class="ha-n" data-home="citations">1.5 million</span><span>citations found in the text of those decisions</span></div><div class="ha-node ha-p"><b>Statutes cited</b><span>Acts and regulations, by section</span></div></div>
         </div>
       </div>
       <div class="ha-g3">
@@ -314,7 +312,7 @@ function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;
 function bar(files,fc){var b=document.getElementById('homeFcBar'),br=document.getElementById('homeFcBrk');if(!b||!files||!fc)return;var pct=Math.max(2,Math.min(100,100*fc/files));b.style.width=pct+'%';if(br)br.style.width=pct+'%';set('fcRatio',String(Math.max(1,Math.round(files/fc))))}
 function courts(d){
   var bar=document.getElementById('homeCourtBar'),leg=document.getElementById('homeCourtLegend');if(!bar||!leg||!d||!d.courts||!d.courts.length)return;
-  var rows={},order=[];d.courts.forEach(function(r){var n=names[r.court]||r.court||'Other';if(!rows[n]){rows[n]=0;order.push(n)}rows[n]+=r.decisions||0});
+  var rows={},order=[];d.courts.filter(function(r){return r.court==='FC'||r.court==='FCA'||r.court==='SCC'}).forEach(function(r){var n=names[r.court]||r.court||'Other';if(!rows[n]){rows[n]=0;order.push(n)}rows[n]+=r.decisions||0});
   order.sort(function(a,b){return rows[b]-rows[a]});
   var top=order.slice(0,5),rest=order.slice(5).reduce(function(s,n){return s+rows[n]},0),total=order.reduce(function(s,n){return s+rows[n]},0);
   if(!total)return;

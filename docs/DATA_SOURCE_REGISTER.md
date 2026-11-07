@@ -38,7 +38,7 @@ Priority is not proof of legal accuracy. Conflicting source values are recorded 
 | --- | --- |
 | Class | Official/first-party acquisition and staging |
 | Source type | `federal_court`, `fc_scraper`, or another explicit official-family source type |
-| Primary adapters | `fc_ingest/`, `scripts/fc_portal_collector.py`, `scripts/import_fc_decisions.py`, `scripts/crawl_canlii.py` where applicable |
+| Primary adapters | `fc_ingest/`, `scripts/fc_portal_collector.py`, `scripts/import_fc_decisions.py` where applicable |
 | Staging storage | Source-specific SQLite, JSONL, raw files, and `data/raw/fc/fc_decisions.db` |
 | Canonical path | Validate/normalize a record, then pass through canonical ingestion/merge with source URL, identifier, metadata, and hash |
 | Provenance requirement | Preserve official URL, source identifier, retrieval/scrape time, raw/text hash, and metadata evidence |
@@ -184,7 +184,7 @@ This network supplements locally extracted citation occurrences. It must remain 
 | --- | --- |
 | Class | Secondary legal source/API or fallback seed source |
 | Source types | `canlii`, `canlii_html_seed`, `canlii_html_seed_fallback` |
-| Adapters | `scripts/ingest_canlii_seed_cases.py`, `scripts/crawl_canlii.py`, `backend/citation_pipeline/canlii.py` |
+| Adapters | `scripts/ingest_canlii_seed_cases.py`, `backend/citation_pipeline/canlii.py` |
 | Canonical path | Normalized source record through canonical ingest; records include source URL, source type, seed identity, and CanLII terms/licensing note |
 | Credential | Optional `CANLII_API_KEY`; client has bounded in-process request rate/quota defaults |
 | Constraint | Direct HTML requests can encounter anti-bot restrictions. Use the documented API/fallback/staging path; do not evade site controls. |

@@ -225,17 +225,15 @@
       <div class="ha-chart">
         <p class="ha-eyebrow">What is in the library</p>
         <h2 style="font-size:24px"><span data-home="cases">75,677</span> decisions in the library</h2>
-        <div class="ha-stackbar" id="homeCourtBar" role="img" aria-label="Share of decisions by court"><i class="ha-s1" style="width:47.6%"></i><i class="ha-s2" style="width:18.8%"></i><i class="ha-s3" style="width:14.4%"></i><i class="ha-s4" style="width:10.3%"></i><i class="ha-s5" style="width:8.9%"></i></div>
+        <div class="ha-stackbar" id="homeCourtBar" role="img" aria-label="Share of decisions by court"><i class="ha-s1" style="width:65.8%"></i><i class="ha-s3" style="width:19.9%"></i><i class="ha-s4" style="width:14.3%"></i></div>
         <div class="ha-legend" id="homeCourtLegend">
-          <div class="ha-lg"><i class="ha-s1"></i><span>Federal Court</span><span class="ha-v">35,999</span><span class="ha-p">48%</span></div>
-          <div class="ha-lg"><i class="ha-s2"></i><span>Refugee Appeal Division</span><span class="ha-v">14,214</span><span class="ha-p">19%</span></div>
-          <div class="ha-lg"><i class="ha-s3"></i><span>Supreme Court of Canada</span><span class="ha-v">10,893</span><span class="ha-p">14%</span></div>
-          <div class="ha-lg"><i class="ha-s4"></i><span>Federal Court of Appeal</span><span class="ha-v">7,817</span><span class="ha-p">10%</span></div>
-          <div class="ha-lg"><i class="ha-s5"></i><span>Refugee Protection Division</span><span class="ha-v">6,729</span><span class="ha-p">9%</span></div>
+          <div class="ha-lg"><i class="ha-s1"></i><span>Federal Court</span><span class="ha-v">35,999</span><span class="ha-p">66%</span></div>
+          <div class="ha-lg"><i class="ha-s3"></i><span>Supreme Court of Canada</span><span class="ha-v">10,893</span><span class="ha-p">20%</span></div>
+          <div class="ha-lg"><i class="ha-s4"></i><span>Federal Court of Appeal</span><span class="ha-v">7,817</span><span class="ha-p">14%</span></div>
         </div>
       </div>
       <div class="ha-body" style="margin-top:0;align-content:center">
-        <div class="ha-card ha-w"><h3 style="font:600 28px/1.1 var(--serif)" data-home="citations">1.53 million</h3><p>citations found in those decisions, most linked to the paragraph</p></div>
+        <div class="ha-card ha-w"><h3 style="font:600 28px/1.1 var(--serif)" data-home="citations">1.53 million</h3><p>citations found in the library, most linked to the paragraph</p></div>
         <div class="ha-card ha-w"><h3 style="font:600 28px/1.1 var(--serif)" data-home="fcFiles">316,940</h3><p>records = record of ALL IMM cases ever filed</p></div>
       </div>
     </div>
@@ -268,7 +266,7 @@ function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;
 function bar(files,fc){var b=document.getElementById('homeFcBar'),br=document.getElementById('homeFcBrk');if(!b||!files||!fc)return;var pct=Math.max(2,Math.min(100,100*fc/files));b.style.width=pct+'%';if(br)br.style.width=pct+'%';set('fcRatio',String(Math.max(1,Math.round(files/fc))))}
 function courts(d){
   var bar=document.getElementById('homeCourtBar'),leg=document.getElementById('homeCourtLegend');if(!bar||!leg||!d||!d.courts||!d.courts.length)return;
-  var rows={},order=[];d.courts.forEach(function(r){var n=names[r.court]||r.court||'Other';if(!rows[n]){rows[n]=0;order.push(n)}rows[n]+=r.decisions||0});
+  var rows={},order=[];d.courts.filter(function(r){return r.court==='FC'||r.court==='FCA'||r.court==='SCC'}).forEach(function(r){var n=names[r.court]||r.court||'Other';if(!rows[n]){rows[n]=0;order.push(n)}rows[n]+=r.decisions||0});
   order.sort(function(a,b){return rows[b]-rows[a]});
   var top=order.slice(0,5),rest=order.slice(5).reduce(function(s,n){return s+rows[n]},0),total=order.reduce(function(s,n){return s+rows[n]},0);
   if(!total)return;

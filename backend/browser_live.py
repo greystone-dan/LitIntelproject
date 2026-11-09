@@ -295,6 +295,7 @@ def private_page_html() -> str:
 	"""
 	html = live_analysis_page_html(issue_matches=False)
 	html = re.sub(r"<link[^>]*fonts\.g[^>]*>\n?", "", html)
+	html = html.replace("Up to 10 MB.", "Up to 50 MB.")  # the in-browser reader's own limit (readers.js MAX_BYTES)
 	html, n = re.subn(r'<div class="la-privacy".*?</div>', lambda _m: _PRIVACY_NOTE + _PATH_DIAGRAM, html, count=1, flags=re.S)
 	html, m = _ANALYZE_RE.subn("open(await window.ilitPrivateRead(chosen,text.value));", html, count=1)
 	if n != 1 or m != 1:

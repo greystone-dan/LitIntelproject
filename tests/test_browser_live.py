@@ -320,3 +320,10 @@ def test_font_name_rule_rejects_backslash_and_dot_names():
         "vendor/standard_fonts/x\n",
     ):
         assert not ok.fullmatch(bad), bad
+
+
+def test_private_page_drop_box_says_50_mb():
+    from backend import browser_live
+
+    html = browser_live.private_page_html()
+    assert "Up to 50 MB." in html and "Up to 10 MB" not in html

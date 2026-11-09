@@ -297,7 +297,7 @@ def _add_coming_soon_tab(html: str) -> str:
     return html
 
 LIVE_ANALYSIS_BANNER = (
-    '<div id="demoLiveBanner" role="note" style="margin:0 0 14px;padding:12px 16px;border:2px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:6px">'
+    '<div id="demoLiveBanner" role="note" style="margin:0 0 14px;padding:12px 16px;border:2px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:6px;font:14px/1.55 var(--sans,Arial,sans-serif)">'
     "<strong>Demonstration only. Not to be used for work yet.</strong> Use public or made-up documents only: no real client or case "
     "information. Your document is read in memory, not saved, and not sent to any AI or third party. Results are experimental and unchecked."
     "</div>"
@@ -305,7 +305,7 @@ LIVE_ANALYSIS_BANNER = (
 
 # The in-browser page reads the draft in the browser and sends only the cited case and statute names to the site.
 LIVE_ANALYSIS_BANNER_PRIVATE = (
-    '<div id="demoLiveBanner" role="note" style="margin:0 0 14px;padding:12px 16px;border:2px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:6px">'
+    '<div id="demoLiveBanner" role="note" style="margin:0 0 14px;padding:12px 16px;border:2px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:6px;font:14px/1.55 var(--sans,Arial,sans-serif)">'
     "<strong>Demonstration only. Not to be used for work yet.</strong> Use public or made-up documents only: no real client or case "
     "information. Your document\u2019s text is read in your browser and not saved. Only the names of cited cases and statutes are sent to the site "
     "to look them up. It is not sent to any AI model or passed on to any other service (the connection is carried by Cloudflare). "
@@ -326,18 +326,18 @@ _DEMO_LIVE_BAR = (
 
 LIVE_PATH_DIAGRAM = (
     '<style id="laPathCss">'
-    '.la-path{margin:14px 0;border:1px solid #d8d5ca;border-radius:6px;background:#fffef9;color:#202522;font-size:13px;line-height:1.5}'
-    '.la-path summary{cursor:pointer;padding:10px 14px;font-weight:600;background:#f8f6ef;border-radius:6px}'
+    '.la-path{margin:14px 0;border:1px solid #d8d5ca;border-radius:6px;background:#fffef9;color:#202522;font-size:14px;line-height:1.5}'
+    '.la-path summary{cursor:pointer;padding:10px 14px;font-weight:600;font-size:14px;background:#f8f6ef;border-radius:6px}'
     '.la-path[open] summary{border-bottom:1px solid #d8d5ca;border-radius:6px 6px 0 0}'
     '.la-path .lp-body{padding:14px}'
     '.la-path .lp-flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}'
     '.la-path .lp-step{flex:1 1 150px;min-width:140px;border:1px solid #d8d5ca;border-radius:6px;background:#f8f6ef;padding:9px 11px}'
     '.la-path .lp-step b{display:block;margin-bottom:2px}'
-    '.la-path .lp-step small{color:#5f6863;font-size:12px}'
+    '.la-path .lp-step small{color:#5f6863;font-size:13px}'
     '.la-path .lp-arrow{align-self:center;color:#5f6863}'
     '.la-path .lp-not{margin-top:12px;padding:9px 12px;border:1px solid #d8d5ca;border-left:3px solid #8a5a00;border-radius:4px;background:#fffef9}'
     '.la-path .lp-not ul{margin:4px 0 0 18px;padding:0}'
-    '.la-path .lp-note{margin-top:10px;color:#5f6863;font-size:12px}'
+    '.la-path .lp-note{margin-top:10px;color:#5f6863;font-size:13px}'
     '@media(max-width:640px){.la-path .lp-arrow{display:none}}'
     '</style>'
     '<details class="la-path" id="laPath"><summary>Where your document goes</summary><div class="lp-body">'
@@ -362,7 +362,7 @@ _PRIVATE_NOTICES = re.compile(
 )
 _NOTICE_FOLD_CSS = (
     "details.la-fold{margin:0 0 14px;border:1px solid #d8d5ca;border-radius:6px;background:#fffef9}"
-    "details.la-fold>summary{cursor:pointer;padding:10px 14px;font-weight:600;color:#315d8d}"
+    "details.la-fold>summary{cursor:pointer;padding:10px 14px;font-weight:600;font-size:14px;color:#315d8d}"
     "details.la-fold[open]>summary{border-bottom:1px solid #d8d5ca}"
     "details.la-fold>.la-privacy,details.la-fold>.la-path{margin:12px 14px}"
 )

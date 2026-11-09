@@ -18,9 +18,9 @@ MATCH_HTML = r'''<div class="la-matches" id="laMatchesBox">
 
 STYLE = r'''<style>
 .la-matches{max-width:820px;margin:22px 0 4px;padding-top:16px;border-top:1px solid var(--border)}
-.la-matches h3{margin:0 0 6px;font:600 19px "Newsreader",serif}
+.la-matches h3{margin:0 0 6px;font:600 19px var(--sans,Arial,sans-serif)}
 .la-card{margin:12px 0;padding:12px 14px;border:1px solid var(--border);border-left:3px solid var(--teal,#176c68);border-radius:4px;background:var(--surface)}
-.la-card .la-cite{font:600 13px "IBM Plex Sans",sans-serif}.la-card .la-cite a{color:var(--teal,#176c68)}
+.la-card .la-cite{font:600 14px var(--sans,Arial,sans-serif)}.la-card .la-cite a{color:var(--teal,#176c68)}
 .la-card .la-issue{margin:6px 0;font-size:14px;line-height:1.5}
 .la-card .la-res{margin:4px 0;font-size:13px;font-weight:600}
 .la-card blockquote{margin:8px 0 0;padding:8px 12px;border-left:2px solid var(--border);background:var(--surface-alt);font:13px/1.55 Georgia,"Times New Roman",serif;max-height:11em;overflow:auto}

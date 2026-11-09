@@ -18,6 +18,7 @@ PANEL_HTML = r'''<section id="liveAnalysisPanel" class="panel-card search-layout
 <div class="la-privacy" role="note"><strong>Not stored, no AI.</strong> The document is read in memory for this request and discarded. It is never saved to the library and never sent to any model. Only the existing rule-based citation and statute checks run, against the library as it already is.</div>
 <div class="la-inputs">
 <label class="la-drop" id="laDrop"><input id="laFile" type="file" accept=".docx,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf"><strong id="laFileLabel">Choose a DOCX or text PDF</strong><span>or drop it here. Up to 10 MB. Scanned PDFs are not read.</span></label>
+<button type="button" class="la-mock" id="laMock" draggable="true" title="A fictional Memorandum of Argument. Drag it into the box, or click to use it." aria-label="MOCK MOA: a fictional Memorandum of Argument. Click to use it, or drag it into the box."><svg viewBox="0 0 48 60" width="48" height="60" aria-hidden="true" focusable="false"><path d="M4 2h28l12 12v42a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#fff" stroke="#2b579a" stroke-width="2.5"/><path d="M32 2v12h12" fill="none" stroke="#2b579a" stroke-width="2.5"/><rect x="8" y="30" width="32" height="18" rx="2" fill="#2b579a"/><text x="24" y="43.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" font-weight="700" fill="#fff">W</text><path d="M9 20h22M9 25h18" stroke="#9aa9c3" stroke-width="2"/></svg><strong>MOCK MOA</strong><span>Drag into the box</span></button>
 <div class="la-or">or paste text</div>
 <label class="la-paste"><span class="la-sr">Pasted text</span><textarea id="laText" rows="7" placeholder="Paste the text of a memo or decision here. Blank lines separate paragraphs."></textarea></label>
 </div>
@@ -34,6 +35,10 @@ STYLE = r'''<style>
 .la-drop.is-drag,.la-drop:focus-within{border-color:var(--blue,#2563eb);background:var(--surface-alt)}
 .la-drop input{position:absolute;opacity:0;width:1px;height:1px}
 .la-drop strong{display:block;font-size:16px}.la-drop span{display:block;margin-top:4px;color:var(--muted);font-size:14px}
+.la-mock{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:120px;justify-self:start;padding:10px 8px;border:1px solid transparent;border-radius:6px;background:none;color:var(--text);cursor:grab;font-family:var(--sans,Arial,sans-serif)}
+.la-mock:hover,.la-mock:focus-visible{border-color:var(--border);background:var(--surface-alt)}.la-mock:active{cursor:grabbing}.la-mock svg{display:block}
+.la-mock strong{font-size:13px;letter-spacing:.04em}.la-mock span{color:var(--muted);font-size:12px}
+@media (min-width:1100px){.la-inputs{grid-template-columns:minmax(0,820px) 140px;max-width:984px}.la-inputs>*{grid-column:1}.la-inputs>.la-mock{grid-column:2;grid-row:1;align-self:center}}
 .la-or{color:var(--muted);font-size:14px;text-align:center}
 .la-paste textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--border);border-radius:6px;font:15px/1.55 var(--sans,Arial,sans-serif);background:var(--surface);color:var(--text);resize:vertical}
 .la-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -82,7 +87,10 @@ file.addEventListener('change',()=>choose(file.files[0]));
 text.addEventListener('input',()=>{if(text.value.trim()&&chosen){chosen=null;file.value='';$('laFileLabel').textContent='Choose a DOCX or text PDF'}refresh()});
 ['dragenter','dragover'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.add('is-drag')}));
 ['dragleave','drop'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove('is-drag')}));
-drop.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)choose(f)});
+const MOCK_TYPE='application/x-ilit-mock-moa',MOCK_URL='/site-tour/sample-memo.docx',DOCX='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+async function useMock(){showError('');status.textContent='Loading the MOCK MOA…';try{const r=await fetch(MOCK_URL);if(!r.ok)throw new Error();choose(new File([await r.blob()],'MOCK MOA (fictional).docx',{type:DOCX}))}catch(e){refresh();showError('The MOCK MOA could not be loaded. Please try again.')}}
+drop.addEventListener('drop',e=>{const d=e.dataTransfer,f=d&&d.files[0];if(f)choose(f);else if(d&&Array.from(d.types||[]).includes(MOCK_TYPE))useMock()});
+const mock=$('laMock');if(mock){mock.addEventListener('dragstart',e=>{e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData(MOCK_TYPE,'1');e.dataTransfer.setData('DownloadURL',DOCX+':MOCK MOA (fictional).docx:'+new URL(MOCK_URL,location.href).href)});mock.addEventListener('click',useMock)}
 $('laClear').addEventListener('click',()=>{chosen=null;file.value='';text.value='';refresh();showError('');if(!$('caseReaderPanel').hidden)closeDecisionReader()});
 async function analyze(){
   showError('');go.disabled=true;status.textContent='Reading the document…';

@@ -552,7 +552,22 @@ def _fetch_about_library_impl(db: Session) -> dict[str, Any]:
 		for court, count, first, last in rows
 	]
 	courts.sort(key=lambda row: (-row["decisions"], row["court"]))
-	return {"courts": courts, "total": sum(row["decisions"] for row in courts), "without_text": without_text}
+	# Citations found in Federal Court, Federal Court of Appeal and Supreme Court decisions only,
+	# so the demo Home page matches its three-court decision count.
+	citations_three_courts = int(
+		db.scalar(
+			select(func.count(Citation.id))
+			.join(Case, Case.id == Citation.source_case_id)
+			.where(Case.court.in_(("FC", "FCA", "SCC")))
+		)
+		or 0
+	)
+	return {
+		"courts": courts,
+		"total": sum(row["decisions"] for row in courts),
+		"without_text": without_text,
+		"citations_three_courts": citations_three_courts,
+	}
 
 
 def fetch_about_library(db: Session) -> tuple[dict[str, Any], bool]:

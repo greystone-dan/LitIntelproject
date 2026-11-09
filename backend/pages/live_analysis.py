@@ -45,6 +45,8 @@ STYLE = r'''<style>
 .la-note{max-width:820px;color:var(--muted);font-size:13px;line-height:1.55}
 html.wb-embedded .topbar,html.wb-embedded #researchViews{display:none!important}
 html.wb-embedded .center-pane{padding-top:12px}
+/* inside an auto-sizing frame, 100vh is the frame's own height, so the reader grew the frame and the frame grew the reader, forever; a fixed pixel height set from the outer window breaks that loop */
+html.la-framed body.live-doc-open .inline-case-reader{height:var(--la-reader-h,640px)!important}
 body.live-doc-open #v6Kicker:not(:has(.v6-pill)){display:none}
 body.live-doc-open #v6Kicker .v6-court,body.live-doc-open #v6Kicker [data-v6-copy],body.live-doc-open #v6Card .v6-stat[data-v6-go="intel"]{display:none}
 .la-tools{padding:6px 14px 8px;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 0}
@@ -161,6 +163,8 @@ function setTools(data){
   $('laAuthCsv').onclick=()=>downloadCsv(authorityRows(lastData),'authorities.csv');
 }
 function clearTools(){const bar=$('laTools');if(bar)bar.remove();lastData=null}
+function fitFramed(){try{if(window.self===window.top)return;document.documentElement.classList.add('la-framed');const r=$('caseReaderPanel').getBoundingClientRect(),top=r.top+window.scrollY;document.documentElement.style.setProperty('--la-reader-h',Math.max(480,Math.round(window.top.innerHeight-top-150))+'px')}catch(e){}}
+try{if(window.self!==window.top)window.top.addEventListener('resize',()=>{if(document.body.classList.contains('live-doc-open'))fitFramed()})}catch(e){}
 function tellWorkbench(on){try{if(window.self!==window.top)window.parent.postMessage({ilitLive:on?'open':'close'},location.origin)}catch(e){}}
 function open(data){
   setTools(data);
@@ -180,7 +184,7 @@ function open(data){
   panel.hidden=true;$('searchPanel').hidden=true;reader.hidden=false;
   setReaderMode('normalized');
   const toggle=$('readerMarkupToggle');if(toggle&&toggle.getAttribute('aria-pressed')==='true')toggle.click();
-  reader.scrollIntoView({block:'start'});
+  fitFramed();reader.scrollIntoView({block:'start'});
 }
 /* A library case opens in a new tab so the uploaded document (held only in this page) is not lost. */
 document.addEventListener('click',e=>{

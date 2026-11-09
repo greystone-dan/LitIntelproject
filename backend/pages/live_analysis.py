@@ -28,42 +28,42 @@ PANEL_HTML = r'''<section id="liveAnalysisPanel" class="panel-card search-layout
 '''
 
 STYLE = r'''<style>
-.live-analysis-panel .la-privacy{margin:14px 0;padding:11px 14px;border:1px solid var(--border);border-left:3px solid var(--blue,#2563eb);border-radius:4px;background:var(--surface-alt);font-size:13px;line-height:1.55}
+.live-analysis-panel .la-privacy{margin:14px 0;padding:11px 14px;border:1px solid var(--border);border-left:3px solid var(--blue,#2563eb);border-radius:4px;background:var(--surface-alt);font-size:14px;line-height:1.55}
 .la-inputs{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-width:820px}
 .la-drop{display:block;padding:22px 18px;border:1.5px dashed var(--border);border-radius:6px;background:var(--surface);text-align:center;cursor:pointer}
 .la-drop.is-drag,.la-drop:focus-within{border-color:var(--blue,#2563eb);background:var(--surface-alt)}
 .la-drop input{position:absolute;opacity:0;width:1px;height:1px}
-.la-drop strong{display:block;font-size:14px}.la-drop span{display:block;margin-top:4px;color:var(--muted);font-size:12px}
-.la-or{color:var(--muted);font-size:12px;text-align:center}
-.la-paste textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--border);border-radius:6px;font:13px/1.55 Georgia,"Times New Roman",serif;background:var(--surface);color:var(--text);resize:vertical}
+.la-drop strong{display:block;font-size:16px}.la-drop span{display:block;margin-top:4px;color:var(--muted);font-size:14px}
+.la-or{color:var(--muted);font-size:14px;text-align:center}
+.la-paste textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--border);border-radius:6px;font:15px/1.55 var(--sans,Arial,sans-serif);background:var(--surface);color:var(--text);resize:vertical}
 .la-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .la-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0}
-.la-go,.la-clear{padding:8px 16px;border-radius:5px;border:1px solid var(--border);font:600 13px "IBM Plex Sans",sans-serif;cursor:pointer;background:var(--surface);color:var(--text)}
+.la-go,.la-clear{padding:8px 16px;border-radius:5px;border:1px solid var(--border);font:600 14px var(--sans,Arial,sans-serif);cursor:pointer;background:var(--surface);color:var(--text)}
 .la-go{background:var(--blue,#2563eb);border-color:var(--blue,#2563eb);color:#fff}.la-go:disabled{opacity:.5;cursor:not-allowed}
-.la-status{color:var(--muted);font-size:12px}.la-error{margin:0 0 10px;padding:9px 12px;border:1px solid #e3b5b5;border-radius:4px;background:#fdf1f1;color:#8a1f1f;font-size:13px}
-.la-note{max-width:820px;color:var(--muted);font-size:12px;line-height:1.55}
+.la-status{color:var(--muted);font-size:14px}.la-error{margin:0 0 10px;padding:9px 12px;border:1px solid #e3b5b5;border-radius:4px;background:#fdf1f1;color:#8a1f1f;font-size:14px}
+.la-note{max-width:820px;color:var(--muted);font-size:13px;line-height:1.55}
 html.wb-embedded .topbar,html.wb-embedded #researchViews{display:none!important}
 html.wb-embedded .center-pane{padding-top:12px}
 body.live-doc-open #v6Kicker:not(:has(.v6-pill)){display:none}
 body.live-doc-open #v6Kicker .v6-court,body.live-doc-open #v6Kicker [data-v6-copy],body.live-doc-open #v6Card .v6-stat[data-v6-go="intel"]{display:none}
 .la-tools{padding:6px 14px 8px;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 0}
 body .reader-head>#laTools#laTools.la-tools{display:flex!important}
-.la-tools button{padding:6px 12px;border:1px solid var(--border);border-radius:5px;background:var(--surface);font:600 12px "IBM Plex Sans",sans-serif;cursor:pointer;color:var(--text)}
+.la-tools button{padding:6px 12px;border:1px solid var(--border);border-radius:5px;background:var(--surface);font:600 13px var(--sans,Arial,sans-serif);cursor:pointer;color:var(--text)}
 .la-tools button:hover{border-color:var(--teal,#176c68);color:var(--teal,#176c68)}
-.la-tools .la-msg{color:var(--muted);font-size:12px}
+.la-tools .la-msg{color:var(--muted);font-size:13px}
 .la-modal{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(32,37,34,.45)}
 .la-modal[hidden]{display:none}
 .la-dialog{display:flex;flex-direction:column;width:min(980px,100%);max-height:88vh;border:1px solid var(--border);border-radius:6px;background:var(--surface);box-shadow:0 20px 50px rgba(0,0,0,.25)}
 .la-dialog header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border)}
-.la-dialog h3{margin:0;font:600 19px "Newsreader",serif}
+.la-dialog h3{margin:0;font:600 19px var(--sans,Arial,sans-serif)}
 .la-dialog .la-scroll{overflow:auto;padding:0 16px 14px}
-.la-table{width:100%;min-width:560px;border-collapse:collapse;font-size:13px}
-.la-table th{position:sticky;top:0;padding:9px 8px;background:var(--surface);border-bottom:1px solid var(--border);text-align:left;color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.la-table{width:100%;min-width:560px;border-collapse:collapse;font-size:14px}
+.la-table th{position:sticky;top:0;padding:9px 8px;background:var(--surface);border-bottom:1px solid var(--border);text-align:left;color:var(--muted);font-size:12px;letter-spacing:.06em;text-transform:uppercase}
 .la-table td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top}
 .la-yes{color:#115450;font-weight:600}.la-no{color:var(--muted)}
 .la-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;border-top:1px solid var(--border)}
 body.live-doc-open [data-side-tab="about"],body.live-doc-open [data-side-tab="structure"],body.live-doc-open [data-mk-act="export"],body.live-doc-open #readerViewToggle,body.live-doc-open #readerCompareLink,body.live-doc-open #readerCopyCite,body.live-doc-open #readerFormatToggle,body.live-doc-open #readerPrintCitation{display:none!important}
-@media(max-width:700px){body.live-doc-open #decisionMeta,body.live-doc-open #decisionEyebrow{display:none}body.live-doc-open .v6-facts-strip{overflow-x:auto;max-width:100%}.la-tools{padding:6px 12px}.la-tools button{padding:5px 9px;font-size:11px}}
+@media(max-width:700px){body.live-doc-open #decisionMeta,body.live-doc-open #decisionEyebrow{display:none}body.live-doc-open .v6-facts-strip{overflow-x:auto;max-width:100%}.la-tools{padding:6px 12px}.la-tools button{padding:5px 9px;font-size:12px}}
 </style>
 '''
 

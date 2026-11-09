@@ -100,6 +100,10 @@ def test_demo_home_counts_only_federal_court_appeal_and_supreme_court():
     assert page.count('data-home="cases">54,709<') == 2 and 'data-home="citations">1.34 million<' in page
     assert "set('cases',fmt(d.cases))" not in page and "big(d.citations)" not in page   # the whole-library totals are not used
     assert "set('cases',fmt(total))" in page and "d.citations_three_courts" in page
+    about = (PAGES / "coming_soon_demo_about.html").read_text(encoding="utf-8")   # Coming Soon > About this demo
+    assert "75,677" not in about and "Immigration and Refugee Board" not in about and "Search 54,709 decisions" in about
+    tour = (Path(__file__).resolve().parents[1] / "site_assets" / "tour_window" / "tour_data_demo.json").read_text(encoding="utf-8")
+    assert "75,677" not in tour and "75k" not in tour
 
 
 def test_about_library_counts_citations_from_the_three_courts():

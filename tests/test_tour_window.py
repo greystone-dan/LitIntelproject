@@ -155,8 +155,12 @@ def test_demo_tour_uses_the_approved_wording():
                   "read in your browser and not saved", "Only the names of cited cases and statutes are sent to the site",
                   "not sent to any AI model", "carried by Cloudflare", "Results are experimental and unchecked."):
         assert words in live, words
-    assert "about 15 MB" in by_id["dm-live-drop"]
-    assert "316,940 records = record of ALL IMM cases ever filed" in by_id["dm-fc"]
+    assert "15 MB" not in by_id["dm-live-drop"]                       # Daniel, 9 Nov: drop the download note
+    assert by_id["dm-fc"].startswith("Only about 1/9 of immigration cases ever filed at the FC end with an actual decision.")
+    assert by_id["dm-soon"].startswith("iLit is a demo and a work in progress.")
+    assert "\n\nLet's apply some filters" in by_id["dm-filters"]
+    order = [s["id"] for s in demo_window_steps()]
+    assert order.index("dm-soon") < order.index("dm-fc") < order.index("dm-live")   # Coming Soon starts with FC Activity
     assert "218" not in " ".join(by_id.values())
     assert "Federal Court, Federal Court of Appeal and Supreme Court" in by_id["dm-wrap"]
 

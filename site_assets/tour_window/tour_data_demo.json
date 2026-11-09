@@ -248,7 +248,7 @@
    "skipVisible": true,
    "buttons": [],
    "note": "",
-   "text": "Filters are used in combination to narrow search results. Combine multiple selections to find specific case types. Clicking a filter will automatically search the library and display the results. Let's apply some filters: we will search for Refugee protection cases, won by the government, with the cessation and Sri Lanka tags, that cite the Federal Court of Appeal's Camayo decision."
+   "text": "Filters are used in combination to narrow search results. Combine multiple selections to find specific case types. Clicking a filter will automatically search the library and display the results.\n\nLet's apply some filters: we will search for Refugee protection cases, won by the government, with the cessation and Sri Lanka tags, that cite the Federal Court of Appeal's Camayo decision."
   },
   {
    "step": 6,
@@ -718,13 +718,54 @@
    "skipVisible": true,
    "buttons": [],
    "note": "",
-   "text": "Coming Soon holds two previews and a short page about this demo. A preview works, but it is not finished."
+   "text": "iLit is a demo and a work in progress. The coming soon tab contains previews of some of the features still being developed. These previews are functional, but not ready to be used for work yet."
   },
   {
    "step": 14,
-   "id": "dm-live",
+   "id": "dm-fc",
    "section": "Coming Soon",
    "kicker": "COMING SOON · 2 OF 5",
+   "title": "FC Activity (preview)",
+   "large": true,
+   "card": {
+    "x": 900,
+    "y": 80,
+    "anchor": "bottom"
+   },
+   "rings": [
+    {
+     "x": 26,
+     "y": 226,
+     "w": 1388,
+     "h": 668
+    }
+   ],
+   "final": "img/d_fc.webp",
+   "actions": [
+    {
+     "do": "move",
+     "x": 362,
+     "y": 202
+    },
+    {
+     "do": "press"
+    },
+    {
+     "do": "frame",
+     "src": "img/d_fc.webp"
+    }
+   ],
+   "cursorStays": false,
+   "skipVisible": true,
+   "buttons": [],
+   "note": "",
+   "text": "Only about 1/9 of immigration cases ever filed at the FC end with an actual decision. The rest are either dismissed at leave, discontinued, or settled. The Federal Court of Canada stores the procedural record of every case filed. This contains entries for cases being filed, leave decisions being made, urgent motions, settlements, hearing times, and more.\n\niLit has collected these procedural records and saved it as a dataset. There is still more work to do to turn the raw data into useful intelligence, but in the future it should be able to answer questions like: How has the leave grant rate changed over time?"
+  },
+  {
+   "step": 15,
+   "id": "dm-live",
+   "section": "Coming Soon",
+   "kicker": "COMING SOON · 3 OF 5",
    "title": "Live reader (preview)",
    "large": true,
    "card": {
@@ -762,10 +803,10 @@
    "text": "Finally, the Live reader (called Live Analysis on the page). There are two important things to clarify before we continue.\n\n1. iLit today was built with the assistance of AI, but it does not run on it. The site works without relying on any external AI providers or third-party companies.\n\n2. iLit works by inputting plain text. What this means in practice is that **iLit will work not just on court decisions, but on any inputted text.**\n\nDemonstration only. Not to be used for work yet. Use public or made-up documents only. The document's text is read in your browser and not saved. Only the names of cited cases and statutes are sent to the site to look them up. It is not sent to any AI model or passed on to any other service (the connection is carried by Cloudflare). Results are experimental and unchecked."
   },
   {
-   "step": 15,
+   "step": 16,
    "id": "dm-live-drop",
    "section": "Coming Soon",
-   "kicker": "COMING SOON · 3 OF 5",
+   "kicker": "COMING SOON · 4 OF 5",
    "title": "A Word file, dropped in",
    "large": false,
    "card": {
@@ -800,13 +841,13 @@
    "skipVisible": true,
    "buttons": [],
    "note": "",
-   "text": "Let's demonstrate this. We will drop in a made up Word document: a fictional Memorandum of Argument from a refugee cessation judicial review, written for this demonstration. iLit reads it just like it has read the decisions in the library. The difference is, this happens live, in your browser, and the document is never saved by iLit. The first time, the page downloads about 15 MB of reading code from the site, so it can take a moment."
+   "text": "Let's demonstrate this. We will drop in a made up Word document: a fictional Memorandum of Argument from a refugee cessation judicial review, written for this demonstration. iLit reads it just like it has read the decisions in the library. The difference is, this happens live, in your browser, and the document is never saved by iLit."
   },
   {
-   "step": 16,
+   "step": 17,
    "id": "dm-live-run",
    "section": "Coming Soon",
-   "kicker": "COMING SOON · 4 OF 5",
+   "kicker": "COMING SOON · 5 OF 5",
    "title": "The memo, marked up",
    "large": false,
    "card": {
@@ -833,47 +874,6 @@
    "buttons": [],
    "note": "",
    "text": "iLit went through the memo line by line. The counts show the case citations and statute references it found. Each one is marked in the text, as in the reader, so it can be previewed, opened as a card and pinned. A citation to a case in the library, such as Vavilov, links to that decision. This draft is not saved, and is not added to the library in any way."
-  },
-  {
-   "step": 17,
-   "id": "dm-fc",
-   "section": "Coming Soon",
-   "kicker": "COMING SOON · 5 OF 5",
-   "title": "FC Activity (preview)",
-   "large": true,
-   "card": {
-    "x": 900,
-    "y": 80,
-    "anchor": "bottom"
-   },
-   "rings": [
-    {
-     "x": 26,
-     "y": 226,
-     "w": 1388,
-     "h": 668
-    }
-   ],
-   "final": "img/d_fc.webp",
-   "actions": [
-    {
-     "do": "move",
-     "x": 362,
-     "y": 202
-    },
-    {
-     "do": "press"
-    },
-    {
-     "do": "frame",
-     "src": "img/d_fc.webp"
-    }
-   ],
-   "cursorStays": false,
-   "skipVisible": true,
-   "buttons": [],
-   "note": "",
-   "text": "This tab sets iLit apart from any other available platform out there. Every other site is built upon published decisions. However, the vast majority of cases we work with never reach a final decision. This is a huge blind spot when we are trying to get an understanding of the litigation landscape.\n\niLit holds the Federal Court's activity record for immigration files: 316,940 records = record of ALL IMM cases ever filed. This can provide additional context and statistics that no other site can. The filters above change the charts below."
   },
   {
    "step": 18,

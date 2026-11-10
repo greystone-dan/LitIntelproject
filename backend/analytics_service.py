@@ -440,7 +440,7 @@ def fetch_outcomes_by_year(db: Session) -> list[dict[str, Any]]:
 def fetch_data_explorer_analytics(
 	db: Session,
 	*,
-	group_by: str = "judge",
+	group_by: str = "court",
 	split_by: str = "government_outcome",
 	limit: int = 50,
 ) -> dict[str, Any]:

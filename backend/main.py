@@ -114,7 +114,7 @@ async def reject_nul_in_query(request: Request, call_next):
 
 @app.middleware("http")
 async def hide_judge_profiles(request: Request, call_next):
-    """While ILIT_JUDGE_PROFILES is off, the judge profile pages and APIs, and per-judge statistics, answer 404."""
+    """While ILIT_JUDGE_PROFILES is off, the judge profile pages and APIs, and statistics grouped by judge, answer 404."""
     if not judge_profiles_enabled() and (
         is_hidden_judge_path(request.url.path) or is_judge_grouping_request(request.url.path, request.url.query)
     ):

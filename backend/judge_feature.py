@@ -39,7 +39,7 @@ def is_hidden_judge_path(path: str) -> bool:
 
 
 def is_judge_grouping_request(path: str, query_string: str) -> bool:
-    """True for a Data Explorer statistics request grouped or split by judge (grouping by judge is that route's default).
+    """True for a Data Explorer statistics request grouped or split by judge (the route's default grouping is court).
 
     Checked in the middleware, outside the tour cache, so a cached answer cannot reach a visitor either."""
     if path.rstrip("/") != "/analytics/explorer":
@@ -47,7 +47,7 @@ def is_judge_grouping_request(path: str, query_string: str) -> bool:
     from urllib.parse import parse_qs
 
     params = parse_qs(query_string or "", keep_blank_values=True)
-    fields = params.get("group_by", ["judge"]) + params.get("split_by", [])
+    fields = params.get("group_by", []) + params.get("split_by", [])
     return any(value.strip().lower() == "judge" for value in fields)
 
 

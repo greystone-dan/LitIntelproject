@@ -90,3 +90,31 @@ def test_home_coming_soon_is_the_new_preview_and_the_old_one_is_kept_under_devel
     assert '"target": "/roadmap/coming-soon"' in explorer or "/roadmap/coming-soon" in explorer
     assert "Coming soon (stored)" in explorer and "/roadmap/preview" in explorer
     assert client.get("/roadmap/preview").status_code == 200
+
+
+def test_demo_home_counts_only_federal_court_appeal_and_supreme_court():
+    """Daniel (2026-11-09): the demo site says about 55k decisions, not the whole library's 75k."""
+    page = (PAGES / "home_about_demo.html").read_text(encoding="utf-8")
+    assert "75,677" not in page and "1.53 million" not in page
+    assert "Immigration and Refugee Board" not in page
+    assert page.count('data-home="cases">54,709<') == 2 and 'data-home="citations">1.34 million<' in page
+    assert "set('cases',fmt(d.cases))" not in page and "big(d.citations)" not in page   # the whole-library totals are not used
+    assert "set('cases',fmt(total))" in page and "d.citations_three_courts" in page
+    about = (PAGES / "coming_soon_demo_about.html").read_text(encoding="utf-8")   # Coming Soon > About this demo
+    assert "75,677" not in about and "Immigration and Refugee Board" not in about and "Search 54,709 decisions" in about
+    tour = (Path(__file__).resolve().parents[1] / "site_assets" / "tour_window" / "tour_data_demo.json").read_text(encoding="utf-8")
+    assert "75,677" not in tour and "75k" not in tour
+
+
+def test_about_library_counts_citations_from_the_three_courts():
+    from unittest.mock import MagicMock
+
+    from backend.analytics_service import _fetch_about_library_impl
+
+    db = MagicMock()
+    db.execute.return_value.all.return_value = [("FC", 30, 2001, 2026)]
+    db.scalar.side_effect = [2, 1234]
+    result = _fetch_about_library_impl(db)
+    assert result["without_text"] == 2 and result["citations_three_courts"] == 1234
+    sql = str(db.scalar.call_args_list[1].args[0])
+    assert "JOIN cases" in sql and "cases.court IN" in sql

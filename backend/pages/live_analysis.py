@@ -17,7 +17,7 @@ PANEL_HTML = r'''<section id="liveAnalysisPanel" class="panel-card search-layout
 <div class="page-header"><div class="eyebrow">Workbench</div><h2>Live Analysis</h2><p>Bring a memo, factum or decision and read it the way the case reader shows a decision: its case citations and statute references marked in the text, with the cited paragraph, the Act's provision text and the library's cited-by counts in the margin.</p></div>
 <div class="la-privacy" role="note"><strong>Not stored, no AI.</strong> The document is read in memory for this request and discarded. It is never saved to the library and never sent to any model. Only the existing rule-based citation and statute checks run, against the library as it already is.</div>
 <div class="la-inputs">
-<label class="la-drop" id="laDrop"><input id="laFile" type="file" accept=".docx,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf"><strong id="laFileLabel">Choose a DOCX or text PDF</strong><span>or drop it here. Up to 10 MB. Scanned PDFs are not read.</span></label>
+<div class="la-dropRow"><label class="la-drop" id="laDrop"><input id="laFile" type="file" accept=".docx,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf"><strong id="laFileLabel">Choose a DOCX or text PDF</strong><span>or drop it here. Up to 10 MB. Scanned PDFs are not read.</span></label><div class="la-moa" id="laMoa" draggable="true" tabindex="0" role="button" aria-label="MOCK MOA: fictional sample memo. Drag it into the drop box, or press Enter to load it." title="Drag into the drop box (or click) to analyse the built-in fictional sample"><svg width="44" height="54" viewBox="0 0 44 54" aria-hidden="true"><path d="M4 2h26l10 10v40H4z" fill="#fff" stroke="currentColor" stroke-width="2"/><path d="M30 2v10h10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 22h24M10 30h24M10 38h16" stroke="currentColor" stroke-width="2"/></svg><strong>MOCK MOA</strong><span>fictional sample<br>drag into the box</span></div></div>
 <div class="la-or">or paste text</div>
 <label class="la-paste"><span class="la-sr">Pasted text</span><textarea id="laText" rows="7" placeholder="Paste the text of a memo or decision here. Blank lines separate paragraphs."></textarea></label>
 </div>
@@ -28,42 +28,45 @@ PANEL_HTML = r'''<section id="liveAnalysisPanel" class="panel-card search-layout
 '''
 
 STYLE = r'''<style>
-.live-analysis-panel .la-privacy{margin:14px 0;padding:11px 14px;border:1px solid var(--border);border-left:3px solid var(--blue,#2563eb);border-radius:4px;background:var(--surface-alt);font-size:13px;line-height:1.55}
+.live-analysis-panel .la-privacy{margin:14px 0;padding:11px 14px;border:1px solid var(--border);border-left:3px solid var(--blue,#2563eb);border-radius:4px;background:var(--surface-alt);font-size:14px;line-height:1.55}
 .la-inputs{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-width:820px}
+.la-dropRow{display:flex;gap:14px;align-items:stretch}.la-dropRow .la-drop{flex:1 1 auto;min-width:0}.la-moa{flex:0 0 130px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px;border:1.5px solid var(--border);border-radius:6px;background:var(--surface-alt);color:var(--blue,#2563eb);cursor:grab;text-align:center;user-select:none}.la-moa strong{font-size:14px;color:var(--text,inherit)}.la-moa span{font-size:12px;color:var(--muted)}.la-moa:focus{outline:2px solid var(--blue,#2563eb)}@media(max-width:560px){.la-dropRow{flex-direction:column}.la-moa{flex-basis:auto}}
 .la-drop{display:block;padding:22px 18px;border:1.5px dashed var(--border);border-radius:6px;background:var(--surface);text-align:center;cursor:pointer}
 .la-drop.is-drag,.la-drop:focus-within{border-color:var(--blue,#2563eb);background:var(--surface-alt)}
 .la-drop input{position:absolute;opacity:0;width:1px;height:1px}
-.la-drop strong{display:block;font-size:14px}.la-drop span{display:block;margin-top:4px;color:var(--muted);font-size:12px}
-.la-or{color:var(--muted);font-size:12px;text-align:center}
-.la-paste textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--border);border-radius:6px;font:13px/1.55 Georgia,"Times New Roman",serif;background:var(--surface);color:var(--text);resize:vertical}
+.la-drop strong{display:block;font-size:16px}.la-drop span{display:block;margin-top:4px;color:var(--muted);font-size:14px}
+.la-or{color:var(--muted);font-size:14px;text-align:center}
+.la-paste textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--border);border-radius:6px;font:15px/1.55 var(--sans,Arial,sans-serif);background:var(--surface);color:var(--text);resize:vertical}
 .la-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .la-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0}
-.la-go,.la-clear{padding:8px 16px;border-radius:5px;border:1px solid var(--border);font:600 13px "IBM Plex Sans",sans-serif;cursor:pointer;background:var(--surface);color:var(--text)}
+.la-go,.la-clear{padding:8px 16px;border-radius:5px;border:1px solid var(--border);font:600 14px var(--sans,Arial,sans-serif);cursor:pointer;background:var(--surface);color:var(--text)}
 .la-go{background:var(--blue,#2563eb);border-color:var(--blue,#2563eb);color:#fff}.la-go:disabled{opacity:.5;cursor:not-allowed}
-.la-status{color:var(--muted);font-size:12px}.la-error{margin:0 0 10px;padding:9px 12px;border:1px solid #e3b5b5;border-radius:4px;background:#fdf1f1;color:#8a1f1f;font-size:13px}
-.la-note{max-width:820px;color:var(--muted);font-size:12px;line-height:1.55}
+.la-status{color:var(--muted);font-size:14px}.la-error{margin:0 0 10px;padding:9px 12px;border:1px solid #e3b5b5;border-radius:4px;background:#fdf1f1;color:#8a1f1f;font-size:14px}
+.la-note{max-width:820px;color:var(--muted);font-size:13px;line-height:1.55}
 html.wb-embedded .topbar,html.wb-embedded #researchViews{display:none!important}
 html.wb-embedded .center-pane{padding-top:12px}
+/* inside an auto-sizing frame, 100vh is the frame's own height, so the reader grew the frame and the frame grew the reader, forever; a fixed pixel height set from the outer window breaks that loop */
+html.la-framed body.live-doc-open .inline-case-reader{height:var(--la-reader-h,640px)!important}
 body.live-doc-open #v6Kicker:not(:has(.v6-pill)){display:none}
 body.live-doc-open #v6Kicker .v6-court,body.live-doc-open #v6Kicker [data-v6-copy],body.live-doc-open #v6Card .v6-stat[data-v6-go="intel"]{display:none}
 .la-tools{padding:6px 14px 8px;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 0}
 body .reader-head>#laTools#laTools.la-tools{display:flex!important}
-.la-tools button{padding:6px 12px;border:1px solid var(--border);border-radius:5px;background:var(--surface);font:600 12px "IBM Plex Sans",sans-serif;cursor:pointer;color:var(--text)}
+.la-tools button{padding:6px 12px;border:1px solid var(--border);border-radius:5px;background:var(--surface);font:600 13px var(--sans,Arial,sans-serif);cursor:pointer;color:var(--text)}
 .la-tools button:hover{border-color:var(--teal,#176c68);color:var(--teal,#176c68)}
-.la-tools .la-msg{color:var(--muted);font-size:12px}
+.la-tools .la-msg{color:var(--muted);font-size:13px}
 .la-modal{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(32,37,34,.45)}
 .la-modal[hidden]{display:none}
 .la-dialog{display:flex;flex-direction:column;width:min(980px,100%);max-height:88vh;border:1px solid var(--border);border-radius:6px;background:var(--surface);box-shadow:0 20px 50px rgba(0,0,0,.25)}
 .la-dialog header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border)}
-.la-dialog h3{margin:0;font:600 19px "Newsreader",serif}
+.la-dialog h3{margin:0;font:600 19px var(--sans,Arial,sans-serif)}
 .la-dialog .la-scroll{overflow:auto;padding:0 16px 14px}
-.la-table{width:100%;min-width:560px;border-collapse:collapse;font-size:13px}
-.la-table th{position:sticky;top:0;padding:9px 8px;background:var(--surface);border-bottom:1px solid var(--border);text-align:left;color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.la-table{width:100%;min-width:560px;border-collapse:collapse;font-size:14px}
+.la-table th{position:sticky;top:0;padding:9px 8px;background:var(--surface);border-bottom:1px solid var(--border);text-align:left;color:var(--muted);font-size:12px;letter-spacing:.06em;text-transform:uppercase}
 .la-table td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top}
 .la-yes{color:#115450;font-weight:600}.la-no{color:var(--muted)}
 .la-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;border-top:1px solid var(--border)}
 body.live-doc-open [data-side-tab="about"],body.live-doc-open [data-side-tab="structure"],body.live-doc-open [data-mk-act="export"],body.live-doc-open #readerViewToggle,body.live-doc-open #readerCompareLink,body.live-doc-open #readerCopyCite,body.live-doc-open #readerFormatToggle,body.live-doc-open #readerPrintCitation{display:none!important}
-@media(max-width:700px){body.live-doc-open #decisionMeta,body.live-doc-open #decisionEyebrow{display:none}body.live-doc-open .v6-facts-strip{overflow-x:auto;max-width:100%}.la-tools{padding:6px 12px}.la-tools button{padding:5px 9px;font-size:11px}}
+@media(max-width:700px){body.live-doc-open #decisionMeta,body.live-doc-open #decisionEyebrow{display:none}body.live-doc-open .v6-facts-strip{overflow-x:auto;max-width:100%}.la-tools{padding:6px 12px}.la-tools button{padding:5px 9px;font-size:12px}}
 </style>
 '''
 
@@ -82,7 +85,10 @@ file.addEventListener('change',()=>choose(file.files[0]));
 text.addEventListener('input',()=>{if(text.value.trim()&&chosen){chosen=null;file.value='';$('laFileLabel').textContent='Choose a DOCX or text PDF'}refresh()});
 ['dragenter','dragover'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.add('is-drag')}));
 ['dragleave','drop'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove('is-drag')}));
-drop.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)choose(f)});
+drop.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files[0];if(f){choose(f);return}if(e.dataTransfer&&e.dataTransfer.types.includes('text/x-mock-moa'))loadMoa()});
+const moa=$('laMoa');
+async function loadMoa(){try{const r=await fetch('/site-tour/sample-memo.docx');if(!r.ok)throw 0;const b=await r.blob();choose(new File([b],'MOCK MOA (fictional sample).docx',{type:b.type||'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));analyze()}catch(e){showError('The sample could not be loaded.')}}
+if(moa){moa.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/x-mock-moa','1');e.dataTransfer.effectAllowed='copy'});moa.addEventListener('click',loadMoa);moa.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();loadMoa()}})}
 $('laClear').addEventListener('click',()=>{chosen=null;file.value='';text.value='';refresh();showError('');if(!$('caseReaderPanel').hidden)closeDecisionReader()});
 async function analyze(){
   showError('');go.disabled=true;status.textContent='Reading the document…';
@@ -157,6 +163,8 @@ function setTools(data){
   $('laAuthCsv').onclick=()=>downloadCsv(authorityRows(lastData),'authorities.csv');
 }
 function clearTools(){const bar=$('laTools');if(bar)bar.remove();lastData=null}
+function fitFramed(){try{if(window.self===window.top)return;document.documentElement.classList.add('la-framed');const r=$('caseReaderPanel').getBoundingClientRect(),top=r.top+window.scrollY;document.documentElement.style.setProperty('--la-reader-h',Math.max(480,Math.round(window.top.innerHeight-top-150))+'px')}catch(e){}}
+try{if(window.self!==window.top)window.top.addEventListener('resize',()=>{if(document.body.classList.contains('live-doc-open'))fitFramed()})}catch(e){}
 function tellWorkbench(on){try{if(window.self!==window.top)window.parent.postMessage({ilitLive:on?'open':'close'},location.origin)}catch(e){}}
 function open(data){
   setTools(data);
@@ -176,7 +184,7 @@ function open(data){
   panel.hidden=true;$('searchPanel').hidden=true;reader.hidden=false;
   setReaderMode('normalized');
   const toggle=$('readerMarkupToggle');if(toggle&&toggle.getAttribute('aria-pressed')==='true')toggle.click();
-  reader.scrollIntoView({block:'start'});
+  fitFramed();reader.scrollIntoView({block:'start'});
 }
 /* A library case opens in a new tab so the uploaded document (held only in this page) is not lost. */
 document.addEventListener('click',e=>{

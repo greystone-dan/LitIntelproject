@@ -152,8 +152,8 @@
     <div class="ha-r">
       <div class="ha-tag">More data.<br>Better insights.<br>Improved outcomes.</div>
       <hr>
-      <div class="ha-num" data-home="cases">75,677</div>
-      <span><b>decisions</b>, pulled from the Federal Court, Federal Court of Appeal, Supreme Court and the Immigration and Refugee Board</span>
+      <div class="ha-num" data-home="cases">54,709</div>
+      <span><b>decisions</b>, pulled from the Federal Court, Federal Court of Appeal and Supreme Court</span>
     </div>
   </section>
 
@@ -224,7 +224,7 @@
     <div class="ha-body ha-g2" style="margin-top:0;align-items:stretch">
       <div class="ha-chart">
         <p class="ha-eyebrow">What is in the library</p>
-        <h2 style="font-size:24px"><span data-home="cases">75,677</span> decisions in the library</h2>
+        <h2 style="font-size:24px"><span data-home="cases">54,709</span> decisions in the library</h2>
         <div class="ha-stackbar" id="homeCourtBar" role="img" aria-label="Share of decisions by court"><i class="ha-s1" style="width:65.8%"></i><i class="ha-s3" style="width:19.9%"></i><i class="ha-s4" style="width:14.3%"></i></div>
         <div class="ha-legend" id="homeCourtLegend">
           <div class="ha-lg"><i class="ha-s1"></i><span>Federal Court</span><span class="ha-v">35,999</span><span class="ha-p">66%</span></div>
@@ -233,7 +233,7 @@
         </div>
       </div>
       <div class="ha-body" style="margin-top:0;align-content:center">
-        <div class="ha-card ha-w"><h3 style="font:600 28px/1.1 var(--serif)" data-home="citations">1.53 million</h3><p>citations found in the library, most linked to the paragraph</p></div>
+        <div class="ha-card ha-w"><h3 style="font:600 28px/1.1 var(--serif)" data-home="citations">1.34 million</h3><p>citations found in these decisions, most linked to the paragraph</p></div>
         <div class="ha-card ha-w"><h3 style="font:600 28px/1.1 var(--serif)" data-home="fcFiles">316,940</h3><p>records = record of ALL IMM cases ever filed</p></div>
       </div>
     </div>
@@ -270,14 +270,15 @@ function courts(d){
   order.sort(function(a,b){return rows[b]-rows[a]});
   var top=order.slice(0,5),rest=order.slice(5).reduce(function(s,n){return s+rows[n]},0),total=order.reduce(function(s,n){return s+rows[n]},0);
   if(!total)return;
+  set('cases',fmt(total));
   if(rest>0){top.push('Other courts and tribunals');rows['Other courts and tribunals']=rest}
   var sw=swatch.concat(['ha-s2']);
   bar.innerHTML=top.map(function(n,i){return '<i class="'+sw[i]+'" style="width:'+(100*rows[n]/total)+'%"></i>'}).join('');
   leg.innerHTML=top.map(function(n,i){return '<div class="ha-lg"><i class="'+sw[i]+'"></i><span>'+esc(n)+'</span><span class="ha-v">'+fmt(rows[n])+'</span><span class="ha-p">'+Math.round(100*rows[n]/total)+'%</span></div>'}).join('');
 }
 var files=316940,fc=35999;
-fetch('/api/about/stats').then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return;if(d.cases)set('cases',fmt(d.cases));if(d.citations)set('citations',big(d.citations));if(d.fc_activity_cases){files=d.fc_activity_cases;set('fcFiles',fmt(files));bar(files,fc)}}).catch(function(){});
-fetch('/api/about/library').then(function(r){return r.ok?r.json():null}).then(function(d){if(!d||!d.courts)return;courts(d);var row=d.courts.filter(function(c){return c.court==='FC'})[0];if(row&&row.decisions){fc=row.decisions;set('fcDecisions',fmt(fc));bar(files,fc)}}).catch(function(){});
+fetch('/api/about/stats').then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return;if(d.fc_activity_cases){files=d.fc_activity_cases;set('fcFiles',fmt(files));bar(files,fc)}}).catch(function(){});
+fetch('/api/about/library').then(function(r){return r.ok?r.json():null}).then(function(d){if(!d||!d.courts)return;courts(d);if(d.citations_three_courts)set('citations',big(d.citations_three_courts));var row=d.courts.filter(function(c){return c.court==='FC'})[0];if(row&&row.decisions){fc=row.decisions;set('fcDecisions',fmt(fc));bar(files,fc)}}).catch(function(){});
 var see=document.getElementById('homeSeeComing');
 if(see)see.addEventListener('click',function(e){if(e.button||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();if(typeof activateResearchTab==='function')activateResearchTab('roadmap-overview')});
 })();

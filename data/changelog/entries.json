@@ -1584,7 +1584,7 @@
   "date": "2026-11-06",
   "theme": "navigation",
   "title": "The demo gets its own Take the tour",
-  "text": "Merged, not live yet: visitors on the demo view get a new 18-step tour over Home, Research, reading a decision and Coming Soon. The signed-in full view keeps the existing tour.",
+  "text": "Visitors on the demo view get a new 18-step tour over Home, Research, reading a decision and Coming Soon. The signed-in full view keeps the existing tour.",
   "refs": [
    "#704"
   ]
@@ -1593,9 +1593,54 @@
   "date": "2026-11-07",
   "theme": "navigation",
   "title": "Home and Coming Soon now show only the three courts, with a 1.5 million citation count",
-  "text": "Merged, not live yet: the public Home and Coming Soon pages stop showing per-court bars and chips for the tribunal records and show only FC, FCA and SCC, and the citation count reads 1.5 million. An unused web-crawler script was also put in the archive folder.",
+  "text": "The public Home and Coming Soon pages stop showing per-court bars and chips for the tribunal records and show only FC, FCA and SCC, and the citation count reads 1.5 million. An unused web-crawler script was also put in the archive folder.",
   "refs": [
    "#705"
+  ]
+ },
+ {
+  "date": "2026-11-09",
+  "theme": "navigation",
+  "title": "Demo tour wording updated; FC Activity now comes before the Live reader",
+  "text": "The demo's Take the tour uses the owner's own wording, and the FC Activity step now comes before the Live reader step.",
+  "refs": [
+   "#706"
+  ]
+ },
+ {
+  "date": "2026-11-09",
+  "theme": "reader",
+  "title": "Live reader: clearer 50 MB label, one font and larger text",
+  "text": "The Live reader's drop box now says documents can be up to 50 MB, and the reader uses one font with larger text.",
+  "refs": [
+   "#707"
+  ]
+ },
+ {
+  "date": "2026-11-09",
+  "theme": "library",
+  "title": "Demo Home now says about 55,000 decisions (FC, FCA and SCC)",
+  "text": "The demo Home page counts only the Federal Court, Federal Court of Appeal and Supreme Court decisions (about 55,000) instead of the larger library total.",
+  "refs": [
+   "#708"
+  ]
+ },
+ {
+  "date": "2026-11-09",
+  "theme": "reader",
+  "title": "Live reader: a draggable MOCK MOA sample icon",
+  "text": "Beside the Live reader's drop box there is now a small draggable MOCK MOA icon, a made-up sample document you can drop in to try the reader without uploading your own file.",
+  "refs": [
+   "#709"
+  ]
+ },
+ {
+  "date": "2026-11-09",
+  "theme": "reader",
+  "title": "Live reader no longer keeps growing taller inside Coming Soon",
+  "text": "Merged, not live yet: inside the Coming Soon tab, the Live reader page no longer stretches longer and longer after a document is opened.",
+  "refs": [
+   "#711"
   ]
  }
 ]

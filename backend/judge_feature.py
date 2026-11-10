@@ -38,6 +38,19 @@ def is_hidden_judge_path(path: str) -> bool:
     return bool(_HIDDEN_PATH.match(path))
 
 
+def is_judge_grouping_request(path: str, query_string: str) -> bool:
+    """True for a Data Explorer statistics request grouped or split by judge (grouping by judge is that route's default).
+
+    Checked in the middleware, outside the tour cache, so a cached answer cannot reach a visitor either."""
+    if path.rstrip("/") != "/analytics/explorer":
+        return False
+    from urllib.parse import parse_qs
+
+    params = parse_qs(query_string or "", keep_blank_values=True)
+    fields = params.get("group_by", ["judge"]) + params.get("split_by", [])
+    return any(value.strip().lower() == "judge" for value in fields)
+
+
 _PAGE_HEAD = """<style id="judgeFeatureOff">
 [data-tab="judge-profile"],[data-tab="judge-outcomes"],#judgeProfilePanel,[data-v6-isub="judge"],#fcxJudges,.fcx-card:has(#fcxJudges),.v6-open-judge{display:none!important}
 [data-v6-go="judge"],[data-v6-judge]{pointer-events:none!important;cursor:text!important;color:inherit!important;text-decoration:none!important}

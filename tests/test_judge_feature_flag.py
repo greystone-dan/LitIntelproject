@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from backend.judge_feature import hide_judge_profiles_in_page, is_hidden_judge_path
+from backend.judge_feature import hide_judge_profiles_in_page, is_hidden_judge_path, is_judge_grouping_request
 from backend.main import app
 from backend.site_tour import tour_steps
 
@@ -60,3 +60,13 @@ def test_recorded_tour_drops_judge_steps_and_renumbers(monkeypatch):
     assert "Judge Profiles" not in json.dumps(out["moments"][13]["text"])
     monkeypatch.setenv("ILIT_JUDGE_PROFILES", "1")
     assert filter_window_data(data) is data
+
+
+def test_judge_grouping_request_is_recognised():
+    assert is_judge_grouping_request("/analytics/explorer", "")                      # the route's default is judge
+    assert is_judge_grouping_request("/analytics/explorer", "limit=2")
+    assert is_judge_grouping_request("/analytics/explorer", "group_by=court&split_by=judge")
+    assert is_judge_grouping_request("/analytics/explorer/", "group_by=court&group_by=Judge")
+    assert not is_judge_grouping_request("/analytics/explorer", "group_by=court")
+    assert not is_judge_grouping_request("/analytics/explorer", "group_by=court&split_by=decision_year")
+    assert not is_judge_grouping_request("/analytics/search/cases", "judge=Smith")

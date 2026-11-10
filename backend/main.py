@@ -18,7 +18,7 @@ from .audit import RequestAuditMiddleware
 from .database import init_db
 from .db_limits import register_timeout_handlers
 from .degraded_mode import register_degraded_mode
-from .judge_feature import is_hidden_judge_path, judge_profiles_enabled
+from .judge_feature import is_hidden_judge_path, is_judge_grouping_request, judge_profiles_enabled
 from .dev_login import router as dev_login_router
 from .pin_login import router as pin_login_router
 from .site_view import SiteViewMiddleware
@@ -114,8 +114,10 @@ async def reject_nul_in_query(request: Request, call_next):
 
 @app.middleware("http")
 async def hide_judge_profiles(request: Request, call_next):
-    """While ILIT_JUDGE_PROFILES is off, the judge profile pages and APIs answer 404."""
-    if not judge_profiles_enabled() and is_hidden_judge_path(request.url.path):
+    """While ILIT_JUDGE_PROFILES is off, the judge profile pages and APIs, and statistics grouped by judge, answer 404."""
+    if not judge_profiles_enabled() and (
+        is_hidden_judge_path(request.url.path) or is_judge_grouping_request(request.url.path, request.url.query)
+    ):
         return JSONResponse({"detail": "Not Found"}, status_code=404)
     return await call_next(request)
 

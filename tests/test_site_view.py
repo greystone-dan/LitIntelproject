@@ -26,6 +26,8 @@ CLOSED_GET = [
     "/api/fc-activity/judges", "/api/fc-activity/counsel", "/api/fc-activity/flow", "/api/fc-activity/case?imm=IMM-1-20", "/api/fc-history", "/fc-history",
     "/api/fc-activity/dashboard?judge=Smith", "/api/fc-activity/dashboard?counsel=Jones", "/api/fc-activity/motions?judge=x",
     "/api/judge-profiles", "/judges", "/saved-searches-ui", "/api/citation-intelligence/35874/judges",
+    "/analytics/explorer?group_by=judge", "/analytics/explorer?split_by=judge&limit=2", "/analytics/explorer?group_by=court&split_by=judge",
+    "/analytics/explorer/?group_by=court&group_by=judge",
 ]
 CLOSED_POST = [
     "/live-analysis/analyze", "/live-analysis/resolve", "/live-analysis/issue-matches", "/memo-citation-check", "/ingest", "/ingest/merge",

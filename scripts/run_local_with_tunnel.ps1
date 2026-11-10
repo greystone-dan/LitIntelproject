@@ -39,7 +39,7 @@ try {
 
         Write-Host "Starting local API on http://${LocalHost}:${LocalPort} ..."
         $apiProcess = Start-Process -FilePath $pythonExe `
-            -ArgumentList "-m", "uvicorn", "backend.main:app", "--host", $LocalHost, "--port", $LocalPort `
+            -ArgumentList "-m", "uvicorn", "backend.main:app", "--host", $LocalHost, "--port", $LocalPort, "--no-access-log" `
             -WorkingDirectory $repoRoot `
             -PassThru
 

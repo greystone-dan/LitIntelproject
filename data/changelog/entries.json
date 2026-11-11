@@ -1444,5 +1444,212 @@
   "refs": [
    "#628"
   ]
+ },
+ {
+  "date": "2026-10-27",
+  "theme": "navigation",
+  "title": "Tour window card stays in one place",
+  "text": "In the recorded tour window, the comment card now sits in the same spot for the judge, judge-charts and workbench steps instead of jumping around. Live.",
+  "refs": [
+   "#677"
+  ]
+ },
+ {
+  "date": "2026-10-28",
+  "theme": "navigation",
+  "title": "Judge profiles hidden for now",
+  "text": "Judge profile pages, the judge steps in the recorded tour and the Citation Intelligence judges card are switched off by default until the judge data is cleaned up. The feature stays in the code and can be turned back on. Live.",
+  "refs": [
+   "#678"
+  ]
+ },
+ {
+  "date": "2026-11-03",
+  "theme": "navigation",
+  "title": "Demo view for visitors",
+  "text": "A simpler demo view of the site for visitors, which hides the unfinished tools. It is switched off by default and only shows when the demo setting is turned on.",
+  "refs": [
+   "#681"
+  ]
+ },
+ {
+  "date": "2026-11-03",
+  "theme": "security",
+  "title": "Owner sign-in to see the full site",
+  "text": "A /dev sign-in that checks the owner's Cloudflare Access login and then unlocks the full view of the site, while everyone else sees the demo view. Off unless the demo setting is on.",
+  "refs": [
+   "#682"
+  ]
+ },
+ {
+  "date": "2026-11-04",
+  "theme": "security",
+  "title": "Sign in to the full site with a PIN",
+  "text": "A \"Dev\" link on the demo lets the owner sign in with a PIN to see the full site, with a bar and Sign out button while signed in. Live.",
+  "refs": [
+   "#685",
+   "#686"
+  ]
+ },
+ {
+  "date": "2026-11-04",
+  "theme": "navigation",
+  "title": "Demo view: Research, Coming Soon and Live Analysis tabs",
+  "text": "The demo now has a Research tab, a Coming Soon tab (Roadmap, Live reader preview, FC Activity preview, Future concepts) and a Live Analysis tab with a \"not for work yet\" banner. Experimental tools and the Intelligence/Statistics, Development and Workbench controls are hidden, and links to closed pages are greyed out. Live.",
+  "refs": [
+   "#687",
+   "#688",
+   "#689",
+   "#691"
+  ]
+ },
+ {
+  "date": "2026-11-04",
+  "theme": "navigation",
+  "title": "Future concepts as a sidebar",
+  "text": "On the Coming Soon tab, Future concepts shows as a sidebar of features, and the demos move off the Roadmap page. Live.",
+  "refs": [
+   "#693"
+  ]
+ },
+ {
+  "date": "2026-11-04",
+  "theme": "library",
+  "title": "Uploads up to 50 MB, and draft text kept out of errors",
+  "text": "Documents up to 50 MB can be uploaded, read without slowing the rest of the site. Draft text is also kept out of database error messages, and the health page no longer calls an outside AI service. Live.",
+  "refs": [
+   "#679",
+   "#680"
+  ]
+ },
+ {
+  "date": "2026-11-04",
+  "theme": "security",
+  "title": "Live Analysis runs in your browser",
+  "text": "With its switch turned on, the Live reader reads your document inside your own browser, using the site's own citation code, so only short citation strings go to the site. Documents over 500,000 characters get a clear stop message, and a \"where your document goes\" diagram explains the path. Off by default; lookups limited to FC, FCA and SCC. Live.",
+  "refs": [
+   "#690",
+   "#694",
+   "#695",
+   "#696",
+   "#698"
+  ]
+ },
+ {
+  "date": "2026-11-04",
+  "theme": "performance",
+  "title": "Faster citation finder on long documents",
+  "text": "The citation finder is much faster on long documents, with the same results. Live.",
+  "refs": [
+   "#697"
+  ]
+ },
+ {
+  "date": "2026-11-05",
+  "theme": "navigation",
+  "title": "Shorter demo Home and a one-screen \"About this demo\"",
+  "text": "The demo Home is shorter, and the Coming Soon Roadmap tab is now a single \"About this demo\" screen: what it is, what works today, and what comes next. Live.",
+  "refs": [
+   "#700"
+  ]
+ },
+ {
+  "date": "2026-11-05",
+  "theme": "reader",
+  "title": "Live reader and FC Activity notices match the design",
+  "text": "On the demo view, the Live reader and FC Activity previews now show the notices from the approved design. Live.",
+  "refs": [
+   "#701"
+  ]
+ },
+ {
+  "date": "2026-11-05",
+  "theme": "security",
+  "title": "Safety fixes from the code review",
+  "text": "Closes a way to read files outside the font folder, stops one badly typed search from looping forever, and makes two maintenance scripts refuse to run on the whole library unless told to. Live.",
+  "refs": [
+   "#702"
+  ]
+ },
+ {
+  "date": "2026-11-06",
+  "theme": "reader",
+  "title": "Live reader works again for every visitor",
+  "text": "The in-browser Live reader had stopped working for visitors because of a file-path problem on the site's Windows computer; that is fixed. On the demo, the button for full citation intelligence is now greyed out. Live.",
+  "refs": [
+   "#703"
+  ]
+ },
+ {
+  "date": "2026-11-06",
+  "theme": "navigation",
+  "title": "The demo gets its own Take the tour",
+  "text": "Visitors on the demo view get a new 18-step tour over Home, Research, reading a decision and Coming Soon. The signed-in full view keeps the existing tour.",
+  "refs": [
+   "#704"
+  ]
+ },
+ {
+  "date": "2026-11-07",
+  "theme": "navigation",
+  "title": "Home and Coming Soon now show only the three courts, with a 1.5 million citation count",
+  "text": "The public Home and Coming Soon pages stop showing per-court bars and chips for the tribunal records and show only FC, FCA and SCC, and the citation count reads 1.5 million. An unused web-crawler script was also put in the archive folder.",
+  "refs": [
+   "#705"
+  ]
+ },
+ {
+  "date": "2026-11-09",
+  "theme": "navigation",
+  "title": "Demo tour wording updated; FC Activity now comes before the Live reader",
+  "text": "The demo's Take the tour uses the owner's own wording, and the FC Activity step now comes before the Live reader step.",
+  "refs": [
+   "#706"
+  ]
+ },
+ {
+  "date": "2026-11-09",
+  "theme": "reader",
+  "title": "Live reader: clearer 50 MB label, one font and larger text",
+  "text": "The Live reader's drop box now says documents can be up to 50 MB, and the reader uses one font with larger text.",
+  "refs": [
+   "#707"
+  ]
+ },
+ {
+  "date": "2026-11-09",
+  "theme": "library",
+  "title": "Demo Home now says about 55,000 decisions (FC, FCA and SCC)",
+  "text": "The demo Home page counts only the Federal Court, Federal Court of Appeal and Supreme Court decisions (about 55,000) instead of the larger library total.",
+  "refs": [
+   "#708"
+  ]
+ },
+ {
+  "date": "2026-11-09",
+  "theme": "reader",
+  "title": "Live reader: a draggable MOCK MOA sample icon",
+  "text": "Beside the Live reader's drop box there is now a small draggable MOCK MOA icon, a made-up sample document you can drop in to try the reader without uploading your own file.",
+  "refs": [
+   "#709"
+  ]
+ },
+ {
+  "date": "2026-11-09",
+  "theme": "reader",
+  "title": "Live reader no longer keeps growing taller inside Coming Soon",
+  "text": "Inside the Coming Soon tab, the Live reader page no longer stretches longer and longer after a document is opened. Live since 2026-11-10.",
+  "refs": [
+   "#711"
+  ]
+ },
+ {
+  "date": "2026-11-10",
+  "theme": "security",
+  "title": "Per-judge statistics closed to visitors",
+  "text": "Merged 2026-11-10, not live yet: visitors to the public site can no longer open the statistics grouped by judge, and the site no longer writes a log line for every request.",
+  "refs": [
+   "#712"
+  ]
  }
 ]

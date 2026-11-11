@@ -1572,6 +1572,204 @@
    "title": "Wording: Whose position is Experimental, not live",
    "merged_at": "2026-10-23T11:58:30Z",
    "author": "greystone-dan"
+  },
+  {
+   "number": 677,
+   "title": "Tour window: keep the card in one place for steps 20-23 and the workbench",
+   "merged_at": "2026-10-27T13:34:09Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 678,
+   "title": "Hide the judge profile feature behind ILIT_JUDGE_PROFILES (default hidden)",
+   "merged_at": "2026-10-28T16:23:36Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 681,
+   "title": "Add demo view and signed full-view cookie behind ILIT_DEMO_VIEW (login is a separate PR)",
+   "merged_at": "2026-11-03T22:11:14Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 682,
+   "title": "Add /dev login: check the Cloudflare Access token and issue the full-view cookie (PR 2 of 2)",
+   "merged_at": "2026-11-03T22:29:53Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 698,
+   "title": "In-browser reader routes: 404 (not 422) for a bare POST while off",
+   "merged_at": "2026-11-04T19:16:01Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 696,
+   "title": "Demo: Live reader becomes the in-browser version when switched on",
+   "merged_at": "2026-11-04T18:39:55Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 697,
+   "title": "Speed up the citation finder on long documents; browser Live Analysis cross-browser notes",
+   "merged_at": "2026-11-04T18:31:17Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 695,
+   "title": "In-browser Live Analysis: 500,000-character stop and diagram guard",
+   "merged_at": "2026-11-04T18:22:36Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 690,
+   "title": "In-browser Live Analysis: the standard reader view built in the browser by the server's own code (off by default)",
+   "merged_at": "2026-11-04T18:06:06Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 694,
+   "title": "Live reader demo: show where the document goes",
+   "merged_at": "2026-11-04T18:05:46Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 679,
+   "title": "Raise upload limit to 50 MB and parse uploads off the main loop",
+   "merged_at": "2026-11-04T17:56:12Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 693,
+   "title": "Demo view: Future concepts as a sidebar of features; demos move off the Roadmap",
+   "merged_at": "2026-11-04T17:52:45Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 680,
+   "title": "Keep draft text out of DB errors and stop the health page calling OpenAI",
+   "merged_at": "2026-11-04T17:49:14Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 692,
+   "title": "Demo view: close /api/fc-activity/flow (slow, unused)",
+   "merged_at": "2026-11-04T16:48:33Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 691,
+   "title": "Demo view: Coming Soon tab (Roadmap, Live reader, FC Activity, Future concepts)",
+   "merged_at": "2026-11-04T16:38:17Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 689,
+   "title": "Demo view: grey out links to pages the demo closes",
+   "merged_at": "2026-11-04T15:33:44Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 688,
+   "title": "Demo view: Live Analysis as the third demo tab, with a \"not for work yet\" banner",
+   "merged_at": "2026-11-04T15:28:28Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 687,
+   "title": "Demo view: hide Experimental, Intelligence/Statistics, Development and Workbench controls",
+   "merged_at": "2026-11-04T15:03:50Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 686,
+   "title": "DEV VIEW bar with Sign out (behind ILIT_DEMO_VIEW)",
+   "merged_at": "2026-11-04T14:02:17Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 685,
+   "title": "Add on-site PIN sign-in for the full view, with a Dev link on the demo",
+   "merged_at": "2026-11-04T13:08:08Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 684,
+   "title": "Add parity test guarding the full site during demo work",
+   "merged_at": "2026-11-04T12:49:33Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 700,
+   "title": "Demo view: shorter Home and one-screen \"About this demo\" page",
+   "merged_at": "2026-11-05T17:58:03Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 701,
+   "title": "Demo view: Live reader and FC Activity notices match the approved mock-up",
+   "merged_at": "2026-11-05T19:23:41Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 702,
+   "title": "Fix the three Critical/High code-review findings: font walk-out, endless search loop, risky scripts",
+   "merged_at": "2026-11-05T19:40:10Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 703,
+   "title": "Fix Live reader on Windows, grey out full citation intelligence in the demo",
+   "merged_at": "2026-11-06T16:16:24Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 704,
+   "title": "Demo view gets its own Take the tour (18 steps over Home, Research, Coming Soon)",
+   "merged_at": "2026-11-06T16:30:11Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 705,
+   "title": "Archive CanLII crawler, hide RAD/RPD in public views, say 1.5 million citations",
+   "merged_at": "2026-11-07T23:39:13Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 706,
+   "title": "Demo tour: Daniel's wording edits, FC Activity before Live reader",
+   "merged_at": "2026-11-09T12:55:44Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 707,
+   "title": "Live reader: 50 MB drop box label, one font, larger text",
+   "merged_at": "2026-11-09T14:00:53Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 708,
+   "title": "Demo Home: show about 55k decisions (FC, FCA, SCC), not 75k",
+   "merged_at": "2026-11-09T16:42:01Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 709,
+   "title": "Live Analysis: draggable MOCK MOA icon",
+   "merged_at": "2026-11-09T18:05:31Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 711,
+   "title": "Live reader: stop the page growing forever inside Coming Soon",
+   "merged_at": "2026-11-09T19:36:40Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 712,
+   "title": "Close per-judge statistics to visitors; stop the per-request log",
+   "merged_at": "2026-11-10T19:22:58Z",
+   "author": "greystone-dan"
   }
  ],
  "commits": [

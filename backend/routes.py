@@ -1956,7 +1956,7 @@ def discussion_units_sandbox_activity(case_id: int, db: Session = Depends(get_db
 
 @router.get("/analytics/explorer", response_model=dict[str, Any])
 def get_data_explorer(
-	group_by: str = "judge",
+	group_by: str = "court",
 	split_by: str = "government_outcome",
 	limit: int = 50,
 	db: Session = Depends(get_db),

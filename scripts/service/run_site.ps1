@@ -46,8 +46,9 @@ Set-Location $repoRoot
 while ($true) {
     Stop-Stale
     Write-Log "Starting app on port $LocalPort and tunnel"
+    # --no-access-log: the per-request log would write every address, search words included, into logs\ (a OneDrive folder).
     $app = Start-Process -FilePath $pythonExe -WindowStyle Hidden -PassThru -WorkingDirectory $repoRoot `
-        -ArgumentList "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", $LocalPort `
+        -ArgumentList "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", $LocalPort, "--no-access-log" `
         -RedirectStandardOutput (Join-Path $logDir "app.out.log") -RedirectStandardError (Join-Path $logDir "app.err.log")
     $tunnel = Start-Process -FilePath $cloudflared -WindowStyle Hidden -PassThru -WorkingDirectory $repoRoot `
         -ArgumentList "tunnel", "--config", "`"$configFull`"", "run" `

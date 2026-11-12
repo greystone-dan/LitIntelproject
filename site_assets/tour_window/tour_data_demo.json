@@ -20,14 +20,14 @@
   "intro": {
    "frame": "img/d_home.webp",
    "button": {
-    "x": 99,
-    "y": 590,
+    "x": 81,
+    "y": 490,
     "w": 195,
     "h": 55
    }
   },
-  "recorded": "Recorded from the demo site on 6 November 2026.",
-  "version": "20261109a"
+  "recorded": "Recorded from the demo site on 6 and 12 November 2026.",
+  "version": "20261112a"
  },
  "moments": [
   {
@@ -44,9 +44,9 @@
    },
    "rings": [
     {
-     "x": 51,
-     "y": 192,
-     "w": 1338,
+     "x": 33,
+     "y": 91,
+     "w": 1374,
      "h": 620
     }
    ],
@@ -694,7 +694,7 @@
    "rings": [
     {
      "x": 30,
-     "y": 180,
+     "y": 97,
      "w": 1380,
      "h": 45
     }
@@ -735,17 +735,17 @@
    "rings": [
     {
      "x": 26,
-     "y": 226,
+     "y": 142,
      "w": 1388,
-     "h": 668
+     "h": 752
     }
    ],
    "final": "img/d_fc.webp",
    "actions": [
     {
      "do": "move",
-     "x": 362,
-     "y": 202
+     "x": 453,
+     "y": 119
     },
     {
      "do": "press"
@@ -775,18 +775,18 @@
    },
    "rings": [
     {
-     "x": 47,
-     "y": 246,
-     "w": 1346,
-     "h": 648
+     "x": 26,
+     "y": 142,
+     "w": 1388,
+     "h": 752
     }
    ],
    "final": "img/d_live.webp",
    "actions": [
     {
      "do": "move",
-     "x": 205,
-     "y": 202
+     "x": 279,
+     "y": 119
     },
     {
      "do": "press"
@@ -800,7 +800,7 @@
    "skipVisible": true,
    "buttons": [],
    "note": "",
-   "text": "Finally, the Live reader (called Live Analysis on the page). There are two important things to clarify before we continue.\n\n1. iLit today was built with the assistance of AI, but it does not run on it. The site works without relying on any external AI providers or third-party companies.\n\n2. iLit works by inputting plain text. What this means in practice is that **iLit will work not just on court decisions, but on any inputted text.**\n\nDemonstration only. Not to be used for work yet. Use public or made-up documents only. The document's text is read in your browser and not saved. Only the names of cited cases and statutes are sent to the site to look them up. It is not sent to any AI model or passed on to any other service (the connection is carried by Cloudflare). Results are experimental and unchecked."
+   "text": "Finally, the Live reader. There are two important things to clarify before we continue.\n\n1. iLit today was built with the assistance of AI, but it does not run on it. The site works without relying on any external AI providers or third-party companies.\n\n2. iLit works by inputting plain text. What this means in practice is that **iLit will work not just on court decisions, but on any inputted text.**\n\nDemonstration only. Not to be used for work yet. Use public or made-up documents only. The document's text is read in your browser and not saved. Only the names of cited cases and statutes are sent to the site to look them up. It is not sent to any AI model or passed on to any other service (the connection is carried by Cloudflare). Results are experimental and unchecked."
   },
   {
    "step": 16,
@@ -816,18 +816,18 @@
    },
    "rings": [
     {
-     "x": 91,
-     "y": 590,
-     "w": 832,
-     "h": 101
+     "x": 75,
+     "y": 333,
+     "w": 658,
+     "h": 153
     }
    ],
    "final": "img/d_live_file.webp",
    "actions": [
     {
      "do": "move",
-     "x": 507,
-     "y": 636
+     "x": 404,
+     "y": 409
     },
     {
      "do": "press"
@@ -856,10 +856,10 @@
    },
    "rings": [
     {
-     "x": 520,
-     "y": 191,
-     "w": 840,
-     "h": 703
+     "x": 505,
+     "y": 302,
+     "w": 870,
+     "h": 543
     }
    ],
    "final": "img/d_live_done.webp",
@@ -889,8 +889,8 @@
    },
    "rings": [
     {
-     "x": 93,
-     "y": 584,
+     "x": 75,
+     "y": 484,
      "w": 425,
      "h": 67
     }
@@ -919,7 +919,7 @@
     }
    ],
    "note": "",
-   "text": "iLit searches and reads Federal Court, Federal Court of Appeal and Supreme Court decisions, and shows how they cite each other. Two previews show the Federal Court's record of every immigration file and a citation check for your own documents that does not save them. About this demo explains what comes next. Or spend more time using the site."
+   "text": "iLit searches and reads Federal Court, Federal Court of Appeal and Supreme Court decisions, and shows how they cite each other. Two previews show the Federal Court's record of every immigration file and a citation check for your own documents that does not save them. Where iLit is going explains what comes next. Or spend more time using the site."
   }
  ]
 }

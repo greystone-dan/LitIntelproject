@@ -1,83 +1,74 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>About this demo</title>
+<title>Where iLit is going</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
 <style>
-:root{--bg:#f1efe8;--surface:#fffef9;--alt:#f8f6ef;--line:#d8d5ca;--ink:#202522;--muted:#5f6863;--rust:#a4412b;--rust-soft:#f7e8e3;--teal:#176c68;--teal-soft:#edf5f3;--serif:"Newsreader",Georgia,"Times New Roman",serif;--sans:"IBM Plex Sans","Segoe UI",system-ui,Arial,sans-serif}
+:root{--surface:#fffef9;--alt:#f8f6ef;--line:#d8d5ca;--rule:#e6e3d9;--ink:#202522;--rust:#a4412b;--rust-soft:#f7e8e3;--teal:#176c68;--teal-soft:#edf5f3;--serif:"Newsreader",Georgia,"Times New Roman",serif;--sans:"IBM Plex Sans","Segoe UI",system-ui,Arial,sans-serif}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 var(--sans);padding:20px 18px 40px}
-.wrap{max-width:1180px;margin:0 auto;display:grid;gap:18px}
-.eyebrow{margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--rust)}
-h1{margin:0 0 12px;font:600 40px/1.12 var(--serif)}
-h2{margin:0 0 12px;font:600 26px/1.2 var(--serif)}
-p{margin:0 0 12px}
-.hero{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
-.hero .l{padding:36px 40px}
-.hero .l p{font-size:17px;max-width:56ch}
-.hero .r{padding:32px 36px;background:var(--rust-soft);border-left:1px solid var(--line)}
-.hero .r h3{margin:0 0 14px;font:600 22px/1.2 var(--serif)}
-.hero .r p{font-size:14.5px;margin:0 0 10px}
-.sec{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:26px 30px}
-.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.card{border:1px solid var(--line);border-left:4px solid var(--rust);border-radius:6px;background:var(--alt);padding:16px 18px}
-.card b{display:block;margin-bottom:6px;font:700 11px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-.card p{margin:0;font-size:14.5px}
-.steps{display:grid;grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr) 26px minmax(0,1fr);align-items:stretch}
-.step{border:1px solid var(--line);border-radius:6px;background:var(--alt);padding:16px 18px}
-.step b{display:block;font:600 17px var(--sans);margin-bottom:6px}
-.step span{font-size:14px;color:var(--muted)}
-.arrow{display:grid;place-items:center;font-size:20px;color:var(--muted)}
-.fine{margin:14px 0 0;font-size:13px;color:var(--muted)}
-.cta{display:flex;justify-content:space-between;align-items:center;gap:24px;background:var(--rust-soft);border:1px solid var(--line);border-radius:8px;padding:22px 30px}
-.cta h2{margin:0 0 4px;font-size:24px}.cta p{margin:0;color:var(--muted)}
-.btn{display:inline-block;flex:none;padding:14px 26px;border-radius:8px;background:var(--rust);color:#fff;font:700 16px var(--sans);text-decoration:none}
-.btn:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
-@media (max-width:900px){.hero,.three,.steps{grid-template-columns:minmax(0,1fr)}.arrow{display:none}.step{margin-bottom:8px}.cta{flex-direction:column;align-items:flex-start}.hero .l,.hero .r,.sec{padding:22px 18px}h1{font-size:32px}}
+body{margin:0;background:var(--surface);color:var(--ink);font:18px/1.55 var(--sans)}
+h1{margin:0;font:600 52px/1.08 var(--serif)}
+h2{margin:0;font:600 30px/1.2 var(--serif)}
+p{margin:0}
+.hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);border-bottom:1px solid var(--line)}
+.hero .l{padding:56px 48px;display:flex;flex-direction:column;justify-content:center;gap:18px}
+.hero .r{padding:40px 48px;background:var(--alt);border-left:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;gap:12px}
+.sec{padding:48px;border-bottom:1px solid var(--line)}
+.lead{margin-top:10px}
+.row{margin-top:28px;display:grid;gap:24px}
+.row.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.row.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.step{display:flex;flex-direction:column;gap:14px}
+.t{display:flex;align-items:center;gap:12px;font-weight:700}
+.n{flex:none;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--surface);display:grid;place-items:center;font-size:15px}
+.box{flex:1;display:flex;flex-direction:column;gap:12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:22px 24px;font-size:16px}
+.box.now{border:2px solid var(--teal);background:var(--teal-soft)}
+.box b.here{color:var(--teal)}
+.box a{margin-top:auto;font-weight:700;color:var(--rust);text-decoration:none}
+.cta{display:flex;justify-content:space-between;align-items:center;gap:32px;padding:48px;background:var(--rust-soft)}
+.btn{display:inline-block;flex:none;padding:16px 32px;border-radius:8px;background:var(--rust);color:#fff;font:700 18px var(--sans);text-decoration:none}
+a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+@media (max-width:900px){.hero,.row.c3,.row.c4{grid-template-columns:minmax(0,1fr)}.cta{flex-direction:column;align-items:flex-start}.hero .l,.hero .r,.sec,.cta{padding:32px 20px}h1{font-size:34px}}
 </style></head><body>
-<div class="wrap">
 
 <section class="hero" id="demoHero">
   <div class="l">
-    <p class="eyebrow">Coming Soon</p>
-    <h1>This is a demonstration</h1>
-    <p>You are looking at a working demonstration of iLit. It shows the idea: one library of Canadian immigration decisions that you can search, read, and follow from one case to the next. It is not ready to be used for real work.</p>
-    <p style="color:var(--muted)">Everything on the site runs, and every figure on it comes from real decisions. What is still to come is the checking and the finishing, described below.</p>
+    <h1>Where iLit is going</h1>
+    <p>What you are using today is a demonstration. It shows the idea: one library of Canadian immigration decisions that you can search, read, and follow from one case to the next. It is not ready to be used for real work.</p>
   </div>
   <div class="r">
-    <h3>What this demo is</h3>
-    <p><b>A proof of concept.</b> Built by one person, run on a personal computer, from public information only.</p>
-    <p><b>Not official.</b> Not affiliated with the Government of Canada.</p>
-    <p><b>Not legal advice.</b> It does not advise and does not predict results.</p>
-    <p><b>No AI in use.</b> Nothing you type is sent to an AI. Searching reads what is already stored.</p>
+    <h2>Good to know</h2>
+    <p><b>A proof of concept.</b> Built by one person, from public information.</p>
+    <p><b>Not official.</b> It is not a Government of Canada site, and the CBSA has not endorsed it.</p>
+    <p><b>A research aid.</b> It does not give legal advice or predict results.</p>
+    <p><b>It can be wrong.</b> Check the original decision.</p>
+    <p><b>No AI when you search.</b> Nothing you type is sent to an AI.</p>
   </div>
 </section>
 
 <section class="sec" id="demoWorks">
-  <p class="eyebrow">What you can try today</p>
-  <h2>Three things work now</h2>
-  <div class="three">
-    <div class="card"><b>Search</b><p>Search 54,709 decisions from the Federal Court, Federal Court of Appeal and Supreme Court. Filter by court, year, outcome and topic.</p></div>
-    <div class="card"><b>Read</b><p>Open any decision. Every case and statute it cites is a link, and every later decision that cites it is listed, with how that case ended.</p></div>
-    <div class="card"><b>Two previews</b><p>The Live reader checks the citations in a draft you paste, without saving it. FC Activity shows the Federal Court's record of every immigration file. Both are previews: they work, but they are not finished.</p></div>
+  <h2>What works today</h2>
+  <div class="row c3">
+    <div class="step"><div class="t">Search</div><div class="box"><p>Find a decision of the Federal Court, Federal Court of Appeal or Supreme Court by name or citation.</p><a href="/data-explorer?tab=search&amp;group=research" target="_top">Try a search &rarr;</a></div></div>
+    <div class="step"><div class="t">Read</div><div class="box"><p>Open a decision. The cases and statutes it cites are marked, and most are links. Later decisions that cite it are listed.</p><a href="/data-explorer?tab=search&amp;group=research" target="_top">Open a decision &rarr;</a></div></div>
+    <div class="step"><div class="t">Two previews</div><div class="box"><p>The Live reader looks up the citations in a document you paste. FC Activity shows the Federal Court's record of immigration files.</p><a href="/data-explorer?tab=cs-live&amp;group=csoon" target="_top">Open the Live reader &rarr;</a></div></div>
   </div>
 </section>
 
-<section class="sec" id="demoSteps">
-  <p class="eyebrow">Before anyone uses it for work</p>
-  <h2>Three steps, in order</h2>
-  <div class="steps">
-    <div class="step"><b>1. Accuracy</b><span>Check and correct what is stored: judges, outcomes, case types and citation links. Measure how often each is right, and say so on the page.</span></div><div class="arrow" aria-hidden="true">&rarr;</div>
-    <div class="step"><b>2. Additional features</b><span>Finish the two previews, and add what analysts ask for: saved cases, alerts, and sign-in for each person.</span></div><div class="arrow" aria-hidden="true">&rarr;</div>
-    <div class="step"><b>3. A closed alpha</b><span>A small group of people use it on real work, for a limited time, and say what is missing. Only after that does it open further.</span></div>
+<section class="sec" id="demoPhases">
+  <h2>The work ahead</h2>
+  <p class="lead">Phases 1 to 3 are a plan. None is approved, and phases 2 and 3 would need CBSA approval.</p>
+  <div class="row c4">
+    <div class="step"><div class="t"><span class="n">0</span>Proof of concept</div><div class="box now"><p><b class="here">iLit is here.</b> A research tool with known issues, on a personal computer, holding public information only.</p></div></div>
+    <div class="step"><div class="t"><span class="n">1</span>Research tool</div><div class="box"><p>What is stored is checked and corrected. A small closed group tests it and says what is missing.</p></div></div>
+    <div class="step"><div class="t"><span class="n">2</span>Government servers</div><div class="box"><p>The site could move onto Government of Canada infrastructure. An idea for then: analysts review a draft and assess the other side's.</p></div></div>
+    <div class="step"><div class="t"><span class="n">3</span>Drafting support</div><div class="box"><p>An idea: a private AI, run inside the agency. The question moves from "when this case is cited, what happens?" to "when we make this argument, what happens?"</p></div></div>
   </div>
-  <p class="fine">No dates are promised. Each step starts when the one before it is done.</p>
 </section>
 
 <section class="cta" id="demoSearch">
-  <div><h2>Seen enough? Try a search.</h2><p>Everything you search is public case law, and the answer comes from the library, not from an AI.</p></div>
+  <h2>Try the library</h2>
   <a class="btn" href="/data-explorer?tab=search&amp;group=research" target="_top">Search the library &rarr;</a>
 </section>
 
-</div>
 </body></html>

@@ -1,152 +1,73 @@
 <style>
-.home-about{--page:#f3f1ea;--surface:#fffef9;--alt:#f8f6ef;--line:#d8d5ca;--ink:#202522;--muted:#5f6863;--blue:#315d8d;--blue-soft:#e7eef6;--rust:#a4412b;--rust-soft:#f7e8e3;--teal:#176c68;--teal-soft:#edf5f3;--amber:#8a6418;--amber-soft:#f8f0dc;--purple:#5b3f86;--purple-soft:#efe9f6;--serif:"Newsreader",Georgia,"Times New Roman",serif;--sans:"IBM Plex Sans","Segoe UI",system-ui,Arial,sans-serif;color:var(--ink);font:15px/1.6 var(--sans);background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden;max-width:1500px;margin-left:auto;margin-right:auto}
+#homeAboutPanel.panel-card{padding:0;overflow:hidden}
+.home-about{--page:#f3f1ea;--surface:#fffef9;--alt:#f8f6ef;--line:#d8d5ca;--rule:#e6e3d9;--ink:#202522;--muted:#5f6863;--blue-soft:#e7eef6;--blue:#315d8d;--rust:#a4412b;--rust-soft:#f7e8e3;--teal:#176c68;--amber:#8a6418;--amber-soft:#f8f0dc;--purple:#5b3f86;--purple-soft:#efe9f6;--serif:"Newsreader",Georgia,"Times New Roman",serif;--sans:"IBM Plex Sans","Segoe UI",system-ui,Arial,sans-serif;color:var(--ink);font:16px/1.55 var(--sans);background:var(--surface)}
 .home-about,.home-about *{box-sizing:border-box}
 .home-about .ha-btn:focus-visible,.home-about a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 .home-about button.ha-btn{font-family:inherit;cursor:pointer;border:0}
 .home-about a.ha-btn{text-decoration:none}
 .home-about .ha-btns{display:flex;flex-wrap:wrap;gap:12px}
+.home-about .ha-btn{display:inline-flex;align-items:center;gap:12px;padding:16px 32px;border-radius:8px;background:var(--rust);color:#fff;font:700 18px var(--sans);width:max-content}
 .home-about .ha-btn.ha-alt{background:var(--surface);color:var(--rust);border:1.5px solid var(--rust)}
-.home-about .ha-hero{min-height:620px}
-.home-about .ha-stat b span{font:inherit;color:inherit}
-@media (max-width:980px){.home-about .ha-hero,.home-about .ha-g2,.home-about .ha-g3,.home-about .ha-g4,.home-about .ha-conn2,.home-about .ha-cit3{grid-template-columns:minmax(0,1fr)}.home-about .ha-hero .ha-l{padding:32px 20px}.home-about .ha-hero h1{font-size:34px}.home-about .ha-sec{padding:32px 20px}.home-about .ha-body.ha-g2>.ha-g2{grid-template-columns:minmax(0,1fr)}.home-about .ha-flowrow,.home-about .ha-flowrow3{grid-template-columns:minmax(0,1fr)}.home-about .ha-soon{flex-direction:column;align-items:flex-start}}
-.home-about .ha-hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);border-bottom:1px solid var(--line)}
+.home-about .ha-btns .ha-btn.ha-alt{padding:14px 28px}
+.home-about .ha-hero{min-height:620px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);border-bottom:1px solid var(--line)}
 .home-about .ha-hero .ha-l{padding:56px 48px;display:flex;flex-direction:column;justify-content:center;gap:16px}
 .home-about .ha-eyebrow{margin:0;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--rust)}
 .home-about .ha-hero h1{margin:0;font:600 52px/1.08 var(--serif);text-wrap:balance}
 .home-about .ha-cap{color:var(--rust)}
 .home-about .ha-hero .ha-sub{margin:0;font-size:18px;line-height:1.55;color:var(--muted)}
-.home-about .ha-btn{display:inline-flex;align-items:center;gap:12px;padding:16px 32px;border-radius:8px;background:var(--rust);color:#fff;font:700 18px var(--sans);width:max-content}
-.home-about .ha-btn small{font-weight:400;font-size:13px;opacity:.9}
 .home-about .ha-hero .ha-r{background:var(--rust-soft);padding:48px;display:flex;flex-direction:column;justify-content:center;gap:10px;border-left:1px solid var(--line)}
 .home-about .ha-hero .ha-tag{font:600 32px/1.2 var(--serif)}
 .home-about .ha-hero hr{width:60px;border:0;border-top:2px solid var(--rust);margin:14px 0 6px;align-self:flex-start}
 .home-about .ha-hero .ha-num{font:600 72px/1 var(--serif);color:var(--rust);font-variant-numeric:tabular-nums}
 .home-about .ha-hero .ha-r span{color:var(--muted);font-size:15px;max-width:320px}
 .home-about .ha-hero .ha-r span b{color:var(--ink)}
-.home-about .ha-sec{padding:48px 48px;border-top:1px solid var(--line)}
+.home-about .ha-sec{padding:48px;border-top:1px solid var(--line)}
 .home-about .ha-hero + .ha-sec{border-top:0}
-.home-about .ha-sec h2{margin:6px 0 0;font:600 30px/1.2 var(--serif);text-wrap:balance}
-.home-about .ha-lead{margin:10px 0 0;font-size:16px;color:var(--muted);max-width:820px}
-.home-about .ha-body{margin-top:28px;display:grid;gap:16px}
-.home-about .ha-card{padding:16px 20px;border:1px solid var(--line);border-radius:6px;background:var(--alt)}
-.home-about .ha-card.ha-w{background:var(--surface)}
-.home-about .ha-card .ha-k{display:block;margin-bottom:4px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--rust)}
-.home-about .ha-card h3{margin:0;font-size:15px;line-height:1.35}
-.home-about .ha-card p{margin:4px 0 0;font-size:13.5px;line-height:1.55;color:var(--muted)}
-.home-about .ha-card.ha-blue{border-top:3px solid var(--blue)}
-.home-about .ha-card.ha-blue .ha-k{color:var(--blue)}
-.home-about .ha-card.ha-rust{border-top:3px solid var(--rust)}
-.home-about .ha-card.ha-teal{border-top:3px solid var(--teal)}
-.home-about .ha-card.ha-teal .ha-k{color:var(--teal)}
-.home-about .ha-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.home-about .ha-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.home-about .ha-g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
-.home-about .ha-fine{margin:0;font-size:12.5px;color:var(--muted)}
-.home-about .ha-pill{display:inline-block;padding:1px 10px;border-radius:999px;font-size:11px;font-weight:700}
-.home-about .ha-pill.ha-live{background:var(--teal-soft);color:var(--teal)}
-.home-about .ha-pill.ha-dev{background:var(--blue-soft);color:var(--blue)}
-.home-about .ha-chart .ha-stackbar{display:flex;height:30px;border-radius:5px;overflow:hidden;border:1px solid var(--line);margin-top:10px}
-.home-about .ha-chart .ha-stackbar i{display:block}
-.home-about .ha-lg{display:grid;grid-template-columns:14px minmax(0,1fr) 64px 44px;gap:10px;align-items:center;font-size:13.5px}
-.home-about .ha-legend{display:grid;gap:8px;margin-top:14px}
-.home-about .ha-lg i{width:14px;height:14px;border-radius:3px}
-.home-about .ha-lg .ha-v{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
-.home-about .ha-lg .ha-p{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
-.home-about .ha-s1{background:#a4412b}
-.home-about .ha-s2{background:#7a8a86}
-.home-about .ha-s3{background:#315d8d}
-.home-about .ha-s4{background:#176c68}
-.home-about .ha-s5{background:#8a6418}
-.home-about .ha-big2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
-.home-about .ha-big2 div{padding:10px 14px;border-radius:6px;background:var(--surface);border:1px solid var(--line);font-size:12.5px;color:var(--muted)}
-.home-about .ha-big2 b{display:block;font:600 24px/1.1 var(--serif);color:var(--ink)}
-.home-about .ha-dg{padding:24px;border:1px solid var(--line);border-radius:8px;background:var(--alt)}
-.home-about .ha-dg .ha-cap2{margin:0 0 12px;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--rust)}
-.home-about .ha-node{padding:12px 16px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);text-align:center}
-.home-about .ha-node b{display:block;font-size:14px}
-.home-about .ha-node span{display:block;margin-top:2px;font-size:12px;color:var(--muted);line-height:1.4}
-.home-about .ha-node .ha-n{display:block;margin:4px 0;font:600 22px/1.1 var(--serif);color:var(--ink)}
-.home-about .ha-node.ha-r{background:var(--rust-soft);border-color:var(--rust)}
-.home-about .ha-node.ha-r b{color:var(--rust)}
-.home-about .ha-node.ha-b{background:var(--blue-soft);border-color:var(--blue)}
-.home-about .ha-node.ha-b b{color:var(--blue)}
-.home-about .ha-node.ha-p{background:var(--purple-soft);border-color:var(--purple)}
-.home-about .ha-node.ha-p b{color:var(--purple)}
-.home-about .ha-node.ha-a{background:var(--amber-soft);border-color:var(--amber);border-style:dashed}
-.home-about .ha-node.ha-a b{color:var(--amber)}
-.home-about .ha-node.ha-l{text-align:left}
-.home-about .ha-chips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:10px}
-.home-about .ha-chips em{font-style:normal;padding:2px 9px;border:1px solid var(--line);border-radius:5px;background:var(--surface);font-size:12px;font-weight:700}
-.home-about .ha-arr{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;font-style:italic;color:var(--muted);text-align:center;padding:0 8px}
-.home-about .ha-arr .ha-a{font-style:normal;font-size:22px;line-height:1;color:var(--muted)}
-.home-about .ha-arr .ha-d{font-style:normal;font-size:22px;line-height:1;color:var(--muted);opacity:.7}
-.home-about .ha-conn{display:grid;grid-template-columns:minmax(0,1fr) 120px minmax(0,1fr) 100px minmax(0,.9fr);align-items:center}
-.home-about .ha-conn .ha-stack{display:grid;gap:12px}
-.home-about .ha-cit{display:grid;grid-template-columns:minmax(0,1fr) 260px minmax(0,1fr);gap:0 0;align-items:center}
-.home-about .ha-cit .ha-hd{font-size:13px;font-weight:700;text-align:center;padding-bottom:8px}
-.home-about .ha-cit .ha-hd span{display:block;font-weight:400;font-size:12px;color:var(--muted)}
-.home-about .ha-cit .ha-row{display:contents}
-.home-about .ha-cit .ha-arr{padding:16px 8px}
-.home-about .ha-leg{display:flex;gap:22px;flex-wrap:wrap;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:12.5px}
-.home-about .ha-leg b{color:var(--ink)}
-.home-about .ha-dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:0}
-.home-about .ha-bar{display:flex;height:48px;border-radius:5px;overflow:hidden;border:1.5px solid var(--line);background:var(--surface)}
-.home-about .ha-bar .ha-fc{width:11.4%;background:var(--blue)}
-.home-about .ha-bar .ha-rest{flex:1;display:grid;place-items:center;font-size:13px;color:var(--muted)}
-.home-about .ha-brk{width:11.4%;margin-top:8px}
-.home-about .ha-brk .ha-a{border:1.5px solid var(--muted);border-top:0;height:10px}
-.home-about .ha-t1{padding-top:10px;font-size:13.5px}
-.home-about .ha-t1 b{font:600 22px/1 var(--serif)}
-.home-about .ha-t1 span{display:block;font-size:12px;color:var(--muted)}
-.home-about .ha-brk .ha-t{padding:10px 0 0;font-size:13.5px}
-.home-about .ha-brk .ha-t b{font:600 22px/1 var(--serif);margin-right:6px}
-.home-about .ha-brk .ha-t span{display:block;font-size:12px;color:var(--muted)}
-.home-about .ha-brk2{margin-top:18px;border:1.5px solid var(--muted);border-top:0;height:10px}
-.home-about .ha-brk2 + div{text-align:center;padding-top:10px;font-size:13.5px}
-.home-about .ha-brk2 + div b{font:600 22px/1 var(--serif);margin-right:6px}
-.home-about .ha-brk2 + div span{display:block;font-size:12px;color:var(--muted)}
-.home-about .ha-flow5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;align-items:stretch}
-.home-about .ha-flow5 .ha-ar{display:none}
-.home-about .ha-flowrow{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr);align-items:stretch}
-.home-about .ha-flowrow .ha-a{display:grid;place-items:center;font-size:20px;color:var(--muted)}
-.home-about .ha-flowrow3{display:grid;grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr) 40px minmax(0,1fr);align-items:stretch}
-.home-about .ha-flowrow3 .ha-a{display:grid;place-items:center;font-size:22px;color:var(--muted)}
-.home-about .ha-zone{margin-top:16px;padding:16px 18px;border:1.5px dashed var(--teal);border-radius:10px}
-.home-about .ha-zone .ha-cap2{color:var(--teal)}
-.home-about .ha-stat{display:flex;align-items:center;gap:14px;margin-top:16px;padding:12px 18px;border-radius:6px;background:var(--rust-soft)}
-.home-about .ha-stat b{font:600 34px/1 var(--serif);color:var(--rust);white-space:nowrap}
-.home-about .ha-stat span{font-size:14px}
-.home-about .ha-conn2{display:grid;grid-template-columns:minmax(0,1fr) 140px minmax(0,1fr);align-items:center}
-.home-about .ha-conn2 .ha-stack{display:grid;gap:12px}
-.home-about .ha-cit3{display:grid;grid-template-columns:minmax(0,1fr) 150px minmax(0,1.05fr) 150px minmax(0,1fr);align-items:stretch}
-.home-about .ha-cit3 .ha-col{display:grid;gap:14px;align-content:start}
-.home-about .ha-cit3 .ha-hd{font-size:13px;font-weight:700;text-align:center;padding-bottom:2px;min-height:40px}
-.home-about .ha-cit3 .ha-hd span{display:block;font-weight:400;font-size:12px;color:var(--muted)}
-.home-about .ha-cit3 .ha-col.ha-arrs{padding-top:54px;gap:14px}
-.home-about .ha-cit3 .ha-arrs .ha-arr{height:62px}
-.home-about .ha-node.ha-w2{background:var(--surface);border-color:var(--ink)}
+.home-about .ha-sec h2{margin:0;font:600 30px/1.2 var(--serif);text-wrap:balance}
+.home-about .ha-lead{margin:10px 0 0;font-size:18px}
+.home-about .ha-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.home-about .ha-col{padding:0 32px;border-left:1px solid var(--line)}
+.home-about .ha-col:first-child{padding-left:0;border-left:0}
+.home-about .ha-col h3{margin:0 0 8px;font:600 22px/1.2 var(--serif)}
+.home-about .ha-col p{margin:0;font-size:18px}
+.home-about .hw{margin-top:28px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.home-about .hw.hw2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.home-about .hw-step{display:flex;flex-direction:column;gap:14px}
+.home-about .hw-t{display:flex;align-items:center;gap:12px;margin:0;font:700 18px/1.3 var(--sans)}
+.home-about .hw-n{flex:none;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--surface);display:grid;place-items:center;font-size:15px}
+.home-about .hw-vis{flex:1;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:22px 24px}
+.home-about .hw-cap{margin:0 0 12px;font:600 16px/1.4 var(--sans)}
+.home-about .hw-doc{font-family:var(--serif);font-size:18px;background:#fff}
+.home-about .hw-cite{font-weight:600}
+.home-about .hw-judge{margin:2px 0 12px}
+.home-about .hw-doc p{margin:0 0 10px}
+.home-about .hw-doc p:last-child{margin-bottom:0}
+.home-about .hw-doc p i{font-style:normal;margin-right:4px}
+.home-about .hw mark{color:inherit;padding:1px 3px;border-radius:3px}
+.home-about .m-j{background:var(--blue-soft)}.home-about .m-c{background:var(--amber-soft)}.home-about .m-s{background:var(--purple-soft)}.home-about .m-o{background:var(--rust-soft)}
+.home-about .hw-rec dl{margin:0;display:grid;grid-template-columns:120px minmax(0,1fr)}
+.home-about .hw-rec dl.num{grid-template-columns:minmax(0,1fr) auto}
+.home-about .hw-rec dt,.home-about .hw-rec dd{margin:0;padding:9px 0;border-top:1px solid var(--rule)}
+.home-about .hw-rec dt:first-of-type,.home-about .hw-rec dd:first-of-type{border-top:0;padding-top:0}
+.home-about .hw-rec dd{font-weight:600}
+.home-about .hw-rec dl.num dd{text-align:right;font-variant-numeric:tabular-nums}
+.home-about .hw-rec dd i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px}
+.home-about .d-j{background:var(--blue)}.home-about .d-c{background:var(--amber)}.home-about .d-s{background:var(--purple)}.home-about .d-o{background:var(--rust)}
+.home-about .hw-line{margin:0;padding:9px 0;border-top:1px solid var(--rule)}
+.home-about .hw-box{border:1px solid var(--ink);border-radius:6px;padding:9px 12px;background:#fff;margin-bottom:12px}
+.home-about .hw-res{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:10px 0;display:grid;gap:2px}
+.home-about .hw-say{margin:14px 0 0;color:var(--teal);font-weight:600}
 .home-about .ha-soon{display:flex;align-items:center;justify-content:space-between;gap:32px;background:var(--rust-soft)}
-.home-about .ha-soon .ha-lead{color:var(--ink)}
 .home-about .ha-soon .ha-btn{flex:none}
-.home-about details.ha-fold{border-top:1px solid var(--line);margin-top:14px;padding-top:6px}
-.home-about details.ha-fold summary{cursor:pointer;font-weight:600;font-size:15px;color:var(--blue);padding:6px 0}
-.home-about details.ha-fold .ha-foldbody{margin-top:10px;display:grid;gap:14px}
-.home-about .ha-btns .ha-btn.ha-alt{padding:14px 28px}
-.home-about .ha-steps4{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr);align-items:stretch}
-.home-about .ha-steps4 .ha-a{display:grid;place-items:center;font-size:20px;color:var(--muted)}
-.home-about .ha-node.ha-noai{background:var(--teal-soft);border-color:var(--teal)}
-.home-about .ha-node.ha-noai b{color:var(--teal)}
-.home-about .ha-nots{display:flex;gap:10px;flex-wrap:wrap}
-.home-about .ha-nots span{border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:13.5px;background:var(--surface)}
-.home-about .ha-nots span b{font-weight:700}
-@media (max-width:980px){.home-about .ha-steps4{grid-template-columns:minmax(0,1fr)}.home-about .ha-steps4 .ha-a{display:none}.home-about .ha-steps4 .ha-node{margin-bottom:8px}}
+.home-about .ha-foot{margin:0;padding:18px 48px;border-top:1px solid var(--line);font-size:16px}
+@media (max-width:980px){.home-about .ha-hero,.home-about .ha-cols,.home-about .hw,.home-about .hw.hw2{grid-template-columns:minmax(0,1fr)}.home-about .ha-hero .ha-l{padding:32px 20px}.home-about .ha-hero h1{font-size:34px}.home-about .ha-sec{padding:32px 20px}.home-about .ha-col{padding:16px 0 0;border-left:0}.home-about .ha-col:first-child{padding-top:0}.home-about .ha-soon{flex-direction:column;align-items:flex-start}.home-about .ha-foot{padding:16px 20px}}
 </style>
 <div class="home-about" id="homeAbout">
   <section class="ha-hero" id="homeIntro">
     <div class="ha-l">
       <p class="ha-eyebrow">Welcome to iLit</p>
       <h1><span class="ha-cap">I</span>mmigration <span class="ha-cap">L</span>itigation <span class="ha-cap">I</span>ntelligence <span class="ha-cap">T</span>ool</h1>
-      <p class="ha-sub">A comprehensive library of immigration litigation, designed for the CBSA Hearings and Litigation Division.</p>
+      <p class="ha-sub">A library of immigration litigation, designed for the CBSA Hearings and Litigation Division.</p>
       <div class="ha-btns"><button type="button" class="ha-btn" data-ilit-tour-start id="homeTourStart">&#9654; Take the tour</button><a class="ha-btn ha-alt" href="/data-explorer?tab=search&amp;group=research" target="_top" id="homeSearchLib">Search the library</a></div>
     </div>
     <div class="ha-r">
@@ -158,100 +79,85 @@
   </section>
 
   <section class="ha-sec" id="homeAboutIntro">
-    <div class="ha-g3">
-      <div class="ha-card ha-blue"><span class="ha-k">What it is</span><p>A website to search and read Canadian immigration decisions. Public decisions are read once by fixed rules and stored, so no AI is used when you search.</p></div>
-      <div class="ha-card ha-teal"><span class="ha-k">Why it was made</span><p>The public information on immigration cases is scattered over several websites. Here, "how has the Court treated this issue?" takes minutes, not hours.</p></div>
-      <div class="ha-card ha-rust"><span class="ha-k">What it adds</span><p>Outcomes by issue, who cites what and how it turned out, the Court's record on every file, and a citation check for your own drafts.</p></div>
+    <div class="ha-cols">
+      <div class="ha-col"><h3>What it is</h3><p>A website to search and read Canadian immigration decisions. Public decisions are read once by fixed rules and stored, so no AI is used when you search.</p></div>
+      <div class="ha-col"><h3>Why it was made</h3><p>The public information on immigration cases is scattered over several websites. Here, the aim is to answer "how has the Court treated this issue?" in minutes, not hours.</p></div>
+      <div class="ha-col"><h3>What it adds</h3><p>Outcomes by issue, who cites what and how it turned out, the Court's record on every file, and a preview of a citation check for a document you paste.</p></div>
     </div>
   </section>
 
   <section class="ha-sec" id="homeHow">
-    <p class="ha-eyebrow">How it works</p>
-    <h2>The work is done once, when a decision is added</h2>
-    <p class="ha-lead">Using the site only reads what is already stored.</p>
-    <div class="ha-body">
-      <div class="ha-steps4">
-        <div class="ha-node"><b>Public source</b><span>court and tribunal sites, kept as published with a link to the original</span></div><div class="ha-a">&rarr;</div>
-        <div class="ha-node"><b>Read by fixed rules</b><span>judge, outcome, citations, statutes, case type</span></div><div class="ha-a">&rarr;</div>
-        <div class="ha-node ha-b"><b>The library</b><span>decisions and details, stored once as data</span></div><div class="ha-a">&rarr;</div>
-        <div class="ha-node ha-noai"><b>You search &middot; no AI is used</b><span>nothing you type goes to an AI model, and you get the same answer every time</span></div>
-      </div>
-      <details class="ha-fold" id="homeCitations"><summary>Every citation is a link with two ends</summary>
-        <div class="ha-foldbody">
-          <p class="ha-lead" style="margin:0">Cases and statutes are marked in the text, and most are linked to the exact paragraph or section. For any decision, the later decisions that cite it, which courts, and how those files ended.</p>
-      <div class="ha-dg">
-        <p class="ha-cap2">Example: arrows point to the authority being relied on</p>
-        <div class="ha-cit3">
-          <div class="ha-col">
-            <div class="ha-hd">What Case A relies on<span>earlier cases and statutes</span></div>
-            <div class="ha-node ha-a ha-l"><b>Case B, paragraph 84</b><span>the passage Case A relies on</span></div>
-            <div class="ha-node ha-p ha-l"><b>The Act, section 108</b><span>the section Case A applies</span></div>
-          </div>
-          <div class="ha-col ha-arrs"><div class="ha-arr"><span class="ha-a">←</span><span>Case A cites Case B</span></div><div class="ha-arr"><span class="ha-a">←</span><span>Case A cites section 108</span></div></div>
-          <div class="ha-col">
-            <div class="ha-hd">Case A<span>the decision you are reading</span></div>
-            <div class="ha-node ha-w2 ha-l"><b>Paragraph 41</b><span>"…as held in Case B, at paragraph 84…"</span></div>
-            <div class="ha-node ha-w2 ha-l"><b>Paragraph 43</b><span>"…under section 108 of the Act…"</span></div>
-          </div>
-          <div class="ha-col ha-arrs"><div class="ha-arr"><span class="ha-a">←</span><span>Case D cites Case A at ¶41</span></div><div class="ha-arr"><span class="ha-a">←</span><span>Case E cites Case A at ¶43</span></div></div>
-          <div class="ha-col">
-            <div class="ha-hd">Who has relied on Case A since<span>later decisions</span></div>
-            <div class="ha-node ha-a ha-l"><b>Case D, paragraph 12</b><span>Minister's appeal dismissed</span></div>
-            <div class="ha-node ha-a ha-l"><b>Case E, paragraph 30</b><span>Application allowed</span></div>
-          </div>
+    <h2>How it works</h2>
+    <p class="ha-lead">The work is done once, when a decision is added. Using the site only reads what is already stored.</p>
+    <div class="hw">
+      <div class="hw-step">
+        <h3 class="hw-t"><span class="hw-n">1</span>A court publishes a decision</h3>
+        <div class="hw-vis hw-doc" id="homeHowExample">
+          <p class="hw-cap">Illustration, not a real decision</p>
+          <div class="hw-cite">Example v. Canada (Citizenship and Immigration), 2024 FC 0000</div>
+          <div class="hw-judge"><mark class="m-j">The Honourable Madam Justice Example</mark></div>
+          <p><i>[41]</i> A reasonable decision is one that is justified in relation to the facts and the law: <mark class="m-c">Vavilov, 2019 SCC 65 at para 85</mark>.</p>
+          <p><i>[43]</i> The Officer weighed the best interests of the child under <mark class="m-s">section 25 of the Act</mark>.</p>
+          <p><i>[58]</i> The application for judicial review is <mark class="m-o">dismissed</mark>.</p>
         </div>
-        <div class="ha-leg"><span><i class="ha-dot" style="background:var(--amber)"></i><b>Gold</b> = a case</span><span><i class="ha-dot" style="background:var(--purple)"></i><b>Purple</b> = a statute</span><span><b>Hover</b> a citation = read the paragraph cited</span><span><b>Click</b> = open it beside the one you are reading</span></div>
       </div>
+      <div class="hw-step">
+        <h3 class="hw-t"><span class="hw-n">2</span>iLit reads it once, by fixed rules</h3>
+        <div class="hw-vis hw-rec">
+          <dl>
+            <dt>Court</dt><dd>Federal Court</dd>
+            <dt>Judge</dt><dd><i class="d-j"></i>Example J.</dd>
+            <dt>Outcome</dt><dd><i class="d-o"></i>Government won</dd>
+            <dt>Case cited</dt><dd><i class="d-c"></i>Vavilov, at para 85</dd>
+            <dt>Statute cited</dt><dd><i class="d-s"></i>The Act, section 25</dd>
+            <dt>Source</dt><dd>link to the original</dd>
+          </dl>
         </div>
-      </details>
-      <details class="ha-fold" id="homeFiles"><summary>The whole docket, not only the decisions</summary>
-        <div class="ha-foldbody">
-          <p class="ha-lead" style="margin:0">Most Federal Court immigration files never end in a published decision, and leave is usually decided without written reasons. iLit also holds the Court's record of every file on its docket, so it can show the whole picture.</p>
-      <div class="ha-dg">
-        <p class="ha-cap2">Federal Court immigration files</p>
-        <div class="ha-bar"><div class="ha-fc" id="homeFcBar"></div><div class="ha-rest">Files with no published decision</div></div>
-        <div class="ha-brk" id="homeFcBrk"><div class="ha-a"></div></div><div class="ha-t1"><b data-home="fcDecisions">35,999</b> published decisions<span>What a site built on decisions alone can show</span></div>
-        <div class="ha-brk2"></div>
-        <div><b data-home="fcFiles">316,940</b> records = record of ALL IMM cases ever filed<span>iLit holds the court's record of every one</span></div>
       </div>
-      <div class="ha-stat"><b>About 1 in <span data-home="fcRatio">9</span></b><span>files has a published decision, comparing <span data-home="fcDecisions">35,999</span> published decisions with <span data-home="fcFiles">316,940</span> files. A tool that holds only decisions cannot say how many files are filed, how many get leave, or how they end.</span></div>
+      <div class="hw-step">
+        <h3 class="hw-t"><span class="hw-n">3</span>You search what is stored</h3>
+        <div class="hw-vis">
+          <div class="hw-box">2024 FC 0000</div>
+          <div class="hw-res"><b>Example v. Canada (Citizenship and Immigration)</b><span>2024 FC 0000 &middot; Federal Court &middot; Example J.</span><span>Government won</span></div>
+          <p class="hw-say">Nothing you type goes to an AI model.</p>
         </div>
-      </details>
+      </div>
     </div>
   </section>
 
   <section class="ha-sec" id="homeLibrary">
-    <div class="ha-body ha-g2" style="margin-top:0;align-items:stretch">
-      <div class="ha-chart">
-        <p class="ha-eyebrow">What is in the library</p>
-        <h2 style="font-size:24px"><span data-home="cases">54,709</span> decisions in the library</h2>
-        <div class="ha-stackbar" id="homeCourtBar" role="img" aria-label="Share of decisions by court"><i class="ha-s1" style="width:65.8%"></i><i class="ha-s3" style="width:19.9%"></i><i class="ha-s4" style="width:14.3%"></i></div>
-        <div class="ha-legend" id="homeCourtLegend">
-          <div class="ha-lg"><i class="ha-s1"></i><span>Federal Court</span><span class="ha-v">35,999</span><span class="ha-p">66%</span></div>
-          <div class="ha-lg"><i class="ha-s3"></i><span>Supreme Court of Canada</span><span class="ha-v">10,893</span><span class="ha-p">20%</span></div>
-          <div class="ha-lg"><i class="ha-s4"></i><span>Federal Court of Appeal</span><span class="ha-v">7,817</span><span class="ha-p">14%</span></div>
-        </div>
+    <h2>What is in the library</h2>
+    <div class="hw hw2">
+      <div class="hw-step">
+        <h3 class="hw-t">Published decisions</h3>
+        <div class="hw-vis hw-rec"><dl class="num">
+          <dt>Federal Court</dt><dd data-home="courtFC">35,999</dd>
+          <dt>Supreme Court of Canada</dt><dd data-home="courtSCC">10,893</dd>
+          <dt>Federal Court of Appeal</dt><dd data-home="courtFCA">7,817</dd>
+          <dt>All three courts</dt><dd data-home="cases">54,709</dd>
+          <dt>Citations found in them</dt><dd data-home="citations">1.34 million</dd>
+        </dl></div>
       </div>
-      <div class="ha-body" style="margin-top:0;align-content:center">
-        <div class="ha-card ha-w"><h3 style="font:600 28px/1.1 var(--serif)" data-home="citations">1.34 million</h3><p>citations found in these decisions, most linked to the paragraph</p></div>
-        <div class="ha-card ha-w"><h3 style="font:600 28px/1.1 var(--serif)" data-home="fcFiles">316,940</h3><p>records = record of ALL IMM cases ever filed</p></div>
+      <div class="hw-step">
+        <h3 class="hw-t">Federal Court files</h3>
+        <div class="hw-vis hw-rec"><dl class="num">
+          <dt>Files</dt><dd data-home="fcFiles">316,940</dd>
+        </dl>
+        <p class="hw-line">Record of ALL IMM cases ever filed.</p>
+        <p class="hw-line">About 1 published decision for every <span data-home="fcRatio">9</span> files.</p></div>
       </div>
     </div>
-    <p class="ha-fine" style="margin-top:14px">A research aid, not legal advice or a prediction of results. It sits beside CanLII, not in place of it. A design goal for the CBSA, not an endorsement.</p>
-  </section>
-
-  <section class="ha-sec" id="homeNot" style="padding-block:24px">
-    <div class="ha-nots"><span><b>Not legal advice.</b> iLit does not advise and does not predict results.</span><span><b>Not official.</b> A proof of concept, not affiliated with the Government of Canada.</span><span><b>Not always right.</b> Where a figure is uncertain, the page says so.</span><span><b>Public information only.</b> Every decision links to its original.</span></div>
   </section>
 
   <section class="ha-sec ha-soon" id="homeButtons">
     <div>
-      <p class="ha-eyebrow">What is coming</p>
       <h2>iLit is still being built</h2>
-      <p class="ha-lead">Automatic daily updates are not switched on yet. See what is planned next.</p>
+      <p class="ha-lead">Automatic daily updates are not switched on yet.</p>
     </div>
     <a class="ha-btn" href="/data-explorer?tab=roadmap-overview&amp;group=info" id="homeSeeComing">See what is coming &rarr;</a>
   </section>
+
+  <p class="ha-foot" id="homeDisclaimer">A research aid, not legal advice. Not official.</p>
 
 </div>
 <script>
@@ -260,25 +166,16 @@ var root=document.getElementById('homeAbout');if(!root)return;
 var fmt=function(n){return Number(n).toLocaleString('en-CA')};
 var big=function(n){return n>=1000000?(n/1000000).toFixed(2)+' million':fmt(n)};
 var set=function(key,text){root.querySelectorAll('[data-home="'+key+'"]').forEach(function(el){el.textContent=text})};
-var names={FC:'Federal Court',FCA:'Federal Court of Appeal',SCC:'Supreme Court of Canada',RPD:'Refugee Protection Division',RAD:'Refugee Appeal Division',ID:'Immigration Division',IAD:'Immigration Appeal Division'};
-var swatch=['ha-s1','ha-s2','ha-s3','ha-s4','ha-s5'];
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-function bar(files,fc){var b=document.getElementById('homeFcBar'),br=document.getElementById('homeFcBrk');if(!b||!files||!fc)return;var pct=Math.max(2,Math.min(100,100*fc/files));b.style.width=pct+'%';if(br)br.style.width=pct+'%';set('fcRatio',String(Math.max(1,Math.round(files/fc))))}
-function courts(d){
-  var bar=document.getElementById('homeCourtBar'),leg=document.getElementById('homeCourtLegend');if(!bar||!leg||!d||!d.courts||!d.courts.length)return;
-  var rows={},order=[];d.courts.filter(function(r){return r.court==='FC'||r.court==='FCA'||r.court==='SCC'}).forEach(function(r){var n=names[r.court]||r.court||'Other';if(!rows[n]){rows[n]=0;order.push(n)}rows[n]+=r.decisions||0});
-  order.sort(function(a,b){return rows[b]-rows[a]});
-  var top=order.slice(0,5),rest=order.slice(5).reduce(function(s,n){return s+rows[n]},0),total=order.reduce(function(s,n){return s+rows[n]},0);
-  if(!total)return;
-  set('cases',fmt(total));
-  if(rest>0){top.push('Other courts and tribunals');rows['Other courts and tribunals']=rest}
-  var sw=swatch.concat(['ha-s2']);
-  bar.innerHTML=top.map(function(n,i){return '<i class="'+sw[i]+'" style="width:'+(100*rows[n]/total)+'%"></i>'}).join('');
-  leg.innerHTML=top.map(function(n,i){return '<div class="ha-lg"><i class="'+sw[i]+'"></i><span>'+esc(n)+'</span><span class="ha-v">'+fmt(rows[n])+'</span><span class="ha-p">'+Math.round(100*rows[n]/total)+'%</span></div>'}).join('');
-}
 var files=316940,fc=35999;
-fetch('/api/about/stats').then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return;if(d.fc_activity_cases){files=d.fc_activity_cases;set('fcFiles',fmt(files));bar(files,fc)}}).catch(function(){});
-fetch('/api/about/library').then(function(r){return r.ok?r.json():null}).then(function(d){if(!d||!d.courts)return;courts(d);if(d.citations_three_courts)set('citations',big(d.citations_three_courts));var row=d.courts.filter(function(c){return c.court==='FC'})[0];if(row&&row.decisions){fc=row.decisions;set('fcDecisions',fmt(fc));bar(files,fc)}}).catch(function(){});
+function ratio(){if(files&&fc)set('fcRatio',String(Math.max(1,Math.round(files/fc))))}
+function courts(d){
+  var total=0,seen=0;
+  d.courts.forEach(function(r){if((r.court==='FC'||r.court==='FCA'||r.court==='SCC')&&r.decisions){set('court'+r.court,fmt(r.decisions));total+=r.decisions;seen++;if(r.court==='FC')fc=r.decisions}});
+  if(seen===3)set('cases',fmt(total));
+  ratio();
+}
+fetch('/api/about/stats').then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return;if(d.fc_activity_cases){files=d.fc_activity_cases;set('fcFiles',fmt(files));ratio()}}).catch(function(){});
+fetch('/api/about/library').then(function(r){return r.ok?r.json():null}).then(function(d){if(!d||!d.courts)return;courts(d);if(d.citations_three_courts)set('citations',big(d.citations_three_courts))}).catch(function(){});
 var see=document.getElementById('homeSeeComing');
 if(see)see.addEventListener('click',function(e){if(e.button||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();if(typeof activateResearchTab==='function')activateResearchTab('roadmap-overview')});
 })();

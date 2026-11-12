@@ -73,6 +73,15 @@ _DEMO_PAGE_HEAD = """<style id="demoViewOff">
 a[data-demo-greyed]{color:#8a8f8c!important;opacity:.65!important;pointer-events:none!important;cursor:default!important;text-decoration:none!important}
 span.v6-link.v6-link-off{background:#ecebe4!important;border-color:#d8d5ca!important;color:#8a8f8c!important;cursor:default!important;opacity:1!important}
 [data-tab="citation-intelligence"],[data-tab="fc-history"],[data-v6-isub="fc"],#v6SaveWb,#saveCurrentSearch,a[href*="tab=fc-history"],a[href^="/workbench"],a[href^="/saved-searches"]{display:none!important}
+/* Home and Coming Soon share one frame: no repeat of the site name above the page, one card, the page's own title */
+main.center-pane:has(>#homeAboutPanel:not([hidden]),>#comingSoonPanel:not([hidden]),>#fcAnalyticsPanel:not([hidden]))>.page-header>:not(#researchViews){display:none!important}
+#comingSoonPanel.panel-card{padding:0;overflow:hidden}
+#comingSoonPanel .cs-frame.cs-frame-flat{display:block;width:100%}
+#comingSoonPanel .cs-frame[hidden]{display:none}
+#researchViews .tab[data-nav-group="csoon"]{font-size:13px}
+#fcAnalyticsPanel>.page-header>.eyebrow{display:none}
+#fcAnalyticsPanel>.page-header>h2{font:600 30px/1.2 "Newsreader",Georgia,serif;margin:0 0 8px}
+#fcAnalyticsPanel>.page-header>p{font-size:16px;line-height:1.55;color:var(--ink,#202522);max-width:none}
 </style>
 <script id="demoViewRedirect">
 window.ILIT_DEMO_VIEW=true;
@@ -174,9 +183,9 @@ def claude_may(method: str, path: str) -> bool:
     return method == "POST" and path.rstrip("/") in CLAUDE_READ_ONLY_POSTS
 
 
-# Small "Dev" link in the corner of the demo, for visitors who are not signed in. No script.
+# Small "Dev" link in the bottom corner of the demo (clear of the menu), for visitors who are not signed in. No script.
 _DEV_LINK = (
-    '<a id="devLink" href="/signin" rel="nofollow" style="position:fixed;top:6px;right:10px;z-index:50;'
+    '<a id="devLink" href="/signin" rel="nofollow" style="position:fixed;bottom:6px;right:10px;z-index:50;'
     'font:12px system-ui,sans-serif;color:#5f6662;text-decoration:none;opacity:.7">Dev</a>'
 )
 
@@ -196,9 +205,28 @@ def apply_demo_view_to_page(html: str) -> str:
     html = html.replace("</head>", _DEMO_PAGE_HEAD + "</head>", 1)
     html = _add_coming_soon_tab(html)
     html = _swap_demo_home(html)
+    html = _demo_fc_activity_header(html)
+    html = html.replace(_BRAND_SYSTEM, _BRAND_TOOL)
     html = grey_closed_links(html)
     at = html.rfind("</body>")
     return html if at < 0 else html[:at] + _DEV_LINK + html[at:]
+
+
+_BRAND_SYSTEM = "Immigration Litigation Intelligence System"
+_BRAND_TOOL = "Immigration Litigation Intelligence Tool"  # the demo's top bar says Tool, as its page title does
+_FC_HEADER = (
+    "<h2>FC Analytics</h2><p>Outcomes, timing, motions, judges and counsel across the classified Federal Court docket. "
+    "Every chart follows the filters; click a bar, year, judge or counsel to drill in.</p>"
+)
+_FC_HEADER_DEMO = (
+    "<h2>FC Activity</h2><p>Outcomes, timing and motions across the Federal Court\u2019s immigration docket. "
+    "Every chart follows the filters.</p>"
+)
+
+
+def _demo_fc_activity_header(html: str) -> str:
+    """Demo view: the panel is titled as its tab (FC Activity), and its intro names only the charts the demo shows."""
+    return html.replace(_FC_HEADER, _FC_HEADER_DEMO, 1)
 
 
 _HOME_START = '<section id="homeAboutPanel"'
@@ -215,7 +243,7 @@ def _swap_demo_home(html: str) -> str:
 
 
 def demo_about_page_html() -> str:
-    """Demo view: the Roadmap sub-tab of Coming Soon is one short "About this demo" page."""
+    """Demo view: the first Coming Soon sub-tab is the "Where iLit is going" page (demo notice, what works, the phases)."""
     return (Path(__file__).resolve().parent / "pages" / "coming_soon_demo_about.html").read_text(encoding="utf-8")
 
 
@@ -263,7 +291,7 @@ def _cs_tab(key: str, label: str, panel: str) -> str:
 
 _COMING_SOON_TABS = "\n".join(
     [
-        _cs_tab("cs-roadmap", "About this demo", "comingSoonPanel"),
+        _cs_tab("cs-roadmap", "Where iLit is going", "comingSoonPanel"),
         _cs_tab("cs-live", 'Live reader<span class="pv-badge">PREVIEW</span>', "comingSoonPanel"),
         _cs_tab("cs-fc", 'FC Activity<span class="pv-badge">PREVIEW</span>', "fcAnalyticsPanel"),
     ]
@@ -272,7 +300,7 @@ _COMING_SOON_TABS = "\n".join(
 # Runs inside the explorer's own script, after the pitch navigation, so it can use pitchSoon, researchGroups and friends.
 _COMING_SOON_SCRIPT = (
     "Object.assign(pitchSoon,{"
-    "'cs-roadmap':{name:'About this demo',text:'',kind:'page',target:'/roadmap/coming-soon',group:'csoon',navTab:'cs-roadmap',flat:true},"
+    "'cs-roadmap':{name:'Where iLit is going',text:'',kind:'page',target:'/roadmap/coming-soon',group:'csoon',navTab:'cs-roadmap',flat:true},"
     "'cs-live':{name:'Live reader',text:'',kind:'page',target:'/live-analysis',group:'csoon',navTab:'cs-live',flat:true},"
     "'cs-fc':{name:'FC Activity',text:'',kind:'panel',target:'fc-analytics',group:'csoon',navTab:'cs-fc'}});\n"
     "for(const k of ['roadmap-overview','roadmap-tour'])pitchSoon[k]=pitchSoon['cs-roadmap'];\n"
@@ -283,7 +311,7 @@ _SCRIPT_MARKER = "function restoreResearchNavigation(){"
 
 
 def _add_coming_soon_tab(html: str) -> str:
-    """Demo view: Home is About only; a Coming Soon tab holds About this demo, Live reader and FC Activity."""
+    """Demo view: Home is About only; a Coming Soon tab holds Where iLit is going, Live reader and FC Activity."""
     html = re.sub(r'<button[^>]*data-tab="roadmap-overview"[^>]*>.*?</button>', "", html, flags=re.S)
     html = re.sub(r'(<button[^>]*data-group="research"[^>]*>.*?</button>)', lambda m: m.group(1) + "\n" + _COMING_SOON_BUTTON, html, count=1, flags=re.S)
     html = re.sub(r'(<nav id="researchViews".*?)(</nav>)', lambda m: m.group(1) + _COMING_SOON_TABS + "\n" + m.group(2), html, count=1, flags=re.S)
@@ -296,26 +324,36 @@ def _add_coming_soon_tab(html: str) -> str:
     )
     return html
 
-LIVE_ANALYSIS_BANNER = (
-    '<div id="demoLiveBanner" role="note" style="margin:0 0 14px;padding:12px 16px;border:2px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:6px;font:14px/1.55 var(--sans,Arial,sans-serif)">'
-    "<strong>Demonstration only. Not to be used for work yet.</strong> Use public or made-up documents only: no real client or case "
-    "information. Your document is read in memory, not saved, and not sent to any AI or third party. Results are experimental and unchecked."
-    "</div>"
+_BANNER_STYLE = "margin:0 0 14px;padding:18px 22px;border:1px solid #d9c48a;background:#fdf8e8;color:#202522;border-radius:6px;font-size:15px;line-height:1.55"
+
+
+def _live_banner(*lines: str) -> str:
+    """The Live reader's demonstration notice: one headline, then each sentence on its own line."""
+    return (
+        f'<div id="demoLiveBanner" role="note" style="{_BANNER_STYLE}">'
+        "<strong>Demonstration only. Not to be used for work yet.</strong><ul>"
+        + "".join(f"<li>{line}</li>" for line in lines)
+        + "</ul></div>"
+    )
+
+
+LIVE_ANALYSIS_BANNER = _live_banner(
+    "Use public or made-up documents only: no real client or case information.",
+    "Your document is read in memory, not saved, and not sent to any AI or third party.",
+    "Results are experimental and unchecked.",
 )
 
 # The in-browser page reads the draft in the browser and sends only the cited case and statute names to the site.
-LIVE_ANALYSIS_BANNER_PRIVATE = (
-    '<div id="demoLiveBanner" role="note" style="margin:0 0 14px;padding:12px 16px;border:2px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:6px;font:14px/1.55 var(--sans,Arial,sans-serif)">'
-    "<strong>Demonstration only. Not to be used for work yet.</strong> Use public or made-up documents only: no real client or case "
-    "information. Your document\u2019s text is read in your browser and not saved. Only the names of cited cases and statutes are sent to the site "
-    "to look them up. It is not sent to any AI model or passed on to any other service (the connection is carried by Cloudflare). "
-    "Results are experimental and unchecked."
-    "</div>"
+LIVE_ANALYSIS_BANNER_PRIVATE = _live_banner(
+    "Use public or made-up documents only: no real client or case information.",
+    "Your document\u2019s text is read in your browser and not saved. Only the names of cited cases and statutes are sent to the site to look them up.",
+    "It is not sent to any AI model or passed on to any other service (the connection is carried by Cloudflare).",
+    "Results are experimental and unchecked.",
 )
 
 _DEMO_LIVE_BAR = (
     '<header class="topbar">\n'
-    '<a class="brand-home" id="brandHome" href="/data-explorer?tab=about&amp;group=info" title="Back to Home" aria-label="ILIT, Immigration Litigation Intelligence System: back to Home"><span class="brand-name">ILIT</span><span class="brand-sub">Immigration Litigation Intelligence System</span></a>\n'
+    '<a class="brand-home" id="brandHome" href="/data-explorer?tab=about&amp;group=info" title="Back to Home" aria-label="ILIT, Immigration Litigation Intelligence Tool: back to Home"><span class="brand-name">ILIT</span><span class="brand-sub">Immigration Litigation Intelligence Tool</span></a>\n'
     '<nav class="research-nav primary-groups" aria-label="Primary navigation">\n'
     '<a class="primary-link" href="/data-explorer?tab=about&amp;group=info">Home</a>\n'
     '<a class="primary-link" href="/data-explorer?tab=search&amp;group=research">Research</a>\n'
@@ -378,6 +416,47 @@ def fold_private_notices(html: str) -> str:
     )
 
 
+# Demo view: the page is titled as its tab (Live reader) and asks for public or made-up documents from its first line.
+_LIVE_READER_WORDS = (
+    ('<div class="eyebrow">Workbench</div><h2>Live Analysis</h2>', "<h2>Live reader</h2>"),
+    ("&larr; Back to Live Analysis", "&larr; Back to Live reader"),
+    (
+        "Bring a memo, factum or decision and read it the way the case reader shows a decision: its case citations and statute "
+        "references marked in the text, with the cited paragraph, the Act's provision text and the library's cited-by counts in the margin.",
+        "Drop in a public or made-up memo, factum or decision and read it the way the site shows a decision. The cases and statutes "
+        "it cites are marked, with the cited paragraph, the provision text and the cited-by count beside them.",
+    ),
+    (
+        "Headings and paragraph numbers in an uploaded document are worked out from line shape (a heuristic), not read from the "
+        "file's own styles. The case information panels that rely on a stored decision (judge and discussion units) are not available for your own text.",
+        "Headings and paragraph numbers in an uploaded document are estimated from how the lines look, so some may be wrong. "
+        "Panels that rely on a stored decision are not available for your own text.",
+    ),
+)
+# Demo view: the input page fills the width like the other tabs, with the notice beside the boxes. The reader is untouched.
+_LIVE_READER_CSS = (
+    '#liveAnalysisPanel,#liveAnalysisPanel input,#liveAnalysisPanel textarea,#liveAnalysisPanel button{font-family:"IBM Plex Sans","Segoe UI",system-ui,Arial,sans-serif}'
+    '#liveAnalysisPanel .page-header h2{font:600 30px/1.2 "Newsreader",Georgia,serif;margin:0 0 10px}'
+    "#liveAnalysisPanel .page-header p{font-size:16px;line-height:1.55;margin:0 0 28px;max-width:none;color:#202522}"
+    "#demoLiveBanner strong{display:block;font-size:17px;margin-bottom:8px}"
+    "#demoLiveBanner ul{margin:0;padding-left:1.2em}#demoLiveBanner li{margin-bottom:6px}"
+    "#liveAnalysisPanel .la-drop{padding:44px 18px}#liveAnalysisPanel .la-paste textarea{min-height:220px}"
+    "#liveAnalysisPanel .la-note{font-size:14px;max-width:none}"
+    "html.pv-embedded body:not(.live-doc-open){background:#fffef9}"
+    "html.pv-embedded body:not(.live-doc-open) main.center-pane{padding:0}"
+    "html.pv-embedded #liveAnalysisPanel{border:0;border-radius:0;padding:48px;background:transparent;box-shadow:none}"
+    "@media(max-width:999px){html.pv-embedded #liveAnalysisPanel{padding:24px 16px}}"
+    "@media(min-width:1000px){"
+    "#liveAnalysisPanel:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 440px;grid-template-rows:auto auto 1fr;column-gap:48px;align-items:start}"
+    "#liveAnalysisPanel>*{grid-column:1;max-width:none}"
+    "#liveAnalysisPanel>.page-header{grid-column:1/-1}"
+    "#liveAnalysisPanel>.la-inputs{grid-row:2/span 2}"
+    "#liveAnalysisPanel>#demoLiveBanner{grid-column:2;grid-row:2;margin:0}"
+    "#liveAnalysisPanel>#laNotices,#liveAnalysisPanel>#laPath{grid-column:2;grid-row:3;margin:12px 0 0;align-self:start}"
+    "}"
+)
+
+
 def apply_demo_view_to_live_page(html: str) -> str:
     """Live Analysis for the demo view: three-tab top bar, the 'not for work yet' banner, no Workbench pin button, a Dev link."""
     if is_full_view():
@@ -386,7 +465,9 @@ def apply_demo_view_to_live_page(html: str) -> str:
     private = 'id="laPathPrivate"' in html
     html = html.replace('<div class="la-privacy"', (LIVE_ANALYSIS_BANNER_PRIVATE if private else LIVE_ANALYSIS_BANNER) + ('' if 'id="laPathPrivate"' in html else LIVE_PATH_DIAGRAM) + '<div class="la-privacy"', 1)
     html = fold_private_notices(html)
-    html = html.replace("</head>", '<style id="demoViewOff">#laPinAll,#laPinMsg{display:none!important}' + _NOTICE_FOLD_CSS + GREY_CSS + EMBED_CSS + '</style><script>if(window.self!==window.top)document.documentElement.classList.add("pv-embedded")</script></head>', 1)
+    for old, new in _LIVE_READER_WORDS:
+        html = html.replace(old, new, 1)
+    html = html.replace("</head>", '<style id="demoViewOff">#laPinAll,#laPinMsg{display:none!important}' + _NOTICE_FOLD_CSS + _LIVE_READER_CSS + GREY_CSS + EMBED_CSS + '</style><script>if(window.self!==window.top)document.documentElement.classList.add("pv-embedded")</script></head>', 1)
     html = grey_closed_links(html)
     at = html.rfind("</body>")
     return html if at < 0 else html[:at] + _DEV_LINK + html[at:]

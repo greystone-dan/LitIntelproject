@@ -326,7 +326,7 @@ def test_coming_soon_tab_has_three_subtabs_and_preview_badges(demo):
     for key in ("cs-roadmap", "cs-live", "cs-fc"):
         assert f'data-tab="{key}"' in html, key
     assert 'data-tab="cs-concepts"' not in html  # Future concepts stays on the signed-in side
-    assert ">About this demo</button>" in html
+    assert ">Where iLit is going</button>" in html and ">About this demo</button>" not in html
     assert html.count('class="pv-badge">PREVIEW<') == 2
     assert 'data-tab="roadmap-overview"' not in html  # Home is About only
     assert "Live Analysis (demo)" not in html
@@ -419,7 +419,7 @@ def test_roadmap_frames_grey_links_to_closed_pages_in_demo_only(demo):
 def test_demos_move_from_roadmap_to_future_concepts(demo):
     roadmap = demo.get("/roadmap/coming-soon").text
     assert 'id="s6"' not in roadmap and "coming-soon-demo" not in roadmap
-    assert "This is a demonstration" in roadmap and 'id="s5"' not in roadmap  # the demo gets the short page
+    assert 'id="demoPhases"' in roadmap and 'id="s5"' not in roadmap  # the demo gets the short page
     shell = demo.get("/roadmap/future-concepts")
     assert shell.status_code == 200
     html = shell.text
@@ -438,7 +438,7 @@ def test_owner_roadmap_page_keeps_its_demos_section(demo):
     demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
     html = demo.get("/roadmap/coming-soon").text
     assert 'id="s6"' in html and "coming-soon-demo" in html
-    assert "This is a demonstration" not in html  # the signed-in site keeps the full Roadmap, untouched
+    assert 'id="demoPhases"' not in html  # the signed-in site keeps the full Roadmap, untouched
 
 
 def test_demo_home_is_the_short_one_and_the_owner_keeps_the_full_home(demo):
@@ -454,7 +454,7 @@ def test_demo_home_is_the_short_one_and_the_owner_keeps_the_full_home(demo):
 
 def test_demo_about_page_has_no_dates_and_no_ai_claims_beyond_none_used(demo):
     html = demo.get("/roadmap/coming-soon").text
-    for needle in ("Accuracy", "Additional features", "A closed alpha", "No dates are promised", "No AI in use"):
+    for needle in ("Proof of concept", "Research tool", "Government servers", "Drafting support", "None is approved", "No AI when you search"):
         assert needle in html, needle
     assert "2027" not in html and "Feb" not in html and "Dec" not in html
 

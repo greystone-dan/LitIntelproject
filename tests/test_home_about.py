@@ -100,8 +100,9 @@ def test_demo_home_counts_only_federal_court_appeal_and_supreme_court():
     assert page.count('data-home="cases">54,709<') == 2 and 'data-home="citations">1.34 million<' in page
     assert "set('cases',fmt(d.cases))" not in page and "big(d.citations)" not in page   # the whole-library totals are not used
     assert "set('cases',fmt(total))" in page and "d.citations_three_courts" in page
-    about = (PAGES / "coming_soon_demo_about.html").read_text(encoding="utf-8")   # Coming Soon > About this demo
-    assert "75,677" not in about and "Immigration and Refugee Board" not in about and "Search 54,709 decisions" in about
+    about = (PAGES / "coming_soon_demo_about.html").read_text(encoding="utf-8")   # Coming Soon > Where iLit is going
+    assert "75,677" not in about and "Immigration and Refugee Board" not in about
+    assert "Federal Court, Federal Court of Appeal or Supreme Court" in about
     tour = (Path(__file__).resolve().parents[1] / "site_assets" / "tour_window" / "tour_data_demo.json").read_text(encoding="utf-8")
     assert "75,677" not in tour and "75k" not in tour
 
@@ -118,3 +119,35 @@ def test_about_library_counts_citations_from_the_three_courts():
     assert result["without_text"] == 2 and result["citations_three_courts"] == 1234
     sql = str(db.scalar.call_args_list[1].args[0])
     assert "JOIN cases" in sql and "cases.court IN" in sql
+
+
+def test_demo_home_layout_approved_2026_11_12():
+    """Daniel (2026-11-12): top box unchanged, no bubbles, a three-step How it works, a two-box library, one short disclaimer."""
+    page = (PAGES / "home_about_demo.html").read_text(encoding="utf-8")
+    assert "Welcome to iLit" in page and "More data.<br>Better insights.<br>Improved outcomes." in page   # the top box stays
+    assert 'id="homeNot"' not in page and "ha-nots" not in page                       # the four bubbles are gone
+    assert "ha-steps4" not in page and 'id="homeCitations"' not in page and 'id="homeFiles"' not in page   # old graphics gone
+    order = [page.index(f'id="{key}"') for key in ("homeIntro", "homeAboutIntro", "homeHow", "homeLibrary", "homeButtons", "homeDisclaimer")]
+    assert order == sorted(order)
+    how = page[page.index('id="homeHow"'): page.index('id="homeLibrary"')]
+    assert "Illustration, not a real decision" in how and "2024 FC 0000" in how      # the example is marked as invented
+    assert "section 25 of the Act" in how and "section 96" not in how                  # never a refugee example
+    assert "Nothing you type goes to an AI model." in how
+    library = page[page.index('id="homeLibrary"'): page.index('id="homeButtons"')]
+    assert "Record of ALL IMM cases ever filed." in library and "218" not in library
+    assert "most linked to the paragraph" not in page and "comprehensive" not in page.lower()
+    for key in ("courtFC", "courtSCC", "courtFCA", "cases", "citations", "fcFiles", "fcRatio"):
+        assert f'data-home="{key}"' in library, key
+    assert "A research aid, not legal advice. Not official." in page
+    assert "takes minutes, not hours" not in page and "the aim is to answer" in page   # no unmeasured time claim
+
+
+def test_demo_where_ilit_is_going_page_approved_2026_11_12():
+    about = (PAGES / "coming_soon_demo_about.html").read_text(encoding="utf-8")
+    assert "<h1>Where iLit is going</h1>" in about and "It is not ready to be used for real work." in about
+    for words in ("Not official.", "the CBSA has not endorsed it", "It can be wrong.", "No AI when you search."):
+        assert words in about, words
+    assert "Phases 1 to 3 are a plan. None is approved, and phases 2 and 3 would need CBSA approval." in about
+    assert "could move onto Government of Canada infrastructure" in about and "An idea: a private AI" in about
+    assert "iLit writes" not in about and "Refugee" not in about
+    assert about.count('target="_top"') == about.count("<a ")                          # every link leaves the frame

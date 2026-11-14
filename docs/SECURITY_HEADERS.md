@@ -67,7 +67,7 @@ HSTS defaults to one day (86400 seconds) while the demo runs; set `CASELIBRARY_H
 
 **Do not switch the content policy to enforcing yet.** Live Analysis runs WebAssembly and web workers in the browser,
 so an enforcing policy would break it unless `script-src` gains `'wasm-unsafe-eval'` and a `worker-src` is added
-(and `blob:` sources checked). The Google fonts hosts are allowed today; the fonts removal PR will let them go.
+(and `blob:` sources checked). Fonts are self-hosted, so no outside font host is in the policy.
 
 ## Validation
 

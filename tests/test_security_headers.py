@@ -208,7 +208,7 @@ def test_headers_on_by_default_in_demo_view_and_off_switch(monkeypatch):
     assert response.headers["strict-transport-security"].startswith("max-age=")
     assert "content-security-policy-report-only" in response.headers
     assert "content-security-policy" not in response.headers  # report-only: nothing is blocked
-    assert "fonts.googleapis.com" in response.headers["content-security-policy-report-only"]
+    assert "fonts.googleapis.com" not in response.headers["content-security-policy-report-only"]  # fonts are self-hosted now
     monkeypatch.setenv("CASELIBRARY_SECURITY_HEADERS", "0")
     assert "x-content-type-options" not in build().get("/").headers
     monkeypatch.delenv("ILIT_DEMO_VIEW")

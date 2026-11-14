@@ -200,9 +200,8 @@ _OUTCOME_PARAMS = ("decision_outcome", "government_outcome")
 
 def search_judge_slice_refused(path: str, query_string: bytes) -> bool:
     """Demo view: the Search tab keeps its Judge box, but a judge filter is refused when combined with an outcome filter
-    and on the facet counts, so a visitor cannot rebuild one judge's granted/dismissed numbers from counts."""
-    if path.rstrip("/") not in ("/analytics/search/cases", "/analytics/search/facets"):
-        return False
+    on ANY path (one check on the query string, so no export, table or stats route can rebuild one judge's granted or
+    dismissed numbers), and on the facet counts."""
     from urllib.parse import parse_qs
 
     params = parse_qs(query_string.decode("latin-1"), keep_blank_values=False)

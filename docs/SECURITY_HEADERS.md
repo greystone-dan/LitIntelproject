@@ -62,6 +62,13 @@ pages, which limits CSP's protection against injected inline code.
 page functionality; keep report-only mode while reviewing all affected pages
 and do not enable enforcement without a separate browser validation.
 
+In the demo view the headers are on without any setting (`CASELIBRARY_SECURITY_HEADERS=0` turns them off), and
+HSTS defaults to one day (86400 seconds) while the demo runs; set `CASELIBRARY_HSTS_MAX_AGE` to change it.
+
+**Do not switch the content policy to enforcing yet.** Live Analysis runs WebAssembly and web workers in the browser,
+so an enforcing policy would break it unless `script-src` gains `'wasm-unsafe-eval'` and a `worker-src` is added
+(and `blob:` sources checked). The Google fonts hosts are allowed today; the fonts removal PR will let them go.
+
 ## Validation
 
 Focused middleware coverage is in `tests/test_security_headers.py`:

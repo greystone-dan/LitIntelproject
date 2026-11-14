@@ -43,10 +43,12 @@ class SecurityHeadersMiddleware:
         explicit = os.getenv("CASELIBRARY_SECURITY_HEADERS", "").strip()
         demo = os.getenv("ILIT_DEMO_VIEW", "").strip().lower() in {"1", "true", "yes", "on"}
         self.enabled = explicit == "1" or (demo and explicit != "0")
+        # Demo-view default is one day while the demo runs; an explicit CASELIBRARY_HSTS_MAX_AGE or flag=1 keeps one year.
+        default_age = 86400 if (self.enabled and explicit != "1" and "CASELIBRARY_HSTS_MAX_AGE" not in os.environ) else 31536000
         try:
-            self.hsts_max_age = max(0, int(os.getenv("CASELIBRARY_HSTS_MAX_AGE", "31536000")))
+            self.hsts_max_age = max(0, int(os.getenv("CASELIBRARY_HSTS_MAX_AGE", str(default_age))))
         except ValueError:
-            self.hsts_max_age = 31536000
+            self.hsts_max_age = default_age
         self.hsts_subdomains = _flag("CASELIBRARY_HSTS_SUBDOMAINS")
         self.csp_enforce = _flag("CASELIBRARY_CSP_ENFORCE")
 

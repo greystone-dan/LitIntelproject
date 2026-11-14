@@ -562,10 +562,20 @@ def test_search_keeps_judge_box_and_outcome_filter_apart():
     assert not refused("/analytics/search/cases", b"decision_outcome=granted&court=FC")
     assert not refused("/analytics/search/cases", b"government_outcome=won")
     assert refused("/analytics/search/cases", b"judge=Smith&decision_outcome=granted")
-    assert not refused("/analytics/search/tags", b"judge=Smith&decision_outcome=granted")
+    assert refused("/analytics/search/tags", b"judge=Smith&decision_outcome=granted")  # any path, not a list
+    assert refused("/anything", b"%6Audge=Smith&government_outcome=won")  # encoded name is no bypass
 
 
 def test_owner_cookie_still_allowed_judge_outcome_and_citation_pass(demo, monkeypatch):
     demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
     assert not demo.get("/cases/23379/citation-pass").status_code == 404
     assert not demo.get("/analytics/search/facets?judge=Smith").status_code == 404
+
+
+@pytest.mark.parametrize("path", [
+    "/search/export.docx", "/search/export.csv", "/api/citation-intelligence/35874/table", "/analytics/search/tags",
+    "/analytics/search/citation-stats", "/analytics/search/cases",
+])
+@pytest.mark.parametrize("outcome", ["decision_outcome=granted", "government_outcome=won"])
+def test_judge_with_outcome_is_404_on_every_search_path(demo, path, outcome):
+    assert demo.get(f"{path}?judge=Smith&{outcome}").status_code == 404, path

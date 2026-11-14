@@ -214,3 +214,39 @@ def test_headers_on_by_default_in_demo_view_and_off_switch(monkeypatch):
     monkeypatch.delenv("ILIT_DEMO_VIEW")
     monkeypatch.delenv("CASELIBRARY_SECURITY_HEADERS")
     assert "x-content-type-options" not in build().get("/").headers
+
+
+def _real_app_client(monkeypatch, *, demo: bool, flag: str | None):
+    for name in ("CASELIBRARY_SECURITY_HEADERS", "CASELIBRARY_HSTS_MAX_AGE", "CASELIBRARY_CSP_ENFORCE", "CASELIBRARY_ACCESS_PASSWORD"):
+        monkeypatch.delenv(name, raising=False)
+    if flag is not None:
+        monkeypatch.setenv("CASELIBRARY_SECURITY_HEADERS", flag)
+    if demo:
+        monkeypatch.setenv("ILIT_DEMO_VIEW", "1")
+    else:
+        monkeypatch.delenv("ILIT_DEMO_VIEW", raising=False)
+    original_app = main.app
+    module = importlib.reload(main)
+    return module, original_app, TestClient(module.app, base_url="https://testserver", follow_redirects=False)
+
+
+def test_real_app_demo_view_sends_headers_with_flag_unset_and_zero_turns_them_off(monkeypatch):
+    module, original_app, client = _real_app_client(monkeypatch, demo=True, flag=None)
+    try:
+        response = client.get("/health")
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["x-frame-options"] == "SAMEORIGIN"
+        assert response.headers["strict-transport-security"] == "max-age=86400"  # one day while the demo runs
+        assert "content-security-policy-report-only" in response.headers
+        assert "content-security-policy" not in response.headers
+        module.app = original_app
+        module, original_app, client = _real_app_client(monkeypatch, demo=True, flag="0")
+        assert "x-content-type-options" not in client.get("/health").headers
+        module.app = original_app
+        module, original_app, client = _real_app_client(monkeypatch, demo=False, flag=None)
+        assert "x-content-type-options" not in client.get("/health").headers
+        module.app = original_app
+        module, original_app, client = _real_app_client(monkeypatch, demo=True, flag="1")
+        assert client.get("/health").headers["strict-transport-security"] == "max-age=31536000"
+    finally:
+        module.app = original_app

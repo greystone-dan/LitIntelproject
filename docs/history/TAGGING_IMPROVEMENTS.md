@@ -1,7 +1,7 @@
 # Tagging System Improvements (V3 Core Enhancement)
 
 > Historical proposal snapshot. Its claimed activation, coverage, and readiness
-> are not current evidence. See [LEGAL_TAGGING.md](../../LEGAL_TAGGING.md) and
+> are not current evidence. See [LEGAL_TAGGING.md](../internal/LEGAL_TAGGING.md) and
 > the tagging implementation for current status.
 
 ## Summary

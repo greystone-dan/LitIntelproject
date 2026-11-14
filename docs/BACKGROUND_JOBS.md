@@ -123,7 +123,7 @@ separate task named, for example, **AI CaseLibrary Background Jobs**; never
 modify, reuse or couple it to the existing **iLitSite** task or web startup.
 
 The workstation repository working directory is
-`"C:\Users\danny\OneDrive\Desktop\AI CaseLibrary"`. Verify the project venv
+`"<PROJECT_DIR>"`. Verify the project venv
 and prepare an operator-owned config at the absolute path below, initially
 with every job disabled. Do not use global Python. Review limits, dry runs,
 source terms and writer coordination before opting any job in.
@@ -131,9 +131,9 @@ source terms and writer coordination before opting any job in.
 1. Manually inspect the config in a foreground PowerShell session first:
 
    ```powershell
-   Set-Location -LiteralPath "C:\Users\danny\OneDrive\Desktop\AI CaseLibrary"
-   & "C:\Users\danny\OneDrive\Desktop\AI CaseLibrary\venv\Scripts\python.exe" "C:\Users\danny\OneDrive\Desktop\AI CaseLibrary\scripts\run_jobs.py" --config "C:\Users\danny\OneDrive\Desktop\AI CaseLibrary\config\jobs.operator.json" --list
-   & "C:\Users\danny\OneDrive\Desktop\AI CaseLibrary\venv\Scripts\python.exe" "C:\Users\danny\OneDrive\Desktop\AI CaseLibrary\scripts\run_jobs.py" --config "C:\Users\danny\OneDrive\Desktop\AI CaseLibrary\config\jobs.operator.json" --dry-run
+   Set-Location -LiteralPath "<PROJECT_DIR>"
+   & "<PROJECT_DIR>\venv\Scripts\python.exe" "<PROJECT_DIR>\scripts\run_jobs.py" --config "<PROJECT_DIR>\config\jobs.operator.json" --list
+   & "<PROJECT_DIR>\venv\Scripts\python.exe" "<PROJECT_DIR>\scripts\run_jobs.py" --config "<PROJECT_DIR>\config\jobs.operator.json" --dry-run
    ```
 
 2. After approval, open **Task Scheduler → Create Task** manually. Use the
@@ -146,12 +146,12 @@ source terms and writer coordination before opting any job in.
 
    | Field | Value |
    | --- | --- |
-   | Program/script | `"C:\Users\danny\OneDrive\Desktop\AI CaseLibrary\venv\Scripts\python.exe"` |
-   | Add arguments | `"C:\Users\danny\OneDrive\Desktop\AI CaseLibrary\scripts\run_jobs.py" --config "C:\Users\danny\OneDrive\Desktop\AI CaseLibrary\config\jobs.operator.json" --lock-dir "C:\Users\danny\AppData\Local\AI CaseLibrary\job_runner_locks"` |
-   | Start in | `C:\Users\danny\OneDrive\Desktop\AI CaseLibrary` |
+   | Program/script | `"<PROJECT_DIR>\venv\Scripts\python.exe"` |
+   | Add arguments | `"<PROJECT_DIR>\scripts\run_jobs.py" --config "<PROJECT_DIR>\config\jobs.operator.json" --lock-dir "<LOCAL_APP_DATA>\AI CaseLibrary\job_runner_locks"` |
+   | Start in | `<PROJECT_DIR>` |
 
    The fully quoted directory is
-   `"C:\Users\danny\OneDrive\Desktop\AI CaseLibrary"`; enter it **without the
+   `"<PROJECT_DIR>"`; enter it **without the
    surrounding quote characters in the Start in field**, which expects a
    directory rather than a command-line argument. Program and argv paths
    above are fully quoted because they contain spaces. No shell, batch wrapper
@@ -186,7 +186,7 @@ For a supervised foreground trial, an operator can manually capture stdout
 without creating a script (first create the local log directory manually):
 
 ```powershell
-& "C:\Users\danny\OneDrive\Desktop\AI CaseLibrary\venv\Scripts\python.exe" "C:\Users\danny\OneDrive\Desktop\AI CaseLibrary\scripts\run_jobs.py" --config "C:\Users\danny\OneDrive\Desktop\AI CaseLibrary\config\jobs.operator.json" --lock-dir "C:\Users\danny\AppData\Local\AI CaseLibrary\job_runner_locks" --once | Tee-Object -FilePath "C:\Users\danny\AppData\Local\AI CaseLibrary\job_runner_logs\approved-trial-001.jsonl"
+& "<PROJECT_DIR>\venv\Scripts\python.exe" "<PROJECT_DIR>\scripts\run_jobs.py" --config "<PROJECT_DIR>\config\jobs.operator.json" --lock-dir "<LOCAL_APP_DATA>\AI CaseLibrary\job_runner_locks" --once | Tee-Object -FilePath "<LOCAL_APP_DATA>\AI CaseLibrary\job_runner_logs\approved-trial-001.jsonl"
 ```
 
 Use a fresh run-specific filename, retain the JSON events and any child-owned
@@ -222,7 +222,7 @@ POSIX-only; Windows lock/timeout branches need a Windows validation run.
 No live jobs, database operations, deployment or dependency changes are needed.
 
 See [architecture inventory](ARCHITECTURE.md),
-[overnight ownership boundaries](../OVERNIGHT.md),
+[overnight ownership boundaries](internal/OVERNIGHT.md),
 [generated script catalog](SCRIPT_CATALOG.generated.md), and the
 [operations walkthrough](../.swm/8.upryk5h6.sw.md).
 

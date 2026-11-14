@@ -42,8 +42,8 @@ provenance.
 ## Authority And Handoff
 
 The agent reads `SYSTEM_REFERENCE.md`, `DOCS_INDEX.md`,
-`.github/copilot-instructions.md`, `OVERNIGHT.md`, and the relevant Swimm map
-before changing an owned surface. Use `docs/SWIMM_AND_PROJECT_MANAGER_TRANSITION.md`
+`.github/copilot-instructions.md`, `docs/internal/OVERNIGHT.md`, and the relevant Swimm map
+before changing an owned surface. Use `docs/internal/SWIMM_AND_PROJECT_MANAGER_TRANSITION.md`
 for the transition contract and [Product North Star and Future State](../../.swm/future-state.north-star.sw.md)
 for future direction.
 

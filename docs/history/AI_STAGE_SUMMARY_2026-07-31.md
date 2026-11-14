@@ -9,7 +9,7 @@ For current status, use:
 
 - `SYSTEM_OVERVIEW.txt`
 - `CHANGELOG.md`
-- `OVERNIGHT.md`
+- `docs/internal/OVERNIGHT.md`
 - `DOCS_INDEX.md`
 
 ## 1. Project purpose

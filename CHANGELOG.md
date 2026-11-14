@@ -876,7 +876,7 @@ This section records the supplied project history without storing passwords, API
 ### Phase 2 - Local development environment
 
 - Python 3.12 and pip were installed and verified.
-- The project was created at `C:\Users\danny\OneDrive\Desktop\AI CaseLibrary`.
+- The project was created in a local project folder.
 - A project virtual environment was created in `venv`.
 - PowerShell activation required:
 

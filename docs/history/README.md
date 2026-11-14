@@ -34,7 +34,7 @@ For day-to-day operations and current system behavior, use:
 - README.md
 - DOCS_INDEX.md
 - SYSTEM_REFERENCE.md
-- OVERNIGHT.md
+- docs/internal/OVERNIGHT.md
 - CHANGELOG.md
 
 ## Archive rule

@@ -1,25 +1,18 @@
 # iLit About-page prototype: historical notes
 
-This folder retains the standalone iLit overview and its packaged prototype. The
-proposal below to wire that prototype into an empty **About** tab is superseded.
+This folder retains notes from the About-page prototype. The standalone preview
+and packaged prototype files were removed from the repository on 2026-11-14 (they
+remain in git history). The proposal below to wire that prototype into an empty **About** tab is superseded.
 The active About panel is assembled by `backend/pages/data_explorer.py` using
 `backend/pages/about_content.html`; the former About overview is now part of Site
 Architecture. See the current-state description in
 [`SYSTEM_REFERENCE.md`](../../SYSTEM_REFERENCE.md).
 
-## Files
-
-| File | What it is |
-|---|---|
-| `ilit-overview.html` | Standalone preview of the prototype; it is not the active Data Explorer page. |
-| `ilit-web-page.zip` | Packaged prototype files, including the fragment, source text, stylesheet, and builder. |
-
 ## Current implementation
 
 `backend/pages/data_explorer.py` assembles the active About panel from
 `backend/pages/about_content.html`. It also places the moved overview content in
-Site Architecture. The packaged prototype and standalone preview remain here as
-design references; they are not wiring instructions for the current interface.
+Site Architecture. The design tokens below are kept as a reference; they are not wiring instructions for the current interface.
 
 ## Design tokens (copied from the site)
 

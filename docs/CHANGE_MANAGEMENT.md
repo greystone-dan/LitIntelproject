@@ -82,7 +82,7 @@ These rules keep AI CaseLibrary changes traceable, testable, and recoverable. Th
 ## Documentation Change
 
 1. Put current system architecture/functionality in `SYSTEM_REFERENCE.md` or its linked canonical appendices.
-2. Keep `CHANGELOG.md` chronological and test-backed; keep `WORK_HISTORY.md` as generated activity/delivery record.
+2. Keep `CHANGELOG.md` chronological and test-backed.
 3. Regenerate API, schema, script, or work-history documents after their sources change.
 4. Validate local links and run `git diff --check`.
 5. Move superseded snapshots to `docs/history/` and label them historical rather than editing history into a false current state.

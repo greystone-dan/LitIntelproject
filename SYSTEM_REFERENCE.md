@@ -33,12 +33,7 @@ consolidates current-purpose material formerly spread across `README.md`,
 runbooks. `docs/history/GUIDANCE.md` is retained only as a superseded strategic
 snapshot.
 
-Use this document for current architecture, functionality, data flow, repository ownership, operations, validation posture, and known limitations. `CHANGELOG.md` remains the chronological record; `ROADMAP.md` and `MASTER_IDEAS.md` remain forward-looking; `OVERNIGHT.md` is the repository atlas and bounded overnight operations guide; `docs/EXTRACTION_35K_RUNBOOK.md` remains a focused procedural runbook. Files under `docs/history/` are historical snapshots and must not be used for live counts or API contracts.
-
-For a time-bounded work narrative and estimated five-minute-capped session
-effort, see the generated [WORK_HISTORY.md](WORK_HISTORY.md) snapshot. Its
-coverage and totals are not live project or cost metrics; do not copy them into
-current-state documentation.
+Use this document for current architecture, functionality, data flow, repository ownership, operations, validation posture, and known limitations. `CHANGELOG.md` remains the chronological record; `ROADMAP.md` and `docs/internal/MASTER_IDEAS.md` remain forward-looking; `docs/internal/OVERNIGHT.md` is the repository atlas and bounded overnight operations guide; `docs/EXTRACTION_35K_RUNBOOK.md` remains a focused procedural runbook. Files under `docs/history/` are historical snapshots and must not be used for live counts or API contracts.
 
 The maintained long-term direction for citation-treatment intelligence,
 Decision Units, Argument Packets, and cross-case argument comparison is
@@ -395,7 +390,7 @@ paging and explicit date/minister sorts remain intact. Results expose a short
   or obtain an explicit additional allowance; changing directories does not reset
   spending authorization.
   The approved remaining-run command and ledger-first recovery procedure are
-  maintained in `OVERNIGHT.md`; the recovery task record owns active status and
+  maintained in `docs/internal/OVERNIGHT.md`; the recovery task record owns active status and
   launch evidence rather than duplicating changing progress totals here.
 
 The experimental `/research` route is an opt-in retrieval-augmented generation
@@ -1693,7 +1688,7 @@ These are source-specific adapters and staging helpers. They preserve source-nat
 
 The complete ownership and lifecycle map for these packages, `backend/pages/`,
 `data/`, tests, side projects, legacy areas, generated documents, and all script
-families is maintained in [OVERNIGHT.md](OVERNIGHT.md).
+families is maintained in [OVERNIGHT.md](docs/internal/OVERNIGHT.md).
 
 ### `data/`
 
@@ -1736,7 +1731,7 @@ Set secrets only in ignored environment files or secure environment configuratio
 
 The `safe` and `enrich` profiles currently include the V3 tagging writer, whose
 activation status conflicts across source comments and the proposal's
-`review_status: proposed`; see [LEGAL_TAGGING.md](LEGAL_TAGGING.md). Until that
+`review_status: proposed`; see [LEGAL_TAGGING.md](docs/internal/LEGAL_TAGGING.md). Until that
 conflict is resolved, inspect the runner and profile without starting a writer:
 
 ```powershell
@@ -1747,7 +1742,7 @@ conflict is resolved, inspect the runner and profile without starting a writer:
 Preflight is not authorization to start jobs. Do not start or resume a `safe`
 or `enrich` run until the V3 activation conflict and profile contents have been
 reviewed. For a separately approved run, the runner's lock, logs, atomic state,
-and resume behavior are documented in `OVERNIGHT.md`; never run an independent
+and resume behavior are documented in `docs/internal/OVERNIGHT.md`; never run an independent
 PostgreSQL writer alongside it.
 
 For a full citation/statute refresh, follow `docs/EXTRACTION_35K_RUNBOOK.md`. That runbook includes a bounded canary, baseline count query, resume instructions, and post-run checks.
@@ -1825,7 +1820,7 @@ The two currently failing tests should be updated to reflect the separate statut
 1. Update this file whenever active routes, data-layer boundaries, migrations, deployment/security posture, or operating commands change.
 2. Keep `README.md` concise and link here for depth.
 3. Keep `CHANGELOG.md` factual and chronological; include tested commands and known non-green results.
-4. Keep `OVERNIGHT.md` as the repository atlas and operational runbook; update
+4. Keep `docs/internal/OVERNIGHT.md` as the repository atlas and operational runbook; update
   it when ownership, lifecycle, or overnight runner semantics change.
 5. Archive superseded handoffs under `docs/history/` with a clear historical label.
 6. Do not state static corpus totals without a date and source. Prefer `/api/about/stats` for live totals.
@@ -2444,7 +2439,6 @@ The complete module-to-test coverage matrix, known gaps, and minimum validation 
 | Document | Role |
 | --- | --- |
 | `SYSTEM_REFERENCE.md` | Canonical current system handbook |
-| `WORK_HISTORY.md` | Generated chronological work ledger and five-minute-capped session-time estimate |
 | `README.md` | Concise repository entrypoint and quick-start guide |
 | `docs/ARCHITECTURE.md` | Contributor-facing architecture diagram, backend file map, schema summary, and source boundaries |
 | `DOCS_INDEX.md` | Document authority map and documentation update checklist |
@@ -2459,12 +2453,12 @@ The complete module-to-test coverage matrix, known gaps, and minimum validation 
 | `docs/TESTING_MATRIX.md` | Test coverage map, current baseline, gaps, and change-specific validation |
 | `docs/CHANGE_MANAGEMENT.md` | Required process and release criteria for all change types |
 | `CHANGELOG.md` | Chronological implementation and verification record |
-| `OVERNIGHT.md` | Detailed overnight-run semantics and commands |
+| `docs/internal/OVERNIGHT.md` | Detailed overnight-run semantics and commands |
 | `docs/EXTRACTION_35K_RUNBOOK.md` | Citation/statute full-corpus refresh procedure |
 | `SETUP.md` | Minimal local developer setup |
-| `LEGAL_TAGGING.md` | Taxonomy guidance and legal-source hierarchy |
+| `docs/internal/LEGAL_TAGGING.md` | Taxonomy guidance and legal-source hierarchy |
 | `ROADMAP.md` | Prioritized forward plan and quality gates |
-| `MASTER_IDEAS.md` | Broader product ideas/backlog |
+| `docs/internal/MASTER_IDEAS.md` | Broader product ideas/backlog |
 | `docs/history/SYSTEM_OVERVIEW_2026-08-12.txt` | Archived plain-language snapshot; some figures are historical |
 | `docs/history/GUIDANCE.md` | Superseded long-term product/architecture snapshot |
 | `docs/history/AI_HANDOFF_2026-09-02_root.md` | Archived time-bound working context for a developer/agent |
@@ -2496,7 +2490,6 @@ Full details live in these maintained companion sources rather than copied
 appendix bodies. Generated references are outputs; use their generators and
 owning source code or migrations for updates.
 
-- [Work History](WORK_HISTORY.md) — generated, time-bounded project activity and effort estimates; not a live cost or productivity metric.
 - [Generated API Reference](docs/API_REFERENCE.generated.md) — generated route and API contracts; current implementation remains authoritative.
 - [Generated Schema Reference](docs/SCHEMA_REFERENCE.generated.md) — generated ORM schema inventory; Alembic migrations remain deployment authority.
 - [Configuration Reference](docs/CONFIGURATION_REFERENCE.md) — supported settings, defaults, consumers, and precedence.

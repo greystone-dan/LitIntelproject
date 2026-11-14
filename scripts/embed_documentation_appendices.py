@@ -6,7 +6,6 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 MASTER_PATH = PROJECT_ROOT / "SYSTEM_REFERENCE.md"
 APPENDIX_FILES = (
-    "WORK_HISTORY.md",
     "docs/API_REFERENCE.generated.md",
     "docs/SCHEMA_REFERENCE.generated.md",
     "docs/CONFIGURATION_REFERENCE.md",

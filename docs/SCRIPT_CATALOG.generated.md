@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 200
+Active scripts documented: 198
 
 ## Catalog
 
@@ -15,7 +15,6 @@ Active scripts documented: 200
 | `adjudicate_fc_metadata.py` | Metadata adjudication | OpenAI and database writer | `.\venv\Scripts\python.exe scripts\adjudicate_fc_metadata.py --help` |
 | `agent_harness.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\agent_harness.py --help` |
 | `agent_policy.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\agent_policy.py --help` |
-| `aggregate_recorded_costs.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\aggregate_recorded_costs.py --list-jobs` |
 | `analyze_unlinked_citations.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\analyze_unlinked_citations.py --help` |
 | `apply_judge_aliases.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\apply_judge_aliases.py --help` |
 | `audit_discussion_unit_structure.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\audit_discussion_unit_structure.py --help` |
@@ -120,7 +119,6 @@ Active scripts documented: 200
 | `generate_api_reference.py` | Documentation generation | read-only | `.\venv\Scripts\python.exe scripts\generate_api_reference.py` |
 | `generate_schema_reference.py` | Documentation generation | read-only | `.\venv\Scripts\python.exe scripts\generate_schema_reference.py` |
 | `generate_script_catalog.py` | Documentation generation | read-only | `.\venv\Scripts\python.exe scripts\generate_script_catalog.py` |
-| `generate_work_history.py` | Documentation generation | read-only | `.\venv\Scripts\python.exe scripts\generate_work_history.py` |
 | `import_a2aj_decisions.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\import_a2aj_decisions.py --help` |
 | `import_a2aj_full.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\import_a2aj_full.py --help` |
 | `import_canlaw_staging.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\import_canlaw_staging.py --help` |
@@ -279,20 +277,6 @@ Active scripts documented: 200
 
 ```powershell
 .\venv\Scripts\python.exe scripts\agent_policy.py --help
-```
-
-## `scripts/aggregate_recorded_costs.py`
-
-**Purpose:** Aggregate report-level estimated costs from evaluation artifacts.
-
-**Operational class:** Orchestration
-
-**Write/network risk:** database/network job runner
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\aggregate_recorded_costs.py --list-jobs
 ```
 
 ## `scripts/analyze_unlinked_citations.py`
@@ -1749,20 +1733,6 @@ Active scripts documented: 200
 
 ```powershell
 .\venv\Scripts\python.exe scripts\generate_script_catalog.py
-```
-
-## `scripts/generate_work_history.py`
-
-**Purpose:** Generate the project work-history ledger from an exported session snapshot.
-
-**Operational class:** Documentation generation
-
-**Write/network risk:** read-only
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\generate_work_history.py
 ```
 
 ## `scripts/import_a2aj_decisions.py`

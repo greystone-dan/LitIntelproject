@@ -31,7 +31,7 @@ As of 14 Nov 2026, from an internal code review written with AI help (not an out
 - Protection of write routes is a closed list, not default-deny.
 - Some libraries are pinned to old versions and have published advisories; an upgrade is planned.
 - Security headers and the heavy-request limiter are switched on by private settings, not by default.
-- Visitors' browsers load fonts from Google, and one signed-in page loads an icon script from unpkg.com.
+- Fonts and the icon script are served by the site itself (since 2026-11-14); visitors' browsers contact no other service for page assets.
 - Some heavy pages have no per-visitor rate limit; request size limits are partial.
 - No scheduled off-machine backup and no restore test yet. One workstation, no redundancy.
 - No outside penetration test and no load test.

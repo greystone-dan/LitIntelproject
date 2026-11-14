@@ -7,9 +7,8 @@ def citation_map_html() -> str:
 <head>
 	<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 	<title>Citation Map | AI CaseLibrary</title>
-	<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-	<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,600;6..72,700&display=swap" rel="stylesheet">
-	<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+	<link rel="stylesheet" href="/fonts/fonts.css">
+	<script src="/vendor/lucide-0.468.0.min.js"></script>
 	<style>
 		:root{--ink:#202522;--muted:#69726d;--paper:#f1efe8;--surface:#fffef9;--line:#d8d5ca;--rust:#a4412b;--teal:#176c68;--gold:#c28e2d;--blue:#315d8d}
 		*{box-sizing:border-box}html,body{max-width:100%;overflow-x:hidden}body{margin:0;min-height:100vh;color:var(--ink);font-family:"IBM Plex Sans",sans-serif;letter-spacing:0;background:var(--paper);background-image:linear-gradient(rgba(32,37,34,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(32,37,34,.035) 1px,transparent 1px);background-size:26px 26px}button,input{font:inherit;letter-spacing:0}button{cursor:pointer}

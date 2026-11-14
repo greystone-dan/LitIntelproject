@@ -86,8 +86,7 @@ def _doc(title: str, body: str) -> str:
 	return (
 		'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
 		f"<title>iLit: coming soon, {_e(title)}</title>"
-		'<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-		'<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,600&display=swap" rel="stylesheet">'
+		'<link rel="stylesheet" href="/fonts/fonts.css">'
 		f"<style>{_about_css()}{_EXTRA_CSS}</style></head><body><div class=\"ilit-about\"><div class=\"wrap\">{body}</div></div></body></html>"
 	)
 

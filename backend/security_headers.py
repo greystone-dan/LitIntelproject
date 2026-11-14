@@ -29,9 +29,9 @@ def _csp_value() -> str:
         "object-src 'none'",
         "frame-ancestors 'self'",
         "img-src 'self' data:",
-        "font-src 'self' https://fonts.gstatic.com",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "script-src 'self' 'unsafe-inline' https://unpkg.com",
+        "font-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "script-src 'self' 'unsafe-inline'",
     ]
     return "; ".join(policy)
 

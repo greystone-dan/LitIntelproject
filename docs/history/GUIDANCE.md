@@ -8,7 +8,7 @@
 Document role: long-term architecture and product north star.
 This is not the live operations snapshot.
 For the canonical current system description, see `SYSTEM_REFERENCE.md`.
-For current operational procedure, see `OVERNIGHT.md`.
+For current operational procedure, see `docs/internal/OVERNIGHT.md`.
 
 This document is the technical north star for AI CaseLibrary. It describes the intended product direction, architecture, data model, retrieval behavior, and operating principles. It is deliberately separate from `CHANGELOG.md`, which records what has already happened.
 

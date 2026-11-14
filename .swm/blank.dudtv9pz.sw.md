@@ -158,7 +158,6 @@ flowchart LR
    - `generate_api_reference.py` -> `docs/API_REFERENCE.generated.md`
    - `generate_schema_reference.py` -> `docs/SCHEMA_REFERENCE.generated.md`
    - `generate_script_catalog.py` -> `docs/SCRIPT_CATALOG.generated.md`
-   - `generate_work_history.py` -> `WORK_HISTORY.md` & `docs/work_history_*.json`
 
 ---
 
@@ -171,7 +170,7 @@ flowchart LR
 | `data/reference_library/` | Official legislation, IRB guidelines, policy documents | `manifest.json` is authoritative; `inventory.csv` is generated. Never inserted into case tables. |
 | `data/overnight_runs/` | Run logs (`<job>.log`), `state.json`, and `overnight.lock` | Operational logs only (`.gitignore`). Never treated as canonical case data. |
 | `data/static/` | Static application assets, icons, and taxonomy candidate JSON files | Version-controlled static assets. |
-| `data/copilot_exports/` | Session debug logs used to generate `WORK_HISTORY.md` | Local session history. |
+| `data/copilot_exports/` | Session debug logs | Local session history. |
 
 ---
 

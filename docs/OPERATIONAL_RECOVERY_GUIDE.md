@@ -142,7 +142,6 @@ Regenerate the relevant appendix after source changes:
 ```powershell
 .\venv\Scripts\python.exe scripts\generate_api_reference.py
 .\venv\Scripts\python.exe scripts\generate_schema_reference.py
-.\venv\Scripts\python.exe scripts\generate_work_history.py
 .\venv\Scripts\python.exe scripts\generate_script_catalog.py
 ```
 

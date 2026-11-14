@@ -3,7 +3,7 @@
 This guide covers a minimal local developer setup. It does not provision or
 protect a hosted service. See [README.md](README.md) for the short quick start,
 [docs/CONFIGURATION_REFERENCE.md](docs/CONFIGURATION_REFERENCE.md) for runtime
-settings, and [OVERNIGHT.md](OVERNIGHT.md) for bounded operational runs.
+settings, and [OVERNIGHT.md](docs/internal/OVERNIGHT.md) for bounded operational runs.
 
 ## Requirements
 
@@ -69,6 +69,6 @@ this optional application log is not an access-control mechanism.
 ## Operational runs
 
 Do not start an overnight or bulk operation as part of workstation setup.
-Read [OVERNIGHT.md](OVERNIGHT.md), inspect the command's help and preflight
+Read [OVERNIGHT.md](docs/internal/OVERNIGHT.md), inspect the command's help and preflight
 requirements, and ensure no other database writer is active before a separately
 approved bounded run.

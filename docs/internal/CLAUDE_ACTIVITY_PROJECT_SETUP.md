@@ -149,7 +149,7 @@ FC Activity Intelligence Design
 Upload first:
 
 ```text
-docs/CLAUDE_ACTIVITY_PROJECT_SETUP.md
+docs/internal/CLAUDE_ACTIVITY_PROJECT_SETUP.md
 data/copilot_exports/fc_activity_claude_smoke_20260926/manifest.json
 data/copilot_exports/fc_activity_claude_smoke_20260926/cases.jsonl
 data/copilot_exports/fc_activity_claude_smoke_20260926/documents.jsonl

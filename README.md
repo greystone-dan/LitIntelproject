@@ -1,6 +1,7 @@
-# iLit (AI CaseLibrary)
+# iLit
 
-iLit is a research tool for Canadian immigration case law. It stores decisions
+iLit is a research tool for Canadian immigration case law, built around Federal
+Court, Federal Court of Appeal and Supreme Court of Canada decisions. It stores decisions
 and their source history, then makes the text searchable and lets researchers
 inspect citations, legislation references, extracted case information, and
 related analytics. It supports research; it is not legal advice.
@@ -171,6 +172,8 @@ statement), [docs/DEPLOYMENT_DOCKER.md](docs/DEPLOYMENT_DOCKER.md),
 | `canlaw/` | Local legal-data staging archive and command-line tools |
 | `data/` | Local source, reference-library, evaluation, and runtime artifacts; much is not tracked |
 | `docs/` | Architecture, source governance, setup, research guidance, and generated references |
+| `docs/internal/` | Internal working notes: operations runbook, idea backlog, tagging notes |
+| `docs/operations/` | Hosting and operations guides |
 | `tests/` | Automated tests |
 | `side_projects/` | Independent data utilities outside the canonical case workflow |
 | `legacy/` | Historical marker; archived payloads are no longer tracked |

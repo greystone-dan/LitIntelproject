@@ -52,13 +52,13 @@ Research workbench, saved questions, notes, and evidence bundles | Deferred | [R
 
 Item | Status | Evidence | Next gate
 --- | --- | --- | ---
-Short-form anchor provenance gaps and unresolved anchored rows | Ready | [OVERNIGHT.md](../OVERNIGHT.md), tasks $068$-$070$ | Bounded exact-anchor dry run; extraction and resolution stay separate.
-High-confidence unresolved citation recovery | Deferred behind anchors | [OVERNIGHT.md](../OVERNIGHT.md), tasks $065$-$069$ | Use only formal/exact and source-provenance evidence; no fuzzy bulk resolution.
+Short-form anchor provenance gaps and unresolved anchored rows | Ready | [OVERNIGHT.md](internal/OVERNIGHT.md), tasks $068$-$070$ | Bounded exact-anchor dry run; extraction and resolution stay separate.
+High-confidence unresolved citation recovery | Deferred behind anchors | [OVERNIGHT.md](internal/OVERNIGHT.md), tasks $065$-$069$ | Use only formal/exact and source-provenance evidence; no fuzzy bulk resolution.
 Citation truncation precision/recall | Active gap | [technical debt register](../.swm/technical-debt-register-and-improvement-queue.tlm730zr.sw.md) | Labeled $100$-$200$ fixture set by citation type and exact-span score.
 IRPA/IRPR nested-provision corpus pickup | Ready measurement | [SYSTEM_REFERENCE.md](../SYSTEM_REFERENCE.md) | Read-only $1,000$-case pickup audit; preserve positive, negative, and exact-span fixtures.
-Statute/instrument authority coverage | Active | [OVERNIGHT.md](../OVERNIGHT.md), tasks $099$-$111$ | Priority source dry run and resolution report before any writer.
-Paragraph chunk HTML/text parity | Active gap | [OVERNIGHT.md](../OVERNIGHT.md), task $052$ | Cross-court $50$-case comparison and explicit acceptance rule for divergence.
-Citation resolution remainder | Deferred | [OVERNIGHT.md](../OVERNIGHT.md) | Do not reopen broad resolution until anchor quality and confidence gates pass.
+Statute/instrument authority coverage | Active | [OVERNIGHT.md](internal/OVERNIGHT.md), tasks $099$-$111$ | Priority source dry run and resolution report before any writer.
+Paragraph chunk HTML/text parity | Active gap | [OVERNIGHT.md](internal/OVERNIGHT.md), task $052$ | Cross-court $50$-case comparison and explicit acceptance rule for divergence.
+Citation resolution remainder | Deferred | [OVERNIGHT.md](internal/OVERNIGHT.md) | Do not reopen broad resolution until anchor quality and confidence gates pass.
 
 ## Operations, Reliability, And Documentation
 
@@ -70,7 +70,7 @@ Endpoint performance budgets | Ready | [technical debt register](../.swm/technic
 Browser regression coverage | Active | [technical debt register](../.swm/technical-debt-register-and-improvement-queue.tlm730zr.sw.md) | Extend the existing smoke journey only when a primary flow lacks proof.
 Judge extraction/profileability $95\%$ gate | Blocked by measurement | [task 143](../.github/project-manager/tasks/143-judge-extraction-95-percent.md) | Checkpointed fresh post-2005 evaluation; no profile backfill until it passes.
 Documentation authority map and retirement | Active | [DOCS_INDEX.md](../DOCS_INDEX.md) | Inventory overlaps, update authority links, and retire stale copies.
-Overnight safety and checkpointing | Implemented | [OVERNIGHT.md](../OVERNIGHT.md) | Maintain exclusive-writer and resume safeguards; no new feature work required.
+Overnight safety and checkpointing | Implemented | [OVERNIGHT.md](internal/OVERNIGHT.md) | Maintain exclusive-writer and resume safeguards; no new feature work required.
 
 ## Contextual And Advanced Intelligence
 
@@ -80,9 +80,9 @@ Discussion Unit coarse-boundary quality | Measured, review-only | [task 145](../
 Discussion Unit subtheme/argument segments | Promising, review-only | [task 145](../.github/project-manager/tasks/145-discussion-unit-core-300-structural-audit.md) | Decide whether to prototype fine-subtheme-first segmentation after review.
 Model-assisted Discussion Unit labels | Blocked by review | [Checked-in ledger](../data/eval/llm_discussion_units_pilot/core_300_run/ledger.json) records 20 status rows (17 complete, 3 failed: 677, 2044, 2220); artifact provenance is not independently verified. See the [preflight record](../.github/project-manager/tasks/discussion-unit-core-300-preflight.md). | Human-review available reports/raw errors and explicitly approve continuation before any further calls; keep labels report-only.
 Citation context and purpose candidates | Deferred architecture | [LONG_TERM_INTELLIGENCE_VISION.md](LONG_TERM_INTELLIGENCE_VISION.md), task $122$ | $100$-case context-window prototype with evidence spans; no runtime treatment claim.
-Distinguishing, boilerplate, novelty, and authority-use evolution | Deferred | [MASTER_IDEAS.md](../MASTER_IDEAS.md) | Revisit only after reviewed context/purpose evidence exists.
-Authority recommendation and research-gap detection | Deferred | [MASTER_IDEAS.md](../MASTER_IDEAS.md) | Begin with bounded missing-authority evidence; do not treat recommendations as legal conclusions.
-Semantic clustering, embeddings, forecasting, and knowledge-graph overlays | Deferred | [MASTER_IDEAS.md](../MASTER_IDEAS.md) | Require demo acceptance, stable evidence layers, and an explicit product decision.
+Distinguishing, boilerplate, novelty, and authority-use evolution | Deferred | [MASTER_IDEAS.md](internal/MASTER_IDEAS.md) | Revisit only after reviewed context/purpose evidence exists.
+Authority recommendation and research-gap detection | Deferred | [MASTER_IDEAS.md](internal/MASTER_IDEAS.md) | Begin with bounded missing-authority evidence; do not treat recommendations as legal conclusions.
+Semantic clustering, embeddings, forecasting, and knowledge-graph overlays | Deferred | [MASTER_IDEAS.md](internal/MASTER_IDEAS.md) | Require demo acceptance, stable evidence layers, and an explicit product decision.
 
 ## Federal Court Activity
 
@@ -99,7 +99,7 @@ FC History charts | Implemented | [task 144](../.github/project-manager/tasks/14
 
 - Citation Surprise, Missing Authority Detection, Citation Completion, position
   profiles, hidden authority paths, lifecycle tracking, and cross-court flow
-  are implemented citation-map capabilities; see [MASTER_IDEAS.md](../MASTER_IDEAS.md).
+  are implemented citation-map capabilities; see [MASTER_IDEAS.md](internal/MASTER_IDEAS.md).
 - IRPA/IRPR nested provision extraction has passing exact-span fixtures. The
   remaining task is corpus pickup measurement, not a duplicate parser rewrite.
 - The self-citation cleanup is complete; future rebuilds must retain its filter.

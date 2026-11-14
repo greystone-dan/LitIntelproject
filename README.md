@@ -46,8 +46,9 @@ already implemented. See the [roadmap](ROADMAP.md) and the
 
 The court scope is Federal Court (FC), Supreme Court of Canada (SCC), and
 Federal Court of Appeal (FCA). The database also still holds some tribunal
-decisions that sit outside this scope; they are not part of the research or
-demo claims. The About view reads the live inventory from `/api/about/stats`.
+decisions that sit outside this scope (about 21,000 of 75,677, about 28%, at
+the 23 Oct count; not re-checked); they are not part of the research or demo
+claims. The About view reads the live inventory from `/api/about/stats`.
 
 Selected routes are listed below. Their presence and current API contracts are
 checked against the generated [API reference](docs/API_REFERENCE.generated.md).
@@ -126,8 +127,11 @@ and runs CI; cloud sessions do not connect to the live database.
 ## Hosting and security
 
 The site is a read-only reference library of public court decisions. It needs
-no AI service to answer a normal request; AI helped build the code. Uploaded
-documents are read in the visitor's browser and are not saved. The repository is
+no AI service to answer a normal request; AI helped build the code. The
+application does not save uploaded documents. In the Live reader the document is
+read in the visitor's browser and only cited names go to the site; other upload
+tools post the file to the server and analyse it in memory (temporary handling
+by the web server is not established in the data-flow document). The repository is
 private, and no secrets are committed (keys live in a private `.env` that is
 excluded from git).
 

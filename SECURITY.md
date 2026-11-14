@@ -19,7 +19,9 @@ no bounty. The first reply should come within a few working days.
 
 - Visitors get a limited demo view; routes that change data, and unfinished tools, answer "not found" for them.
 - The full view needs a sign-in code that only the owner holds (stored as a salted hash, with a limit on wrong tries).
-- Nothing a visitor types is sent to an AI service, and uploaded documents are not saved.
+- Nothing a visitor types is sent to an AI service. The application does not save uploaded documents. In the Live reader
+  the document is read in the browser; other upload tools post the file to the server and analyse it in memory
+  (temporary handling by the web server is not established; see `docs/government-readiness/data-flow.md`).
 - Documents on hosting readiness: [docs/government-readiness/](docs/government-readiness/).
 
 ## Known open items (stated, not hidden)

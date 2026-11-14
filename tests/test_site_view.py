@@ -31,6 +31,9 @@ CLOSED_GET = [
     "/testing", "/prototype", "/prototype/cases", "/lab", "/tag-finder", "/quick-search", "/inventory", "/roadmap/internal.json",
     "/analytics/explorer", "/analytics/explorer?group_by=court&limit=50", "/analytics/explorer?group_by=court&split_by=government_outcome",
     "/analytics/explorer?group_by=court&limit=abc", "/analytics/explorer?group_by=court&limit=1&extra=1",
+    "/analytics/explorer?group_by=court&limit=1&limit=50", "/analytics/explorer?group_by=court&limit=50&limit=1",
+    "/analytics/explorer?group_by=court&group_by=court&limit=1", "/analytics/explorer?group_by=court&limit=01", "/analytics/explorer?group_by=court&limit=0",
+    "/analytics/explorer?group_by=court",
 ]
 CLOSED_POST = [
     "/live-analysis/analyze", "/live-analysis/resolve", "/live-analysis/issue-matches", "/memo-citation-check", "/ingest", "/ingest/merge",
@@ -529,6 +532,8 @@ def test_demo_keeps_the_explorer_startup_call_and_the_signed_in_view_keeps_all(d
     assert not explorer_statistics_refused("/analytics/explorer", b"group_by=court&limit=1")
     assert explorer_statistics_refused("/analytics/explorer", b"")            # no limit: the route returns 50 rows
     assert explorer_statistics_refused("/analytics/explorer", b"group_by=court&limit=2")
+    assert explorer_statistics_refused("/analytics/explorer", b"group_by=court&limit=1&limit=50")   # the route reads the last one
+    assert explorer_statistics_refused("/analytics/explorer", b"group_by=court&group_by=court&limit=1")
     assert not explorer_statistics_refused("/analytics/search/cases", b"query=x")
     demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
     assert demo.get("/lab").status_code != 404

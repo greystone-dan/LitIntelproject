@@ -167,21 +167,18 @@ def is_demo_closed(path: str) -> bool:
 
 def explorer_statistics_refused(path: str, query_string: bytes) -> bool:
     """Demo view: /analytics/explorer counts the whole library (RAD and RPD included) and splits by outcome, so a visitor
-    gets only the one call the Data Explorer page makes on load (ranked by court, one row, default split); with no limit given the route would return 50 rows. Anything
-    else answers 404, so no wider slice of the library leaves the site."""
+    gets only the one call the Data Explorer page makes on load (ranked by court, one row, default split).
+    Anything else answers 404, so no wider slice of the library leaves the site."""
     if path.rstrip("/") != "/analytics/explorer":
         return False
     from urllib.parse import parse_qs
 
     params = parse_qs((query_string or b"").decode("latin-1"), keep_blank_values=True)
-    if set(params) - {"group_by", "limit"}:
+    # The route reads the last value of a repeated parameter and this check must not read a different one, so a repeated
+    # parameter, an extra parameter, a missing limit (the route would return 50 rows) or any limit but 1 is refused.
+    if set(params) != {"group_by", "limit"} or any(len(values) != 1 for values in params.values()):
         return True
-    if params.get("group_by", ["court"]) != ["court"]:
-        return True
-    try:
-        return int(params.get("limit", ["50"])[0]) > 1
-    except ValueError:
-        return True
+    return params["group_by"] != ["court"] or params["limit"] != ["1"]
 
 
 _FC_PERSON_PARAMS = ("judge", "counsel")

@@ -7,7 +7,7 @@ def citation_map_html() -> str:
 <head>
 	<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 	<title>Citation Map | AI CaseLibrary</title>
-	<link rel="stylesheet" href="/fonts/fonts.css">
+	<link rel="stylesheet" href="/fonts/fonts-7ae1d8.css">
 	<script src="/vendor/lucide-0.468.0.min.js"></script>
 	<style>
 		:root{--ink:#202522;--muted:#69726d;--paper:#f1efe8;--surface:#fffef9;--line:#d8d5ca;--rust:#a4412b;--teal:#176c68;--gold:#c28e2d;--blue:#315d8d}

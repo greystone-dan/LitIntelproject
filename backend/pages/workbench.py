@@ -12,7 +12,7 @@ _HEAD = r'''<!doctype html>
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Workbench | iLIT</title>
-<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/fonts/fonts-892db3.css">
 <style>
 :root{--bg:#f1efe8;--surface:#fffef9;--surface-alt:#f8f6ef;--border:#d8d5ca;--text:#202522;--muted:#69726d;--muted-2:#8b928d;--ink:#202522;--blue:#315d8d;--blue-soft:#e7eef6;--teal:#176c68;--green:#176c68;--green-soft:#edf5f3;--amber:#c28e2d;--amber-soft:#f8f0dc;--rust:#a4412b;--red-soft:#f7e8e3}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%}

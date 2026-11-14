@@ -39,7 +39,7 @@ def data_explorer_page_html(pitch_navigation: bool = True) -> str:
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Immigration Litigation Intelligence Tool | iLIT</title>
 <link rel="icon" href="/favicon.ico" type="image/svg+xml">
-<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/fonts/fonts-f70920.css">
 <style>
 :root {
 --bg: #f5f7fb;

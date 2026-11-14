@@ -531,7 +531,7 @@ def render() -> str:
 	return (
 		'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
 		"<title>iLit: roadmap</title>"
-		'<link rel="stylesheet" href="/fonts/fonts.css">'
+		'<link rel="stylesheet" href="/fonts/fonts-702fd1.css">'
 		f"<style>{_about_css()}{_EXTRA_CSS}{_CSS}{_future_css()}</style></head>"
 		f'<body><div class="ilit-about"><div class="wrap">{body}</div></div><script>{_JS}</script></body></html>'
 	)

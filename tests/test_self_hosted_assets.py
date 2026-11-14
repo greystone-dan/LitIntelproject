@@ -18,21 +18,33 @@ def test_no_page_loads_fonts_or_scripts_from_another_origin():
     assert bad == []
 
 
-def test_every_font_file_in_the_stylesheet_exists():
-    css = (ROOT / "site_assets" / "fonts" / "fonts.css").read_text(encoding="utf-8")
-    files = re.findall(r"url\(/fonts/([^)]+)\)", css)
-    assert files
-    for name in files:
-        assert (ROOT / "site_assets" / "fonts" / name).stat().st_size > 1000, name
-    assert "http" not in css.replace("SIL Open Font License", "")
+def test_every_font_file_in_the_stylesheets_exists():
+    sheets = sorted((ROOT / "site_assets" / "fonts").glob("fonts-*.css"))
+    assert sheets
+    for sheet in sheets:
+        css = sheet.read_text(encoding="utf-8")
+        files = re.findall(r"url\(/fonts/([^)]+)\)", css)
+        assert files, sheet.name
+        for name in files:
+            assert (ROOT / "site_assets" / "fonts" / name).stat().st_size > 1000, name
+        assert "http" not in css
+
+
+def test_every_page_stylesheet_link_points_at_a_real_file():
+    for path in PAGES.iterdir():
+        if path.suffix in {".py", ".html"}:
+            for name in re.findall(r'href="/fonts/([^"]+)"', path.read_text(encoding="utf-8")):
+                assert (ROOT / "site_assets" / "fonts" / name).exists(), (path.name, name)
 
 
 def test_site_serves_fonts_and_icon_script():
     from backend.main import app
 
     client = TestClient(app)
-    css = client.get("/fonts/fonts.css")
-    assert css.status_code == 200 and "IBM Plex Sans" in css.text and "Newsreader" in css.text
-    font = client.get("/fonts/ibm-plex-sans-var-latin.woff2")
+    sheet = next(iter(sorted((ROOT / "site_assets" / "fonts").glob("fonts-*.css")))).name
+    css = client.get(f"/fonts/{sheet}")
+    assert css.status_code == 200 and "@font-face" in css.text
+    first = re.search(r"url\(/fonts/([^)]+)\)", css.text).group(1)
+    font = client.get(f"/fonts/{first}")
     assert font.status_code == 200 and font.content[:4] == b"wOF2"
     assert client.get("/vendor/lucide-0.468.0.min.js").status_code == 200

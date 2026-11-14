@@ -84,8 +84,8 @@ restore procedures in the actual deployment.
   OpenAI only when the script is invoked in send mode.
   [scripts/package_discussion_units_llm.py:137-160](../../scripts/package_discussion_units_llm.py#L137-L160)
   [scripts/package_discussion_units_llm.py:391-405](../../scripts/package_discussion_units_llm.py#L391-L405)
-- Cloudflare Tunnel relays traffic when configured. Google Fonts and unpkg are
-  browser asset providers. GitHub receives repository contents and workflow
+- Cloudflare Tunnel relays traffic when configured. Fonts and the icon script
+  are served by the application itself (no browser asset provider). GitHub receives repository contents and workflow
   activity when repository workflows run.
   [scripts/service/run_site.ps1:48-54](../../scripts/service/run_site.ps1#L48-L54)
   [backend/pages/memo_citation_check.py:10-11](../../backend/pages/memo_citation_check.py#L10-L11)

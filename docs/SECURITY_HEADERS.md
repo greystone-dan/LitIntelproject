@@ -48,9 +48,9 @@ blocked URL, and page before deciding whether the resource is intentional.
 Do not broadly allow an origin just to silence a warning.
 
 The initial policy is based on a scan of generated page output under
-`backend/pages/`: current pages use inline scripts and styles, Google Fonts
-stylesheets from `fonts.googleapis.com`, font files from `fonts.gstatic.com`,
-Lucide scripts from `unpkg.com`, and data-URL images. These uses are reflected
+`backend/pages/`: current pages use inline scripts and styles, fonts and the Lucide
+script served from the site's own `/fonts` and `/vendor` paths, and data-URL
+images. No outside origin is allowed. These uses are reflected
 in `script-src`, `style-src`, `font-src`, and `img-src`. Re-scan generated HTML
 and review report-only findings whenever page output or third-party resources
 change; this inventory is not a guarantee that every future page is covered.

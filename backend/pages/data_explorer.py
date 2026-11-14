@@ -39,8 +39,7 @@ def data_explorer_page_html(pitch_navigation: bool = True) -> str:
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Immigration Litigation Intelligence Tool | iLIT</title>
 <link rel="icon" href="/favicon.ico" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,600;6..72,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/fonts/fonts-f70920.css">
 <style>
 :root {
 --bg: #f5f7fb;

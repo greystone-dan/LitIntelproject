@@ -60,9 +60,9 @@ def test_security_headers_all_enabled_expected_headers(monkeypatch):
     assert response.headers["strict-transport-security"] == "max-age=123; includeSubDomains"
     assert response.headers["content-security-policy-report-only"] == (
         "default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; "
-        "frame-ancestors 'self'; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; "
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "script-src 'self' 'unsafe-inline' https://unpkg.com"
+        "frame-ancestors 'self'; img-src 'self' data:; font-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "script-src 'self' 'unsafe-inline'"
     )
 
 
@@ -81,9 +81,9 @@ def test_security_headers_csp_enforce_mode(monkeypatch):
 
     assert response.headers["content-security-policy"] == (
         "default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; "
-        "frame-ancestors 'self'; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; "
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "script-src 'self' 'unsafe-inline' https://unpkg.com"
+        "frame-ancestors 'self'; img-src 'self' data:; font-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "script-src 'self' 'unsafe-inline'"
     )
     assert "content-security-policy-report-only" not in response.headers
 

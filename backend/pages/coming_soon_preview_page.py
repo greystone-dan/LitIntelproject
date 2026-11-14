@@ -378,8 +378,7 @@ def render() -> str:
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="/favicon.ico" type="image/svg+xml">'
         "<title>iLit: coming soon</title>"
-        '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-        '<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,600&display=swap" rel="stylesheet">'
+        '<link rel="stylesheet" href="/fonts/fonts-702fd1.css">'
         f"<style>{_about_css()}{_EXTRA_CSS}{_CSS}</style></head>"
         f'<body><div class="ilit-about"><div class="wrap">{body}</div></div>'
         f'<script type="application/json" id="cp-data">{json.dumps({"cases": examples()["cases"]}, ensure_ascii=False).replace("</", "<\\/")}</script><script>{_JS}</script></body></html>'

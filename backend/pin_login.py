@@ -4,7 +4,7 @@ Works only when ``ILIT_DEMO_VIEW=1``; otherwise both routes answer 404 and the s
 www.ilit.ca itself (no Cloudflare Access page), so it works on computers that block that host.
 
 Settings (on the P5 only, never in the repo; see ``scripts/set_dev_pin.py``):
-- ``ILIT_DEV_PIN_HASH``: ``scrypt$n$r$p$salt$hash`` (base64). The PIN is never stored. A 4-digit PIN is easy to
+- ``ILIT_DEV_PIN_HASH``: ``scrypt$n$r$p$salt$hash`` (base64). The PIN is never stored. A short PIN is easy to
   reverse from its hash, so treat the setting as secret and keep it out of every copy that leaves the P5.
 - ``ILIT_DEV_TOKEN_SHA256`` and ``ILIT_DEV_TOKEN_EXPIRES`` (``YYYY-MM-DD``): Claude's token, hash only, with an end date.
 - ``ILIT_VIEW_SECRET`` signs the resulting cookie (see ``site_view.py``).
@@ -115,7 +115,7 @@ def _page(message: str = "") -> HTMLResponse:
         "input{font:600 22px ui-monospace,monospace;letter-spacing:.3em;text-align:center;padding:10px;border:1px solid #1b1d1c;border-radius:4px}"
         "button{font:600 15px system-ui;padding:11px;border:0;border-radius:4px;background:#1b1d1c;color:#fffef9}a{color:#0f766e;font-size:13px}</style></head><body>"
         '<form method="post" action="/signin"><label for="pin">PIN</label>'
-        '<input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="off" autofocus>'
+        '<input id="pin" name="pin" type="password" autocomplete="off" autofocus>'
         f'<button type="submit">Sign in</button>{note}<a href="/data-explorer">Back to the demo</a></form></body></html>'
     )
     return HTMLResponse(html, headers={"Cache-Control": "private, no-store"})

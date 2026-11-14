@@ -28,6 +28,9 @@ CLOSED_GET = [
     "/api/judge-profiles", "/judges", "/saved-searches-ui", "/api/citation-intelligence/35874/judges",
     "/analytics/explorer?group_by=judge", "/analytics/explorer?split_by=judge&limit=2", "/analytics/explorer?group_by=court&split_by=judge",
     "/analytics/explorer/?group_by=court&group_by=judge",
+    "/testing", "/prototype", "/prototype/cases", "/lab", "/tag-finder", "/quick-search", "/inventory", "/roadmap/internal.json",
+    "/analytics/explorer", "/analytics/explorer?group_by=court&limit=50", "/analytics/explorer?group_by=court&split_by=government_outcome",
+    "/analytics/explorer?group_by=court&limit=abc", "/analytics/explorer?group_by=court&limit=1&extra=1",
 ]
 CLOSED_POST = [
     "/live-analysis/analyze", "/live-analysis/resolve", "/live-analysis/issue-matches", "/memo-citation-check", "/ingest", "/ingest/merge",
@@ -518,3 +521,15 @@ def test_tour_warm_up_skips_the_server_reader_when_the_in_browser_reader_is_on(m
     monkeypatch.setenv("ILIT_BROWSER_LIVE", "1")
     assert "/live-analysis/reader" not in posts()  # the demo closes that route for visitors, so do not ask for it
     site_tour.tour_steps.cache_clear()
+
+
+def test_demo_keeps_the_explorer_startup_call_and_the_signed_in_view_keeps_all(demo, monkeypatch):
+    from backend.site_view import explorer_statistics_refused
+
+    assert not explorer_statistics_refused("/analytics/explorer", b"group_by=court&limit=1")
+    assert explorer_statistics_refused("/analytics/explorer", b"")            # no limit: the route returns 50 rows
+    assert explorer_statistics_refused("/analytics/explorer", b"group_by=court&limit=2")
+    assert not explorer_statistics_refused("/analytics/search/cases", b"query=x")
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    assert demo.get("/lab").status_code != 404
+    demo.cookies.clear()

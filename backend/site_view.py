@@ -43,6 +43,7 @@ _DEMO_CLOSED = re.compile(
     r"|/api/fc-activity/(?:judges|counsel|case|flow)|/api/fc-history|/fc-history"
     r"|/ingest(?:/.*)?|/citation-metrics/recompute|/a2aj(?:/.*)?"
     r"|/saved-searches(?:/.*)?|/saved-searches-ui"
+    r"|/testing|/prototype(?:/.*)?|/lab|/tag-finder|/quick-search|/inventory|/roadmap/internal\.json"
     r")/?$"
 )
 
@@ -162,6 +163,25 @@ def is_demo_closed(path: str) -> bool:
     if os.getenv("ILIT_BROWSER_LIVE") == "1" and path.rstrip("/") in _SERVER_READER_PATHS:
         return True  # the in-browser reader replaces the server one in the demo: no route takes a document
     return bool(_DEMO_CLOSED.match(path))
+
+
+def explorer_statistics_refused(path: str, query_string: bytes) -> bool:
+    """Demo view: /analytics/explorer counts the whole library (RAD and RPD included) and splits by outcome, so a visitor
+    gets only the one call the Data Explorer page makes on load (ranked by court, one row, default split); with no limit given the route would return 50 rows. Anything
+    else answers 404, so no wider slice of the library leaves the site."""
+    if path.rstrip("/") != "/analytics/explorer":
+        return False
+    from urllib.parse import parse_qs
+
+    params = parse_qs((query_string or b"").decode("latin-1"), keep_blank_values=True)
+    if set(params) - {"group_by", "limit"}:
+        return True
+    if params.get("group_by", ["court"]) != ["court"]:
+        return True
+    try:
+        return int(params.get("limit", ["50"])[0]) > 1
+    except ValueError:
+        return True
 
 
 _FC_PERSON_PARAMS = ("judge", "counsel")
@@ -515,7 +535,11 @@ class SiteViewMiddleware:
         token = _role.set(role)
         try:
             path, method = scope.get("path", ""), scope.get("method", "GET")
-            if role is None and (is_demo_closed(path) or fc_person_filter_refused(path, scope.get("query_string", b""))):
+            if role is None and (
+                is_demo_closed(path)
+                or fc_person_filter_refused(path, scope.get("query_string", b""))
+                or explorer_statistics_refused(path, scope.get("query_string", b""))
+            ):
                 return await self._refuse(send, 404, "Not Found", private=False)
             if role == "claude" and not claude_may(method, path):
                 return await self._refuse(send, 403, "This session may read but not change the site.", private=True)

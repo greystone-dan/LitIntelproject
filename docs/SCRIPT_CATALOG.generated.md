@@ -2845,7 +2845,7 @@ Active scripts documented: 200
 
 ## `scripts/set_dev_pin.py`
 
-**Purpose:** Make the setting line for the full-view PIN. Run on the P5: ``python scripts/set_dev_pin.py``. Asks for the PIN twice (nothing shown, never on the command line), prints one line ``ILIT_DEV_PIN_HASH=...`` to put in the site's settings, and writes nothing else. The hash of a 4-digit PIN is easy to reverse, so keep that line on the P5 only. Do not use a PIN you use anywhere else.
+**Purpose:** Make the setting line for the full-view PIN. Run on the P5: ``python scripts/set_dev_pin.py``. Asks for the PIN twice (nothing shown, never on the command line), prints one line ``ILIT_DEV_PIN_HASH=...`` to put in the site's settings, and writes nothing else. A short PIN is easy to reverse from its hash, so keep that line on the P5 only. Do not use a PIN you use anywhere else.
 
 **Operational class:** Utility
 

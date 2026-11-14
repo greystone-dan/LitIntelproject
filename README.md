@@ -44,13 +44,10 @@ This is a delivery focus, not a claim that every planned discovery feature is
 already implemented. See the [roadmap](ROADMAP.md) and the
 [Data Explorer implementation](backend/pages/data_explorer.py).
 
-The current court focus is Federal Court (FC), Supreme Court of Canada (SCC),
-and Federal Court of Appeal (FCA). Issue #541, reviewed 2026-10-17, supplies an
-approximate snapshot of 75,677 decisions across FC, the Refugee Appeal Division
-(RAD), SCC, FCA, and the Refugee Protection Division (RPD). This is an
-issue-provided, date-scoped figure, not independently verified against the
-database and not a live coverage claim. The About view reads the live inventory
-from `/api/about/stats`.
+The court scope is Federal Court (FC), Supreme Court of Canada (SCC), and
+Federal Court of Appeal (FCA). The database also still holds some tribunal
+decisions that sit outside this scope; they are not part of the research or
+demo claims. The About view reads the live inventory from `/api/about/stats`.
 
 Selected routes are listed below. Their presence and current API contracts are
 checked against the generated [API reference](docs/API_REFERENCE.generated.md).
@@ -96,21 +93,18 @@ browser.
 
 ## Run tests
 
-The CI test job uses Python 3.12 and installs `requirements-dev.txt`. Run the
-same test selection locally:
+The CI test job uses Python 3.12 and installs `requirements-dev.txt`. It runs
+the whole suite with no deselected tests:
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest -q \
-  --deselect tests/test_contextual_intelligence.py::test_api_endpoints_contextual_intelligence \
-  --deselect tests/test_v2_pipeline_runner.py::test_v2_pipeline_dry_run_records_all_stages_without_writes \
-  --deselect tests/test_run_case_intelligence_request.py::test_build_client_uses_ollama_openai_compatible_endpoint
+python -m pytest -q -n auto
 ```
 
-Those three tests are deliberately deselected in CI: two require a local
-PostgreSQL service, and one expects an Ollama client configuration that is not
-available in a clean test environment and remains under investigation.
-Generated API, schema, and script documentation is checked with:
+Tests that need PostgreSQL on localhost:5432 skip with a visible reason when it
+is absent, so a green CI run does not prove them; they are run on the machine
+that hosts the database when relevant. Generated API, schema, and script
+documentation is checked with:
 
 ```bash
 python scripts/check_generated_docs.py
@@ -128,6 +122,22 @@ the research pages.
 The live application and its PostgreSQL/pgvector database run together on one
 workstation. The database is not hosted in the cloud. GitHub holds source code
 and runs CI; cloud sessions do not connect to the live database.
+
+## Hosting and security
+
+The site is a read-only reference library of public court decisions. It needs
+no AI service to answer a normal request; AI helped build the code. Uploaded
+documents are read in the visitor's browser and are not saved. The repository is
+private, and no secrets are committed (keys live in a private `.env` that is
+excluded from git).
+
+For anyone assessing the project for hosting, start with
+[docs/government-readiness/](docs/government-readiness/) (data classification,
+data flow, logging and retention, privacy inputs, subprocessors, AI-use
+statement), [docs/DEPLOYMENT_DOCKER.md](docs/DEPLOYMENT_DOCKER.md),
+[docs/SECURITY_HEADERS.md](docs/SECURITY_HEADERS.md),
+[docs/SECURITY_DEPENDENCIES.md](docs/SECURITY_DEPENDENCIES.md) and
+[SECURITY.md](SECURITY.md). Known open items are listed in `SECURITY.md`.
 
 ## Defaults and boundaries
 

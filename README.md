@@ -127,7 +127,8 @@ and runs CI; cloud sessions do not connect to the live database.
 ## Hosting and security
 
 The site is a read-only reference library of public court decisions. It needs
-no AI service to answer a normal request; AI helped build the code. The
+no AI service to answer a normal request. AI is not used in the site; AI helped
+build the code, and experiments in the repo are off by default and outside the demo. The
 application does not save uploaded documents. In the Live reader the document is
 read in the visitor's browser and only cited names go to the site; other upload
 tools post the file to the server and analyse it in memory (temporary handling

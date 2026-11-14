@@ -52,8 +52,8 @@ API, schema, and script-catalog documentation is checked with:
 python scripts/check_generated_docs.py
 ```
 
-Use `python -m pytest -q` for the full suite, noting the CI deselections and
-known environment-specific failures described in the README and
+Use `python -m pytest -q` for the full suite, noting that CI deselects no tests and that
+some tests skip without a local database, and the known environment-specific failures described in the README and
 [testing matrix](docs/TESTING_MATRIX.md). Do not claim a database integration
 check passed unless it ran against an explicitly configured disposable local
 database.

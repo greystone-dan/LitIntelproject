@@ -184,3 +184,33 @@ def test_security_headers_registration_and_order(monkeypatch):
         assert protected.headers["x-content-type-options"] == "nosniff"
     finally:
         module.app = original_app
+
+
+def test_headers_on_by_default_in_demo_view_and_off_switch(monkeypatch):
+    monkeypatch.delenv("CASELIBRARY_SECURITY_HEADERS", raising=False)
+    monkeypatch.delenv("CASELIBRARY_CSP_ENFORCE", raising=False)
+    monkeypatch.setenv("ILIT_DEMO_VIEW", "1")
+
+    def build():
+        app = FastAPI()
+        app.add_middleware(SecurityHeadersMiddleware)
+
+        @app.get("/")
+        def root():
+            return Response("ok", media_type="text/plain")
+
+        return TestClient(app, base_url="https://testserver")
+
+    response = build().get("/")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "SAMEORIGIN"
+    assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert response.headers["strict-transport-security"].startswith("max-age=")
+    assert "content-security-policy-report-only" in response.headers
+    assert "content-security-policy" not in response.headers  # report-only: nothing is blocked
+    assert "fonts.googleapis.com" in response.headers["content-security-policy-report-only"]
+    monkeypatch.setenv("CASELIBRARY_SECURITY_HEADERS", "0")
+    assert "x-content-type-options" not in build().get("/").headers
+    monkeypatch.delenv("ILIT_DEMO_VIEW")
+    monkeypatch.delenv("CASELIBRARY_SECURITY_HEADERS")
+    assert "x-content-type-options" not in build().get("/").headers

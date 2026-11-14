@@ -22,7 +22,7 @@ SECRET = "x" * 40
 CLOSED_GET = [
     "/workbench", "/workbench/api/me", "/workbench/api/pins", "/docs", "/redoc", "/openapi.json",
     "/memo-citation-check", "/deidentify", "/research", "/citation-map", "/statutes",
-    "/discussion-units-sandbox", "/citation-pass",
+    "/discussion-units-sandbox", "/citation-pass", "/cases/23379/citation-pass", "/cases/23379/citation-pass/detail",
     "/api/fc-activity/judges", "/api/fc-activity/counsel", "/api/fc-activity/flow", "/api/fc-activity/case?imm=IMM-1-20", "/api/fc-history", "/fc-history",
     "/api/fc-activity/dashboard?judge=Smith", "/api/fc-activity/dashboard?counsel=Jones", "/api/fc-activity/motions?judge=x",
     "/api/judge-profiles", "/judges", "/saved-searches-ui", "/api/citation-intelligence/35874/judges",
@@ -73,6 +73,7 @@ def test_demo_keeps_search_reader_and_health_open(demo):
     for path in ("/health", "/api/version", "/data-explorer", "/favicon.ico"):
         assert demo.get(path).status_code == 200, path
     assert not is_demo_closed("/api/citation-intelligence/35874/overview")
+    assert not is_demo_closed("/cases/23379")
     assert not is_demo_closed("/analytics/search/cases")
     assert not is_demo_closed("/api/statute-library/acts")
 
@@ -538,3 +539,33 @@ def test_demo_keeps_the_explorer_startup_call_and_the_signed_in_view_keeps_all(d
     demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
     assert demo.get("/lab").status_code != 404
     demo.cookies.clear()
+
+
+@pytest.mark.parametrize("query", [
+    "judge=Smith&decision_outcome=granted", "judge=Smith&government_outcome=lost", "query=x&judge=Smith&decision_outcome=dismissed&limit=1",
+])
+def test_search_refuses_judge_with_outcome_for_visitors(demo, query):
+    assert demo.get(f"/analytics/search/cases?{query}").status_code == 404, query
+
+
+@pytest.mark.parametrize("query", ["judge=Smith", "", "judge=Smith&court=FC", "court=FC&year=2020"])
+def test_search_facets_refuse_judge_for_visitors(demo, query):
+    refused = site_view.search_judge_slice_refused("/analytics/search/facets", query.encode())
+    assert refused == ("judge" in query)
+    if refused:
+        assert demo.get(f"/analytics/search/facets?{query}").status_code == 404
+
+
+def test_search_keeps_judge_box_and_outcome_filter_apart():
+    refused = site_view.search_judge_slice_refused
+    assert not refused("/analytics/search/cases", b"judge=Smith")
+    assert not refused("/analytics/search/cases", b"decision_outcome=granted&court=FC")
+    assert not refused("/analytics/search/cases", b"government_outcome=won")
+    assert refused("/analytics/search/cases", b"judge=Smith&decision_outcome=granted")
+    assert not refused("/analytics/search/tags", b"judge=Smith&decision_outcome=granted")
+
+
+def test_owner_cookie_still_allowed_judge_outcome_and_citation_pass(demo, monkeypatch):
+    demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    assert not demo.get("/cases/23379/citation-pass").status_code == 404
+    assert not demo.get("/analytics/search/facets?judge=Smith").status_code == 404

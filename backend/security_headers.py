@@ -39,7 +39,10 @@ def _csp_value() -> str:
 class SecurityHeadersMiddleware:
     def __init__(self, app: ASGIApp):
         self.app = app
-        self.enabled = _flag("CASELIBRARY_SECURITY_HEADERS")
+        # On when set to 1, and also on by default in the demo view; "0" switches it off there.
+        explicit = os.getenv("CASELIBRARY_SECURITY_HEADERS", "").strip()
+        demo = os.getenv("ILIT_DEMO_VIEW", "").strip().lower() in {"1", "true", "yes", "on"}
+        self.enabled = explicit == "1" or (demo and explicit != "0")
         try:
             self.hsts_max_age = max(0, int(os.getenv("CASELIBRARY_HSTS_MAX_AGE", "31536000")))
         except ValueError:

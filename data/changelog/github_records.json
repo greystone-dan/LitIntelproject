@@ -1720,7 +1720,7 @@
   {
    "number": 702,
    "title": "Fix the three Critical/High code-review findings: font walk-out, endless search loop, risky scripts",
-   "merged_at": "2026-11-05T19:40:10Z",
+   "merged_at": "2026-11-05T19:40:11Z",
    "author": "greystone-dan"
   },
   {
@@ -1787,6 +1787,42 @@
    "number": 715,
    "title": "Demo view: one layout for Home and Coming Soon, new \"Where iLit is going\" page",
    "merged_at": "2026-11-12T19:41:10Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 716,
+   "title": "Close dev pages and explorer to visitors; 8-character PIN; README and SECURITY.md",
+   "merged_at": "2026-11-14T14:56:45Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 717,
+   "title": "Docs: make AI wording consistent (AI not used in the site)",
+   "merged_at": "2026-11-14T15:42:10Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 718,
+   "title": "Serve fonts and icon script from the site itself (no Google Fonts, no unpkg)",
+   "merged_at": "2026-11-14T18:36:32Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 719,
+   "title": "Close citation-pass API, refuse judge+outcome search, headers on in demo",
+   "merged_at": "2026-11-14T18:47:10Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 720,
+   "title": "Tidy repo root and remove personal and cost material (docs only)",
+   "merged_at": "2026-11-14T19:27:36Z",
+   "author": "greystone-dan"
+  },
+  {
+   "number": 721,
+   "title": "Remove personal spending figures from the business case and home pages",
+   "merged_at": "2026-11-14T19:27:24Z",
    "author": "greystone-dan"
   }
  ],
@@ -4765,6 +4801,101 @@
    "sha": "d2f8b9d",
    "date": "2026-11-12",
    "subject": "Merge pull request #715 from greystone-dan/claude/project-thread-wdzsfj"
+  },
+  {
+   "sha": "1f2a8f5",
+   "date": "2026-11-14",
+   "subject": "Serve fonts and icon script from the site itself, remove Google Fonts and unpkg"
+  },
+  {
+   "sha": "2c549b2",
+   "date": "2026-11-14",
+   "subject": "Tidy repo root and remove personal and cost material from the current tree"
+  },
+  {
+   "sha": "3bcd325",
+   "date": "2026-11-14",
+   "subject": "Remove the personal spending figures from two site pages"
+  },
+  {
+   "sha": "47e433d",
+   "date": "2026-11-14",
+   "subject": "Merge pull request #716 from greystone-dan/claude/project-thread-8doi67"
+  },
+  {
+   "sha": "51fc85e",
+   "date": "2026-11-14",
+   "subject": "Merge main into PR 719 branch"
+  },
+  {
+   "sha": "571ed70",
+   "date": "2026-11-14",
+   "subject": "Add licence file for the self-hosted fonts and icon script"
+  },
+  {
+   "sha": "57fea65",
+   "date": "2026-11-14",
+   "subject": "Close dev pages and library-wide explorer to visitors; 8-character PIN; README and SECURITY.md"
+  },
+  {
+   "sha": "635c0a3",
+   "date": "2026-11-14",
+   "subject": "Merge pull request #719 from greystone-dan/claude/project-thread-enmh82"
+  },
+  {
+   "sha": "810362c",
+   "date": "2026-11-14",
+   "subject": "Explorer check refuses repeated parameters; upload wording matches the data-flow document"
+  },
+  {
+   "sha": "8959f94",
+   "date": "2026-11-14",
+   "subject": "Merge pull request #721 from greystone-dan/claude/project-thread-5t6uw0-costs"
+  },
+  {
+   "sha": "9cfed91",
+   "date": "2026-11-14",
+   "subject": "Docs: AI wording matches Daniel's 2026-11-14 statement; drop stale CI deselection line"
+  },
+  {
+   "sha": "9d3e721",
+   "date": "2026-11-14",
+   "subject": "Merge pull request #720 from greystone-dan/claude/project-thread-5t6uw0"
+  },
+  {
+   "sha": "a4ef345",
+   "date": "2026-11-14",
+   "subject": "Register security headers always, short HSTS in demo, refuse judge+outcome on any path"
+  },
+  {
+   "sha": "ae385da",
+   "date": "2026-11-14",
+   "subject": "Update headers test and doc note for self-hosted fonts"
+  },
+  {
+   "sha": "b8856ed",
+   "date": "2026-11-14",
+   "subject": "Link a real file in the government-readiness data-flow evidence row"
+  },
+  {
+   "sha": "ba2badd",
+   "date": "2026-11-14",
+   "subject": "Merge pull request #718 from greystone-dan/claude/project-thread-pqhm81"
+  },
+  {
+   "sha": "c05fd59",
+   "date": "2026-11-14",
+   "subject": "Merge pull request #717 from greystone-dan/claude/project-thread-q5s20e"
+  },
+  {
+   "sha": "ca4205b",
+   "date": "2026-11-14",
+   "subject": "Close citation-pass JSON routes, refuse judge+outcome search for visitors, turn security headers on in the demo view"
+  },
+  {
+   "sha": "deaad2e",
+   "date": "2026-11-14",
+   "subject": "Match each page's font weights exactly: one self-hosted stylesheet per original Google request"
   }
  ]
 }

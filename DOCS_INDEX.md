@@ -29,7 +29,7 @@ Primary explainer docs:
 1. `SYSTEM_REFERENCE.md` is the canonical current architecture and functionality reference.
 2. `README.md` is the concise entrypoint and operating workflow.
 3. `CHANGELOG.md` records what changed and verification notes.
-4. `docs/SWIMM_AND_PROJECT_MANAGER_TRANSITION.md` is the Swimm walkthrough map,
+4. `docs/internal/SWIMM_AND_PROJECT_MANAGER_TRANSITION.md` is the Swimm walkthrough map,
    improvement queue, and future project-manager handoff contract.
 5. `.github/copilot-instructions.md` defines repository-level agent guardrails,
    ownership boundaries, and validation expectations.
@@ -53,20 +53,18 @@ Active implementation and operations:
 ## Audited Root Documentation Status
 
 This status table covers every root file reviewed in the 2026-10-17
-documentation reconciliation. Generated `WORK_HISTORY.md` remains a dated,
-generated artifact and is not hand-edited.
+documentation reconciliation.
 
 | Audited path | Status and owner |
 | --- | --- |
 | `README.md` | Active entrypoint; carries an issue-provided dated approximate snapshot (~75,677), not live coverage; points to the demo-first `ROADMAP.md`. |
 | `DOCS_INDEX.md` | Active authority and status index; this table records audited root-doc disposition. |
 | `SYSTEM_REFERENCE.md` | Canonical current system behavior and limitations. |
-| `OVERNIGHT.md` | Operational atlas and runbook; dated run records are snapshots, not live status. |
+| `docs/internal/OVERNIGHT.md` | Operational atlas and runbook; dated run records are snapshots, not live status. |
 | `CHANGELOG.md` | Chronological implementation and verification history. |
-| `WORK_HISTORY.md` | Generated work-history snapshot; do not manually edit. |
 | `ROADMAP.md` | Active demo-first delivery direction and acceptance criteria. |
-| `MASTER_IDEAS.md` | Long-term idea inventory; not a current implementation/status contract. |
-| `LEGAL_TAGGING.md` | Current tagging taxonomy notes; proposal/activation conflict is called out explicitly. |
+| `docs/internal/MASTER_IDEAS.md` | Long-term idea inventory; not a current implementation/status contract. |
+| `docs/internal/LEGAL_TAGGING.md` | Current tagging taxonomy notes; proposal/activation conflict is called out explicitly. |
 | `SETUP.md` | Current minimal local developer setup. |
 | `TAGGING_IMPROVEMENTS.md` | Moved to `docs/history/TAGGING_IMPROVEMENTS.md`; historical proposal, not activation evidence. |
 | `GUIDANCE.md` | Moved to `docs/history/GUIDANCE.md`; superseded strategic snapshot. |
@@ -91,11 +89,11 @@ Current operational sources of truth:
 2. `CHANGELOG.md`
 - Implementation milestones, newly added endpoints, and latest test baseline.
 
-3. `OVERNIGHT.md`
+3. `docs/internal/OVERNIGHT.md`
 - Repository atlas plus operational runbook for ownership, preflight, run,
   resume, logging, and lock handling.
 
-4. `MASTER_IDEAS.md`
+4. `docs/internal/MASTER_IDEAS.md`
 - Long-term feature backlog and prioritization input.
 
 5. `ROADMAP.md`
@@ -104,22 +102,16 @@ Current operational sources of truth:
 6. `docs/history/AI_HANDOFF_2026-09-02_root.md`
 - Archived detailed working handoff (moved out of the repo root). It is time-bound; defer to `SYSTEM_REFERENCE.md` for active architecture and status.
 
-7. `docs/CLAUDE_ACTIVITY_PROJECT_SETUP.md`
+7. `docs/internal/CLAUDE_ACTIVITY_PROJECT_SETUP.md`
 - Portable Claude Project setup, Activity data contract, commands, prompts, evidence rules, and implementation acceptance criteria.
 
 8. `docs/FC_ACTIVITY_BETA_VBA_COMPARISON.md`
 - Read-only comparison of the current JRU Beta VBA extraction/validation logic with the active Python FC Activity pipeline.
 
-9. `WORK_HISTORY.md`
-- Generated time-spent ledger from the reviewable Chronicle session and day exports.
-
-10. `docs/EVALUATION_COSTS.md`
-- Generated report-level estimated-cost ledger for persisted evaluation artifacts; it is not provider billing.
-
-11. `docs/STILL_TO_DO.md`
+9. `docs/STILL_TO_DO.md`
 - Consolidated remaining product work, known accuracy gaps, operational debt, deferred research, and next-task decision gates.
 
-12. `docs/SWIMM_AND_PROJECT_MANAGER_TRANSITION.md`
+10. `docs/internal/SWIMM_AND_PROJECT_MANAGER_TRANSITION.md`
 - Swimm mapping plan and future manager-agent contract; it does not override
 	the canonical architecture or generated references.
 
@@ -133,8 +125,7 @@ Current operational sources of truth:
 
 The following inventory covers hand-written Markdown and text documents under
 `docs/`, including historical and proposal documents retained for context.
-Generated references are not hand-edit targets; `*.generated.md` outputs and
-the generated `docs/EVALUATION_COSTS.md` report are intentionally excluded from
+Generated references are not hand-edit targets; `*.generated.md` outputs are intentionally excluded from
 this inventory.
 
 | Document | One-line description |
@@ -145,8 +136,8 @@ this inventory.
 | `docs/CHANGE_MANAGEMENT.md` | Repository change-management rules and review workflow. |
 | `docs/CITATION_REFINEMENT.md` | Citation and statute refinement methodology and workflow. |
 | `docs/CITATION_REFINEMENT_RESULTS.md` | Citation-refinement results from real-decision evaluation. |
-| `docs/CLAUDE_ACTIVITY_PROJECT_SETUP.md` | Setup and evidence contract for the Claude Activity project. |
-| `docs/CLOUDFLARE_TUNNEL_SETUP.md` | Cloudflare tunnel setup, with standalone refresh retained as fallback only. |
+| `docs/internal/CLAUDE_ACTIVITY_PROJECT_SETUP.md` | Setup and evidence contract for the Claude Activity project. |
+| `docs/operations/CLOUDFLARE_TUNNEL_SETUP.md` | Cloudflare tunnel setup, with standalone refresh retained as fallback only. |
 | `docs/CONFIGURATION_REFERENCE.md` | Application configuration variables and defaults. |
 | `docs/DAILY_INTAKE.md` | Daily source-intake workflow and checks. |
 | `docs/DATA_SOURCE_REGISTER.md` | Register of data sources, provenance, and acquisition notes. |
@@ -167,7 +158,7 @@ this inventory.
 | `docs/SECURITY_DEPENDENCIES.md` | Dependency scanning and software-bill-of-materials guidance. |
 | `docs/SECURITY_HEADERS.md` | Optional security response-header configuration and limits. |
 | `docs/STILL_TO_DO.md` | Consolidated remaining product work, debt, and decision gates. |
-| `docs/SWIMM_AND_PROJECT_MANAGER_TRANSITION.md` | Swimm walkthrough map and project-manager handoff workflow. |
+| `docs/internal/SWIMM_AND_PROJECT_MANAGER_TRANSITION.md` | Swimm walkthrough map and project-manager handoff workflow. |
 | `docs/TAGGING_V2_CORE_WHITELIST_DRAFT.md` | Draft whitelist for the V2 core-tagging layer. |
 | `docs/TESTING_MATRIX.md` | Test-surface map and validation matrix. |
 | `docs/about/AGENT-NOTES.md` | Historical design notes for the standalone About-page prototype; active UI is implemented under `backend/pages/`. |
@@ -243,12 +234,12 @@ or reproducibility requires a source-controlled artifact.
 | Knowledge type | Primary owner | Repository role |
 | --- | --- | --- |
 | Current system behavior and boundaries | `SYSTEM_REFERENCE.md` | Concise current-state authority |
-| Product direction and delivery sequence | `ROADMAP.md`, `MASTER_IDEAS.md` | Roadmap and backlog inputs |
+| Product direction and delivery sequence | `ROADMAP.md`, `docs/internal/MASTER_IDEAS.md` | Roadmap and backlog inputs |
 | Architecture rationale and design decisions | Swimm: Architecture Decisions and Design Rationale | Linkable decision context; implementation remains in code/migrations |
 | Technical debt and improvement opportunities | Swimm: Technical Debt Register and Improvement Queue | Connected prioritization register; execution lives in task records |
 | Evaluation definitions and quality metrics | Swimm: Evaluation Framework and Quality Metrics | Metric semantics and gates; reports remain under `data/eval/` |
 | API and schema contracts | Generated references and their source code/migrations | Never hand-edit generated outputs |
-| Operational procedures | `OVERNIGHT.md` and focused `docs/` runbooks | Executable operational guidance |
+| Operational procedures | `docs/internal/OVERNIGHT.md` and focused `docs/` runbooks | Executable operational guidance |
 | Feature research guidance | `docs/RESEARCH_UI_GUIDE.md` and linked Swimm UI walkthrough | User-facing workflow and implementation map |
 | Multi-step execution evidence | `.github/project-manager/tasks/` | Active task records; completed records are removed after canonical evidence is captured |
 | Historical lineage | `docs/history/` | Reference only; never current authority |
@@ -300,18 +291,18 @@ Before patch:
 2. Confirm documentation alignment:
 - New/changed system behavior is described in `SYSTEM_REFERENCE.md`.
 - New/changed endpoints are listed in `CHANGELOG.md`.
-- If operational flow changed, update `OVERNIGHT.md`.
+- If operational flow changed, update `docs/internal/OVERNIGHT.md`.
 
 3. Verify migration and script notes when relevant:
 - Alembic changes reflected in changelog entry.
-- New maintenance scripts reflected in `OVERNIGHT.md` or a dedicated doc.
+- New maintenance scripts reflected in `docs/internal/OVERNIGHT.md` or a dedicated doc.
 
 After patch:
 
 1. Re-run tests and record pass count in `CHANGELOG.md`.
 2. Add a concise milestone block in `CHANGELOG.md`.
 3. Keep historical docs unchanged unless adding explicit "historical snapshot" labels.
-4. If feature backlog changed, append to `MASTER_IDEAS.md`.
+4. If feature backlog changed, append to `docs/internal/MASTER_IDEAS.md`.
 
 ## Notation Standards
 

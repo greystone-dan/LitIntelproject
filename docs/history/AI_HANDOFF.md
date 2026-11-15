@@ -9,8 +9,8 @@ Use these files as the current operational source of truth:
 
 - `SYSTEM_OVERVIEW.txt` for plain-language system state.
 - `CHANGELOG.md` for milestone-level implementation updates.
-- `OVERNIGHT.md` for current overnight run operations.
-- `MASTER_IDEAS.md` for the staged feature roadmap.
+- `docs/internal/OVERNIGHT.md` for current overnight run operations.
+- `docs/internal/MASTER_IDEAS.md` for the staged feature roadmap.
 
 ## Purpose of this document
 
@@ -37,7 +37,7 @@ Legal tagging update:
 - `scripts/tag_cases.py` supports dry runs, bounded batches, resume, filters, and retagging.
 - PRRA, CBSA/MPSEP removal procedure, inadmissibility, detention, IRPA/IRPR,
   remedies, international law, countries, and organizations are first-class dimensions.
-- See `LEGAL_TAGGING.md` for source hierarchy, cautions, taxonomy coverage, and commands.
+- See `docs/internal/LEGAL_TAGGING.md` for source hierarchy, cautions, taxonomy coverage, and commands.
 - The full `ca_legal_v2` bulk run has not started; the overnight job is ready.
 
 Overnight operations:
@@ -53,7 +53,7 @@ Overnight operations:
   vectors, defaults to CPU, and commits every four chunks.
 - CanLII and all paid Copilot/OpenAI/Anthropic jobs are excluded from the safe
   overnight profile. The first BGE-M3 run may download model files.
-- Run and resume instructions are authoritative in `OVERNIGHT.md`.
+- Run and resume instructions are authoritative in `docs/internal/OVERNIGHT.md`.
 
 Separate source state:
 
@@ -106,7 +106,7 @@ Recommended launch:
 Example safe smoke run:
 
 ```powershell
-& "c:/Users/danny/OneDrive/Desktop/AI CaseLibrary/venv/Scripts/python.exe" scripts/fc_portal_collector.py `
+& "<PROJECT_DIR>/venv/Scripts/python.exe" scripts/fc_portal_collector.py `
   --prefixes IMM `
   --max-pages 1 `
   --max-records 25 `
@@ -125,7 +125,7 @@ The system is a research aid, not a substitute for legal advice. A2AJ records ar
 
 ## Verified local environment
 
-- Workspace: `C:\Users\danny\OneDrive\Desktop\AI CaseLibrary`
+- Workspace: `<PROJECT_DIR>`
 - Python: 3.12.1 in `venv`
 - PostgreSQL: local service on `localhost:5432`
 - Database: `caselibrary`

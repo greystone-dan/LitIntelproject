@@ -29,9 +29,9 @@ def _csp_value() -> str:
         "object-src 'none'",
         "frame-ancestors 'self'",
         "img-src 'self' data:",
-        "font-src 'self' https://fonts.gstatic.com",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "script-src 'self' 'unsafe-inline' https://unpkg.com",
+        "font-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "script-src 'self' 'unsafe-inline'",
     ]
     return "; ".join(policy)
 
@@ -39,11 +39,16 @@ def _csp_value() -> str:
 class SecurityHeadersMiddleware:
     def __init__(self, app: ASGIApp):
         self.app = app
-        self.enabled = _flag("CASELIBRARY_SECURITY_HEADERS")
+        # On when set to 1, and also on by default in the demo view; "0" switches it off there.
+        explicit = os.getenv("CASELIBRARY_SECURITY_HEADERS", "").strip()
+        demo = os.getenv("ILIT_DEMO_VIEW", "").strip().lower() in {"1", "true", "yes", "on"}
+        self.enabled = explicit == "1" or (demo and explicit != "0")
+        # Demo-view default is one day while the demo runs; an explicit CASELIBRARY_HSTS_MAX_AGE or flag=1 keeps one year.
+        default_age = 86400 if (self.enabled and explicit != "1" and "CASELIBRARY_HSTS_MAX_AGE" not in os.environ) else 31536000
         try:
-            self.hsts_max_age = max(0, int(os.getenv("CASELIBRARY_HSTS_MAX_AGE", "31536000")))
+            self.hsts_max_age = max(0, int(os.getenv("CASELIBRARY_HSTS_MAX_AGE", str(default_age))))
         except ValueError:
-            self.hsts_max_age = 31536000
+            self.hsts_max_age = default_age
         self.hsts_subdomains = _flag("CASELIBRARY_HSTS_SUBDOMAINS")
         self.csp_enforce = _flag("CASELIBRARY_CSP_ENFORCE")
 

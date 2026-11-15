@@ -170,8 +170,8 @@ Before choosing work, read these sources in order:
 1. `SYSTEM_REFERENCE.md` for current behavior and ownership.
 2. `DOCS_INDEX.md` for documentation authority.
 3. `.github/copilot-instructions.md` for repository invariants and validation.
-4. `OVERNIGHT.md` for repository ownership and operational boundaries.
-5. `docs/SWIMM_AND_PROJECT_MANAGER_TRANSITION.md` and the relevant `.swm/`
+4. `docs/internal/OVERNIGHT.md` for repository ownership and operational boundaries.
+5. `docs/internal/SWIMM_AND_PROJECT_MANAGER_TRANSITION.md` and the relevant `.swm/`
    walkthrough for the owning surface.
 6. The smallest nearby implementation, test, or runbook needed to state a
    falsifiable local hypothesis.

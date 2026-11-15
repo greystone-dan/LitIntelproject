@@ -48,9 +48,9 @@ blocked URL, and page before deciding whether the resource is intentional.
 Do not broadly allow an origin just to silence a warning.
 
 The initial policy is based on a scan of generated page output under
-`backend/pages/`: current pages use inline scripts and styles, Google Fonts
-stylesheets from `fonts.googleapis.com`, font files from `fonts.gstatic.com`,
-Lucide scripts from `unpkg.com`, and data-URL images. These uses are reflected
+`backend/pages/`: current pages use inline scripts and styles, fonts and the Lucide
+script served from the site's own `/fonts` and `/vendor` paths, and data-URL
+images. No outside origin is allowed. These uses are reflected
 in `script-src`, `style-src`, `font-src`, and `img-src`. Re-scan generated HTML
 and review report-only findings whenever page output or third-party resources
 change; this inventory is not a guarantee that every future page is covered.
@@ -61,6 +61,13 @@ pages, which limits CSP's protection against injected inline code.
 `Content-Security-Policy` header. Enforcement has not been tested and may block
 page functionality; keep report-only mode while reviewing all affected pages
 and do not enable enforcement without a separate browser validation.
+
+In the demo view the headers are on without any setting (`CASELIBRARY_SECURITY_HEADERS=0` turns them off), and
+HSTS defaults to one day (86400 seconds) while the demo runs; set `CASELIBRARY_HSTS_MAX_AGE` to change it.
+
+**Do not switch the content policy to enforcing yet.** Live Analysis runs WebAssembly and web workers in the browser,
+so an enforcing policy would break it unless `script-src` gains `'wasm-unsafe-eval'` and a `worker-src` is added
+(and `blob:` sources checked). Fonts are self-hosted, so no outside font host is in the policy.
 
 ## Validation
 

@@ -8,8 +8,8 @@ For live operational status and recent feature surface, prefer:
 
 - `SYSTEM_OVERVIEW.txt`
 - `CHANGELOG.md`
-- `OVERNIGHT.md`
-- `MASTER_IDEAS.md`
+- `docs/internal/OVERNIGHT.md`
+- `docs/internal/MASTER_IDEAS.md`
 
 ## Purpose
 
@@ -50,7 +50,7 @@ First overnight result (`20260801-234642`, completed 2026-08-02):
 - Acquisition outputs remain staged in SQLite/JSONL unless an explicit import
   bridge is run. Enrichment jobs operate on canonical PostgreSQL cases.
 - Current full regression baseline: `94 passed`; workspace diagnostics are clean.
-- Operational commands and caveats are maintained in `OVERNIGHT.md`.
+- Operational commands and caveats are maintained in `docs/internal/OVERNIGHT.md`.
 
 ## Previous checkpoint (2026-07-31)
 

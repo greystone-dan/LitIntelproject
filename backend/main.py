@@ -3,6 +3,7 @@ import binascii
 import hmac
 import os
 import time
+from pathlib import Path
 from contextlib import asynccontextmanager
 from hashlib import sha256
 
@@ -41,6 +42,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+# Fonts and the icon script are served by the site itself, so a visitor's browser contacts no other service.
+_SITE_ASSETS = Path(__file__).resolve().parent.parent / "site_assets"
+app.mount("/fonts", StaticFiles(directory=_SITE_ASSETS / "fonts"), name="fonts")
+app.mount("/vendor", StaticFiles(directory=_SITE_ASSETS / "vendor"), name="vendor")
 register_timeout_handlers(app)
 load_shedding.register(app)
 register_degraded_mode(app)
@@ -156,8 +162,7 @@ async def private_access_and_noindex(request: Request, call_next):
 # Outside the judge-hiding and access-gate middleware above (it must set the visitor's view first) and inside the
 # security headers, audit and request-id middleware below, so a closed route is still logged and carries its headers.
 app.add_middleware(SiteViewMiddleware)
-if os.getenv("CASELIBRARY_SECURITY_HEADERS") == "1":
-    app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)  # decides itself: on with CASELIBRARY_SECURITY_HEADERS=1 or in the demo view
 app.add_middleware(RequestAuditMiddleware)
 app.add_middleware(RequestContextMiddleware)
 

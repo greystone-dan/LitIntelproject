@@ -40,9 +40,11 @@ _DEMO_CLOSED = re.compile(
     r"|/docs(?:/.*)?|/redoc(?:/.*)?|/openapi\.json"
     r"|/live-analysis/(?:analyze|resolve|issue-matches)|/memo-citation-check|/api/deidentify(?:/.*)?|/api/reidentify|/deidentify|/precedent-finder"
     r"|/research|/citation-map|/discussion-units-sandbox(?:/.*)?|/citation-pass|/statutes"
+    r"|/cases/[^/]+/citation-pass(?:/detail)?"
     r"|/api/fc-activity/(?:judges|counsel|case|flow)|/api/fc-history|/fc-history"
     r"|/ingest(?:/.*)?|/citation-metrics/recompute|/a2aj(?:/.*)?"
     r"|/saved-searches(?:/.*)?|/saved-searches-ui"
+    r"|/testing|/prototype(?:/.*)?|/lab|/tag-finder|/quick-search|/inventory|/roadmap/internal\.json"
     r")/?$"
 )
 
@@ -164,6 +166,22 @@ def is_demo_closed(path: str) -> bool:
     return bool(_DEMO_CLOSED.match(path))
 
 
+def explorer_statistics_refused(path: str, query_string: bytes) -> bool:
+    """Demo view: /analytics/explorer counts the whole library (RAD and RPD included) and splits by outcome, so a visitor
+    gets only the one call the Data Explorer page makes on load (ranked by court, one row, default split).
+    Anything else answers 404, so no wider slice of the library leaves the site."""
+    if path.rstrip("/") != "/analytics/explorer":
+        return False
+    from urllib.parse import parse_qs
+
+    params = parse_qs((query_string or b"").decode("latin-1"), keep_blank_values=True)
+    # The route reads the last value of a repeated parameter and this check must not read a different one, so a repeated
+    # parameter, an extra parameter, a missing limit (the route would return 50 rows) or any limit but 1 is refused.
+    if set(params) != {"group_by", "limit"} or any(len(values) != 1 for values in params.values()):
+        return True
+    return params["group_by"] != ["court"] or params["limit"] != ["1"]
+
+
 _FC_PERSON_PARAMS = ("judge", "counsel")
 
 
@@ -175,6 +193,23 @@ def fc_person_filter_refused(path: str, query_string: bytes) -> bool:
 
     params = parse_qs(query_string.decode("latin-1"), keep_blank_values=False)
     return any(name in params for name in _FC_PERSON_PARAMS)
+
+
+_OUTCOME_PARAMS = ("decision_outcome", "government_outcome")
+
+
+def search_judge_slice_refused(path: str, query_string: bytes) -> bool:
+    """Demo view: the Search tab keeps its Judge box, but a judge filter is refused when combined with an outcome filter
+    on ANY path (one check on the query string, so no export, table or stats route can rebuild one judge's granted or
+    dismissed numbers), and on the facet counts."""
+    from urllib.parse import parse_qs
+
+    params = parse_qs(query_string.decode("latin-1"), keep_blank_values=False)
+    if "judge" not in params:
+        return False
+    if path.rstrip("/") == "/analytics/search/facets":
+        return True
+    return any(name in params for name in _OUTCOME_PARAMS)
 
 
 def claude_may(method: str, path: str) -> bool:
@@ -515,7 +550,12 @@ class SiteViewMiddleware:
         token = _role.set(role)
         try:
             path, method = scope.get("path", ""), scope.get("method", "GET")
-            if role is None and (is_demo_closed(path) or fc_person_filter_refused(path, scope.get("query_string", b""))):
+            if role is None and (
+                is_demo_closed(path)
+                or fc_person_filter_refused(path, scope.get("query_string", b""))
+                or explorer_statistics_refused(path, scope.get("query_string", b""))
+                or search_judge_slice_refused(path, scope.get("query_string", b""))
+            ):
                 return await self._refuse(send, 404, "Not Found", private=False)
             if role == "claude" and not claude_may(method, path):
                 return await self._refuse(send, 403, "This session may read but not change the site.", private=True)

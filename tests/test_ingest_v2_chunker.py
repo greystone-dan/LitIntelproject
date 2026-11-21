@@ -673,3 +673,76 @@ def test_check_flags_headings_that_read_like_fragments():
         "Analysis",
     ):
         assert not _looks_like_fragment(heading), heading
+
+
+RAD_COVER = (
+    "RAD File No. / No de dossier de la SAR : MB9-05712\nPrivate Proceeding / Huis clos\n"
+    "Reasons and Decision – Motifs et décision\nPanel\nA. Member\nTribunal\nCounsel for the Minister\nN/A\n"
+    "Conseil du (de la) ministre\n"
+)
+
+
+def test_irb_cover_signature_endnotes_and_footer_stay_out_of_the_paragraphs():
+    # MB9-05712 (RAD), TB1-19815 (RPD): the cover-table labels were stored as headings, and the signature, the
+    # endnotes and the repeated form footer were glued to the last paragraph.
+    text = (
+        RAD_COVER
+        + "[1] The appellants are citizens of Haiti.1\n"
+        + "ANALYSIS\n"
+        + "[2] The RPD record shows the complaint was altered.2\n"
+        + "[3] The appeal is dismissed.\n"
+        + "(signed)\nMaria De Andrade\nMe Maria De Andrade\nJanuary 7, 2020\nDate\nIRB translation\n"
+        + "Original language: French\n"
+        + "1 RPD record, page 136.\n"
+        + "2 Canada (Minister of Citizenship and Immigration) v. Huruglica, 2016 FCA 93.\n"
+        + "---------------\nRAD File No. / No de dossier de la SAR : MB9-05712\nRAD.25.02 (April 4, 2019)\n"
+        + "Disponible en français\n"
+    )
+    result, numbers = _numbers(text, "RAD")
+    assert numbers == [1, 2, 3]
+    assert _headings(result) == ["ANALYSIS"]
+    assert _para(result, text, 3) == "[3] The appeal is dismissed."
+    # The same text read as an FC decision keeps the old behaviour: the IRB rules apply to RPD and RAD only.
+    fc, _ = _numbers(text, "FC")
+    assert "Counsel for the Minister" in _headings(fc)
+
+
+def test_irb_decision_without_numbers_starts_after_the_cover_and_ends_before_the_endnotes():
+    # TB3-05263, MA6-01348 (RPD, oral reasons): no paragraph numbers; the cover ended the reasons at once (each
+    # cover line a paragraph) and the endnotes were paragraphs.
+    body = [
+        "MEMBER: These are the reasons for the decision in the claim of XXXX XXXX, a citizen of Bangladesh, who claims refugee protection under sections 96 and 97(1).",
+        "The panel finds that you are a Convention refugee for the following reasons, which I will now explain to you in some detail as required.",
+        "You testified in a straightforward manner and the panel did not note any inconsistencies in your testimony or in the documents.1",
+        "The country condition evidence corroborates your allegations about the problems faced by Hindus and the lack of police protection there.",
+    ]
+    text = (
+        "IMMIGRATION AND REFUGEE BOARD\n- REFUGEE PROTECTION DIVISION -\nHELD AT: Toronto, Ontario\n"
+        "DATE: October 1, 2013\nBEFORE: A. Member - Member\nAPPEARANCES:\nXXXX XXXX - Claimant\nDECISION\n"
+        + "\n".join(body)
+        + "\n---------- REASONS CONCLUDED ----------\n"
+        + "1 Exhibit 9, item 12.1, Bangladesh, International Religious Freedom Report 2011.\n"
+    )
+    result = chunk_decision(text, "RPD")
+    paras = [text[p.start : p.end] for p in result.paragraphs]
+    assert paras == body
+    assert _headings(result) == ["DECISION"]
+
+
+def test_older_scc_joins_broken_lines_and_leaves_footnotes_out():
+    # [1935] SCR 26, [1942] SCR 31: lines broken mid-sentence became separate paragraphs, and the footnote block
+    # at the end ("[1] [1922] 2 K.B. 530.") was stored as paragraphs.
+    text = (
+        "Rex v. Smith\nDecision Content\nSupreme Court of Canada\n"
+        "LAMONT J.—The question was raised in the case of The King v. Kehr[2], in which\n"
+        "it was urged on behalf of the defendant that the facts did not constitute an offence.\n"
+        "I am of opinion that section 69 of the Criminal Code is applicable to these facts as found.\n"
+        "The appeal should be dismissed with costs throughout, for the reasons I have given.\n"
+        "Appeal dismissed.\n"
+        "[1] [1922] 2 K.B. 530.\n[2] (1910) 18 Can. Cr. Cas. 202.\n"
+    )
+    result = chunk_decision(text, "SCC")
+    paras = [text[p.start : p.end] for p in result.paragraphs]
+    assert paras[0].endswith("did not constitute an offence.")
+    assert len(paras) == 3  # "Appeal dismissed." is the closing line, not a paragraph
+    assert not any(p.startswith("[1]") or p.startswith("[2]") for p in paras)

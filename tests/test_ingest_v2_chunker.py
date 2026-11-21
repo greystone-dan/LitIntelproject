@@ -409,3 +409,66 @@ def test_headnote_paragraph_references_do_not_hide_the_real_numbering():
     )
     result, numbers = _numbers(text, "SCC")
     assert numbers == list(range(1, 8))
+
+
+def test_heading_after_an_issue_list_is_not_left_in_the_paragraph():
+    # 2019 FC 734: "D. Was it ...?" ends a list of issues and "VI. Standard of Review" follows. A single "D" was read
+    # as a roman numeral (500), so the heading was taken for the next list item and stayed in paragraph 2.
+    text = (
+        FC_HEADER
+        + "[1] The applicant seeks judicial review of the decision.\n"
+        + "[2] The issues are as follows.\n"
+        + "C. Was the Panel’s refusal to consider provincial rebates unreasonable?\n"
+        + "D. Was it unreasonable for the Panel to order past excess revenues to be forfeited based on the HIPC test as set out in the guidelines "
+        + "after conceding there was insufficient evidence on which to establish any liability based on that test?\n"
+        + "VI. Standard of Review\n"
+        + "[3] The standard of review is reasonableness.\n"
+        + FC_FOOTER
+    )
+    result, numbers = _numbers(text)
+    assert numbers == [1, 2, 3]
+    assert "VI. Standard of Review" in _headings(result)
+    assert not _para(result, text, 2).endswith("Standard of Review")
+
+
+def test_heading_after_a_table_of_contents_is_not_left_in_the_paragraph():
+    # 2006 FCA 233: a table of contents ending "V. Conclusion [100]" is followed by the heading "I. FACTS".
+    text = (
+        FC_HEADER
+        + "[1] The appeal concerns the Tribunal’s decision.\n"
+        + "[2] These reasons are organised as follows:\n"
+        + "IV. Did the Tribunal err in law? [60]\n"
+        + "V. Conclusion [100]\n"
+        + "I. FACTS\n"
+        + "[3] The respondent is a company based in Hamilton.\n"
+        + FC_FOOTER
+    )
+    result, numbers = _numbers(text, "FCA")
+    assert numbers == [1, 2, 3]
+    assert "I. FACTS" in _headings(result)
+
+
+def test_long_lettered_heading_glued_to_the_paragraph_number():
+    # 2025 FC 562: "C. The RAD did not err ... Criminal Code [21] Paragraph 380(1)(a) ..." sits on one line, the
+    # heading is 39 words, and a quoted "[21]" starts a line further on.
+    heading = (
+        "C. The RAD did not err by finding that the Applicant likely received more than five thousand dollars in "
+        "services while living under the assumed identity of Asha, equivalent to a crime under subsection 380(1) "
+        "of the Criminal Code"
+    )
+    text = (
+        FC_HEADER
+        + "[1] The applicant seeks judicial review.\n"
+        + "[2] I therefore conclude that the error is not dispositive of the application.\n"
+        + heading
+        + " [3] Paragraph 380(1)(a) of the Criminal Code states that everyone who defrauds the public is guilty.\n"
+        + "[4] The applicant submits the RAD erred, quoting another decision:\n"
+        + "[3] Applying the reasoning in that case, the section provides shelter.\n"
+        + "[5] I disagree.\n"
+        + FC_FOOTER
+    )
+    result, numbers = _numbers(text)
+    assert numbers[:3] == [1, 2, 3]
+    assert heading in _headings(result)
+    report = check_result(text, result)
+    assert "long_heading" not in [f["code"] for f in report["flags"]]

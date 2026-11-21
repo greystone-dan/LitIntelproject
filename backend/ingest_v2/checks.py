@@ -9,7 +9,12 @@ from __future__ import annotations
 
 import re
 
-from backend.ingest_v2.chunker import ChunkResult, heading_shape, opens_reasons
+from backend.ingest_v2.chunker import (
+    ChunkResult,
+    _labelled_title,
+    heading_shape,
+    opens_reasons,
+)
 
 HARD_FLAGS = {
     "part_overlap_or_gap",
@@ -20,6 +25,9 @@ HARD_FLAGS = {
 }
 MAX_PARAGRAPH_CHARS = 15000
 MAX_HEADING_WORDS = 35
+MAX_LABELLED_HEADING_WORDS = (
+    70  # "C. The RAD did not err by finding ...": lettered issue titles run long
+)
 _MARKER_RE = re.compile(
     r"\[\d{1,3}\]"
 )  # "[2000]" in a report citation is not a paragraph number
@@ -144,7 +152,10 @@ def check_result(text: str, result: ChunkResult) -> dict:
     # 5. Headings look like headings.
     for h in result.headings:
         words = len(h.text.split())
-        if words > MAX_HEADING_WORDS or "\n" in h.text:
+        limit = (
+            MAX_LABELLED_HEADING_WORDS if _labelled_title(h.text) else MAX_HEADING_WORDS
+        )
+        if words > limit or "\n" in h.text:
             flag("long_heading", f"heading {h.index}: {words} words")
         if _MARKER_RE.search(h.text):
             flag("heading_contains_number", f"heading {h.index}: {h.text[:60]!r}")

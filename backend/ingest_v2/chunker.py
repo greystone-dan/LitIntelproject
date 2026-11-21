@@ -24,7 +24,7 @@ import itertools
 import re
 from dataclasses import dataclass, field
 
-CHUNKER_VERSION = "2.1.0"
+CHUNKER_VERSION = "2.2.0"
 
 # ---------------------------------------------------------------------------------------------------------------
 # Result types
@@ -120,7 +120,7 @@ _BARE_FORM_RE = re.compile(r"^\d{1,4}([.)]?)")
 _BARE_START_RE = re.compile(
     r"^(\d{1,4})(?:\.|\))?\s+(?=[" + _UP + r"“\"‘(\[«]|\d{1,2}[.)]\s)"
 )
-_MIDLINE_RE = re.compile(r"\s\[(\d{1,4})\]\s+(?=[" + _UP + r"“\"‘(\[«])")
+_MIDLINE_RE = re.compile(r"\s\[(\d{1,4})\]\s+(?=[" + _UP + r"0-9“\"‘(\[«])")
 _ANY_MARKER_RE = re.compile(r"\[\d{1,4}\]")
 
 _OPINION_INTRO_RES = [
@@ -270,6 +270,28 @@ def opens_reasons(text: str) -> bool:
     )
 
 
+def _labelled_title(text: str) -> bool:
+    """A title that starts with a roman numeral or capital letter label and a capitalised word ("C. The RAD ...")."""
+    match = _LABEL_RE.match(text.strip())
+    return bool(
+        match
+        and (match.group("roman") or match.group("upper"))
+        and match.group("title")[:1].isupper()
+    )
+
+
+def _glued_title(prefix: str) -> bool:
+    """Text before a paragraph number on the same line that reads as a title: short, not a sentence."""
+    p = prefix.strip()
+    # "B. Whether the sale of grey goods ... by the Defendant [34]": a lettered issue title can run long.
+    limit = 70 if _labelled_title(p) else 30
+    return (
+        0 < len(p.split()) <= limit
+        and not p.endswith((".", ",", ";", "?", "!", "”", '"', "…"))
+        and not re.search(r"\[\d{1,4}\]", p)
+    )
+
+
 def _label_style(text: str) -> str | None:
     match = _LABEL_RE.match(text or "")
     if not match:
@@ -288,6 +310,41 @@ def _label_style(text: str) -> str | None:
         if match.group(key):
             return {"proman": "plroman"}.get(key, key)
     return None
+
+
+def _label_values(text: str) -> dict[str, int]:
+    """The styles a line's label may belong to, with its value in each.
+
+    A single "C", "D", "L" or "M" is a letter, not a roman numeral; a single "I", "V" or "X" may be either.
+    """
+    match = _LABEL_RE.match(text or "")
+    if not match:
+        return {}
+    style = _label_style(text)
+    if style == "roman":
+        label = match.group("roman")
+        if len(label) == 1:
+            letter = {"upper": ord(label) - 64}
+            if label in "CDLM":
+                return letter
+            return {"roman": _roman_value(label) or 0, **letter}
+        return {"roman": _roman_value(label) or 0}
+    if style == "upper":
+        return {"upper": ord(match.group("upper")) - 64}
+    return {style: 0} if style else {}
+
+
+def _continues_list(body_line: str, heading: str) -> bool:
+    """True when ``heading`` could be the next item of the list that ``body_line`` belongs to.
+
+    Same label style, and not a step back ("D. Was it ...?" then "VI. Standard of Review" is a list then a heading;
+    "V. Conclusion [100]" then "I. FACTS" is a table of contents then a heading).
+    """
+    body, head = _label_values(body_line), _label_values(heading)
+    for style in body.keys() & head.keys():
+        if body[style] == 0 or head[style] == 0 or head[style] > body[style]:
+            return True
+    return False
 
 
 def _line_style(text: str) -> str:
@@ -491,14 +548,22 @@ def _candidates(lines: list[_Line], *, bare: bool) -> list[_Marker]:
             num = int(m.group(1))
             prefix = ln.text[: m.start()].strip()
             tail = re.split(r"(?<=[.?!:])\s+", prefix)[-1] if prefix else ""
+            ends_sentence = prefix.endswith((".", "?", "!", ":", "”", '"'))
             if heading_shape(prefix) is not None or (
                 tail != prefix and heading_shape(tail) is not None
             ):
                 bonus = 0.2
-            elif num not in start_numbers and prefix.endswith(
-                (".", "?", "!", ":", "”", '"')
-            ):
+            elif num not in start_numbers and ends_sentence:
                 bonus = 0.0
+            elif _glued_title(prefix) and (
+                num not in start_numbers or _labelled_title(prefix)
+            ):
+                # An unlabelled heading the shape rules do not know ("Adverse inference provided for in Rule
+                # 81(2) [116] In addition ..."): used only when the number is missing from the line starts.
+                bonus = -0.1
+            elif ends_sentence:
+                # The same number also starts a line later (often the points of the order): weakly allowed.
+                bonus = -0.3
             else:
                 continue
             out.append(
@@ -768,10 +833,7 @@ class _Builder:
             (self.lines[i].text for kind, i in reversed(labels) if kind == "heading"),
             "",
         )
-        body_style = _label_style(body_line)
-        in_list = body_line.endswith(":") or (
-            body_style is not None and body_style == _label_style(nearest_heading)
-        )
+        in_list = body_line.endswith(":") or _continues_list(body_line, nearest_heading)
         if in_list and labels:
             # Labels are in reverse order; the ones nearest the body line come last. Drop the list items (same
             # label style as the first item) and keep any real headings that follow the list.
@@ -918,12 +980,31 @@ class _Builder:
         shape = heading_shape(prefix) or _question_heading(prefix)
         if shape is not None:
             return None, [(start, end, shape)]
+        at_line_start = start == self.lines[self._line_of(start)].start
+        if (
+            "\n" not in prefix
+            and at_line_start
+            and _labelled_title(prefix)
+            and _glued_title(prefix)
+            and not re.search(r"[.?!:]\s", _LABEL_RE.match(prefix).group("title"))
+        ):
+            return None, [(start, end, _Shape(None, _label_style(prefix) or "plain"))]
         pieces = list(re.finditer(r"(?<=[.?!:])\s+", prefix))
         if not pieces:
+            if (
+                "\n" not in prefix
+                and start == self.lines[self._line_of(start)].start
+                and _glued_title(prefix)
+            ):
+                return None, [
+                    (start, end, _Shape(None, _label_style(prefix) or "plain"))
+                ]
             return end, []
         cut = pieces[-1].end()
         tail = prefix[cut:]
         tail_shape = heading_shape(tail)
+        if tail_shape is None and "\n" not in tail and _glued_title(tail):
+            tail_shape = _Shape(None, _label_style(tail) or "plain")
         if tail_shape is None:
             return end, []
         head_start, head_end = _trim(text, start, start + cut)

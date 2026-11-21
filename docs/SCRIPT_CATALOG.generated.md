@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 204
+Active scripts documented: 205
 
 ## Catalog
 
@@ -135,6 +135,7 @@ Active scripts documented: 204
 | `ingest_synthetic_cases.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_synthetic_cases.py --help` |
 | `ingest_v2_compare_stored.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_compare_stored.py --help` |
 | `ingest_v2_create_schema.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_create_schema.py --help` |
+| `ingest_v2_fingerprints.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_fingerprints.py --help` |
 | `ingest_v2_measures.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help` |
 | `ingest_v2_offline_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help` |
 | `ingest_v2_undo_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help` |
@@ -1963,6 +1964,20 @@ Active scripts documented: 204
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_create_schema.py --help
+```
+
+## `scripts/ingest_v2_fingerprints.py`
+
+**Purpose:** Fingerprint decisions offline, the way the ingest_v2 writer does. Reads files only: no database, no network. Usage: python scripts/ingest_v2_fingerprints.py CASES.csv --ids IDS.csv --out fingerprints.csv [--code-dir DIR] For each listed decision it writes the source_sha256 and output_sha256 that scripts/ingest_v2_write.py would compare with the stored version, plus the row counts. Run it once with the code that wrote a run (--code-dir: an unpacked copy of that commit) and once with the new code: the decisions whose output_sha256 differs are exactly the ones the writer will write again (when the text itself has not changed). That gives the --expect-versions number before the writer's own dry run, which must then print the same number. CASES.csv needs the columns id, court, citation, full_text. IDS.csv has an "id" column or one id per line.
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_fingerprints.py --help
 ```
 
 ## `scripts/ingest_v2_measures.py`

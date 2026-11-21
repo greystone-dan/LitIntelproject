@@ -1,0 +1,1149 @@
+"""Chunker v2: split an FC, FCA or SCC decision into parts, headings and paragraphs.
+
+Design (chunking-v2 plan, 2026-11-21):
+
+1. The source text is never changed. Every part, heading and paragraph is a pair of character offsets into it,
+   trimmed of surrounding white space, so its text is always word-for-word from the decision.
+2. Paragraph numbers are chosen as one sequence over the whole decision ("1, 2, 3 ... N"), not one marker at a
+   time. A quoted "[33]" that does not fit the sequence stays inside the paragraph that quotes it. Numbering may
+   restart at 1 only after a new set of reasons begins (FCA concurring reasons, some SCC opinions).
+3. Headings are short lines that sit directly before a paragraph (or before the number on the same line). They
+   are stored apart from paragraphs, with a label ("II."), a level and a parent. Each paragraph records the
+   heading it sits under; a paragraph's text never contains a heading.
+4. The decision is split into parts first: front matter, each set of reasons, signatures, order, appendix and
+   back matter. Paragraph numbers are only looked for inside reasons, so street addresses in a headnote, a
+   statute appendix or a counsel list are never paragraphs.
+
+No database access, no model calls. ``backend.ingest_v2.checks.check_result`` checks a result.
+"""
+
+from __future__ import annotations
+
+import collections
+import re
+from dataclasses import dataclass, field
+
+CHUNKER_VERSION = "2.0.0"
+
+# ---------------------------------------------------------------------------------------------------------------
+# Result types
+# ---------------------------------------------------------------------------------------------------------------
+
+
+@dataclass
+class Part:
+    index: int
+    kind: str  # front_matter | reasons | signature | order | appendix | back_matter | tail
+    start: int
+    end: int
+    title: str | None = (
+        None  # e.g. "REASONS FOR JUDGMENT", "The reasons of X were delivered by"
+    )
+    title_spans: list[tuple[int, int]] = field(
+        default_factory=list
+    )  # offsets of the title lines inside the part
+    opinion_number: int | None = None  # 1, 2, 3 ... for reasons parts
+
+
+@dataclass
+class Heading:
+    index: int
+    part_index: int
+    start: int
+    end: int
+    text: str
+    label: str | None  # "II", "A", "1", "a", "iv" ... or None for an unlabelled heading
+    style: str  # roman | upper | digit | lower | lroman | paren_digit | paren_upper | caps | plain
+    level: int = 1
+    parent_index: int | None = None
+
+
+@dataclass
+class Paragraph:
+    index: int
+    part_index: int
+    number: int | None  # printed paragraph number; None for unnumbered decisions
+    start: int
+    end: int
+    heading_index: int | None = None
+    kind: str = "numbered"  # numbered | unnumbered
+
+
+@dataclass
+class ChunkResult:
+    version: str
+    text_length: int
+    parts: list[Part]
+    headings: list[Heading]
+    paragraphs: list[Paragraph]
+    numbering: str  # bracket | bare | none
+    missing_numbers: list[int] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+    def text_of(self, text: str, item) -> str:
+        return text[item.start : item.end]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Lines
+# ---------------------------------------------------------------------------------------------------------------
+
+
+@dataclass
+class _Line:
+    index: int
+    start: int  # trimmed start offset
+    end: int  # trimmed end offset (exclusive)
+    text: str  # trimmed text
+
+
+def _lines(text: str) -> list[_Line]:
+    out: list[_Line] = []
+    pos = 0
+    for index, raw in enumerate(text.split("\n")):
+        lead = len(raw) - len(raw.lstrip())
+        stripped = raw.strip()
+        start = pos + lead
+        out.append(_Line(index, start, start + len(stripped), stripped))
+        pos += len(raw) + 1
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Patterns
+# ---------------------------------------------------------------------------------------------------------------
+
+_UP = "A-ZÀ-ÖØ-Ý"
+_BRACKET_START_RE = re.compile(r"^\[(\d{1,4})\](?=\s|$|[" + _UP + r"“\"‘'(\[«])")
+_BARE_FORM_RE = re.compile(r"^\d{1,4}([.)]?)")
+_BARE_START_RE = re.compile(
+    r"^(\d{1,4})(?:\.|\))?\s+(?=[" + _UP + r"“\"‘(\[«]|\d{1,2}[.)]\s)"
+)
+_MIDLINE_RE = re.compile(r"\s\[(\d{1,4})\]\s+(?=[" + _UP + r"“\"‘(\[«])")
+_ANY_MARKER_RE = re.compile(r"\[\d{1,4}\]")
+
+_OPINION_INTRO_RES = [
+    re.compile(
+        r"(?i)^(?:the\s+)?(?:joint\s+)?(?:judgment|reasons)\b.{0,400}?\b(?:was|were)\s+(?:delivered|given)(?:\s+orally)?\s+by\b"
+    ),
+    re.compile(
+        r"(?i)^(?:le\s+jugement|les\s+motifs|motifs)\b.{0,400}?\b(?:a|ont)\s+été\s+(?:rendus?|prononcés?)(?:\s+oralement)?\s+par\b"
+    ),
+    re.compile(r"(?i)^version\s+française\s+(?:du\s+jugement|des\s+motifs)"),
+    re.compile(
+        r"(?i)^the\s+following\s+(?:are|is)\s+the\s+(?:reasons|judgment)\b.{0,200}?\bdelivered(?:\s+orally)?\s+by\b"
+    ),
+    re.compile(r"(?i)^(?:voici\s+les\s+motifs|les\s+motifs\s+suivants)\b.{0,200}$"),
+    # The author line that opens a set of SCC reasons: "Fish J. (dissenting) —", "The Chief Justice and Brown J. —".
+    re.compile(
+        r"^.{2,120}\b(?:J\.|JJ\.|C\.J\.|Chief\s+Justice|juge\s+en\s+chef|juges?)\s*(?:\([^)]{0,60}\))?\s*(?:[—–]+|--)\s*$"
+    ),
+    re.compile(r"(?i)^english\s+version\s+of\s+the\s+(?:reasons|judgment)"),
+    re.compile(
+        r"^(?:PUBLIC\s+|CONFIDENTIAL\s+|AMENDED\s+)?(?:JUDGMENT\s+AND\s+REASONS|REASONS\s+FOR\s+JUDGMENT(?:\s+AND\s+JUDGMENT)?(?:\s+OF\s+THE\s+COURT)?"
+        r"|ORDER\s+AND\s+REASONS|REASONS\s+FOR\s+ORDER(?:\s+AND\s+ORDER)?|REASONS\s+FOR\s+JUDGMENT\s+AND\s+ORDER|JUDGMENT\s+AND\s+REASONS\s+FOR\s+JUDGMENT"
+        r"|REASONS\s+FOR\s+DECISION|REASONS|CONCURRING\s+REASONS(?:\s+FOR\s+JUDGMENT)?|DISSENTING\s+REASONS(?:\s+FOR\s+JUDGMENT)?"
+        r"|JUGEMENT\s+ET\s+MOTIFS|ORDONNANCE\s+ET\s+MOTIFS|MOTIFS\s+DU\s+JUGEMENT(?:\s+ET\s+JUGEMENT)?(?:\s+DE\s+LA\s+COUR)?"
+        r"|MOTIFS\s+DE\s+L[’']ORDONNANCE(?:\s+ET\s+ORDONNANCE)?|MOTIFS\s+(?:CONCORDANTS|DISSIDENTS)|MOTIFS)"
+        r"(?:\s*\(.*\))?\s*:?\s*$"
+    ),
+    re.compile(r"(?i)^\((?:delivered|rendered|prononcés?|rendus?)\b.*\)$"),
+    re.compile(
+        r"^[" + _UP + r"0-9 ,.’'()\-–]{2,70}\s[-–]\s(?:REASONS|MOTIFS)$"
+    ),  # ASSESSMENT OF COSTS - REASONS
+    # A judge's name alone before the reasons: "BOIVIN J.A.", "O'KEEFE J.", "STRATAS J.A. (concurring reasons)".
+    re.compile(
+        r"^["
+        + _UP
+        + r"]["
+        + _UP
+        + r"’'\-. ]{1,60}\s(?:J\.A\.|J\.C\.A\.|JJ\.A\.|C\.J\.|J\.|JUGE|C\.J\.C\.)\s*(?:\((?:[^)]{0,60})\))?\s*:?$"
+    ),
+]
+
+_SIGNATURE_RES = [
+    re.compile(r"^[“\"«].{1,80}[”\"»]$"),  # “Peter G. Pamel”
+    re.compile(
+        r"^[“\"«]?(?:I\s+agree|I\s+concur|Je\s+suis\s+d[’']accord|Je\s+souscris|J[’']y\s+souscris)\b.{0,80}$",
+        re.IGNORECASE,
+    ),
+    re.compile(r"^.{2,80}\b(?:J\.A\.|J\.C\.A\.|J\.)[”\"»]$"),  # Johanne Gauthier J.A.”
+    re.compile(
+        r"^(?:Judge|Juge|Justice|J\.A\.|J\.C\.A\.|J\.|C\.J\.|Chief\s+Justice|Juge\s+en\s+chef|Associate\s+Chief\s+Justice|Prothonotary|Protonotaire|Associate\s+Judge|Juge\s+adjoint(?:e)?|Deputy\s+Judge|Juge\s+suppléant(?:e)?)\.?$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^(?:Certified\s+true\s+translation|Traduction\s+certifiée\s+conforme|Blank|Translation)\b.{0,80}$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^[“\"«][^”\"»]{1,80}$"
+    ),  # opening quote of a two-line signature: “I agree
+    re.compile(
+        r"^A[^@]{1,80}@$"
+    ),  # old exports write “ and ” as A and @: AA.M. Linden@
+]
+_DATE_LINE_RE = re.compile(
+    r"^(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4}"
+    r"|\d{1,2}(?:er)?\s+(?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)\s+\d{4}"
+    r"|(?:Ottawa|Toronto|Montréal|Montreal|Vancouver|Calgary|Winnipeg|Halifax|Québec|Quebec|Edmonton)[^.]{0,60}\d{4})\.?$"
+)
+_TRANSLATION_RE = re.compile(
+    r"(?i)^(?:Certified\s+true\s+translation|Traduction\s+certifiée\s+conforme)"
+)
+_CLOSING_RE = re.compile(
+    r"(?i)^(?:(?:the\s+)?(?:appeals?|applications?|motions?|cross-appeals?)\s+(?:is\s+|are\s+)?(?:allowed|dismissed|granted|quashed|refused)\b.{0,200}"
+    r"|judgment\s+accordingly\.?|pourvois?\s+(?:accueillis?|rejetés?)\b.{0,200}|jugement\s+en\s+conséquence\.?)$"
+)
+_ORDER_HEAD_RE = re.compile(
+    r"^(?:JUDGMENT|ORDER|JUGEMENT|ORDONNANCE|JUDGMENT\s+AND\s+ORDER|AMENDED\s+JUDGMENT|AMENDED\s+ORDER)\s*:?\s*$"
+    r"|^(?:JUDGMENT|ORDER|JUGEMENT|ORDONNANCE)\s+(?:in|IN|dans|DANS|for|FOR)\s+(?:(?:the|le|les)\s+)?(?:files?|FILES?|dossiers?|DOSSIERS?|dockets?|DOCKETS?)?\s*[A-Z]{1,5}-\d.*$"
+    r"|^THIS\s+COURT[’']?S\s+(?:JUDGMENT|ORDER)\b.*$|^THIS\s+COURT\s+(?:ORDERS|ADJUDGES)\b.*$"
+    r"|^LA\s+COUR\s+(?:STATUE|ORDONNE|REND)\b.*$|^LE\s+JUGEMENT\s+DE\s+LA\s+COUR\b.*$"
+)
+_APPENDIX_RE = re.compile(
+    r"^(?:APPENDIX|ANNEX|SCHEDULE|ANNEXE|Appendix|Annex|Schedule|Annexe)(?:\s+[\"“]?[A-Z0-9IVX]{1,4}[\"”]?)?\b.{0,120}$"
+)
+_BACK_MATTER_RE = re.compile(
+    r"^(?:SOLICITORS?\s+OF\s+RECORD|COUNSEL\s+OF\s+RECORD|NAMES\s+OF\s+COUNSEL\s+AND\s+SOLICITORS\s+OF\s+RECORD|APPEARANCES|"
+    r"AVOCATS\s+INSCRITS\s+AU\s+DOSSIER|AVOCATS\s+AU\s+DOSSIER|COMPARUTIONS)\s*:?.*$"
+    r"|^(?:Solicitors?|Procureurs?|Procureure?s?|Avocats?)\s+(?:for|pour|de)\s+(?:the\s+|l[’']|la\s+|le\s+|les\s+)?.{0,200}$",
+)
+_COURT_LINE_RE = re.compile(
+    r"^(?:FEDERAL\s+COURT(?:\s+OF\s+APPEAL)?|COUR\s+FÉDÉRALE|COUR\s+D[’']APPEL\s+FÉDÉRALE)$"
+)
+
+_LABEL_RE = re.compile(
+    r"^(?:(?P<roman>[IVXLCDM]{1,7})|(?P<upper>[A-Z])|(?P<digit>\d{1,2}(?:\.\d{1,2}){0,3})|(?P<lower>[a-z])|(?P<lroman>[ivxl]{1,6}))[.)]\s+(?P<title>\S.*)$"
+    r"|^\((?:(?P<proman>[ivxl]{1,6})|(?P<plower>[a-z])|(?P<pdigit>\d{1,2})|(?P<pupper>[A-Z]))\)\s+(?P<ptitle>\S.*)$"
+)
+_CITATION_LIKE_RE = re.compile(
+    r"\b(?:1[89]|20)\d{2}\s+(?:FC|FCA|SCC|FCT|CF|CAF|CSC|CanLII|ONCA|BCCA|QCCA)\b|\bS\.C\.R\.|\bR\.C\.S\.|\bF\.C\.R\.|\bat\s+paras?\b|\bpara\.\s*\d"
+)
+_QA_RE = re.compile(r"^(?:Q|A|Q\.|A\.)\s")
+_PARTY_RE = re.compile(
+    r"(?i)^(?:applicants?|respondents?|appellants?|intervene(?:r|rs|ner|ners)|plaintiffs?|defendants?|demand(?:eur|eresse|eurs|eresses)|défend(?:eur|eresse|eurs|eresses)|intimée?s?|appelante?s?)$"
+)
+_ROMAN_VALUES = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+
+
+def _roman_value(label: str) -> int | None:
+    label = label.upper()
+    if not label or any(ch not in _ROMAN_VALUES for ch in label):
+        return None
+    total = 0
+    for i, ch in enumerate(label):
+        value = _ROMAN_VALUES[ch]
+        if i + 1 < len(label) and _ROMAN_VALUES[label[i + 1]] > value:
+            total -= value
+        else:
+            total += value
+    return total
+
+
+def _label_style(text: str) -> str | None:
+    match = _LABEL_RE.match(text or "")
+    if not match:
+        return None
+    for key in (
+        "roman",
+        "upper",
+        "digit",
+        "lower",
+        "lroman",
+        "proman",
+        "plower",
+        "pdigit",
+        "pupper",
+    ):
+        if match.group(key):
+            return {"proman": "plroman"}.get(key, key)
+    return None
+
+
+def _line_style(text: str) -> str:
+    style = _label_style(text)
+    if style is not None:
+        return style
+    letters = [ch for ch in text if ch.isalpha()]
+    return "caps" if letters and all(ch.isupper() for ch in letters) else "plain"
+
+
+def _is_opinion_intro(text: str) -> bool:
+    return (
+        bool(text)
+        and len(text) <= 500
+        and any(rx.match(text) for rx in _OPINION_INTRO_RES)
+    )
+
+
+def _is_signature(text: str) -> bool:
+    return (
+        bool(text) and len(text) <= 120 and any(rx.match(text) for rx in _SIGNATURE_RES)
+    )
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Heading shape
+# ---------------------------------------------------------------------------------------------------------------
+
+
+@dataclass
+class _Shape:
+    label: str | None
+    style: str
+
+
+def heading_shape(text: str, prev_text: str = "", next_text: str = "") -> _Shape | None:
+    """Return the label and style when ``text`` looks like a heading line, else None.
+
+    Only the line's own shape is judged here; where it sits (directly before a paragraph) is checked by the caller.
+    """
+    s = text.strip()
+    if not s or len(s) > 200 or "\t" in s:
+        return None
+    if s.startswith(("[", "“", '"', "«", "‘", "(Emphasis", "…", "...", ". . .")):
+        return None
+    words = s.split()
+    match = _LABEL_RE.match(s)
+    # Citations rule out a heading, except in a labelled one that names a lower court's decision
+    # ("C. Court of Appeal for Ontario, 2022 ONCA 476 ...", common in SCC judicial histories).
+    ends_with_judge = bool(
+        re.search(
+            r"\b(?:J|JJ|J\.A|JJ\.A|C\.J|C\.J\.O|C\.J\.Q|C\.J\.A|J\.C\.A|C\.J\.B\.C)\.\)?$",
+            s,
+        )
+    )
+    labelled_court = (
+        bool(match)
+        and bool(match.group("roman") or match.group("upper"))
+        and (not s.endswith(".") or ends_with_judge)
+    )
+    if _CITATION_LIKE_RE.search(s) and not labelled_court:
+        return None
+    # A paragraph number inside the line rules it out; a report year such as "[2000] 9 W.W.R." does not.
+    if re.search(r"\[\d{1,3}\]", s) or (
+        _ANY_MARKER_RE.search(s) and not labelled_court
+    ):
+        return None
+    if match:
+        if len(words) > 35:
+            return None
+        title = match.group("title") or match.group("ptitle") or ""
+        if _QA_RE.match(s) and (
+            _QA_RE.match(prev_text or "") or _QA_RE.match(next_text or "")
+        ):
+            return None  # transcript: "Q. How old are you?" / "A. I'm 22."
+        if title.endswith((",", ";", "…")) or "…" in title or ". . ." in title:
+            return None
+        if (
+            title.endswith("]")
+            and not re.search(r"\[[A-Za-zÀ-ÿ’' .\-]{1,30}\]$", title)
+            or re.search(r"(?i)\[(?:emphasis|my emphasis|soulignement)", title)
+        ):
+            return None  # "[Emphasis added]" ends a quote; "[SIA]" may end a heading
+        if title.endswith((".", ":")) and len(title.split()) < 3:
+            return None  # "A. Yes." / "(a) the Act:"
+        if title.endswith(".") and len(title.split()) > 8 and not labelled_court:
+            return None  # a numbered sentence in a list: "4. There is no prejudice to the other party ..."
+        if title[0].islower():
+            return None  # "(a) the applicant ...": a list item inside a paragraph
+        for key, style in (
+            ("roman", "roman"),
+            ("upper", "upper"),
+            ("digit", "digit"),
+            ("lower", "lower"),
+            ("lroman", "lroman"),
+            ("proman", "lroman"),
+            ("plower", "lower"),
+            ("pdigit", "paren_digit"),
+            ("pupper", "paren_upper"),
+        ):
+            value = match.group(key)
+            if value:
+                return _Shape(value, style)
+        return None
+    # Unlabelled heading.
+    if len(words) > 15:
+        return None
+    first = s[0]
+    if not (first.isupper() or first.isdigit()):
+        return None
+    if (
+        s.endswith((".", ",", ";", ":", ")", "]", "”", '"', "»", "—", "-"))
+        and not s.isupper()
+    ):
+        return None
+    if re.match(r"^\d", s) and not re.match(r"^\d+(?:\.\d+)*\s+[" + _UP + "]", s):
+        return None  # a number, date or amount, not a heading
+    if _QA_RE.match(s) and (
+        _QA_RE.match(prev_text or "") or _QA_RE.match(next_text or "") or s[1:2] == "."
+    ):
+        return None  # transcript line; "A Recent Decision of this Court" is still a heading
+    letters = [ch for ch in s if ch.isalpha()]
+    if letters and all(ch.isupper() for ch in letters):
+        return _Shape(None, "caps")
+    return _Shape(None, "plain")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Paragraph numbering
+# ---------------------------------------------------------------------------------------------------------------
+
+
+@dataclass
+class _Marker:
+    line: int
+    pos: int  # offset where the paragraph starts (the "[" or the digit)
+    num: int
+    midline: bool
+    bare: bool
+    bonus: float = 0.0  # small preference used only to break near-ties
+
+
+def _candidates(lines: list[_Line], *, bare: bool) -> list[_Marker]:
+    out: list[_Marker] = []
+    start_numbers: set[int] = set()
+    for ln in lines:
+        m = _BRACKET_START_RE.match(ln.text)
+        if m:
+            out.append(_Marker(ln.index, ln.start, int(m.group(1)), False, False))
+            start_numbers.add(int(m.group(1)))
+            continue
+        if bare:
+            m = _BARE_START_RE.match(ln.text)
+            if m and 0 < int(m.group(1)) <= 2000:
+                out.append(_Marker(ln.index, ln.start, int(m.group(1)), False, True))
+                start_numbers.add(int(m.group(1)))
+    # A line-start number right under a line ending in ":" is usually a quoted paragraph or the first item of a
+    # list; the items that follow it line by line ("2.", "3." ...) are the same list.
+    prev_text = ""
+    prev_listed: _Marker | None = None
+    by_line = {mk.line: mk for mk in out}
+    for ln in lines:
+        mk = by_line.get(ln.index)
+        if mk is not None:
+            if prev_text.endswith(":") or (
+                prev_listed is not None and mk.num == prev_listed.num + 1
+            ):
+                mk.bonus -= 0.2
+                prev_listed = mk
+            else:
+                prev_listed = None
+        elif ln.text:
+            prev_listed = None if not prev_text.endswith(":") else prev_listed
+        if ln.text:
+            prev_text = ln.text
+    # Bare numbers: the court writes either "12 The ..." or "12. The ..."; the other form is a list inside a paragraph.
+    if bare:
+        forms = collections.Counter(
+            _BARE_FORM_RE.match(lines[mk.line].text).group(1) != ""
+            for mk in out
+            if mk.bare
+        )
+        if forms:
+            dotted_is_main = forms[True] > forms[False]
+            for mk in out:
+                if (
+                    mk.bare
+                    and (_BARE_FORM_RE.match(lines[mk.line].text).group(1) != "")
+                    != dotted_is_main
+                ):
+                    mk.bonus -= 0.3
+    # A number glued to the end of a heading on the same line ("VI. Analysis [33] The parties ...").
+    for ln in lines:
+        for m in _MIDLINE_RE.finditer(ln.text):
+            num = int(m.group(1))
+            prefix = ln.text[: m.start()].strip()
+            tail = re.split(r"(?<=[.?!:])\s+", prefix)[-1] if prefix else ""
+            if heading_shape(prefix) is not None or (
+                tail != prefix and heading_shape(tail) is not None
+            ):
+                bonus = 0.2
+            elif num not in start_numbers and prefix.endswith(
+                (".", "?", "!", ":", "”", '"')
+            ):
+                bonus = 0.0
+            else:
+                continue
+            out.append(
+                _Marker(ln.index, ln.start + m.start() + 1, num, True, False, bonus)
+            )
+    out.sort(key=lambda mk: mk.pos)
+    return out
+
+
+def _choose_sequence(
+    markers: list[_Marker], boundary_lines: list[int]
+) -> list[_Marker]:
+    """Pick the run of markers that best reads 1, 2, 3 ... N.
+
+    Score: +1 per paragraph, -0.5 per skipped number. A step may skip up to 3 numbers. Numbering may restart at
+    1 after a line that begins a new set of reasons. Ties go to the later marker, so a quoted "[33]" inside
+    paragraph 32 loses to the real paragraph 33 that follows it.
+    """
+    if not markers:
+        return []
+    n = len(markers)
+    score = [float("-inf")] * n
+    back: list[int | None] = [None] * n
+    by_num: dict[int, list[int]] = {}
+    prefix_best: list[int] = []  # index of best-scoring marker among markers[0..i]
+    bounds = sorted(boundary_lines)
+
+    def last_boundary_before(line: int) -> int | None:
+        lo, hi, found = 0, len(bounds) - 1, None
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            if bounds[mid] < line:
+                found = bounds[mid]
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        return found
+
+    line_to_last_marker: list[tuple[int, int]] = []  # (line, marker index) in order
+    for i, mk in enumerate(markers):
+        best, best_j = float("-inf"), None
+        if mk.num <= 3:
+            best = 1.0 - 0.5 * (mk.num - 1) + mk.bonus
+        for gap in range(1, 5):
+            for j in by_num.get(mk.num - gap, ()):
+                if markers[j].pos >= mk.pos or score[j] == float("-inf"):
+                    continue
+                cand = score[j] + 1.0 - 0.5 * (gap - 1) + mk.bonus
+                if cand >= best:
+                    best, best_j = cand, j
+        if mk.num == 1:
+            boundary = last_boundary_before(mk.line)
+            if boundary is not None and mk.line - boundary <= 6:
+                # best marker that lies before the boundary line
+                k = None
+                for line, idx in reversed(line_to_last_marker):
+                    if line < boundary:
+                        k = idx
+                        break
+                if k is not None:
+                    j = prefix_best[k]
+                    if score[j] != float("-inf") and score[j] + 1.0 + mk.bonus >= best:
+                        best, best_j = score[j] + 1.0 + mk.bonus, j
+        score[i] = best
+        back[i] = best_j
+        by_num.setdefault(mk.num, []).append(i)
+        if not prefix_best or score[i] >= score[prefix_best[-1]]:
+            prefix_best.append(i)
+        else:
+            prefix_best.append(prefix_best[-1])
+        line_to_last_marker.append((mk.line, i))
+    end = max(range(n), key=lambda i: (score[i], i))
+    if score[end] == float("-inf"):
+        return []
+    chain: list[_Marker] = []
+    cur: int | None = end
+    while cur is not None:
+        chain.append(markers[cur])
+        cur = back[cur]
+    chain.reverse()
+    return chain
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Main entry point
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def chunk_decision(
+    text: str, court: str | None = None, language: str | None = None
+) -> ChunkResult:
+    """Split one decision's text into parts, headings and paragraphs (offsets into ``text``)."""
+    text = text or ""
+    lines = _lines(text)
+    intro_lines = [ln.index for ln in lines if _is_opinion_intro(ln.text)]
+    builder = _Builder(text, lines)
+
+    chain = _choose_sequence(_candidates(lines, bare=False), intro_lines)
+    numbering = "bracket"
+    if chain and not _chain_is_believable(chain, intro_lines, bracket=True):
+        chain = []
+    if len(chain) < 3 and not (chain and chain[0].num == 1):
+        # Bare numbers ("12 The Court ..."): only after the first reasons title when there is one, so numbers in a
+        # headnote or a list of addresses are not read as paragraphs.
+        after = intro_lines[0] if intro_lines else -1
+        bare = [mk for mk in _candidates(lines, bare=True) if mk.line > after]
+        bare_chain = _choose_sequence(bare, intro_lines)
+        # FC and FCA number with brackets; bare numbers there are usually the points of an order, so they count
+        # only right after a reasons title.
+        title_first = bool(bare_chain) and any(
+            bare_chain[0].line - 6 <= idx < bare_chain[0].line for idx in intro_lines
+        )
+        scc = (court or "").upper() == "SCC"
+        if (
+            bare_chain
+            and _chain_is_believable(bare_chain, intro_lines, bracket=False)
+            and len(bare_chain) > len(chain)
+            and (scc or title_first)
+        ):
+            chain, numbering = bare_chain, "bare"
+    if not chain:
+        return builder.unnumbered(court)
+    return builder.numbered(chain, numbering)
+
+
+def _chain_is_believable(
+    chain: list[_Marker], intro_lines: list[int], *, bracket: bool
+) -> bool:
+    if len(chain) >= 3:
+        return True
+    # One or two paragraphs: the first must be "1". "[1]" is strong evidence on its own; a bare "1" also needs a
+    # reasons title shortly before it.
+    first = chain[0]
+    if first.num != 1:
+        return False
+    if bracket:
+        return True
+    return any(first.line - 6 <= idx < first.line for idx in intro_lines)
+
+
+class _Builder:
+    def __init__(self, text: str, lines: list[_Line]):
+        self.text = text
+        self.lines = lines
+        self.parts: list[Part] = []
+        self.headings: list[Heading] = []
+        self.paragraphs: list[Paragraph] = []
+        self.notes: list[str] = []
+
+    # -- helpers ---------------------------------------------------------------------------------------------
+
+    def _text_at(self, idx: int) -> str:
+        return self.lines[idx].text if 0 <= idx < len(self.lines) else ""
+
+    def _prev_nonblank(self, idx: int) -> str:
+        j = idx - 1
+        while j >= 0 and not self.lines[j].text:
+            j -= 1
+        return self._text_at(j)
+
+    def _next_nonblank(self, idx: int) -> str:
+        j = idx + 1
+        while j < len(self.lines) and not self.lines[j].text:
+            j += 1
+        return self._text_at(j)
+
+    def _add_part(self, kind: str, start: int, end: int, **kw) -> Part | None:
+        if end <= start:
+            return None
+        part = Part(index=len(self.parts), kind=kind, start=start, end=end, **kw)
+        self.parts.append(part)
+        return part
+
+    def _add_heading(self, part: Part, start: int, end: int, shape: _Shape) -> None:
+        self.headings.append(
+            Heading(
+                index=len(self.headings),
+                part_index=part.index,
+                start=start,
+                end=end,
+                text=self.text[start:end],
+                label=shape.label,
+                style=shape.style,
+            )
+        )
+
+    def _add_paragraph(
+        self, part: Part, number: int | None, start: int, end: int, kind: str
+    ) -> None:
+        start, end = _trim(self.text, start, end)
+        if end <= start:
+            return
+        self.paragraphs.append(
+            Paragraph(
+                index=len(self.paragraphs),
+                part_index=part.index,
+                number=number,
+                start=start,
+                end=end,
+                kind=kind,
+            )
+        )
+
+    def _classify_gap(
+        self, first: int, last: int, extra_heading: tuple[int, int] | None
+    ) -> tuple[int, list[tuple[str, int]]]:
+        """Walk back from line ``last`` to ``first`` and label the lines that are not paragraph body.
+
+        Returns (index of the first labelled line, labels). Labels are ("heading"|"intro"|"signature"|"blank", line).
+        Stops at the first body line. A run of labelled lines that sits under a body line ending in ":" is a list
+        inside the paragraph, not headings.
+        """
+        labels: list[tuple[str, int]] = []
+        idx = last
+        while idx >= first:
+            ln = self.lines[idx]
+            if not ln.text:
+                labels.append(("blank", idx))
+            elif _is_opinion_intro(ln.text):
+                labels.append(("intro", idx))
+            elif _is_signature(ln.text) or _CLOSING_RE.match(ln.text):
+                labels.append(("signature", idx))
+            elif (
+                heading_shape(
+                    ln.text, self._prev_nonblank(idx), self._next_nonblank(idx)
+                )
+                is not None
+            ):
+                labels.append(("heading", idx))
+            else:
+                break
+            idx -= 1
+        # A run of headings directly under a line that ends with ":" is a list inside the paragraph.
+        body_line = self._text_at(idx) if idx >= first else ""
+        nearest_heading = next(
+            (self.lines[i].text for kind, i in reversed(labels) if kind == "heading"),
+            "",
+        )
+        body_style = _label_style(body_line)
+        in_list = body_line.endswith(":") or (
+            body_style is not None and body_style == _label_style(nearest_heading)
+        )
+        if in_list and labels:
+            # Labels are in reverse order; the ones nearest the body line come last. Drop the list items (same
+            # label style as the first item) and keep any real headings that follow the list.
+            list_style: str | None = None
+            cut = len(labels)
+            while cut > 0 and labels[cut - 1][0] in {"heading", "blank"}:
+                kind, line_idx = labels[cut - 1]
+                if kind == "heading":
+                    style = _line_style(self.lines[line_idx].text)
+                    if list_style is None:
+                        list_style = style
+                    elif style != list_style:
+                        break
+                cut -= 1
+            labels = labels[:cut]
+        # A translator's name after "Certified true translation" is part of the signature.
+        relabelled: list[tuple[str, int]] = []
+        for kind, line_idx in labels:
+            if kind == "heading" and _TRANSLATION_RE.match(
+                self._prev_nonblank(line_idx)
+            ):
+                kind = "signature"
+            relabelled.append((kind, line_idx))
+        labels = relabelled
+        labels.reverse()
+        first_labelled = labels[0][1] if labels else last + 1
+        return first_labelled, labels
+
+    # -- numbered decisions ----------------------------------------------------------------------------------
+
+    def numbered(self, chain: list[_Marker], numbering: str) -> ChunkResult:
+        text, lines = self.text, self.lines
+        # Pre-reasons: headings and reasons titles directly above paragraph 1.
+        first = chain[0]
+        glued_body, glued_heads = (None, [])
+        if first.midline:
+            glued_body, glued_heads = self._split_glued(
+                lines[first.line].start, first.pos
+            )
+        _, pre_labels = self._classify_gap(0, first.line - 1, None)
+        # Above paragraph 1, only what follows the first reasons title belongs to the reasons (the names and
+        # "Respondent" of the style of cause sit above it). Without a title, keep only headings, and never
+        # signatures (those belong to an order placed before the reasons).
+        intro_positions = [i for i, lab in enumerate(pre_labels) if lab[0] == "intro"]
+        if intro_positions:
+            pre_labels = pre_labels[intro_positions[0] :]
+        else:
+            cut = len(pre_labels)
+            while cut > 0 and pre_labels[cut - 1][0] in {"heading", "blank"}:
+                cut -= 1
+            pre_labels = pre_labels[cut:]
+            if any(_PARTY_RE.match(lines[i].text) for _, i in pre_labels):
+                pre_labels = []
+        while pre_labels and pre_labels[0][0] == "blank":
+            pre_labels.pop(0)
+        if glued_body is not None:
+            pre_labels = []  # text before the glued heading on the same line: not reasons yet
+        if pre_labels:
+            reasons_start = lines[pre_labels[0][1]].start
+        elif glued_heads:
+            reasons_start = glued_heads[0][0]
+        else:
+            reasons_start = first.pos
+        self._front_and_order(0, reasons_start)
+
+        opinion = 1
+        part = self._add_part(
+            "reasons", reasons_start, len(text), opinion_number=opinion
+        )
+        assert part is not None
+        self._emit_labels(part, pre_labels)
+        self._emit_glued(part, glued_heads)
+
+        for k, mk in enumerate(chain):
+            nxt = chain[k + 1] if k + 1 < len(chain) else None
+            if nxt is None:
+                end_offset, tail_start = self._last_paragraph_end(mk)
+                self._add_paragraph(part, mk.num, mk.pos, end_offset, "numbered")
+                part.end = tail_start
+                self._tail(tail_start)
+                break
+            glued_body, glued_heads = (None, [])
+            if nxt.midline:
+                line_start = mk.pos if nxt.line == mk.line else lines[nxt.line].start
+                glued_body, glued_heads = self._split_glued(line_start, nxt.pos)
+            if nxt.line == mk.line:
+                labels = []
+                body_end = glued_body if glued_body is not None else mk.pos
+                if not glued_heads:
+                    body_end = nxt.pos
+            else:
+                gap_first, labels = self._classify_gap(mk.line + 1, nxt.line - 1, None)
+                if glued_body is not None and nxt.midline:
+                    # Body text sits on the same line as the glued heading, so the lines above are body too.
+                    labels = []
+                    body_end = glued_body
+                else:
+                    body_end = (
+                        lines[gap_first - 1].end if gap_first - 1 >= mk.line else mk.pos
+                    )
+            if nxt.midline and not glued_heads and nxt.line != mk.line:
+                body_end = nxt.pos  # the number simply follows text on the same line
+            self._add_paragraph(part, mk.num, mk.pos, body_end, "numbered")
+            intro_at = next(
+                (i for i, lab in enumerate(labels) if lab[0] == "intro"), None
+            )
+            if intro_at is not None:
+                # A new set of reasons begins: close this part; closing lines before the title form a signature part.
+                closing = [lab for lab in labels[:intro_at] if lab[0] != "blank"]
+                intro_start = lines[labels[intro_at][1]].start
+                if closing:
+                    sig_start = lines[closing[0][1]].start
+                    part.end = sig_start
+                    self._add_part("signature", sig_start, intro_start)
+                else:
+                    part.end = intro_start
+                opinion += 1
+                new_part = self._add_part(
+                    "reasons", intro_start, len(text), opinion_number=opinion
+                )
+                assert new_part is not None
+                part = new_part
+                self._emit_labels(part, labels[intro_at:])
+            else:
+                self._emit_labels(part, labels)
+            self._emit_glued(part, glued_heads)
+
+        self._finish(numbering, chain)
+        return self._result(numbering, chain)
+
+    def _split_glued(
+        self, line_start: int, pos: int
+    ) -> tuple[int | None, list[tuple[int, int, _Shape]]]:
+        """Text on the same line before a paragraph number: heading(s), and any body text before them.
+
+        Returns (end of body text or None, heading spans). "VI. Analysis [33]" gives one heading; "...as I said.
+        Applicant's Position [29]" gives body text then the heading "Applicant's Position".
+        """
+        text = self.text
+        start, end = _trim(text, line_start, pos)
+        if end <= start:
+            return None, []
+        prefix = text[start:end]
+        shape = heading_shape(prefix) or _question_heading(prefix)
+        if shape is not None:
+            return None, [(start, end, shape)]
+        pieces = list(re.finditer(r"(?<=[.?!:])\s+", prefix))
+        if not pieces:
+            return end, []
+        cut = pieces[-1].end()
+        tail = prefix[cut:]
+        tail_shape = heading_shape(tail)
+        if tail_shape is None:
+            return end, []
+        head_start, head_end = _trim(text, start, start + cut)
+        head = text[head_start:head_end]
+        head_shape = heading_shape(head) or _question_heading(head)
+        heads = [(start + cut, end, tail_shape)]
+        if head_shape is not None:
+            # Only a heading if it starts the line (otherwise it is the end of the paragraph above).
+            if head_start == self.lines[self._line_of(head_start)].start:
+                return None, [(head_start, head_end, head_shape)] + heads
+        return head_end, heads
+
+    def _line_of(self, offset: int) -> int:
+        lo, hi = 0, len(self.lines) - 1
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if self.lines[mid].start <= offset:
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo
+
+    def _emit_glued(self, part: Part, heads: list[tuple[int, int, _Shape]]) -> None:
+        for start, end, shape in heads:
+            self._add_heading(part, start, end, shape)
+
+    def _emit_labels(self, part: Part, labels: list[tuple[str, int]]) -> None:
+        for kind, idx in labels:
+            ln = self.lines[idx]
+            if kind == "heading":
+                shape = heading_shape(
+                    ln.text, self._prev_nonblank(idx), self._next_nonblank(idx)
+                )
+                if shape is None:  # cannot happen, kept for safety
+                    shape = _Shape(None, "plain")
+                self._add_heading(part, ln.start, ln.end, shape)
+            elif kind in {"intro", "signature"}:
+                part.title_spans.append((ln.start, ln.end))
+                if kind == "intro":
+                    part.title = (part.title + " / " if part.title else "") + ln.text
+
+    def _last_paragraph_end(self, mk: _Marker) -> tuple[int, int]:
+        """End of the last numbered paragraph and the start of what follows it (signatures, order, back matter)."""
+        lines = self.lines
+        idx = mk.line + 1
+        while idx < len(lines):
+            t = lines[idx].text
+            if t and (
+                _is_signature(t)
+                or _CLOSING_RE.match(t)
+                or _ORDER_HEAD_RE.match(t)
+                or _APPENDIX_RE.match(t)
+                or _BACK_MATTER_RE.match(t)
+                or _COURT_LINE_RE.match(t)
+                or _is_opinion_intro(t)
+            ):
+                break
+            idx += 1
+        # A last paragraph cannot end with a heading: short heading-shaped lines, names, dates and places just
+        # before the terminator ("Richard Morneau", "TRIAL DIVISION", "March 2, 2004") belong to what follows.
+        j = idx - 1
+        while j > mk.line:
+            t = lines[j].text
+            if (
+                not t
+                or _DATE_LINE_RE.match(t)
+                or _is_signature(t)
+                or heading_shape(t, self._prev_nonblank(j), "") is not None
+            ):
+                j -= 1
+                continue
+            break
+        idx = j + 1
+        while idx < len(lines) and not lines[idx].text:
+            idx += 1
+        end = lines[j].end if j > mk.line else lines[mk.line].end
+        tail_start = lines[idx].start if idx < len(lines) else len(self.text)
+        tail_start = max(tail_start, end)
+        return end, tail_start
+
+    def _tail(self, start: int) -> None:
+        """Split what follows the last paragraph into signature, order, appendix, back matter and tail parts."""
+        lines = [ln for ln in self.lines if ln.start >= start]
+        if not lines:
+            return
+        current_kind: str | None = None
+        current_start = start
+        for ln in lines:
+            t = ln.text
+            if not t:
+                continue
+            kind = current_kind
+            if _BACK_MATTER_RE.match(t) or (
+                _COURT_LINE_RE.match(t)
+                and _BACK_MATTER_RE.match(self._next_nonblank(ln.index))
+            ):
+                kind = "back_matter" if current_kind != "back_matter" else current_kind
+            elif current_kind == "back_matter":
+                kind = "appendix" if _APPENDIX_RE.match(t) else "back_matter"
+            elif _APPENDIX_RE.match(t) or current_kind == "appendix":
+                kind = "appendix"
+            elif _ORDER_HEAD_RE.match(t) or _CLOSING_RE.match(t):
+                kind = "order"
+            elif _is_signature(t):
+                kind = (
+                    "signature" if current_kind in {None, "signature"} else current_kind
+                )
+            elif current_kind is None:
+                kind = "tail"
+            if kind != current_kind:
+                if current_kind is not None:
+                    self._add_part(current_kind, current_start, ln.start)
+                current_kind, current_start = kind, ln.start
+        if current_kind is not None:
+            self._add_part(current_kind, current_start, len(self.text))
+
+    def _front_and_order(self, start: int, end: int) -> None:
+        """Front matter before the reasons, with an order placed before the reasons split out."""
+        if end <= start:
+            return
+        order_start = None
+        for ln in self.lines:
+            if ln.start < start or ln.end > end or not ln.text:
+                continue
+            if _ORDER_HEAD_RE.match(ln.text):
+                order_start = ln.start
+                break
+        if order_start is not None and order_start > start:
+            self._add_part("front_matter", start, order_start)
+            self._add_part("order", order_start, end)
+        elif order_start == start:
+            self._add_part("order", start, end)
+        else:
+            self._add_part("front_matter", start, end)
+
+    # -- unnumbered decisions --------------------------------------------------------------------------------
+
+    def unnumbered(self, court: str | None) -> ChunkResult:
+        """No usable paragraph numbers: each line of the reasons is a paragraph, heading-shaped lines are headings."""
+        text, lines = self.text, self.lines
+        if not text.strip():
+            return self._result("none", [])
+        start_line = next(
+            (ln.index for ln in lines if _is_opinion_intro(ln.text)), None
+        )
+        if start_line is None:
+            start_line = next(
+                (ln.index + 1 for ln in lines if ln.text == "Decision Content"), 0
+            )
+        reasons_start = (
+            lines[start_line].start if start_line < len(lines) else len(text)
+        )
+        end_line = len(lines)
+        for ln in lines[start_line + 1 :]:
+            t = ln.text
+            if t and (
+                _BACK_MATTER_RE.match(t) or _APPENDIX_RE.match(t) or _is_signature(t)
+            ):
+                end_line = ln.index
+                break
+        reasons_end = lines[end_line].start if end_line < len(lines) else len(text)
+        self._front_and_order(0, reasons_start)
+        part = self._add_part("reasons", reasons_start, reasons_end, opinion_number=1)
+        if part is not None:
+            for ln in lines[start_line:end_line]:
+                if not ln.text:
+                    continue
+                if _is_opinion_intro(ln.text):
+                    part.title_spans.append((ln.start, ln.end))
+                    part.title = (part.title + " / " if part.title else "") + ln.text
+                    continue
+                shape = heading_shape(
+                    ln.text,
+                    self._prev_nonblank(ln.index),
+                    self._next_nonblank(ln.index),
+                )
+                if shape is not None and (shape.label or shape.style == "caps"):
+                    self._add_heading(part, ln.start, ln.end, shape)
+                else:
+                    self._add_paragraph(part, None, ln.start, ln.end, "unnumbered")
+        self._tail(reasons_end)
+        self.notes.append("unnumbered")
+        self._finish("none", [])
+        return self._result("none", [])
+
+    # -- finishing -------------------------------------------------------------------------------------------
+
+    def _finish(self, numbering: str, chain: list[_Marker]) -> None:
+        self.parts.sort(key=lambda p: p.start)
+        # Re-index parts and fix references.
+        old_to_new = {p.index: i for i, p in enumerate(self.parts)}
+        for i, p in enumerate(self.parts):
+            p.index = i
+        for h in self.headings:
+            h.part_index = old_to_new[h.part_index]
+        for para in self.paragraphs:
+            para.part_index = old_to_new[para.part_index]
+        self.headings.sort(key=lambda h: h.start)
+        for i, h in enumerate(self.headings):
+            h.index = i
+        self.paragraphs.sort(key=lambda p: p.start)
+        for i, p in enumerate(self.paragraphs):
+            p.index = i
+        _assign_levels(self.headings)
+        # Link each paragraph to the heading it sits under (same part, nearest heading above).
+        hi = 0
+        current: dict[int, int] = {}
+        for para in self.paragraphs:
+            while hi < len(self.headings) and self.headings[hi].start < para.start:
+                h = self.headings[hi]
+                current[h.part_index] = h.index
+                hi += 1
+            para.heading_index = current.get(para.part_index)
+
+    def _result(self, numbering: str, chain: list[_Marker]) -> ChunkResult:
+        missing: list[int] = []
+        nums = [mk.num for mk in chain]
+        for a, b in zip(nums, nums[1:]):
+            if b > a + 1:
+                missing.extend(range(a + 1, b))
+        return ChunkResult(
+            version=CHUNKER_VERSION,
+            text_length=len(self.text),
+            parts=self.parts,
+            headings=self.headings,
+            paragraphs=self.paragraphs,
+            numbering=numbering,
+            missing_numbers=missing,
+            notes=self.notes,
+        )
+
+
+def _question_heading(text: str) -> _Shape | None:
+    """An unlabelled question used as a heading on the same line as a paragraph number (up to 30 words)."""
+    s = text.strip()
+    if (
+        s.endswith("?")
+        and len(s.split()) <= 30
+        and s[:1].isupper()
+        and not _ANY_MARKER_RE.search(s)
+    ):
+        return _Shape(None, "plain")
+    return None
+
+
+def _trim(text: str, start: int, end: int) -> tuple[int, int]:
+    while start < end and text[start].isspace():
+        start += 1
+    while end > start and text[end - 1].isspace():
+        end -= 1
+    return start, end
+
+
+def _assign_levels(headings: list[Heading]) -> None:
+    """Level by order of first appearance of each label style within a part; parent = nearest higher heading."""
+    by_part: dict[int, list[Heading]] = {}
+    for h in headings:
+        by_part.setdefault(h.part_index, []).append(h)
+    for items in by_part.values():
+        last_upper: str | None = None
+        last_roman: int | None = None
+        for h in items:
+            # "I", "C", "D" ... may be a Roman numeral or a letter: decide from the neighbours.
+            if h.style in {"roman", "upper"} and h.label and len(h.label) == 1:
+                value = _roman_value(h.label)
+                if last_upper is not None and ord(h.label) == ord(last_upper) + 1:
+                    h.style = "upper"
+                elif value is not None and (
+                    (last_roman is None and value == 1)
+                    or (last_roman is not None and value == last_roman + 1)
+                ):
+                    h.style = "roman"
+                else:
+                    h.style = "upper"
+            if h.style == "upper" and h.label:
+                last_upper = h.label
+            if h.style == "roman" and h.label:
+                last_roman = _roman_value(h.label)
+        order: list[str] = []
+        for h in items:
+            if h.style not in order:
+                order.append(h.style)
+            h.level = order.index(h.style) + 1
+        stack: list[Heading] = []
+        for h in items:
+            while stack and stack[-1].level >= h.level:
+                stack.pop()
+            h.parent_index = stack[-1].index if stack else None
+            stack.append(h)

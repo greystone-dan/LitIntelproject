@@ -24,7 +24,7 @@ import itertools
 import re
 from dataclasses import dataclass, field
 
-CHUNKER_VERSION = "2.6.0"
+CHUNKER_VERSION = "2.7.0"
 
 # ---------------------------------------------------------------------------------------------------------------
 # Result types
@@ -254,6 +254,21 @@ _CITATION_LIKE_RE = re.compile(
     r"\b(?:1[89]|20)\d{2}\s+(?:FC|FCA|SCC|FCT|CF|CAF|CSC|CanLII|ONCA|BCCA|QCCA)\b|\bS\.C\.R\.|\bR\.C\.S\.|\bF\.C\.R\.|\bat\s+paras?\b|\bpara\.\s*\d"
 )
 _QA_RE = re.compile(r"^(?:Q|A|Q\.|A\.)\s")
+_COURT_HISTORY_RE = re.compile(
+    r"^(?:\d{1,2}(?:\.\d{1,2}){0,3}\.?\s+)?(?:(?:Federal|Superior|Provincial|Tax|Supreme|Ontario|Divisional)\s+Court\b"
+    r"|(?:(?:Quebec|Québec|Ontario|Alberta|Manitoba|Saskatchewan|British\s+Columbia|Nova\s+Scotia|New\s+Brunswick)\s+)?"
+    r"Court\s+of\s+(?:Appeal|Queen|King|Qu[ée]bec)\b"
+    r"|Cour\s+(?:d[’']appel|sup[ée]rieure|du\s+Qu[ée]bec|f[ée]d[ée]rale)\b)"
+    r"[^.;:]{0,120}?(?:\([^)]{0,120}\))?,?\s*(?:\(\d{4}\),?\s*)?(?:\[\d{4}\]|\d{1,4}\s+[A-Z][A-Za-z.]*|\d{4}\s+[A-Z]{2,6}\s+\d)"
+)
+# Other numbered heading shapes seen in IRB and FC reasons: "1- Regarding the criteria in Zeng", "1st question -
+# Confusion ...", "4th Requirement", "97(1)(a) - Danger of Torture", "1E exclusion - permanent residence".
+_NUMBERED_TITLE_RE = re.compile(
+    r"^(?:(?:[1-9]|1\d|20)\s?[-–‑]{1,2}\s*[" + _UP + r"]"
+    r"|\d{1,2}(?:st|nd|rd|th|er|re|e)\s+[A-Za-z" + _UP + r"]"
+    r"|\d{2,3}(?:\(\w{1,4}\))+\s*[-–]\s+[" + _UP + r"]"
+    r"|1[EF](?:\([a-c]\))?\s+(?:[Ee]xclu|EXCLU))"
+)
 _PARTY_RE = re.compile(
     r"(?i)^(?:applicants?|respondents?|appellants?|intervene(?:r|rs|ner|ners)|plaintiffs?|defendants?|demand(?:eur|eresse|eurs|eresses)|défend(?:eur|eresse|eurs|eresses)|intimée?s?|appelante?s?)$"
 )
@@ -370,6 +385,31 @@ def _label_values(text: str) -> dict[str, int]:
     return {style: 0} if style else {}
 
 
+def _title_case_after_lower_list(previous: str, item: str) -> bool:
+    prev_match, item_match = _LABEL_RE.match(previous), _LABEL_RE.match(item)
+    if not (prev_match and item_match):
+        return False
+    prev_title = prev_match.group("title") or prev_match.group("ptitle") or ""
+    title = item_match.group("title") or item_match.group("ptitle") or ""
+    if not title[:1].isupper() or title.endswith((".", ",", ";", ":", "?")):
+        return False
+    # "B. Standard of review" after "A. whether the officer erred in finding that ...": the list items
+    # are lower-case clauses, the short title-case line after them is a heading.
+    lower_items = prev_title[:1].islower() and len(prev_title.split()) >= 8
+    return lower_items and len(title.split()) <= 6
+
+
+def _is_caps_line(text: str) -> bool:
+    """A heading in capitals: no digits ("TOTAL 56" is a table row) and no redaction marks ("XXXX")."""
+    letters = [ch for ch in text if ch.isalpha()]
+    return (
+        len(letters) >= 4
+        and all(ch.isupper() for ch in letters)
+        and not re.search(r"\d|XXX", text)
+        and not text.rstrip().endswith(".")
+    )
+
+
 def _item_keys(text: str) -> dict[str, tuple[int, ...]]:
     """The list styles a line's label may belong to, with its value: "10.4." is digit (10, 4), "D." upper (4),
     "IV." roman (4), "(c)" plower (3). A single "I", "V" or "X" may be roman or a letter."""
@@ -453,6 +493,10 @@ def heading_shape(text: str, prev_text: str = "", next_text: str = "") -> _Shape
     if s.startswith(("[", "“", '"', "«", "‘", "(Emphasis", "…", "...", ". . .")):
         return None
     words = s.split()
+    # SCC "Judgments below" sections: "Superior Court, [1991] R.J.Q. 2206", "Federal Court of Appeal (Mahoney,
+    # Stone and McDonald JJ.A.), [1994] 2 F.C. 720" head the summary of each lower court's decision.
+    if _COURT_HISTORY_RE.match(s) and len(words) <= 25 and not s.endswith("."):
+        return _Shape(None, "plain")
     match = _LABEL_RE.match(s)
     # Citations rule out a heading, except in a labelled one that names a lower court's decision
     # ("C. Court of Appeal for Ontario, 2022 ONCA 476 ...", common in SCC judicial histories).
@@ -482,8 +526,12 @@ def heading_shape(text: str, prev_text: str = "", next_text: str = "") -> _Shape
             _QA_RE.match(prev_text or "") or _QA_RE.match(next_text or "")
         ):
             return None  # transcript: "Q. How old are you?" / "A. I'm 22."
-        if title.endswith((",", ";", "…")) or "…" in title or ". . ." in title:
-            return None
+        quoted_ellipsis = re.search(r"[“\"][^”\"]*(?:…|\. \. \.)[^”\"]*[”\"]", title)
+        if title.endswith((",", ";", "…")) or (
+            ("…" in title or ". . ." in title)
+            and not (quoted_ellipsis and not title.startswith(("“", '"')))
+        ):
+            return None  # an ellipsis cuts a quotation; inside a quoted phrase in a title it does not
         if (
             title.endswith("]")
             and not re.search(r"\[[A-Za-zÀ-ÿ’' .\-]{1,30}\]$", title)
@@ -494,8 +542,12 @@ def heading_shape(text: str, prev_text: str = "", next_text: str = "") -> _Shape
             return None  # "A. Yes." / "(a) the Act:"
         if title.endswith(".") and len(title.split()) > 8 and not labelled_court:
             return None  # a numbered sentence in a list: "4. There is no prejudice to the other party ..."
-        if title[0].islower():
-            return None  # "(a) the applicant ...": a list item inside a paragraph
+        if title[0].islower() and not (
+            match.group("roman")
+            and len(title.split()) <= 8
+            and not title.endswith((".", ",", ";", ":"))
+        ):
+            return None  # "(a) the applicant ...": a list item inside a paragraph; "IV. the Issues" is a heading
         for key, style in (
             ("roman", "roman"),
             ("upper", "upper"),
@@ -522,7 +574,9 @@ def heading_shape(text: str, prev_text: str = "", next_text: str = "") -> _Shape
         and not s.isupper()
     ):
         return None
-    if re.match(r"^\d", s) and not re.match(r"^\d+(?:\.\d+)*\s+[" + _UP + "]", s):
+    if re.match(r"^\d", s) and not (
+        re.match(r"^\d+(?:\.\d+)*\s+[" + _UP + "]", s) or _NUMBERED_TITLE_RE.match(s)
+    ):
         return None  # a number, date or amount, not a heading
     if _QA_RE.match(s) and (
         _QA_RE.match(prev_text or "") or _QA_RE.match(next_text or "") or s[1:2] == "."
@@ -827,7 +881,9 @@ def _chain_is_believable(
         first.line - 6 <= idx < first.line
         and not (
             lines
-            and any(_BACK_MATTER_RE.match(ln.text) for ln in lines[idx + 1 : first.line])
+            and any(
+                _BACK_MATTER_RE.match(ln.text) for ln in lines[idx + 1 : first.line]
+            )
         )
         for idx in intro_lines
     )
@@ -995,6 +1051,26 @@ class _Builder:
                         previous is not None
                         and not _next_item(previous, item)
                         and not unlabelled_run
+                    ):
+                        break
+                    # An all-capitals line after a list item that is not in capitals ends the list: it is a
+                    # heading ("... for new facts." then "CONCLUSION").
+                    if (
+                        previous is not None
+                        and _is_caps_line(item)
+                        and not _is_caps_line(previous)
+                        and all(
+                            k != "heading"
+                            or _is_caps_line(self.lines[i].text)
+                            or _LABEL_RE.match(self.lines[i].text)
+                            for k, i in labels[:cut]
+                        )
+                    ):
+                        break
+                    # "3. Analysis" after "1. whether ..." and "2. whether ...": the list items start in lower case,
+                    # the short title after them is a heading even though its number continues the list.
+                    if previous is not None and _title_case_after_lower_list(
+                        previous, item
                     ):
                         break
                     previous = item

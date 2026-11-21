@@ -363,3 +363,27 @@ def test_throttles_count_toward_ten_failures(monkeypatch, tmp_path):
     with pytest.raises(roll.StopNight, match="10 failures"):
         for _ in range(7):
             night.fetch("IMM-1-26")
+
+
+# --- step-up -------------------------------------------------------------------------------
+
+
+def test_step_up_moves_only_after_a_clean_night():
+    steps = [1500, 3000, 5000]
+    assert roll.step_up_index(steps, None) == 0
+    assert roll.step_up_index(steps, {"cap": 50}) == 0  # the trial left no step index: start at the first step
+    clean = {"step_index": 0, "throttled": 0, "errors": 0, "stopped_by": "finished"}
+    assert roll.step_up_index(steps, clean) == 1
+    assert roll.step_up_index(steps, {**clean, "step_index": 2}) == 2  # stays at the top
+    assert roll.step_up_index(steps, {**clean, "throttled": 1}) == 0
+    assert roll.step_up_index(steps, {**clean, "errors": 2}) == 0
+    assert roll.step_up_index(steps, {**clean, "stopped_by": "stop file"}) == 0
+    assert roll.step_up_index(steps, {**clean, "stopped_by": "time or window limit", "step_index": 1}) == 2
+
+
+def test_step_up_argument_guard():
+    assert roll.parse_steps("1500, 3000,5000") == [1500, 3000, 5000]
+    assert roll.parse_steps(None) == []
+    for bad in (["run", "--step-up", "1500,6000"], ["run", "--step-up", "0"], ["run", "--step-up", "x"]):
+        with pytest.raises(SystemExit):
+            roll.parse_args(bad)

@@ -372,13 +372,16 @@ def test_step_up_moves_only_after_a_clean_night():
     steps = [1500, 3000, 5000]
     assert roll.step_up_index(steps, None) == 0
     assert roll.step_up_index(steps, {"cap": 50}) == 0  # the trial left no step index: start at the first step
-    clean = {"step_index": 0, "throttled": 0, "errors": 0, "stopped_by": "finished"}
+    clean = {"step_index": 0, "cap": 1500, "throttled": 0, "errors": 0, "stopped_by": "finished"}
     assert roll.step_up_index(steps, clean) == 1
-    assert roll.step_up_index(steps, {**clean, "step_index": 2}) == 2  # stays at the top
+    assert roll.step_up_index(steps, {**clean, "step_index": 2, "cap": 5000}) == 2  # stays at the top
+    # A halved night (after throttling) that is clean does not count: the full step was never done cleanly.
+    assert roll.step_up_index(steps, {**clean, "cap": 750}) == 0
+    assert roll.step_up_index(steps, {k: v for k, v in clean.items() if k != "cap"}) == 0
     assert roll.step_up_index(steps, {**clean, "throttled": 1}) == 0
     assert roll.step_up_index(steps, {**clean, "errors": 2}) == 0
     assert roll.step_up_index(steps, {**clean, "stopped_by": "stop file"}) == 0
-    assert roll.step_up_index(steps, {**clean, "stopped_by": "time or window limit", "step_index": 1}) == 2
+    assert roll.step_up_index(steps, {**clean, "stopped_by": "time or window limit", "step_index": 1, "cap": 3000}) == 2
 
 
 def test_step_up_argument_guard():

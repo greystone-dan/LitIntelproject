@@ -179,12 +179,14 @@ def parse_steps(value: str | None) -> list[int]:
 
 
 def step_up_index(steps: list[int], state: dict[str, Any] | None) -> int:
-    """Which step tonight uses: move up one only after a clean night (no throttle, no error, finished or time limit)."""
+    """Which step tonight uses: move up one only after a clean night at the full step size
+    (no throttle, no error, finished or time limit; a halved night keeps the same step)."""
     if not steps or not state or "step_index" not in state:
         return 0
     index = min(int(state.get("step_index", 0)), len(steps) - 1)
     clean = (
-        int(state.get("throttled", 0)) == 0
+        int(state.get("cap", -1)) == steps[index]
+        and int(state.get("throttled", 0)) == 0
         and int(state.get("errors", 0)) == 0
         and str(state.get("stopped_by", "")) in ("finished", "time or window limit")
     )

@@ -20,7 +20,10 @@ Set-Location $repoRoot
 "{0}  starting rolling FC Activity run {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), ($args -join " ") | Add-Content -Path $logFile
 
 $env:PYTHONIOENCODING = "utf-8"
+# Windows PowerShell 5.1 turns the child's stderr lines into errors under "Stop"; keep going and use the exit code.
+$ErrorActionPreference = "Continue"
 & $pythonExe "scripts\fc_activity_rolling.py" "run" @args 2>&1 | ForEach-Object { "$_" } | Add-Content -Path $logFile
 $code = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
 "{0}  finished with exit code {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $code | Add-Content -Path $logFile
 exit $code

@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 208
+Active scripts documented: 209
 
 ## Catalog
 
@@ -138,6 +138,7 @@ Active scripts documented: 208
 | `ingest_v2_create_schema.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_create_schema.py --help` |
 | `ingest_v2_fingerprints.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_fingerprints.py --help` |
 | `ingest_v2_measures.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help` |
+| `ingest_v2_metadata_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_offline.py --help` |
 | `ingest_v2_offline_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help` |
 | `ingest_v2_side_by_side.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help` |
 | `ingest_v2_undo_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help` |
@@ -2009,6 +2010,20 @@ Active scripts documented: 208
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help
+```
+
+## `scripts/ingest_v2_metadata_offline.py`
+
+**Purpose:** Run the metadata reader v2 over a CSV of decisions and report what it read. Reads files only: no database, no network, no model calls. Usage: python scripts/ingest_v2_metadata_offline.py CASES.csv --out report.csv [--facts facts.csv] [--court FC] CASES.csv needs the columns id, court, citation, full_text; the column date (the dataset's decision date) is used for a check when present. FC, FCA, SCC, RPD and RAD rows are read. Writes one row per decision (status, flags and the main facts) and prints, per court, how many decisions have each fact and each flag. With --facts it also writes every fact as its own row with the words it was read from.
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_metadata_offline.py --help
 ```
 
 ## `scripts/ingest_v2_offline_run.py`

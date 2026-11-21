@@ -1,0 +1,232 @@
+"""Known-answer tests for the metadata reader v2 (backend/ingest_v2/metadata.py). Each text is a short excerpt
+shaped like a real decision of that court and period; names are invented."""
+
+import pytest
+
+from backend.ingest_v2 import chunk_decision
+from backend.ingest_v2.metadata import (
+    check_metadata,
+    find_dates,
+    judge_name,
+    read_metadata,
+    split_judges,
+    surname_key,
+)
+
+FC_EN = (
+    "Smith v. Canada (Citizenship and Immigration)\nCourt (s) Database\nFederal Court Decisions\nDate\n2022-03-04\n"
+    "Neutral citation\n2022 FC 301\nFile numbers\nIMM-1234-21\nDecision Content\n"
+    "Date: 20220304\nDocket: IMM-1234-21\nCitation: 2022 FC 301\nOttawa, Ontario, March 4, 2022\n"
+    "PRESENT: The Honourable Madam Justice Example\nBETWEEN:\nJOHN SMITH\nApplicant\nand\n"
+    "THE MINISTER OF CITIZENSHIP AND IMMIGRATION\nRespondent\nJUDGMENT AND REASONS\n"
+    "[1] This is an application for judicial review. A decision dated January 5, 2020 is under review.\n"
+    "[2] The application is dismissed.\n"
+    "JUDGMENT in IMM-1234-21\nTHIS COURT’S JUDGMENT is that:\n1. The application is dismissed.\n"
+    "2. No question of general importance is certified.\n“Anne B. Example”\nJudge\n"
+    "FEDERAL COURT\nSOLICITORS OF RECORD\nDOCKET:\nIMM-1234-21\nSTYLE OF CAUSE:\n"
+    "JOHN SMITH v THE MINISTER OF CITIZENSHIP AND IMMIGRATION\nPLACE OF HEARING:\nHELD BY VIDEOCONFERENCE\n"
+    "DATE OF HEARING:\nFebruary 15, 2022\nJUDGMENT AND REASONS:\nEXAMPLE J.\nDATED:\nMarch 4, 2022\n"
+    "APPEARANCES:\nJane Counsel\nFor The Applicant\nPaul Crown\nFor The Respondent\n"
+    "SOLICITORS OF RECORD:\nCounsel Law Office\nToronto, Ontario\nFor The Applicant\n"
+    "Attorney General of Canada\nToronto, Ontario\nFor The Respondent\n"
+)
+
+FC_FR = (
+    "Tremblay c. Canada (Citoyenneté et Immigration)\nDecision Content\n"
+    "Date : 20230612\nDossier : IMM-4321-22\nRéférence : 2023 CF 820\nOttawa (Ontario), le 12 juin 2023\n"
+    "En présence de monsieur le juge Exemple\nENTRE :\nMARIE TREMBLAY\ndemanderesse\net\n"
+    "LE MINISTRE DE LA CITOYENNETÉ ET DE L’IMMIGRATION\ndéfendeur\nJUGEMENT ET MOTIFS\n"
+    "[1] La demanderesse sollicite le contrôle judiciaire.\n[2] La demande est rejetée.\n"
+    "JUGEMENT dans le dossier IMM-4321-22\nLA COUR STATUE que :\nLa demande est rejetée.\n"
+    "Aucune question n’est certifiée.\n« Luc Exemple »\nJuge\n"
+    "COUR FÉDÉRALE\nAVOCATS INSCRITS AU DOSSIER\nDOSSIER :\nIMM-4321-22\nINTITULÉ :\n"
+    "MARIE TREMBLAY c LE MINISTRE DE LA CITOYENNETÉ ET DE L’IMMIGRATION\nLIEU DE L’AUDIENCE :\n"
+    "MONTRÉAL (QUÉBEC)\nDATE DE L’AUDIENCE :\nLE 30 MAI 2023\nJUGEMENT ET MOTIFS :\nLE JUGE EXEMPLE\n"
+    "DATE DES MOTIFS :\nLE 12 JUIN 2023\nCOMPARUTIONS :\nMe Jean Avocat\nPour la demanderesse\n"
+    "Me Anne Procureur\nPour le défendeur\n"
+)
+
+FCA_EN = (
+    "Canada (Citizenship and Immigration) v. Jones\nDecision Content\n"
+    "Date: 20190510\nDocket: A-200-18\nCitation: 2019 FCA 140\n"
+    "CORAM:\nFIRST J.A.\nSECOND J.A.\nTHIRD J.A.\nBETWEEN:\n"
+    "THE MINISTER OF CITIZENSHIP AND IMMIGRATION\nAppellant\nand\nMARY JONES\nRespondent\n"
+    "Heard at Toronto, Ontario, on May 7, 2019.\nJudgment delivered at Ottawa, Ontario, on May 10, 2019.\n"
+    "REASONS FOR JUDGMENT BY:\nSECOND J.A.\nCONCURRED IN BY:\nFIRST J.A.\nTHIRD J.A.\n"
+    "Date: 20190510\nDocket: A-200-18\nCitation: 2019 FCA 140\nCORAM:\nFIRST J.A.\nSECOND J.A.\nTHIRD J.A.\n"
+    "BETWEEN:\nTHE MINISTER OF CITIZENSHIP AND IMMIGRATION\nAppellant\nand\nMARY JONES\nRespondent\n"
+    "REASONS FOR JUDGMENT\nSECOND J.A.\n[1] This is an appeal.\n[2] I would allow the appeal.\n"
+    "“B. Second”\nJ.A.\n“I agree.\nA. First J.A.”\n“I agree.\nC. Third J.A.”\n"
+    "FEDERAL COURT OF APPEAL\nNAMES OF COUNSEL AND SOLICITORS OF RECORD\nDOCKET:\nA-200-18\n"
+    "STYLE OF CAUSE:\nTHE MINISTER OF CITIZENSHIP AND IMMIGRATION v. MARY JONES\nPLACE OF HEARING:\n"
+    "Toronto, Ontario\nDATE OF HEARING:\nMay 7, 2019\nREASONS FOR JUDGMENT BY:\nSECOND J.A.\n"
+    "CONCURRED IN BY:\nFIRST J.A.\nTHIRD J.A.\nDATED:\nMay 10, 2019\n"
+)
+
+SCC_MODERN = (
+    "Doe v. Canada (Citizenship and Immigration)\nCollection\nSupreme Court Judgments\nDate\n2015-11-27\n"
+    "Neutral citation\n2015 SCC 99\nCase number\n35999\nJudges\nAlpha, Beta; Gamma, Delta\n"
+    "On appeal from\nFederal Court of Appeal\nDecision Content\n"
+    "SUPREME COURT OF CANADA\nCitation: Doe v. Canada (Citizenship and Immigration), 2015 SCC 99, [2015] 3 S.C.R. 900\n"
+    "Appeal heard: April 16, 2015\nJudgment rendered: November 27, 2015\nDocket: 35999\n"
+    "Between:\nJane Doe\nAppellant\nand\nMinister of Citizenship and Immigration\nRespondent\n"
+    "Coram: Alpha C.J. and Beta, Gamma and Delta JJ.\n"
+    "Reasons for Judgment:\n(paras. 1 to 60)\nReasons Concurring in the Result:\n(paras. 61 to 80)\n"
+    "Beta J. (Alpha C.J. and Gamma J. concurring)\nDelta J.\n"
+    "[1] Beta J. — The appeal concerns removal.\n[2] I would allow the appeal.\n"
+)
+
+
+RPD_FORM = (
+    "RPD File No. / N° de dossier de la SPR : TB1-01234\nTB1-01235\nPrivate Proceeding / Huis clos\n"
+    "Reasons and Decision ? Motifs et décision\nClaimant(s)\nXXXX XXXX\nXXXX XXXX XXXX\nDemandeur(e)(s) d'asile\n"
+    "Date(s) of Hearing\nMay 1, 2012\nJune 5, 2012\nDate(s) de l'audience\nPlace of Hearing\nToronto, Ontario\n"
+    "Lieu de l'audience\nDate of Decision\nJuly 20, 2012\nDate de la décision\nPanel\nA. B. Panelist\nTribunal\n"
+    "Counsel for the Claimant(s)\nJane Counsel\nBarrister and Solicitor\n"
+    "Conseil(s) du / de la / des demandeur(e)(s) d'asile\nTribunal Officer\nN/A\nAgent(e) de tribunal\n"
+    "Designated Representative(s)\nXXXX XXXX\nReprésentant(e)(s) désigné(e)(s)\nCounsel for the Minister\nN/A\n"
+    "Conseil du ministre\nREASONS FOR DECISION\n"
+    "[1] XXXX XXXX, a citizen of Sri Lanka, claims refugee protection with her minor son.\n"
+    "[2] The panel quotes a case: the appellant there was a Convention refugee.\n"
+    "CONCLUSION\n[3] The panel finds that the claimants are not Convention refugees. The claims are rejected.\n"
+    "(signed)\n\"A. B. Panelist\"\nJuly 20, 2012\nDate\n"
+)
+
+RAD_FORM = (
+    "RAD File / Dossier de la SAR : TC1-00456\nPrivate Proceeding / Huis clos\n"
+    "Reasons and decision ? Motifs et décision\nPerson who is the subject of the appeal\nXXXX XXXX\n"
+    "Personne en cause\nAppeal considered / heard at\nMontreal, QC\nAppel instruit / entendu à\n"
+    "Date of decision\nMarch 29, 2021\nDate de la décision\nPanel\nMary Panelist\nTribunal\n"
+    "Counsel for the person who is the subject of the appeal\nPaul Lawyer\nConseil de la personne en cause\n"
+    "Designated representative\nN/A\nReprésentant(e) désigné(e)\nCounsel for the Minister\nAnne Crown\n"
+    "Conseil du ministre\nREASONS FOR DECISION\nOVERVIEW\n"
+    "[1] XXXX XXXX is a citizen of Georgia. The Refugee Protection Division rejected his claim.\n"
+    "[2] The appeal is allowed. I set aside the determination of the RPD and substitute my own determination "
+    "that the Appellant is a Convention refugee.\n(signed)\nMary Panelist\n"
+)
+
+
+def test_rpd_cover_form_country_and_result():
+    r = read_metadata(RPD_FORM, "RPD")
+    assert r.values("docket") == ["TB1-01234", "TB1-01235"]
+    assert r.values("hearing_date") == ["2012-05-01", "2012-06-05"]
+    assert r.value("decision_date") == "2012-07-20"
+    assert r.value("hearing_place") == "Toronto, Ontario"
+    assert r.values("panel_member") == ["A. B. Panelist"]
+    assert [(f.value, f.attrs["side"]) for f in r.all("counsel")] == [("Jane Counsel", "claimant")]
+    assert r.value("minister_participated") == "no"
+    assert r.value("designated_representative") == "yes"
+    assert r.value("claimant_count") == "2"
+    assert r.value("claimant_country") == "Sri Lanka"
+    assert r.value("outcome") == "negative"  # the last result sentence, not the quoted case
+    assert r.value("proceeding_type") == "refugee claim"
+    assert r.value("days_hearing_to_decision") == "45"
+    assert check_metadata(RPD_FORM, r, citation="TB1-01234", dataset_date="2012-07-20") == ("passed", [])
+
+
+def test_rad_cover_form_and_result():
+    r = read_metadata(RAD_FORM, "RAD")
+    assert r.values("docket") == ["TC1-00456"]
+    assert r.value("decision_date") == "2021-03-29"
+    assert r.values("panel_member") == ["Mary Panelist"]
+    assert r.value("hearing_place") == "Montreal, QC"
+    sides = {(f.value, f.attrs["side"]) for f in r.all("counsel")}
+    assert sides == {("Paul Lawyer", "claimant"), ("Anne Crown", "minister")}
+    assert r.value("minister_participated") == "yes"
+    assert r.value("claimant_country") == "Georgia"
+    assert r.value("outcome") == "allowed"
+    assert check_metadata(RAD_FORM, r, citation="TC1-00456", dataset_date="2021-03-29")[0] == "passed"
+
+
+def _read(text, court):
+    chunks = chunk_decision(text, court=court)
+    parts = [(p.kind, p.start, p.end, p.title) for p in chunks.parts]
+    return read_metadata(text, court, None, parts)
+
+
+def test_dates_in_both_languages():
+    assert [d[0] for d in find_dates("Ottawa, Ontario, March 4, 2022")] == ["2022-03-04"]
+    assert [d[0] for d in find_dates("le 1er février 2019")] == ["2019-02-01"]
+    assert [d[0] for d in find_dates("Date: 20220304")] == ["2022-03-04"]
+
+
+def test_judge_names_and_keys():
+    assert judge_name("The Honourable Madam Justice Example") == "Example"
+    assert surname_key(judge_name("L’HEUREUX-DUBÉ J.")) == surname_key("L'Heureux‑Dubé")
+    assert len(split_judges("Alpha C.J. and Beta, Gamma and Delta JJ.")) == 4
+
+
+def test_fc_english_cover_signature_and_back_sheet():
+    r = _read(FC_EN, "FC")
+    assert r.value("neutral_citation") == "2022 FC 301"
+    assert r.values("docket") == ["IMM-1234-21"]
+    assert r.value("decision_date") == "2022-03-04"  # not the date quoted in paragraph 1
+    assert r.value("author") == "Example"
+    assert r.value("document_kind") == "judgment and reasons"
+    assert [(f.value, f.attrs["role"]) for f in r.all("party")][0] == ("JOHN SMITH", "applicant")
+    assert r.value("government_side") == "respondent"
+    assert r.value("hearing_date") == "2022-02-15"
+    assert r.value("hearing_mode") == "remote"
+    assert r.value("days_hearing_to_decision") == "17"
+    assert r.value("certified_question") == "none"
+    assert r.value("file_class") == "IMM"
+    sides = {(f.value, f.attrs.get("side")) for f in r.all("counsel")}
+    assert ("Jane Counsel", "applicant") in sides and ("Paul Crown", "respondent") in sides
+    assert check_metadata(FC_EN, r, citation="2022 FC 301", dataset_date="2022-03-04") == ("passed", [])
+
+
+def test_every_located_fact_points_at_its_words():
+    for text, court in ((FC_EN, "FC"), (FC_FR, "FC"), (FCA_EN, "FCA"), (SCC_MODERN, "SCC")):
+        for f in _read(text, court).facts:
+            if f.start is not None:
+                assert 0 <= f.start < f.end <= len(text), f.name
+    r = _read(FC_EN, "FC")
+    docket = r.first("docket")
+    assert FC_EN[docket.start : docket.end] == "IMM-1234-21"
+
+
+def test_fc_french():
+    r = _read(FC_FR, "FC")
+    assert r.value("neutral_citation") == "2023 CF 820"  # as printed
+    assert r.first("neutral_citation").attrs["court"] == "FC"
+    assert r.value("decision_date") == "2023-06-12"
+    assert r.value("author") == "Exemple"
+    assert r.value("hearing_date") == "2023-05-30"
+    assert r.value("text_language") == "fr"
+    assert r.value("certified_question") == "none"
+    assert [f.attrs["role"] for f in r.all("party")] == ["applicant", "respondent"]
+
+
+def test_fca_author_is_the_writer_not_the_first_panel_member():
+    r = _read(FCA_EN, "FCA")
+    assert r.values("panel_judge") == ["First", "Second", "Third"]
+    assert r.value("author") == "Second"
+    assert sorted(r.values("concurring_judge")) == ["First", "Third"]
+    assert r.value("hearing_date") == "2019-05-07"
+    assert r.value("decision_date") == "2019-05-10"
+    assert r.values("docket") == ["A-200-18"]
+    assert r.value("government_side") == "appellant"
+    assert check_metadata(FCA_EN, r, citation="2019 FCA 140", dataset_date="2019-05-10")[0] == "passed"
+
+
+def test_scc_modern_cover():
+    r = _read(SCC_MODERN, "SCC")
+    assert r.value("neutral_citation") == "2015 SCC 99"
+    assert r.value("decision_date") == "2015-11-27"
+    assert r.value("hearing_date") == "2015-04-16"
+    assert r.values("docket") == ["35999"]
+    assert r.values("panel_judge") == ["Alpha", "Beta", "Gamma", "Delta"]
+    authors = {(f.value, f.attrs.get("type")) for f in r.all("author")}
+    assert ("Beta", "majority") in authors and ("Delta", "concurring") in authors
+
+
+def test_checks_flag_disagreements():
+    r = _read(FC_EN, "FC")
+    status, flags = check_metadata(FC_EN, r, citation="2022 FC 302", dataset_date="2022-03-05")
+    assert status == "flagged"
+    assert "citation:differs-from-dataset" in flags and "decision-date:differs-from-dataset" in flags
+
+
+def test_other_courts_are_refused():
+    with pytest.raises(ValueError):
+        read_metadata("text", "IAD")

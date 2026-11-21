@@ -201,3 +201,36 @@ def test_site_login_is_read_from_the_site_folder_and_never_described_with_its_pa
     assert (
         store.resolve_url("postgresql://a@b/c", str(tmp_path)) == "postgresql://a@b/c"
     )
+
+
+def test_offline_fingerprints_match_the_writer(tmp_path):
+    import csv
+    import subprocess
+    import sys
+
+    cases = tmp_path / "cases.csv"
+    with open(cases, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["id", "court", "citation", "full_text"])
+        w.writerow([1, "FC", "2022 FC 1", _decision()])
+        w.writerow([2, "FC", "2022 FC 2", _decision(" Costs.")])
+        w.writerow([3, "FC", "2022 FC 3", _decision()])
+    ids = tmp_path / "ids.csv"
+    ids.write_text("id\n1\n2\n")
+    out = tmp_path / "fp.csv"
+    script = (
+        Path(__file__).resolve().parents[1] / "scripts" / "ingest_v2_fingerprints.py"
+    )
+    done = subprocess.run(
+        [sys.executable, str(script), str(cases), "--ids", str(ids), "--out", str(out)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    rows = list(csv.DictReader(open(out, encoding="utf-8")))
+    assert [r["id"] for r in rows] == ["1", "2"]
+    expect = store.build_rows(1, "FC", "2022 FC 1", _decision())
+    assert rows[0]["output_sha256"] == expect.output_sha256
+    assert rows[0]["source_sha256"] == expect.source_sha256
+    assert rows[0]["paragraphs"] == "3"

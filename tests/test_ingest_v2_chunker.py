@@ -502,7 +502,10 @@ def test_list_items_ending_a_paragraph_are_not_flagged_and_a_jump_is_a_heading()
 def test_headnote_paragraph_references_at_the_end_of_a_line_are_not_paragraph_one():
     # 2008 SCC 18: a headnote line ends "... under s. 24(2) of the Charter . [1] [17]"; "[1]" was taken as
     # paragraph 1 and the rest of the headnote became a 24,000-character paragraph.
-    body = "\n".join(f"[{n}] Paragraph {n} of the reasons sets out the analysis." for n in range(1, 6))
+    body = "\n".join(
+        f"[{n}] Paragraph {n} of the reasons sets out the analysis."
+        for n in range(1, 6)
+    )
     text = (
         SCC_HEADER
         + "Per LeBel J.: The search breached s. 8 and the evidence should be excluded under s. 24(2) of the "
@@ -515,3 +518,44 @@ def test_headnote_paragraph_references_at_the_end_of_a_line_are_not_paragraph_on
     result, numbers = _numbers(text, "SCC")
     assert numbers == [1, 2, 3, 4, 5]
     assert _para(result, text, 1).startswith("[1] Paragraph 1")
+
+
+def test_heading_after_a_list_in_another_style_is_flagged_and_list_items_are_not():
+    # 2019 FC 1457: "IV. Standard of Review" after the issue list "A. ... D. Did the RAD err ...?" sits between the
+    # headings "III. Issues" and "V. Analysis". If it is left at the end of the paragraph, the check must flag it
+    # (v2.3.0 read "D." as a roman numeral and let it pass). "B. ..." after "A. ..." is a list item: no flag.
+    from backend.ingest_v2.checks import _fills_heading_gap, _next_item
+
+    assert _next_item(
+        "A. Did the RAD err in refusing new evidence;", "B. Did the RAD err?"
+    )
+    assert not _next_item(
+        "D. Did the RAD err in its assessment?", "IV. Standard of Review"
+    )
+    assert not _next_item(
+        "10. The adjustments are intended (p. 238).", "10.4. Item (a) – QST on GST"
+    )
+    assert _next_item("10.3. Item", "10.4. Item (a) – QST on GST")
+    text = (
+        FC_HEADER
+        + "III. Issues\n"
+        + "[1] The overarching issue is whether the RAD’s decision was reasonable. More specifically:\n"
+        + "A. Did the RAD err in refusing to admit new evidence under IRPA s 110(4);\n"
+        + "B. Did the RAD err in its treatment of corroborative evidence; and\n"
+        + "C. Did the RAD err in its assessment of the fraudulent marriage?\n"
+        + "IV. Standard of Review\n"
+        + "[2] The standard of review is reasonableness.\n"
+        + "V. Analysis\n"
+        + "[3] The application is dismissed.\n"
+        + FC_FOOTER
+    )
+    result = chunk_decision(text, "FC")
+    para = next(p for p in result.paragraphs if p.number == 1)
+    # As if the chunker had left "IV. Standard of Review" in paragraph 1.
+    others = [h for h in result.headings if h.text in ("III. Issues", "V. Analysis")]
+    assert len(others) == 2
+    assert _fills_heading_gap("IV. Standard of Review", others, para.start, para.end)
+    assert not _fills_heading_gap("C. Did the RAD err?", others, para.start, para.end)
+    if "IV. Standard of Review" not in _headings(result):
+        codes = [f["code"] for f in check_result(text, result)["flags"]]
+        assert "heading_stuck_at_end" in codes

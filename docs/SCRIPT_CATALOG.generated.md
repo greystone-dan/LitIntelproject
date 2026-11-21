@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 198
+Active scripts documented: 200
 
 ## Catalog
 
@@ -133,6 +133,8 @@ Active scripts documented: 198
 | `ingest_canlii_seed_cases.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_canlii_seed_cases.py --help` |
 | `ingest_hf_fc_activity.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_hf_fc_activity.py --help` |
 | `ingest_synthetic_cases.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_synthetic_cases.py --help` |
+| `ingest_v2_compare_stored.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_compare_stored.py --help` |
+| `ingest_v2_offline_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help` |
 | `inspect_context_variants.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\inspect_context_variants.py --help` |
 | `inspect_discussion_units.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\inspect_discussion_units.py --help` |
 | `judge_alias_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\judge_alias_report.py --help` |
@@ -1929,6 +1931,34 @@ Active scripts documented: 198
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_synthetic_cases.py --help
+```
+
+## `scripts/ingest_v2_compare_stored.py`
+
+**Purpose:** Compare chunker v2 with the paragraph rows the site holds now. Reads files only: no database, no network. Usage: python scripts/ingest_v2_compare_stored.py CASES.csv CHUNKS.csv --out compare.csv CASES.csv needs id, court, citation, language, full_text. CHUNKS.csv is an export of case_chunks rows with case_id, chunk_set, chunk_index, chunk_label, paragraph_start, text (only chunk_set = 'paragraph' is used). For every paragraph number found by either side it records whether the two texts are the same, the new one is shorter (usually a heading or signature moved out), longer (usually a paragraph the old rows lost), different, or present on one side only. Writes one row per decision and prints a summary per court.
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_compare_stored.py --help
+```
+
+## `scripts/ingest_v2_offline_run.py`
+
+**Purpose:** Run chunker v2 over a CSV of decisions and report the checks. Reads files only: no database, no network. Usage: python scripts/ingest_v2_offline_run.py CASES.csv --out report.csv [--json-dir DIR] [--court FC] CASES.csv needs the columns id, court, citation, language, full_text (the audit export qa_cases.csv has them). Writes one row per decision (status, counts, flags) and prints a summary per court. With --json-dir it also writes each decision's parts, headings and paragraphs as JSON for reading.
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help
 ```
 
 ## `scripts/inspect_context_variants.py`

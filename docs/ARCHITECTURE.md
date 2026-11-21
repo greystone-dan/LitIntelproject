@@ -227,6 +227,9 @@ test checks that these paths continue to exist.
 | `backend/fc_activity.py` | Normalizes Federal Court activity source records |
 | `backend/fc_activity_insights.py` | Aggregates Federal Court activity summaries for display |
 | `backend/health.py` | Bounded liveness and dependency-readiness probes |
+| `backend/ingest_v2/__init__.py` | Second-generation ingestion for FC, FCA and SCC decisions (plan: chunking-v2, 2026-11-21) |
+| `backend/ingest_v2/checks.py` | Automatic checks run on every chunked decision (chunking-v2 plan, section 2.7) |
+| `backend/ingest_v2/chunker.py` | Chunker v2: split an FC, FCA or SCC decision into parts, headings and paragraphs |
 | `backend/ingestion.py` | Canonical create/merge policy and source provenance |
 | `backend/instrument_resolver.py` | Map the act name in a stored statute reference to a registered instrument key, deterministically |
 | `backend/intelligence.py` | Derives case outcomes, roles, issues, and related metadata |

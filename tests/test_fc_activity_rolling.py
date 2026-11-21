@@ -303,3 +303,33 @@ def test_queue_sql_formats_both_ways():
     assert "{2}" in with_checks and "{lifecycle_status,status}" in with_checks  # braces survive formatting
     for sql in (with_checks, without):
         assert "UPDATE" not in sql.upper() and "DELETE" not in sql.upper()
+
+
+def test_backoff_honours_retry_after():
+    clock = FakeClock()
+    backoff = roll.Backoff(clock=clock.now, sleeper=clock.sleep)
+    assert backoff.on_signal(at_least=1200) == 1200
+
+
+def test_probe_reads_retry_after(monkeypatch, tmp_path):
+    client, probe = client_for(lambda r: httpx.Response(429, headers={"Retry-After": "600"}))
+    with client:
+        _r, signal, _ = roll.fetch_one(client, probe, "IMM-1-26")
+    assert signal == "throttle" and probe.retry_after == 600
+
+
+def test_night_stops_after_three_throttles_at_the_ceiling(monkeypatch, tmp_path):
+    night, _ = make_night(lambda r: httpx.Response(429), monkeypatch, tmp_path)
+    with pytest.raises(roll.StopNight, match="slowest rate"):
+        for _ in range(5):
+            night.fetch("IMM-1-26")
+    assert night.backoff.delay_ms == night.backoff.ceiling_ms
+
+
+def test_throttles_count_toward_ten_failures(monkeypatch, tmp_path):
+    answers = iter([429] * 9 + [404])
+    night, _ = make_night(lambda r: httpx.Response(next(answers, 404)), monkeypatch, tmp_path)
+    night.backoff.ceiling_ms = 10**9  # keep the ceiling rule out of the way
+    with pytest.raises(roll.StopNight, match="10 failures"):
+        for _ in range(10):
+            night.fetch("IMM-1-26")

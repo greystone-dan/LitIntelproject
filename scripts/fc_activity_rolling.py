@@ -22,7 +22,9 @@ Politeness and safety: at least 2 s between files plus jitter; lowest process pr
 window (default 23:00 to 06:00 Eastern; the window end is a hard stop) and under --max-minutes. Back-off when the
 Court slows or throttles: HTTP 429/5xx, a timeout, or replies much slower than normal -> pause 5 min and double the gap
 between files (2 s up to 30 s); a second signal within the hour -> pause 15 min; a third in one night -> pause 30 min and
-stay at the slowest rate. HTTP 403 or a login/challenge page stops the night at once and is never worked around.
+stay at the slowest rate. A Retry-After from the Court is always honoured as the minimum pause. Throttles count
+toward "10 failures in a row", and 3 throttles in a row at the slowest rate stop the night (Daniel chose back-off over
+stop-at-once on 2026-11-21). HTTP 403 or a login/challenge page stops the night at once and is never worked around.
 Also stops after 10 failures in a row, 10 missing files in a row among files that had entries, or when a stop file appears.
 
 Subcommands:
@@ -215,8 +217,8 @@ class Backoff:
     clock: Callable[[], float] = time.monotonic
     sleeper: Callable[[float], None] = time.sleep
 
-    def on_signal(self) -> float:
-        """A slow signal arrived. Pause, slow down. Returns the pause in seconds."""
+    def on_signal(self, at_least: float = 0.0) -> float:
+        """A slow signal arrived. Pause (never shorter than the Court's Retry-After), slow down. Returns the pause in seconds."""
         now = self.clock()
         recent = [t for t in self.events if now - t <= 3600]
         self.events.append(now)
@@ -230,6 +232,7 @@ class Backoff:
         else:
             pause = 300.0
             self.delay_ms = min(self.ceiling_ms, self.delay_ms * 2)
+        pause = max(pause, float(at_least or 0.0))
         self.clean_streak = 0
         self.sleeper(pause)
         return pause
@@ -275,6 +278,7 @@ class Probe:
 
     def reset(self) -> None:
         self.statuses: list[int] = []
+        self.retry_after = 0.0
         self.seconds = 0.0
         self.challenge = False
         self._started = 0.0
@@ -286,6 +290,12 @@ class Probe:
         response.read()
         self.statuses.append(response.status_code)
         self.seconds += time.monotonic() - self._started
+        header = response.headers.get("retry-after")
+        if header and response.status_code in (429, 503):
+            try:
+                self.retry_after = max(self.retry_after, min(float(header), 7200.0))
+            except ValueError:  # an HTTP date: treat as a long wait
+                self.retry_after = max(self.retry_after, 1800.0)
         if response.status_code == 200 and "proceedingQueries" in str(response.url):
             if response.text.lstrip()[:1] == "<":  # the registry answers JSON; HTML here is a challenge or login page
                 self.challenge = True
@@ -556,6 +566,7 @@ class Night:
         default_factory=lambda: {"pulled": 0, "new_files": 0, "new_entries": 0, "missing": 0, "errors": 0, "throttled": 0}
     )
     consecutive_failures: int = 0
+    throttles_at_ceiling: int = 0
     consecutive_empty_refresh: int = 0
     fetched_any: bool = False
     health_gate: Any = None
@@ -583,7 +594,14 @@ class Night:
                 raise StopNight(f"the Court site refused us ({signal}); stopped, not retried")
             if signal == "throttle":
                 self.stats["throttled"] += 1
-                pause = self.backoff.on_signal()
+                self.consecutive_failures += 1  # a throttle counts toward "10 failures in a row"
+                if self.consecutive_failures >= 10:
+                    raise StopNight("10 failures in a row")
+                if self.backoff.delay_ms >= self.backoff.ceiling_ms:
+                    self.throttles_at_ceiling += 1
+                    if self.throttles_at_ceiling >= 3:
+                        raise StopNight("the Court kept throttling at the slowest rate (3 in a row at 30 s); stopped for the night")
+                pause = self.backoff.on_signal(self.probe.retry_after)
                 self.log(f"[back-off] {imm}: throttle signal (HTTP {self.probe.statuses or 'no reply'}); paused {pause:.0f}s, gap now {self.backoff.delay_ms} ms")
                 continue
             if signal == "error":
@@ -594,16 +612,14 @@ class Night:
                     raise StopNight("10 failures in a row")
                 return None
             self.consecutive_failures = 0
+            self.throttles_at_ceiling = 0
             self.backoff.on_clean()
             if self.latency.observe(seconds):
                 self.stats["throttled"] += 1
                 pause = self.backoff.on_signal()
                 self.log(f"[back-off] replies much slower than normal; paused {pause:.0f}s, gap now {self.backoff.delay_ms} ms")
             return result
-        self.stats["errors"] += 1
-        self.consecutive_failures += 1
-        if self.consecutive_failures >= 10:
-            raise StopNight("10 failures in a row")
+        self.stats["errors"] += 1  # three throttled attempts on one file: give up on it for tonight
         return None
 
 

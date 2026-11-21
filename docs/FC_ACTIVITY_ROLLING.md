@@ -14,7 +14,7 @@ Insert-only. New files and missing docket entries are added; existing rows are n
 ## Politeness and stopping
 - At least 2 s between files plus jitter, one file at a time, identified user agent, lowest process priority.
 - Runs only inside the window (default 23:00 to 06:00 Eastern; the end is a hard stop) and under `--max-minutes`.
-- Back-off on HTTP 429/5xx, a timeout, or five replies in a row slower than 3 times normal: pause 5 min and double the gap (2 s up to 30 s); a second signal within the hour pauses 15 min; a third in a night pauses 30 min and keeps the slowest rate. After 50 clean files the gap steps down by a quarter.
+- Back-off on HTTP 429/5xx, a timeout, or five replies in a row slower than 3 times normal: pause 5 min and double the gap (2 s up to 30 s); a second signal within the hour pauses 15 min; a third in a night pauses 30 min and keeps the slowest rate. After 50 clean files the gap steps down by a quarter. A Retry-After from the Court is always honoured as the minimum pause. Throttles count toward "10 failures in a row", and 3 throttles in a row at the slowest rate stop the night. (Daniel chose back-off over stop-at-once on 2026-11-21.)
 - Stops at once on HTTP 403 or an HTML challenge/login page (never worked around), after 10 failures in a row, after 10 previously active files in a row come back empty, or when `data/fc_activity_rolling/stop.txt` exists.
 - If a night was throttled twice or more, the next night's caps are halved.
 

@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 206
+Active scripts documented: 207
 
 ## Catalog
 
@@ -140,6 +140,7 @@ Active scripts documented: 206
 | `ingest_v2_measures.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help` |
 | `ingest_v2_offline_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help` |
 | `ingest_v2_undo_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help` |
+| `ingest_v2_widen_courts.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_widen_courts.py --help` |
 | `ingest_v2_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_write.py --help` |
 | `inspect_context_variants.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\inspect_context_variants.py --help` |
 | `inspect_discussion_units.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\inspect_discussion_units.py --help` |
@@ -2035,6 +2036,20 @@ Active scripts documented: 206
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help
+```
+
+## `scripts/ingest_v2_widen_courts.py`
+
+**Purpose:** Let ingest_v2 hold RPD and RAD decisions: widen the court check on ingest_v2.case_versions (chunking-v2). DRY RUN BY DEFAULT, read only: prints the login it would use (never the password), the current court check on ingest_v2.case_versions and the number of versions per court. --apply replaces that check, in ONE transaction, with CHECK (court IN ('FC', 'FCA', 'SCC', 'RPD', 'RAD')). It is DDL on ingest_v2 only (no other schema, no rows changed) and needs Daniel's typed yes. It stops unless the current check is the original FC, FCA and SCC one. --undo puts the original check back, also in one transaction and also with his typed yes. It stops while any RPD or RAD version is stored (undo those runs first with scripts/ingest_v2_undo_run.py). Usage: python scripts/ingest_v2_widen_courts.py --site-dir C:\ilit\app [--apply | --undo]
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_widen_courts.py --help
 ```
 
 ## `scripts/ingest_v2_write.py`

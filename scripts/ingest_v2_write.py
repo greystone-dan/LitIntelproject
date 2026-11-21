@@ -46,8 +46,11 @@ from backend.ingest_v2 import store  # noqa: E402
 
 SELECT_BY_IDS = text(
     "SELECT id, court, citation, full_text FROM cases WHERE id IN :ids "
-    "AND court IN ('FC', 'FCA', 'SCC') AND full_text IS NOT NULL AND full_text <> '' ORDER BY id"
-).bindparams(bindparam("ids", expanding=True))
+    "AND court IN :scope AND full_text IS NOT NULL AND full_text <> '' ORDER BY id"
+).bindparams(
+    bindparam("ids", expanding=True),
+    bindparam("scope", value=list(store.SCOPE), expanding=True),
+)
 SELECT_ALL_IDS = text(
     "SELECT id FROM cases WHERE court IN :courts AND full_text IS NOT NULL AND full_text <> '' ORDER BY id"
 ).bindparams(bindparam("courts", expanding=True))
@@ -87,7 +90,7 @@ def main() -> int:
     parser.add_argument(
         "--courts",
         default="FC,FCA,SCC",
-        help="with --all: which courts (default all three)",
+        help="with --all: which courts (default FC, FCA and SCC)",
     )
     parser.add_argument("--mode", choices=["pilot", "full", "redo"], required=True)
     parser.add_argument(
@@ -130,7 +133,7 @@ def main() -> int:
 
     courts = [c.strip().upper() for c in args.courts.split(",") if c.strip()]
     if not courts or any(c not in store.SCOPE for c in courts):
-        raise SystemExit("--courts must be FC, FCA and/or SCC")
+        raise SystemExit("--courts must be among FC, FCA, SCC, RPD and RAD")
     if args.apply and args.expect_versions is None:
         raise SystemExit(
             "--apply needs --expect-versions N (the count from the dry run in the approval post)"
@@ -167,6 +170,8 @@ def main() -> int:
                 )
             print("ingest_v2 section not found: counting every decision as new")
 
+        allowed = store.allowed_courts(conn) if has_schema else set(store.SCOPE)
+        conn.rollback()
         # Pass 1 (always): chunk, check, compare. Nothing is written.
         started = time.time()
         predicted: collections.Counter = collections.Counter()
@@ -175,6 +180,7 @@ def main() -> int:
         )
         decisions_new = decisions_same = 0
         to_write_ids: list[int] = []
+        courts_to_write: set[str] = set()
         report_rows: list[list] = []
         found = 0
         for i in range(0, len(ids), args.batch_size):
@@ -190,6 +196,7 @@ def main() -> int:
             for rows in write:
                 predicted.update(rows.counts())
                 to_write_ids.append(rows.case_id)
+                courts_to_write.add(rows.court)
             write_set = {rows.case_id for rows in write}
             for rows in batch:
                 status_by_court[rows.court][rows.status] += 1
@@ -211,7 +218,7 @@ def main() -> int:
         print(
             f"read and chunked {found} decisions in {time.time() - started:.1f}s"
             + (
-                f"; {missing} ids not found or outside FC/FCA/SCC or without text"
+                f"; {missing} ids not found or outside FC/FCA/SCC/RPD/RAD or without text"
                 if missing
                 else ""
             )
@@ -247,6 +254,14 @@ def main() -> int:
                 )
                 w.writerows(report_rows)
             print("report:", args.report)
+        # Batches commit one by one, so a court the live section refuses must stop the run before it starts.
+        refused = sorted(courts_to_write - allowed) if has_schema else []
+        if refused:
+            print(
+                f"STOP: ingest_v2 does not accept {', '.join(refused)} yet "
+                "(scripts/ingest_v2_widen_courts.py, needs Daniel's yes). Nothing written."
+            )
+            return 2
         if not args.apply:
             print("dry run: nothing written (use --apply with --expect-versions N)")
             return 0

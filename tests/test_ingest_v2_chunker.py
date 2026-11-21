@@ -746,3 +746,66 @@ def test_older_scc_joins_broken_lines_and_leaves_footnotes_out():
     assert paras[0].endswith("did not constitute an offence.")
     assert len(paras) == 3  # "Appeal dismissed." is the closing line, not a paragraph
     assert not any(p.startswith("[1]") or p.startswith("[2]") for p in paras)
+
+
+def test_older_scc_opinions_by_the_chief_justice_or_a_dissent_open_their_own_reasons():
+    # (1917) 55 SCR 587: "The Chief Justice.—" and "Davies J. (dissenting).—" were not read as opinion openings,
+    # so the Chief Justice's reasons stayed in the front matter.
+    text = (
+        "Vancouver v. Smith\nDecision Content\nSupreme Court of Canada\n"
+        "Appeal from the Court of Appeal for British Columbia, which held the company liable for the accident.\n"
+        "The Chief Justice.—The facts of the cases from the judgments in which these appeals are brought are simple.\n"
+        "The employees of the company had reason to foresee the probability of such interference with the line.\n"
+        "Davies J. (dissenting).—I think the judgment of the Court of Appeal for British Columbia was wrong here.\n"
+        "Appeal dismissed with costs.\n"
+    )
+    result = chunk_decision(text, "SCC")
+    titles = [p.title for p in result.parts if p.kind == "reasons"]
+    assert titles == ["The Chief Justice.—", "Davies J. (dissenting).—"]
+    assert text[result.paragraphs[0].start :].startswith("The Chief Justice.—The facts")
+
+
+def test_irb_member_signature_and_date_before_the_date_label_are_not_in_the_last_paragraph():
+    # RAD MB4-00039: "Diane Sokolyk" / "15 janvier 2014" / "Date" stayed at the end of paragraph 2.
+    text = (
+        "Refugee Appeal Division\nRAD File No. / N° de dossier de la SAR : MB4-00001\nREASONS FOR DECISION\n"
+        "[1] The Refugee Appeal Division received a Notice of Appeal from the decision of the Refugee Protection Division.\n"
+        "[2] The appeal is dismissed for lack of jurisdiction because the claim was referred before the coming into force.\n"
+        "[3] The appeal is therefore dismissed.\n"
+        "Diane Sokolyk\nMe Diane Sokolyk\n15 janvier 2014\nDate\n/lea\n"
+    )
+    result = chunk_decision(text, "RAD")
+    last = result.paragraphs[-1]
+    assert text[last.start : last.end] == "[3] The appeal is therefore dismissed."
+    # FC keeps today's handling: the rule is for RPD and RAD only.
+    assert chunk_decision(text, "FC").paragraphs[-1].number == 3
+
+
+def test_older_scc_footnotes_after_a_short_oral_judgment_are_not_numbered_paragraphs():
+    # [1984] 1 SCR 582: "[1] 10 W.C.B. 391." after the "Solicitors for" lines became paragraphs 1 and 2.
+    text = (
+        "Smith v. The Queen\nDecision Content\nSupreme Court of Canada\n"
+        "APPEAL from a judgment of the Court of Appeal[1], allowing the Crown's appeal from the acquittal[2].\n"
+        "The judgment of the Court was delivered orally by\n"
+        "THE CHIEF JUSTICE—It will not be necessary to call on you. We are all in agreement with the Court of Appeal.\n"
+        "Judgment accordingly.\n"
+        "Solicitors for the appellant: Wilson, Regina.\nSolicitor for the respondent: R. Tassé, Ottawa.\n"
+        "[1] 10 W.C.B. 391.\n[2] 8 W.C.B. 438.\n"
+    )
+    result = chunk_decision(text, "SCC")
+    assert [p.number for p in result.paragraphs] == [None]
+    assert text[result.paragraphs[0].start :].startswith("THE CHIEF JUSTICE—It will not")
+
+
+def test_a_bare_one_in_a_long_older_scc_decision_is_a_quoted_clause_not_the_numbering():
+    # [1975] 2 SCR 124: "1. The Company undertakes ..." in a quoted contract made the whole decision paragraph 1.
+    body = "The agreement between the parties was long and detailed, and it set out many obligations of each.\n" * 100
+    text = (
+        "Deuterium v. Burns\nDecision Content\nSupreme Court of Canada\n"
+        "The judgment of the Court was delivered by\n"
+        "RITCHIE J.—The relevant clause of the agreement reads as follows:\n"
+        "1. The Company undertakes to construct and complete the plant.\n" + body + "Appeal dismissed with costs.\n"
+    )
+    result = chunk_decision(text, "SCC")
+    assert all(p.number is None for p in result.paragraphs)
+    assert len(result.paragraphs) > 50

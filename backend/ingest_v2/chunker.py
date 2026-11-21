@@ -24,7 +24,7 @@ import itertools
 import re
 from dataclasses import dataclass, field
 
-CHUNKER_VERSION = "2.5.0"
+CHUNKER_VERSION = "2.6.0"
 
 # ---------------------------------------------------------------------------------------------------------------
 # Result types
@@ -279,7 +279,9 @@ def _roman_value(label: str) -> int | None:
 # summarise each judge ("Per Duff and Anglin JJ.—...") start with "Per" and are not reasons.
 _INLINE_AUTHOR_RE = re.compile(
     r"^(?!Per\b)((?:(?:The\s+)?[A-Z][A-Za-z’'.\- ]{1,60}?\s(?:J|JJ|C\.J|C\.J\.C|C\.J\.O|J\.A)\."
-    r"|THE\s+CHIEF\s+JUSTICE|The\s+Chief\s+Justice)(?:\s*\([^)]{0,40}\))?\s*:?\s*[—–]+)\s*\S"
+    r"|(?:The|THE)\s+(?:judgment|JUDGMENT)\s+of\s+.{3,150}?\s+(?:was|were)\s+delivered\s+by\s+"
+    r"(?:The\s+)?[A-Z][A-Za-z’'.\- ]{1,60}?\s(?:J|JJ|C\.J|C\.J\.C|C\.J\.O|J\.A)\."
+    r"|THE\s+CHIEF\s+JUSTICE\.?|The\s+Chief\s+Justice\.?)(?:\s*\([^)]{0,40}\)\.?)?\s*:?\s*[—–]+)\s*\S"
 )
 
 
@@ -777,7 +779,9 @@ def chunk_decision(
 
     chain = _choose_sequence(_candidates(lines, bare=False), intro_lines)
     numbering = "bracket"
-    if chain and not _chain_is_believable(chain, intro_lines, bracket=True, text=text):
+    if chain and not _chain_is_believable(
+        chain, intro_lines, bracket=True, text=text, lines=lines
+    ):
         chain = []
     if len(chain) < 3:
         # Bare numbers ("12 The Court ..."): only after the first reasons title when there is one, so numbers in a
@@ -793,7 +797,9 @@ def chunk_decision(
         scc = (court or "").upper() == "SCC"
         if (
             bare_chain
-            and _chain_is_believable(bare_chain, intro_lines, bracket=False, text=text)
+            and _chain_is_believable(
+                bare_chain, intro_lines, bracket=False, text=text, lines=lines
+            )
             and len(bare_chain) > len(chain)
             and (scc or title_first)
             and not _chain_is_numbered_sections(bare_chain, lines)
@@ -805,12 +811,26 @@ def chunk_decision(
 
 
 def _chain_is_believable(
-    chain: list[_Marker], intro_lines: list[int], *, bracket: bool, text: str = ""
+    chain: list[_Marker],
+    intro_lines: list[int],
+    *,
+    bracket: bool,
+    text: str = "",
+    lines: list[_Line] | None = None,
 ) -> bool:
     first = chain[0]
     # Footnotes "[1] [1955] S.C.R. 637." at the end of an old unnumbered decision are not the paragraph numbering:
-    # a run of numbers that leaves most of the decision before it is believed only right after a reasons title.
-    after_title = any(first.line - 6 <= idx < first.line for idx in intro_lines)
+    # a run of numbers that leaves most of the decision before it is believed only right after a reasons title,
+    # and not when the "Solicitors for ..." lines stand between the title and the number (a short oral judgment
+    # followed by its notes).
+    after_title = any(
+        first.line - 6 <= idx < first.line
+        and not (
+            lines
+            and any(_BACK_MATTER_RE.match(ln.text) for ln in lines[idx + 1 : first.line])
+        )
+        for idx in intro_lines
+    )
     if text and not after_title and first.pos > 3 * (len(text) - first.pos):
         return False
     if len(chain) >= 3:
@@ -821,6 +841,10 @@ def _chain_is_believable(
         return False
     if bracket:
         return True
+    # A bare "1." in a long decision is a quoted clause or list ("1. The Company undertakes ..."), not the
+    # numbering of a short oral judgment.
+    if text and len(text) - first.pos > 8000:
+        return False
     return after_title
 
 
@@ -1190,6 +1214,11 @@ class _Builder:
             return False
         ln = self.lines[idx]
         if _IRB_TAIL_RE.match(ln.text):
+            return True
+        # The member's signature block: "Diane Sokolyk" / "15 janvier 2014" / "Date".
+        if ln.text.rstrip(" :") == "Date" and _DATE_LINE_RE.match(
+            self._prev_nonblank(idx)
+        ):
             return True
         if _endnote_number(ln.text) != 1 or ln.start < len(self.text) // 2:
             return False

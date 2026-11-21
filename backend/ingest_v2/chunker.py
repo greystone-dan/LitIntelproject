@@ -24,7 +24,7 @@ import itertools
 import re
 from dataclasses import dataclass, field
 
-CHUNKER_VERSION = "2.3.1"
+CHUNKER_VERSION = "2.4.0"
 
 # ---------------------------------------------------------------------------------------------------------------
 # Result types
@@ -121,6 +121,8 @@ _BARE_START_RE = re.compile(
     r"^(\d{1,4})(?:\.|\))?\s+(?=[" + _UP + r"“\"‘(\[«]|\d{1,2}[.)]\s)"
 )
 _MIDLINE_RE = re.compile(r"\s\[(\d{1,4})\]\s+(?=[" + _UP + r"0-9“\"‘(\[«])")
+# "... Regulations, 1978.[3] The Respondent appealed", "FACTS[6] I summarize": the number glued to the text before.
+_GLUED_MIDLINE_RE = re.compile(r"(?<=\S)\[(\d{1,4})\]\s+(?=[" + _UP + r"“\"‘(«])")
 _ANY_MARKER_RE = re.compile(r"\[\d{1,4}\]")
 
 _OPINION_INTRO_RES = [
@@ -256,7 +258,9 @@ _PAGE_MARKER_RE = re.compile(r"^\[(?:Page|p\.)\s*\d{1,5}\]$")
 
 # What follows a number that is a footnote or a list of paragraph references, not a paragraph: "[1] [1955] S.C.R.
 # 637.", "1 (1910) 43 Can. S.C.R. 536", "[1] [14] [17] [26]" (paragraph references in an SCC headnote).
-_FOOTNOTE_REST_RE = re.compile(r"^\s*(?:\[\d{1,4}\](?:\s|$)|[\[(]\d{4}[\])])")
+_FOOTNOTE_REST_RE = re.compile(
+    r"^\s*(?:\[\d{1,4}\](?:\s|$)|[\[(]\d{4}[\])]|[-–—]\s*\[\d{1,4}\])"
+)  # also a table of contents range "[1] - [4]"
 
 
 def opens_reasons(text: str) -> bool:
@@ -334,26 +338,51 @@ def _label_values(text: str) -> dict[str, int]:
     return {style: 0} if style else {}
 
 
-def _continues_list(body_line: str, heading: str) -> bool:
-    """True when ``heading`` could be the next item of the list that ``body_line`` belongs to.
+def _item_keys(text: str) -> dict[str, tuple[int, ...]]:
+    """The list styles a line's label may belong to, with its value: "10.4." is digit (10, 4), "D." upper (4),
+    "IV." roman (4), "(c)" plower (3). A single "I", "V" or "X" may be roman or a letter."""
+    match = _LABEL_RE.match(text or "")
+    if not match:
+        return {}
+    if match.group("roman") or match.group("upper"):
+        return {style: (value,) for style, value in _label_values(text).items()}
+    if match.group("digit"):
+        return {"digit": tuple(int(n) for n in match.group("digit").split("."))}
+    for key, kind in (
+        ("lower", "letter"),
+        ("lroman", "roman"),
+        ("plower", "letter"),
+        ("proman", "roman"),
+        ("pdigit", "digit"),
+        ("pupper", "letter"),
+    ):
+        label = match.group(key)
+        if label:
+            if kind == "letter":
+                value = ord(label.lower()) - 96
+            elif kind == "roman":
+                value = _roman_value(label.upper()) or 0
+            else:
+                value = int(label)
+            keys = {key: (value,)}
+            if key in ("lower", "plower") and label in "ivx":
+                roman = "lroman" if key == "lower" else "proman"
+                keys[roman] = (_roman_value(label.upper()) or 0,)
+            return keys
+    return {}
 
-    Same label style and the next value ("B." after "A.", "III." after "II."). Anything else is a heading after the
-    list: "D. Was it ...?" then "VI. Standard of Review"; "A. Do the Defendants ...?" then "V. Analysis"; a table of
-    contents ending "V. Conclusion [100]" then "I. FACTS".
-    """
-    body, head = _label_values(body_line), _label_values(heading)
-    for style in body.keys() & head.keys():
-        if body[style] == 0 or head[style] == 0 or head[style] == body[style] + 1:
-            return True
-    return False
+
+def _successor(a: tuple[int, ...], b: tuple[int, ...]) -> bool:
+    """b is the item right after a at the same depth: (2,) -> (3,), (10, 3) -> (10, 4)."""
+    return len(a) == len(b) and a[:-1] == b[:-1] and a[-1] > 0 and b[-1] == a[-1] + 1
 
 
-def _line_style(text: str) -> str:
-    style = _label_style(text)
-    if style is not None:
-        return style
-    letters = [ch for ch in text if ch.isalpha()]
-    return "caps" if letters and all(ch.isupper() for ch in letters) else "plain"
+def _next_item(body_line: str, last: str) -> bool:
+    """True when ``last`` is the next item of the list ``body_line`` belongs to ("B." after "A. ...", "4." after
+    "3."). "IV. Standard of Review" after "D. Did the RAD err ...?" and "10.4. Item (a)" after "10. The
+    adjustments ..." are not: those are headings after the list."""
+    body, head = _item_keys(body_line), _item_keys(last)
+    return any(_successor(body[s], head[s]) for s in body.keys() & head.keys())
 
 
 def _is_opinion_intro(text: str) -> bool:
@@ -544,14 +573,22 @@ def _candidates(lines: list[_Line], *, bare: bool) -> list[_Marker]:
                 ):
                     mk.bonus -= 0.3
     # A number glued to the end of a heading on the same line ("VI. Analysis [33] The parties ...").
+    glued_markers: list[_Marker] = []
     for ln in lines:
-        for m in _MIDLINE_RE.finditer(ln.text):
+        found = [(m, 1, False) for m in _MIDLINE_RE.finditer(ln.text)] + [
+            (m, 0, True) for m in _GLUED_MIDLINE_RE.finditer(ln.text)
+        ]
+        for m, lead, glued in found:
+            if glued and int(m.group(1)) in start_numbers:
+                continue
             if _FOOTNOTE_REST_RE.match(ln.text[m.end() :]):
                 continue  # "... under s. 24(2) of the Charter . [1] [17]": paragraph references in a headnote
             num = int(m.group(1))
             prefix = ln.text[: m.start()].strip()
             tail = re.split(r"(?<=[.?!:])\s+", prefix)[-1] if prefix else ""
-            ends_sentence = prefix.endswith((".", "?", "!", ":", "”", '"'))
+            ends_sentence = prefix.endswith(
+                (".", "?", "!", ":", "”", '"', ")", "]", "»")
+            )
             if heading_shape(prefix) is not None or (
                 tail != prefix and heading_shape(tail) is not None
             ):
@@ -567,11 +604,31 @@ def _candidates(lines: list[_Line], *, bare: bool) -> list[_Marker]:
             elif ends_sentence:
                 # The same number also starts a line later (often the points of the order): weakly allowed.
                 bonus = -0.3
+            elif num not in start_numbers:
+                # "... in that regard [99] Chief Picard stated": the full stop is missing from the source. Used
+                # only to fill a one-number gap, like a glued number.
+                glued_markers.append(
+                    _Marker(
+                        ln.index, ln.start + m.start() + lead, num, True, False, -0.2
+                    )
+                )
+                continue
             else:
                 continue
-            out.append(
-                _Marker(ln.index, ln.start + m.start() + 1, num, True, False, bonus)
+            marker = _Marker(
+                ln.index, ln.start + m.start() + lead, num, True, False, bonus
             )
+            if glued:
+                marker.bonus = min(bonus, 0.0) - 0.1
+                glued_markers.append(marker)
+            else:
+                out.append(marker)
+    # A glued number only fills a one-number gap between two other candidates ("[2]" ... ".[3] The" ... "[4]");
+    # anywhere else it is far more often a footnote reference ("... (Minister of National Defence).[1] The").
+    others = {mk.num for mk in out}
+    out.extend(
+        mk for mk in glued_markers if mk.num - 1 in others and mk.num + 1 in others
+    )
     out.sort(key=lambda mk: mk.pos)
     return out
 
@@ -836,20 +893,30 @@ class _Builder:
             (self.lines[i].text for kind, i in reversed(labels) if kind == "heading"),
             "",
         )
-        in_list = body_line.endswith(":") or _continues_list(body_line, nearest_heading)
+        in_list = body_line.endswith(":") or _next_item(body_line, nearest_heading)
         if in_list and labels:
             # Labels are in reverse order; the ones nearest the body line come last. Drop the list items (same
             # label style as the first item) and keep any real headings that follow the list.
-            list_style: str | None = None
+            # An item belongs to the list only if it is the next value after the item above it ("B." after "A.",
+            # "(3)" after "(2)"): "VI. Analysis" after "D. Did ...?" is a heading after the list, not item E.
+            previous = body_line if not body_line.endswith(":") else None
             cut = len(labels)
             while cut > 0 and labels[cut - 1][0] in {"heading", "blank"}:
                 kind, line_idx = labels[cut - 1]
                 if kind == "heading":
-                    style = _line_style(self.lines[line_idx].text)
-                    if list_style is None:
-                        list_style = style
-                    elif style != list_style:
+                    item = self.lines[line_idx].text
+                    unlabelled_run = (
+                        previous is not None
+                        and not _item_keys(previous)
+                        and not _item_keys(item)
+                    )
+                    if (
+                        previous is not None
+                        and not _next_item(previous, item)
+                        and not unlabelled_run
+                    ):
                         break
+                    previous = item
                 cut -= 1
             labels = labels[:cut]
         # A translator's name after "Certified true translation" is part of the signature.

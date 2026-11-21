@@ -559,3 +559,77 @@ def test_heading_after_a_list_in_another_style_is_flagged_and_list_items_are_not
     if "IV. Standard of Review" not in _headings(result):
         codes = [f["code"] for f in check_result(text, result)["flags"]]
         assert "heading_stuck_at_end" in codes
+
+
+def test_glued_and_full_stop_less_numbers_fill_a_gap_but_footnotes_do_not():
+    # 2003 FCT 193: "... Regulations, 1978.[3] The Respondent appealed": paragraph 3 glued to the sentence before.
+    # 2024 FC 934: "... used to perform the farming operation [100] The relay device": the full stop is missing.
+    # 2001 FCA 228: "... (Minister of National Defence).[1] The Motions Judge": a footnote reference, no gap to fill.
+    text = (
+        FC_HEADER
+        + "[1] The applicant seeks judicial review.\n"
+        + "[2] The officer refused the sponsorship under the Immigration Regulations, 1978.[3] The Respondent "
+        + "appealed this decision to the IAD.\n"
+        + "[4] The claim element reads: the tractor and the implement are used to perform the operation [5] The "
+        + "relay device of Claim 1 must have a bus connector.\n"
+        + "[6] The application is dismissed.\n"
+        + FC_FOOTER
+    )
+    _, numbers = _numbers(text)
+    assert numbers == [1, 2, 3, 4, 5, 6]
+    footnotes = (
+        FC_HEADER
+        + "This appeal is reported as McCague v. Canada (Minister of National Defence).[1] The Motions Judge held "
+        + "that the regulation applied.\n"
+        + "The contextual approach requires more.[2] Thus, the term retirement age is not defined.\n"
+        + FC_FOOTER
+    )
+    _, numbers = _numbers(footnotes)
+    assert all(n is None for n in numbers)
+
+
+def test_table_of_contents_ranges_are_not_paragraphs():
+    # 2021 FC 7: "I. Introduction" / "[1] - [4]" in the table of contents read as paragraphs 1 and 4, and the real
+    # paragraphs 2 and 3 were reported as skipped.
+    from backend.ingest_v2.chunker import _candidates, _lines
+
+    text = (
+        FC_HEADER
+        + "TABLE OF CONTENTS\nI. Introduction\n[1] - [4]\nII. Procedural History\n[4] - [12]\n"
+        + "I. Introduction\n"
+        + "".join(
+            f"[{n}] Paragraph {n} of the reasons sets out the analysis.\n"
+            for n in range(1, 5)
+        )
+        + FC_FOOTER
+    )
+    marks = _candidates(_lines(text), bare=False)
+    assert [m.num for m in marks] == [1, 2, 3, 4]
+    _, numbers = _numbers(text)
+    assert numbers == [1, 2, 3, 4]
+
+
+def test_heading_after_a_list_is_split_off_only_when_it_does_not_continue_the_list():
+    # 2006 FC 71: the order sought "3) ... 4) Such other order ..." then "2. Factual Background" (a heading).
+    # 2010 FC 317: "A. ... D. Did the Appeal Division ...?" then "VI. Analysis" (D read as a roman numeral before).
+    text = (
+        FC_HEADER
+        + "1. Introduction\n"
+        + "[1] The appellant seeks the following relief:\n"
+        + "1) An order staying the proceeding;\n"
+        + "2) In the alternative, an order striking out the claim;\n"
+        + "3) Such other order as this Court may seem just.\n"
+        + "2. Factual Background\n"
+        + "[2] The issues are:\n"
+        + "A. The Board failed to disclose the full report;\n"
+        + "B. The Appeal Division reached an unreasonable decision.\n"
+        + "3. Analysis\n"
+        + "[3] The appeal is dismissed.\n"
+        + FC_FOOTER
+    )
+    result, numbers = _numbers(text)
+    assert numbers == [1, 2, 3]
+    assert "2. Factual Background" in _headings(result)
+    assert "3. Analysis" in _headings(result)
+    assert _para(result, text, 1).endswith("may seem just.")
+    assert _para(result, text, 2).endswith("unreasonable decision.")

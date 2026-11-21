@@ -472,3 +472,46 @@ def test_long_lettered_heading_glued_to_the_paragraph_number():
     assert heading in _headings(result)
     report = check_result(text, result)
     assert "long_heading" not in [f["code"] for f in report["flags"]]
+
+
+def test_list_items_ending_a_paragraph_are_not_flagged_and_a_jump_is_a_heading():
+    # 2016 FC 1141: the issue list "A. ... B. The decision under review is unreasonable." ends paragraph 2 and was
+    # flagged as a stuck heading. 2010 FC 1099: "A. Do the Defendants ...?" then "V. Analysis: the Trade-marks
+    # issues" (V is not the item after A) is a heading, not the next list item.
+    text = (
+        FC_HEADER
+        + "[1] The applicant seeks judicial review.\n"
+        + "[2] Ms. Kim says that the decision should be sent back because of the following issues:\n"
+        + "A. The IAD breached procedural fairness by repeatedly interrupting counsel during the hearing.\n"
+        + "B. The decision under review is unreasonable.\n"
+        + "[3] With respect to copyright, the following question must be determined:\n"
+        + "A. Do the Defendants’ packages infringe the copyright in the label, contrary to sections 2, 3 and 27 "
+        + "of the Copyright Act, or do these packages breach the parties’ Agreement memorialized in 1952?\n"
+        + "V. Analysis: the Trade-marks issues\n"
+        + "[4] There is no dispute between the parties.\n"
+        + FC_FOOTER
+    )
+    result, numbers = _numbers(text)
+    assert numbers == [1, 2, 3, 4]
+    assert _para(result, text, 2).endswith("unreasonable.")
+    assert "V. Analysis: the Trade-marks issues" in _headings(result)
+    report = check_result(text, result)
+    assert "heading_stuck_at_end" not in [f["code"] for f in report["flags"]]
+
+
+def test_headnote_paragraph_references_at_the_end_of_a_line_are_not_paragraph_one():
+    # 2008 SCC 18: a headnote line ends "... under s. 24(2) of the Charter . [1] [17]"; "[1]" was taken as
+    # paragraph 1 and the rest of the headnote became a 24,000-character paragraph.
+    body = "\n".join(f"[{n}] Paragraph {n} of the reasons sets out the analysis." for n in range(1, 6))
+    text = (
+        SCC_HEADER
+        + "Per LeBel J.: The search breached s. 8 and the evidence should be excluded under s. 24(2) of the "
+        + "Charter . [1] [17]\n"
+        + "It is undisputed that the search was not specifically authorized by statute.\n"
+        + "The reasons of LeBel, Fish, Abella and Charron JJ. were delivered by\nLeBel J. —\n"
+        + body
+        + "\nAppeal dismissed.\n"
+    )
+    result, numbers = _numbers(text, "SCC")
+    assert numbers == [1, 2, 3, 4, 5]
+    assert _para(result, text, 1).startswith("[1] Paragraph 1")

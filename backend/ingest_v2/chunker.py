@@ -24,7 +24,7 @@ import itertools
 import re
 from dataclasses import dataclass, field
 
-CHUNKER_VERSION = "2.2.0"
+CHUNKER_VERSION = "2.3.0"
 
 # ---------------------------------------------------------------------------------------------------------------
 # Result types
@@ -337,12 +337,13 @@ def _label_values(text: str) -> dict[str, int]:
 def _continues_list(body_line: str, heading: str) -> bool:
     """True when ``heading`` could be the next item of the list that ``body_line`` belongs to.
 
-    Same label style, and not a step back ("D. Was it ...?" then "VI. Standard of Review" is a list then a heading;
-    "V. Conclusion [100]" then "I. FACTS" is a table of contents then a heading).
+    Same label style and the next value ("B." after "A.", "III." after "II."). Anything else is a heading after the
+    list: "D. Was it ...?" then "VI. Standard of Review"; "A. Do the Defendants ...?" then "V. Analysis"; a table of
+    contents ending "V. Conclusion [100]" then "I. FACTS".
     """
     body, head = _label_values(body_line), _label_values(heading)
     for style in body.keys() & head.keys():
-        if body[style] == 0 or head[style] == 0 or head[style] > body[style]:
+        if body[style] == 0 or head[style] == 0 or head[style] == body[style] + 1:
             return True
     return False
 
@@ -545,6 +546,8 @@ def _candidates(lines: list[_Line], *, bare: bool) -> list[_Marker]:
     # A number glued to the end of a heading on the same line ("VI. Analysis [33] The parties ...").
     for ln in lines:
         for m in _MIDLINE_RE.finditer(ln.text):
+            if _FOOTNOTE_REST_RE.match(ln.text[m.end() :]):
+                continue  # "... under s. 24(2) of the Charter . [1] [17]": paragraph references in a headnote
             num = int(m.group(1))
             prefix = ln.text[: m.start()].strip()
             tail = re.split(r"(?<=[.?!:])\s+", prefix)[-1] if prefix else ""

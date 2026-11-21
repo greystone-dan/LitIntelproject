@@ -230,6 +230,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/__init__.py` | Second-generation ingestion for FC, FCA and SCC decisions (plan: chunking-v2, 2026-11-21) |
 | `backend/ingest_v2/checks.py` | Automatic checks run on every chunked decision (chunking-v2 plan, section 2.7) |
 | `backend/ingest_v2/chunker.py` | Chunker v2: split an FC, FCA or SCC decision into parts, headings and paragraphs |
+| `backend/ingest_v2/metadata.py` | Metadata reader v2: decision-level facts (dates, file numbers, judges, parties, counsel and more) read by rules from FC, FCA, SCC, RPD and RAD decisions; no database, no model calls |
 | `backend/ingest_v2/schema.sql` | Creates the ingest_v2 section (runs, versions, parts, headings, paragraphs, fixes). Not a migration: applied by hand once, with Daniel's yes |
 | `backend/ingest_v2/store.py` | Write chunker v2 output into the ingest_v2 database section, and undo a run (plan: chunking-v2, section 2.6) |
 | `backend/ingestion.py` | Canonical create/merge policy and source provenance |

@@ -1,0 +1,1807 @@
+"""Metadata reader v2: decision-level facts for FC, FCA and SCC decisions, and for RPD and RAD decisions (the
+Board's cover form, country and result), by rules only.
+
+Design (metadata-v2 plan, 2026-11-21):
+
+1. Each fact is read from the part of the decision where it is printed, not from the whole text: the source
+   page header (before "Decision Content"), the cover page (up to the start of the reasons), the signature
+   and the back sheet ("SOLICITORS OF RECORD"). A "Date:" quoted inside the reasons is never picked up.
+2. Every fact keeps the offsets of the words it was read from, so it can be shown word for word, and the
+   name of the rule that found it. Derived facts (for example days from hearing to decision) have no offsets.
+3. One row per fact: repeated facts (judges, dockets, parties, counsel) are separate rows with a sequence
+   number, never one glued string.
+
+No database access, no model calls. ``check_metadata`` checks a result.
+"""
+
+from __future__ import annotations
+
+import datetime as _dt
+import re
+import unicodedata
+from dataclasses import dataclass, field
+
+METADATA_VERSION = "1.0.0"
+
+COURTS = {"FC", "FCA", "SCC"}
+TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
+
+
+@dataclass
+class Fact:
+    name: str
+    value: str  # normalised value (ISO date, upper-case docket, clean name ...)
+    start: int | None  # offsets of the source words; None for a derived fact
+    end: int | None
+    rule: str
+    seq: int = 0
+    attrs: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class MetadataResult:
+    version: str
+    court: str
+    facts: list[Fact]
+    flags: list[str] = field(default_factory=list)
+
+    def all(self, name: str) -> list[Fact]:
+        return [f for f in self.facts if f.name == name]
+
+    def first(self, name: str) -> Fact | None:
+        for f in self.facts:
+            if f.name == name:
+                return f
+        return None
+
+    def value(self, name: str) -> str | None:
+        f = self.first(name)
+        return f.value if f else None
+
+    def values(self, name: str) -> list[str]:
+        return [f.value for f in self.all(name)]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Lines and small helpers
+# ---------------------------------------------------------------------------------------------------------------
+
+
+@dataclass
+class _Line:
+    start: int
+    end: int
+    text: str
+
+
+def _lines(text: str, lo: int, hi: int) -> list[_Line]:
+    out: list[_Line] = []
+    pos = lo
+    for raw in text[lo:hi].split("\n"):
+        stripped = raw.strip()
+        lead = len(raw) - len(raw.lstrip())
+        if stripped:
+            out.append(_Line(pos + lead, pos + lead + len(stripped), stripped))
+        pos += len(raw) + 1
+    return out
+
+
+def _fold(value: str) -> str:
+    """Lower case, no accents, single spaces, straight quotes: for matching labels only."""
+    value = value.replace(" ", " ").replace(" ", " ").replace("’", "'").replace("‑", "-")
+    decomposed = unicodedata.normalize("NFKD", value)
+    return " ".join("".join(c for c in decomposed if not unicodedata.combining(c)).lower().split())
+
+
+_MONTHS = {
+    "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6, "july": 7, "august": 8,
+    "september": 9, "october": 10, "november": 11, "december": 12,
+    "janvier": 1, "fevrier": 2, "mars": 3, "avril": 4, "mai": 5, "juin": 6, "juillet": 7, "aout": 8,
+    "septembre": 9, "octobre": 10, "novembre": 11, "decembre": 12,
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "sept": 9, "oct": 10,
+    "nov": 11, "dec": 12,
+}  # fmt: skip
+_MONTH_ALT = "|".join(sorted(_MONTHS, key=len, reverse=True))
+_DATE_PATTERNS = [
+    # August 19, 2015 / AUGUST 19TH 2015 / May 11,2006
+    (re.compile(rf"\b({_MONTH_ALT})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\s*,?\s*(\d{{4}})\b"), "mdy"),
+    # le 14 octobre 2025 / 1er mars 2019 / 7th of February, 2001 / 19 August 2015
+    (re.compile(rf"\b(\d{{1,2}})(?:er|st|nd|rd|th)?\s+(?:day\s+of\s+|of\s+)?({_MONTH_ALT})\.?\s*,?\s*(\d{{4}})\b"), "dmy"),
+    (re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b"), "ymd"),
+    (re.compile(r"(?<!\d)((?:18|19|20)\d{2})(\d{2})(\d{2})(?!\d)"), "ymd"),
+]  # fmt: skip
+
+
+def _same_length_fold(value: str) -> str:
+    """Lower case without accents, one output character per input character (offsets stay valid)."""
+    return "".join((unicodedata.normalize("NFKD", c)[0] if c not in "\u00a0\u202f" else " ") for c in value).lower()
+
+
+def find_dates(value: str) -> list[tuple[str, int, int]]:
+    """Every date in a string as (ISO date, start, end), in order of appearance. Impossible dates are skipped."""
+    folded = _same_length_fold(value)
+    found: list[tuple[str, int, int]] = []
+    taken: list[tuple[int, int]] = []
+    for pattern, order in _DATE_PATTERNS:
+        for m in pattern.finditer(folded):
+            if any(m.start() < e and s < m.end() for s, e in taken):
+                continue
+            try:
+                if order == "mdy":
+                    d = _dt.date(int(m.group(3)), _MONTHS[m.group(1)], int(m.group(2)))
+                elif order == "dmy":
+                    d = _dt.date(int(m.group(3)), _MONTHS[m.group(2)], int(m.group(1)))
+                else:
+                    d = _dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            except (ValueError, KeyError):
+                continue
+            if not 1850 <= d.year <= _dt.date.today().year + 1:
+                continue
+            found.append((d.isoformat(), m.start(), m.end()))
+            taken.append((m.start(), m.end()))
+    return sorted(found, key=lambda item: item[1])
+
+
+_NEUTRAL_RE = re.compile(r"\b((?:19|20)\d{2})\s+(FCA|CAF|FCT|CFPI|FC|CF|SCC|CSC)\s+(\d{1,5})\b")
+_NEUTRAL_COURT = {"FC": "FC", "CF": "FC", "FCT": "FC", "CFPI": "FC", "FCA": "FCA", "CAF": "FCA", "SCC": "SCC", "CSC": "SCC"}  # fmt: skip
+_REPORT_RE = re.compile(
+    r"\[(\d{4})\]\s*(\d{1,2}\s+)?(S\.?\s?C\.?\s?R\.?|R\.?\s?C\.?\s?S\.?|F\.?\s?C\.?\s?R\.?|F\.?\s?C\.?|R\.?\s?C\.?\s?F\.?)\s+(\d{1,4})\b"
+    r"|\((\d{4})\)[, ]\s*(\d{1,3})\s+(S\.?\s?C\.?\s?R\.?)\s+(\d{1,4})\b"
+)
+_DOCKET_RE = re.compile(r"\b(?:[A-Z]{1,4}-\d{1,6}-\d{2}(?:-[A-Z]{1,3})?|\d{2}-[A-Z]{1,4}-\d{1,5})\b")
+_SCC_DOCKET_RE = re.compile(r"(?<![\d-])(\d{4,6})(?![\d-])")
+
+
+def _clean(value: str) -> str:
+    return " ".join(value.replace(" ", " ").split())
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Judges
+# ---------------------------------------------------------------------------------------------------------------
+
+# A line that names a judge: "DÉCARY J.A.", "DÉCARYJ.A.", "The Honourable Mr. Justice Shore", "LE JUGE NOËL".
+_JUDGE_LINE = re.compile(
+    r"(?i)(?:J\.\s?A\.|C\.\s?J\.|J\.\s?C\.\s?A\.|JJ\.\s?A\.|\bJ\.?\s?A\.?(?:\W|$)|\bJJ?\.(?:\W|$)|\bJUSTICE\b|\bJUGE\b|\bJUDGE\b)"
+)
+
+# Words that are titles, not part of a name.
+_TITLE_WORDS = re.compile(
+    r"(?i)\b(?:the|right|honourable|honorable|hon\.?|l'honorable|mr\.?|mrs\.?|ms\.?|madam|madame|mme\.?|monsieur|m\.|"
+    r"associate|acting|deputy|chief|justice|juge|judge|en\s+chef|adjoint|adjointe|adjointe?\s+par\s+interim|"
+    r"(?:le|la|les)\s+juges?(?:\s+en\s+chef)?|(?:le|la)\s+proto\w+|case\s+management|senior|prothonotary|protonotaire|protonotaire\s+adjointe?|sir|lord|dame|esquire|esq\.?)\b"
+)
+_SUFFIX_RE = re.compile(
+    r"(?i)[,\s]*\b(?:C\.?\s?J\.?\s?C\.?|A\.?\s?C\.?\s?J\.?|J\.?\s?F\.?\s?C\.?\s?C\.?|J\.?\s?C\.?\s?F\.?|C\.?\s?J\.?\s?A\.?|J\.?\s?C\.?\s?A\.?|"
+    r"JJ\.?\s?A\.?|J\.?\s?A\.?|D\.?\s?J\.?|C\.?\s?J\.?|JJ\.?|J\.?\s?C\.?|C\.?\s?M\.?\s?J\.?|A\.?\s?J\.?|A\.?\s?S\.?\s?P\.?|S\.\s?P\.|J\.|J|P\.?|assessment\s+officer|officier\s+taxateur|offici[eè]re\s+taxatrice|liquidat(?:eur|rice)\s+des\s+d[ée]pens)\s*(?:\(ex\s+officio\)|\(ad\s+hoc\))?\s*[.:;]*\s*$"
+)
+_ROLE_FROM_SUFFIX = [
+    (re.compile(r"(?i)\bA\.?\s?C\.?\s?J\.?\s*$"), "associate chief justice"),
+    (re.compile(r"(?i)\bC\.?\s?J\.?(?:\s?[CA]\.?)?\s*$"), "chief justice"),
+    (re.compile(r"(?i)\bD\.?\s?J\.?\s*$"), "deputy judge"),
+    (re.compile(r"(?i)\b(?:A\.?\s?S\.?\s?)?P\.?\s*$"), "prothonotary"),
+    (re.compile(r"(?i)\bC\.?\s?M\.?\s?J\.?\s*$"), "associate judge"),
+    (re.compile(r"(?i)\bA\.?\s?J\.?\s*$"), "associate judge"),
+    (re.compile(r"(?i)assessment\s+officer|officier\s+taxateur|offici[eè]re\s+taxatrice|liquidat(?:eur|rice)\s+des\s+d[ée]pens"), "assessment officer"),
+]
+_NOT_A_NAME = re.compile(
+    r"(?i)^(?:and|et|order|and order|judgment|reasons|the court|la cour|by the court|per curiam|judge|juge|"
+    r"federal court.*|cour federale.*|ottawa.*|toronto.*|montreal.*|vancouver.*|n/?a|cmj|aj|by|par)$"
+)
+
+
+def judge_name(raw: str) -> str | None:
+    """Reduce 'The Honourable Mr. Justice Shore', 'SHORE J.', 'LE JUGE MCHAFFIE' to a clean name, or None."""
+    value = _clean(raw).strip("\"“”«»' .,:;")
+    if ":" in value:  # "AND JUDGMENT: SHORE J.", "OF THE COURT BY: MALONE J.A."
+        value = value.rsplit(":", 1)[1].strip()
+    value = re.sub(r"(?<=[A-Za-zÀ-ÿ])(J\.A\.?|C\.J\.?|JJ\.A\.?)$", r" \1", value)  # "DÉCARYJ.A."
+    value = value.replace("’", "'")
+    for _ in range(3):
+        value = _SUFFIX_RE.sub("", value).strip(" ,.;:")
+    folded_titles = _TITLE_WORDS.sub(" ", value.replace("L'honorable", " ").replace("l'honorable", " "))
+    value = _clean(folded_titles).strip(" ,.;:-")
+    if not value or _NOT_A_NAME.match(_fold(value)) or len(value) > 60:
+        return None
+    if not re.match(r"^[A-ZÀ-Ý]", value) or re.search(r"\d", value):
+        return None
+    if len(value.split()) > 5 or len(value.split()[-1].strip(".")) < 2:
+        return None
+    if re.search(r"(?i)\b(?:bench|ontario|quebec|court|cour|delivered|result|only|by|at|on|from)\b", value):
+        return None
+    return value
+
+
+def surname_key(name: str) -> str:
+    """Key used to tell whether two printed names are the same judge on one decision: folded last name."""
+    folded = _fold(name).replace(".", " ")
+    if "," in folded:  # "Wagner, Richard"
+        return folded.split(",")[0].strip().replace(" ", "").replace("-", "").replace("'", "")
+    words = [w for w in folded.split() if len(w) > 1 or w.isalpha()]
+    particles = {"de", "del", "la", "le", "van", "von", "st", "mac", "mc", "o"}
+    last = words[-1] if words else folded
+    if len(words) >= 2 and words[-2] in particles:
+        last = words[-2] + last
+        if len(words) >= 3 and words[-3] in particles:
+            last = words[-3] + last
+    return last.replace("-", "").replace("'", "")
+
+
+def _judge_role(raw: str) -> str | None:
+    cleaned = _clean(raw).strip("\"“”«»' ")
+    for pattern, role in _ROLE_FROM_SUFFIX:
+        if pattern.search(cleaned.rstrip(" .,:;") + ("." if cleaned.rstrip().endswith(".") else "")) or pattern.search(cleaned):
+            return role
+    folded = _fold(cleaned)
+    if "associate chief" in folded or "juge en chef adjoint" in folded:
+        return "associate chief justice"
+    if "chief justice" in folded or "juge en chef" in folded:
+        return "chief justice"
+    if "prothonotary" in folded or "protonotaire" in folded:
+        return "prothonotary"
+    if "case management judge" in folded or "associate judge" in folded or "juge adjoint" in folded:
+        return "associate judge"
+    if "deputy judge" in folded or "juge suppleant" in folded:
+        return "deputy judge"
+    return None
+
+
+def split_judges(raw: str) -> list[str]:
+    """'Wagner C.J. and Moldaver, Karakatsanis, Brown and Martin JJ.' -> each judge as printed."""
+    value = _clean(raw).strip(" .—–-")
+    value = re.sub(r"\((?:[^()]*)\)", " ", value)
+    value = re.sub(r"(?i)(?<=\S)\s+(?=(?:LE|LA)\s+JUGE\b)", " ; ", value)  # "LE JUGE X LA JUGE Y"
+    value = re.sub(r"(?<=J\.A\.)\s+(?=[A-ZÀ-Ý])", " ; ", value)  # "WOODS J.A. MACTAVISH J.A."
+    pieces = re.split(r"\s*(?:,|;|\band\b|\bet\b|&)\s*", value)
+    return [p.strip() for p in pieces if p.strip()]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Zones
+# ---------------------------------------------------------------------------------------------------------------
+
+_CONTENT_MARK = re.compile(r"(?m)^[ \t]*(?:Decision Content|Contenu de la décision)[ \t]*$")
+_BACK_MARK = re.compile(
+    r"(?im)^[ \t]*(?:(?:NAMES OF )?(?:COUNSEL AND )?SOLICITORS OF RECORD|AVOCATS INSCRITS AU DOSSIER|"
+    r"NOMS DES AVOCATS ET (?:DES )?(?:AVOCATS|PROCUREURS) INSCRITS AU DOSSIER|PROCUREURS INSCRITS AU DOSSIER)[ \t]*:?[ \t]*$"
+)
+_FIRST_PARA = re.compile(r"(?m)^[ \t]*(?:[IVX]+\.\s+[^\n]{0,80}?)?\[1\]|^[ \t]*1\.?[ \t]+[A-Z]|^[ \t]*1\s*$")
+
+
+@dataclass
+class Zones:
+    header: tuple[int, int]  # source page header, before "Decision Content"
+    cover: tuple[int, int]  # from "Decision Content" to the start of the reasons
+    back: tuple[int, int] | None  # the "SOLICITORS OF RECORD" sheet
+    body_end: int  # where the reasons, order and signatures end
+
+
+def find_zones(text: str, cover_end: int | None = None, back_start: int | None = None) -> Zones:
+    """Where the header, cover page and back sheet are. ``cover_end`` and ``back_start`` come from chunker v2 when
+    available (start of the first reasons part; start of the back matter); otherwise they are found by rule."""
+    mark = _CONTENT_MARK.search(text[:6000])
+    header_end = mark.start() if mark else 0
+    cover_start = mark.end() if mark else 0
+    first = _FIRST_PARA.search(text, cover_start)
+    by_rule = first.start() if first else None
+    if by_rule is not None and by_rule - cover_start <= 30000:
+        # The chunker sometimes opens the reasons at a title line high on the cover; the first numbered
+        # paragraph is the safer end of the cover page.
+        cover_end = max(cover_end or 0, by_rule)
+    elif cover_end is None or cover_end <= cover_start + 150:
+        cover_end = min(len(text), cover_start + 8000)
+    cover_end = min(cover_end, cover_start + 30000)
+    back: tuple[int, int] | None = None
+    if back_start is None:
+        # The last back-sheet title that is followed by a labelled line (DOCKET: / DOSSIER :).
+        for m in reversed(list(_BACK_MARK.finditer(text, cover_end))):
+            window = _fold(text[m.end() : m.end() + 400])
+            if re.search(r"\b(?:docket|dossier|court file|style of cause|intitule)\b", window):
+                back_start = m.start()
+                break
+    if back_start is not None and back_start > cover_end:
+        back = (back_start, len(text))
+    return Zones((0, header_end), (cover_start, cover_end), back, back[0] if back else len(text))
+
+
+def zones_from_chunks(text: str, chunk_result) -> Zones:
+    """Zones using chunker v2 output: the cover ends where the first set of reasons (or the order) starts."""
+    cover_end = None
+    for part in chunk_result.parts:
+        if part.kind in {"reasons", "order"}:
+            cover_end = part.start
+            break
+    return find_zones(text, cover_end=cover_end)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The reader
+# ---------------------------------------------------------------------------------------------------------------
+
+_HEADER_LABELS = {
+    "date": "header_date",
+    "neutral citation": "header_neutral_citation",
+    "reference neutre": "header_neutral_citation",
+    "file numbers": "header_file_numbers",
+    "numero de dossier": "header_file_numbers",
+    "numeros de dossier": "header_file_numbers",
+    "report": "header_report",
+    "recueil": "header_report",
+    "case number": "header_case_number",
+    "numero de dossier de la cour": "header_case_number",
+    "judges": "header_judges",
+    "juges": "header_judges",
+    "on appeal from": "header_on_appeal_from",
+    "en appel de": "header_on_appeal_from",
+    "subjects": "header_subjects",
+    "sujets": "header_subjects",
+    "notes": "header_notes",
+    "collection": "header_collection",
+    "court (s) database": "header_collection",
+    "base de donnees - cour (s)": "header_collection",
+    "base de donnees – cour (s)": "header_collection",
+}
+
+_ROLE_WORDS = {
+    "applicant": "applicant", "applicants": "applicant", "demandeur": "applicant", "demandeurs": "applicant",
+    "demanderesse": "applicant", "demanderesses": "applicant", "partie demanderesse": "applicant",
+    "requerant": "applicant", "requerants": "applicant", "requerante": "applicant",
+    "respondent": "respondent", "respondents": "respondent", "defendeur": "respondent",
+    "defendeurs": "respondent", "defenderesse": "respondent", "defenderesses": "respondent",
+    "partie defenderesse": "respondent", "intime": "respondent", "intimes": "respondent", "intimee": "respondent",
+    "intimees": "respondent",
+    "appellant": "appellant", "appellants": "appellant", "appelant": "appellant", "appelants": "appellant",
+    "appelante": "appellant", "appelantes": "appellant",
+    "plaintiff": "plaintiff", "plaintiffs": "plaintiff",
+    "defendant": "defendant", "defendants": "defendant",
+    "intervener": "intervener", "interveners": "intervener", "intervenor": "intervener",
+    "intervenors": "intervener", "intervenant": "intervener", "intervenants": "intervener",
+    "intervenante": "intervener", "intervenantes": "intervener",
+    "respondent to the motion": "respondent", "moving party": "applicant", "responding party": "respondent",
+    "third party": "third party", "mis en cause": "mis en cause", "mise en cause": "mis en cause",
+}  # fmt: skip
+_JOINERS = {"- vs -", "vs", "vs.", "- v. -", "and", "et", "- and -", "-and-", "- et -", "-et-", "and between:", "and between", "et entre :", "et entre:", "et entre", "v.", "c.", "- and", "and -"}  # fmt: skip
+
+_DOC_KIND = re.compile(
+    r"(?i)^(?P<amended>(?:FURTHER\s+)?(?:AMENDED|CORRECTED|REVISED)\s+|(?:PUBLIC\s+)?)?(?:PUBLIC\s+|CONFIDENTIAL\s+)?(?:SUPPLEMENTARY\s+|SUPPLEMENTAL\s+|ADDITIONAL\s+)?"
+    r"(?:REASONS\s+FOR\s+(?:JUDGMENTS?|ORDERS?|DIRECTION|ASSESSMENT(?:\s+OF\s+COSTS)?)(?:\s+AND\s+(?:JUDGMENTS?|ORDERS?))?(?:\s+OF\s+THE\s+COURT)?|"
+    r"ASSESSMENT\s+OF\s+COSTS\s*[-–—]\s*REASONS|TAXATION\s+DES\s+D[ÉE]PENS\s*[-–—]\s*MOTIFS|MOTIFS\s+DE\s+(?:LA\s+)?TAXATION(?:\s+DES\s+D[ÉE]PENS)?|"
+    r"JUDGMENTS?\s+AND\s+REASONS?(?:\s+FOR\s+JUDGMENT)?|ORDERS?\s+AND\s+REASONS?(?:\s+FOR\s+ORDER)?|JUDGMENT|ORDER|"
+    r"REASONS\s+AND\s+(?:JUDGMENT|ORDER)|"
+    r"MOTIFS\s+(?:DU\s+JUGEMENT|DE\s+L['’]ORDONNANCE|DE\s+JUGEMENT)(?:\s+ET\s+(?:JUGEMENT|ORDONNANCE))?(?:\s+DE\s+LA\s+COUR)?|"
+    r"JUGEMENT\s+ET\s+MOTIFS|ORDONNANCE\s+ET\s+MOTIFS|JUGEMENT|ORDONNANCE|MOTIFS\s+ET\s+(?:JUGEMENT|ORDONNANCE))"
+    r"(?P<mod>\s+(?:MODIFI[ÉE]S?|AMENDED|CORRIG[ÉE]S?))?\s*(?:\(.*\))?\s*:?$"
+)
+_DOC_KIND_NORMAL = [
+    (r"judgments? and reasons?|reasons for judgment and judgment|reasons and judgment|jugement et motifs|motifs du jugement et jugement|motifs et jugement", "judgment and reasons"),
+    (r"orders? and reasons?|reasons for orders? and orders?|reasons and order|ordonnance et motifs|motifs de l'ordonnance et ordonnance|motifs et ordonnance", "order and reasons"),
+    (r"reasons for judgment|motifs du jugement|motifs de jugement", "reasons for judgment"),
+    (r"reasons for order|motifs de l'ordonnance", "reasons for order"),
+    (r"reasons for assessment|assessment of costs|taxation", "reasons for assessment of costs"),
+    (r"reasons for direction", "reasons for direction"),
+    (r"judgment|jugement", "judgment"),
+    (r"order|ordonnance", "order"),
+]  # fmt: skip
+
+_GOVERNMENT = re.compile(
+    r"(?i)\b(?:minist(?:er|re|ry)\b|attorney\s+general|procureur\s+g[ée]n[ée]ral|procureure\s+g[ée]n[ée]rale|"
+    r"(?:her|his)\s+majesty|sa\s+majest[ée]|the\s+queen\b|the\s+king\b|la\s+reine\b|le\s+roi\b|"
+    r"solicitor\s+general|solliciteur\s+g[ée]n[ée]ral|canada\s+revenue\s+agency|agence\s+du\s+revenu|"
+    r"canada\s+border\s+services|agence\s+des\s+services\s+frontaliers|commissioner\s+of|"
+    r"canada\s+\(|royal\s+canadian\s+mounted\s+police|director\s+of\s+public\s+prosecutions)"
+)
+
+_BACK_LABELS = [
+    (r"dockets?|court file(?: no\.?| numbers?)?|dossiers?|n[o°]s? du greffe", "back_docket"),
+    (r"style of cause|intitule(?: de la cause)?", "back_style_of_cause"),
+    (r"place of hearing|lieu de l'audience", "back_place_of_hearing"),
+    (r"dates? of hearing|dates? de l'audience", "back_date_of_hearing"),
+    (r"dated|date des motifs|date|date du jugement|date de l'ordonnance|date of (?:reasons|judgment|order)", "back_dated"),
+    (r"appearances(?: by)?|comparutions|ont comparu|written (?:submissions|representations) by|observations ecrites par", "back_appearances"),
+    (r"solicitors of record|avocats inscrits au dossier|procureurs inscrits au dossier", "back_solicitors"),
+    (r"(?:public |amended |further |supplementary )*(?:reasons for (?:judgments?|orders?|assessment(?: of costs)?)(?: and (?:judgments?|orders?))?(?: of the court)?|judgment and reasons|order and reasons|reasons and (?:judgment|order)|judgment|order)(?: by| of)?", "back_reasons_by"),
+    (r"motifs (?:du jugement|de l'ordonnance)(?: et (?:jugement|ordonnance))?(?: de la cour)?(?: par)?|jugement et motifs|ordonnance et motifs", "back_reasons_by"),
+    (r"concurred in by|y ont souscrit|y a souscrit|concurring reasons by|motifs concourants", "back_concurred_by"),
+    (r"dissenting reasons by|dissenting reasons|motifs dissidents(?: par)?", "back_dissent_by"),
+    (r"delivered from the bench by|prononces a l'audience par", "back_bench_by"),
+    (r"further written submissions|written (?:submissions|representations)(?: of)?|pretentions ecrites supplementaires|observations ecrites", "back_written_submissions"),
+    (r"motion (?:in writing )?(?:dealt with|considered) (?:in writing )?(?:at .*)?(?:without(?: the)? appearance of(?: the)? parties)?.*|requete (?:ecrite )?(?:jugee|examinee|traitee) .*", "back_in_writing"),
+]  # fmt: skip
+_BACK_LABEL_RES = [(re.compile(rf"^(?:{pattern})\s*:?\s*$"), name) for pattern, name in _BACK_LABELS]
+_BACK_INLINE_RES = [(re.compile(rf"^(?:{pattern})\s*:\s*(?P<rest>\S.*)$"), name) for pattern, name in _BACK_LABELS]
+
+_SIDE = re.compile(
+    r"(?i)^(?:(?:counsel\s+)?for\s+(?:the\s+)?|pour\s+(?:la\s+|le\s+|les\s+|l['’])?|on\s+behalf\s+of\s+(?:the\s+)?)"
+    r"(?P<side>[A-Za-zÀ-ÿ ,/'’\-]+?)(?:\(S\)|\(e\)s?|\(es\))?\s*(?:\((?P<note>[^()]*)\))?\s*[.,;]?$"
+)
+_SIDE_OWN = re.compile(
+    r"(?i)^(?:the\s+|l[ea]s?\s+)?(?P<side>applicants?|respondents?|appellants?|plaintiffs?|defendants?|demandeurs?|demanderesses?|d[ée]fendeurs?|appelante?s?|intim[ée]e?s?)"
+    r"\s*\((?:self[-‑ ]represented|on\s+(?:his|her|their)\s+own\s+behalf|for\s+(?:himself|herself|themselves)|non\s+repr[ée]sent[ée]e?s?|pour\s+(?:son|leur)\s+propre\s+compte)\)\s*$"
+)
+_SELF_REP = re.compile(
+    r"(?i)\bon\s+(?:his|her|their|its)\s+own\s+behalf\b|\bself[-‑ ]represented\b|\bfor\s+(?:himself|herself|themselves)\b|\bin\s+person\b(?!\s+hearing)|"
+    r"\bpour\s+son\s+propre\s+compte\b|\bse\s+repr[ée]sent(?:e|ant)\s+(?:lui|elle|eux)[- ]m[êe]mes?\b|\bnon\s+repr[ée]sent[ée]e?s?\b|"
+    r"\bunrepresented\b|\bagissant\s+pour\s+(?:son|leur)\s+propre\s+compte\b|\ben\s+son\s+propre\s+nom\b"
+)
+_VIDEO = re.compile(r"(?i)video\s?-?\s?conf|vid[ée]oconf|\bzoom\b|\bteleconf|t[ée]l[ée]conf|by\s+telephone|virtual(?:ly)?\b")
+_TRANSLATION = re.compile(
+    r"(?i)certified\s+true\s+translation|traduction\s+certifi[ée]e\s+conforme|\[traduction\s+fran[çc]aise(?:\s+certifi[ée]e)?[^\]]*\]|"
+    r"\[english\s+translation\]|\[traduction\s+fran[çc]aise\]"
+)
+
+
+# RPD / RAD cover form. Patterns run on lower-case text without accents; "\\w" stands where an accent may be damaged.
+_TRIB_WHOLE = re.compile(
+    r"^(?:(?P<panel>(?:panel|tribunal|coram|commissaires?|panel tribunal|coram coram|membre\(?s?\)? du tribunal))"
+    r"|(?P<stop>reasons for decision|motifs de (?:la )?d\wcision|reasons and decision|motifs et d\wcision|decision and reasons|introduction|overview|apercu|allegations)"
+    r"|(?P<skip>immigration and|refugee board(?: of canada)?|immigration and refugee(?: board(?: of canada)?)?|board of canada|refugee (?:protection|appeal) division"
+    r"|commission de l'immigration(?: et du statut de r\wfugi\w(?: du canada)?)?|et du statut de r\wfugi\w(?: du canada)?|section d(?:e la protection|'appel) des r\wfugi\ws"
+    r"|and reasons|et des motifs|de novo|\d{1,3}))\s*:?\s*$"
+)
+_TRIB_LABEL = re.compile(
+    r"(?P<client>client id no\.?(?:\s*/\s*n\W{0,2}o?\W?\s*id client)?|n\W{0,2}o?\W?\s*id client)"
+    r"|(?P<file>^file (?:number|no\.?)|(?:r[pa]d|s[pa]r) file(?: no\.?| number)?(?:\s*/\s*(?:n\W{0,2}o?\W?\s*)?(?:de )?dossier(?: de la)?\s+s[pa]r)?|n\W{0,2}o?\W?\s*(?:de )?dossier(?: de la)? s[pa]r|dossier de la s[pa]r|file no\.?\s*/\s*n\W{0,2}\s*(?:de )?dossier)"
+    r"|(?P<private>private proceeding|huis clos|in private|public proceeding|in public|audience publique)"
+    r"|(?P<kind>reasons and decision|motifs et d\wcision)"
+    r"|(?P<claimant_counsel>counsel for the (?:claimant|person)\(?s?\)?(?: who (?:is|are|is\(are\))\s?the subject of the appeal)?|claimant'?s'? counsel|for the claimant\(?s?\)?|pour les? ?\(?s?\)? demandeur\S*(?: ?\(s\))?|appell?ant'?s'? counsel|for the applicant\(?s?\)?|counsel for the protected persons?|counsel for the appellant\(?s?\)?|conseil\(?s?\)? (?:de l'|des |du |de la )appelante?\(?s?\)?|protected persons?$"
+    r"|conseil\(?s?\)?\s+(?:du|de la|des|du\s*/\s*de la\s*/\s*des|du \(de la/des\)|\(de la/des\)|du \(de la\)|de la/du)?\s*(?:demandeur\S*(?: d'asile)?|personne\(?s?\)? en cause)|conseil\(?s?\)? (?:du \(de la/des\)|\(de la/des\)|du\s*/\s*de la\s*/\s*des|de la \(des\))$|personnes? protegee\(?s?\)?$|^counsel for the(?! minister))"
+    r"|(?P<minister_counsel>counsel for the minister|minister'?s counsel|conseil\(?s?\)? (?:du|de la|du \(de la\)|de la/du|du/de la) ministre)"
+    r"|(?P<officer>tribunal officer|refugee protection officer|agent\(?e?\)? (?:du|de|des) tribuna\w+|agent\(?e?\)? de (?:la )?protection des r\wfugi\ws)"
+    r"|(?P<representative>designated representative\(?s?\)?|^designated(?= |$)|^representative\(s\)|d\wsign\w\(e\)\(s\)$|repr\wsentant\(e\)\(s\)$|repr\wsentant\(?e?\)?\(?s?\)? d\wsign\w\(?e?\)?\(?s?\)?|representative\(s\) d\wsign\w\(e\)\(s\))"
+    r"|(?P<hearing_date>date ?\(?s?\)? of hearing|date ?\(?s?\)? de l'audience)"
+    r"|(?P<hearing_place>place of hearing|lieu de l'audience|appeal considered(?:\s*/\s*heard)? at|appel instruit(?:\s*/\s*entendu)? \w(?![a-z]))"
+    r"|(?P<decision_date>date of (?:the )?decision|date de la d\wcision|decision and reasons issued)"
+    r"|(?P<applicant>^applicant$|^demandeur\(e\)$)"
+    r"|(?P<claimant>^appell?ante?\(?e?\)?\(?s?\)?$|claimant ?\(?s?\)?|respondent\(?s?\)?|personne\(?s?\)? protegee\(?s?\)?|demandeur ?\(s\)|demandeure?\(?e?\)?\(?s?\)? d'asile|demandeur\(e?s?\)|persons? who (?:is|are) the subject of the appeal|person\(s\) who is\(are\)(?: the subject of the appeal)?|the subject of the appeal|personne\(?s?\)? en cause)"
+)
+_TRIB_PANEL_INLINE = re.compile(r"^(?:panel|coram)\s+(?P<v>\S.*?)\s+(?:tribunal|coram)$")
+_TRIB_BARE_FILE = re.compile(r"^(?:[A-Z]{1,2}[A-Z0-9]\d?-\d{4,6}[\s/,;]*)+$")
+_TRIB_OLD = re.compile(
+    r"^(?:HELD (?:AT|IN):\s*(?P<held>\S.*)|(?P<claimantline>\S.*?)\s*[-–]\s*Claimants?|DATE:\s*(?P<date>\S.*)|BEFORE:\s*(?P<before>\S.*?)(?:\s*[-–]\s*(?:Presiding )?Member)?"
+    r"|(?P<minister>\S.*?)\s*[-–]\s*Minister['’]s Counsel|(?P<counsel>\S.*?)\s*[-–]\s*Counsel)$"
+)
+_TRIB_PROCEEDING = [
+    (r"cease refugee protection|perte de l'asile|perte d'asile|cessation", "cessation"),
+    (r"vacate|annulation", "vacation"),
+    (r"abandon\w*|desistement", "abandonment"),
+    (r"re-?open\w*|reouverture", "reopening"),
+    (r"re-?instate\w*|retablissement", "reinstatement"),
+]
+_RAD_OUTCOME = [
+    (re.compile(r"appeals? (?:is|are) (?:therefore |hereby |thus )?dismissed|dismiss(?:es|ed)? th(?:e|is|ese) appeals?|confirms? the (?:decision|determination) of the (?:rpd|refugee protection division)|rejette l'appel|l'appel est rejete|appeal is rejected"), "dismissed"),
+    (re.compile(r"appeals? (?:is|are) (?:therefore |hereby |thus )?allowed|allows? th(?:e|is|ese) appeals?|sets? aside the (?:decision|determination)|substitut\w+ (?:its|my|the following|our|the) (?:own )?(?:determination|decision)|refers? the (?:matter|case|claims?) (?:back )?to the (?:rpd|refugee protection division)|accueille l'appel|l'appel est accueilli"), "allowed"),
+]
+_RPD_OUTCOME = [
+    (re.compile(r"(?:not|failed to|fail to|n'a pas|n'ont pas) (?:established?|satisf\w+|demonstrated?|shown?|met|proven?|prove|discharged?|etabli|demontre)[^.]{0,160}?(?:convention refugees?|persons? in need of protection|refugie)|(?:is|are) not (?:a )?\s*convention refugees?|(?:is|are) neither (?:a )?\s*convention refugees?|not (?:to be )?(?:a )?\s*convention refugees?\s* (?:n?or|and not)|rejects? (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?|claims? (?:for refugee protection )?(?:is|are) (?:therefore |hereby |accordingly )?(?:rejected|denied|dismissed)|n'(?:a|ont) pas (?:la )?qualite de refugie|rejette (?:la|les) demandes?|claims? (?:is|are|has been|have been) (?:declared )?abandoned|application (?:to cease|to vacate)[^.]{0,80}? is (?:allowed|granted)"), "negative"),
+    (re.compile(r"(?:is|are) (?:a )?\s*convention refugees?|(?:is|are) (?:a )?\s*persons? in need of protection|(?:accepts?|allows?) (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?(?: for refugee protection)?|claims? (?:for refugee protection )?(?:is|are) (?:therefore |hereby |accordingly )?(?:accepted|allowed|granted)|(?:a|ont) (?:la )?qualite de refugie|accueille (?:la|les) demandes?"), "positive"),
+]
+_TRIB_KEYWORD_LINE = re.compile(r"(?m)^[^\n]*?/ ?(NEGATIVE|POSITIVE|NÉGATIF|POSITIF|NÉGATIVE|POSITIVE) ?/[^\n]*$")
+_TRIB_SIGNED = re.compile(r"(?im)^\(?(?:signed|sign\w)\)?[ \t]*\n[ \t]*[\"“«]?[ \t]*(?P<v>[A-ZÀ-Ý][^\"”»\n]{2,60}?)[ \t]*[\"”»]?[ \t]*$")
+_TRIB_FILE = re.compile(r"\b[A-Z]{1,2}[A-Z0-9]\d?-\d{4,6}\b")
+_TRIB_NONE = re.compile(r"(?i)^\W*(?:not attending|not present|absente?|no appearance|did not (?:participate|appear)|n\s?/\s?a|nil|none|s\s?[/.]\s?o\.?|aucune?|no one|personne|not applicable|sans objet|no counsel|unrepresented|self[- ]represented)\W*$")
+_TRIB_QUALIFIER = re.compile(r"(?i)^\(?(?:barristers?\b.*|solicitors?\b.*|application\b.*|redetermination\b.*|avocate?s?|counsel|lawyer|filing of documents|deposit of documents|original decision.*|written submissions?|by written submissions?|immigration consultant|consultante? en immigration|student[- ]at[- ]law|[^)]{0,60}\))\.?$")
+_TRIB_PERSON = re.compile(r"^(?:Me |Mr\.? |Ms\.? |Mrs\.? |Mme |M\. )?[A-ZÀ-Ý][\w.'’‑-]*(?:[ ,]+(?:[A-ZÀ-Ý][\w.'’‑-]*|de|van|der|la|le|du|di|el|al|bin|von|[a-z]{1,3})){1,6},?(?: (?:Presiding )?Member| commissaire)?$")
+_TRIB_COUNTRY = re.compile(
+    r"(?:citizens?|nationals?|citoyen(?:ne)?s?|ressortissant(?:e)?s?) (?:of|from|du|de la|des|de l['’]|d['’]|de)\s?(?:both )?(?P<c>(?:the |la |le |les )?[A-ZÉ][\w.'’-]+(?:[ -](?:of|and|the|du|de|et|[A-ZÉ][\w.'’-]+)){0,5})"
+)
+_FILE_CLASS = {
+    "IMM": "immigration and refugee",
+    "T": "Federal Court general file",
+    "A": "appeal",
+    "DES": "designated proceeding",
+    "ITA": "income tax certificate",
+    "GST": "goods and services tax",
+    "CONF": "confidential file",
+    "P": "Parliament of Canada Act",
+}
+_CERT_NO = re.compile(
+    r"(?s)\b(?:no|aucune)\b[^.\n]{0,160}?\b(?:certif\w+|question\s+(?:grave\s+)?de\s+portee\s+generale|question\s+of\s+general\s+importance)"
+    r"|n['’]est\s+certifiee|(?:is|are)\s+not\s+certified|not\s+be\s+certified|declin\w+\s+to\s+certify|pas\s+lieu\s+de\s+certifier"
+    r"|none\s+(?:is|are|was|were)\s+(?:certified|stated)|does\s+not\s+raise\s+a\s+(?:serious\s+)?question\s+of\s+general\s+importance"
+    r"|(?:neither\s+party|the\s+parties\s+(?:did|do|have)\s+not)\s+propose[^.\n]{0,80}?(?:question|certif\w+)[^.\n]{0,120}?(?:none|no)\b[^.\n]{0,60}",
+    re.I,
+)
+_CERT_YES = re.compile(
+    r"(?s)following\s+(?:serious\s+)?questions?\b[^.\n]{0,120}?\b(?:is|are)\s+(?:hereby\s+)?certified"
+    r"|questions?\s+(?:suivantes?\s+)?(?:est|sont)\s+certifiees?"
+    r"|(?<!that )\b(?:I|the\s+court)\s+(?:hereby\s+)?(?:will\s+)?certif(?:y|ies)\s+the\s+following"
+    r"|certifie\s+(?:la|les)\s+questions?\s+suivantes?",
+    re.I,
+)
+
+
+class _Reader:
+    def __init__(self, text: str, court: str, zones: Zones):
+        self.text = text
+        self.court = court
+        self.zones = zones
+        self.facts: list[Fact] = []
+        self.flags: list[str] = []
+        self._seq: dict[str, int] = {}
+
+    def add(self, name: str, value: str, start: int | None, end: int | None, rule: str, **attrs: str) -> Fact:
+        seq = self._seq.get(name, 0)
+        self._seq[name] = seq + 1
+        fact = Fact(name, value, start, end, rule, seq, {k: v for k, v in attrs.items() if v})
+        self.facts.append(fact)
+        return fact
+
+    def has(self, name: str) -> bool:
+        return name in self._seq
+
+    # -- RPD and RAD cover form --------------------------------------------------------------------------------
+
+    def tribunal(self) -> None:
+        """The Board's cover form: a list of labels, each printed in English and in French, with the value under,
+        between or beside them. A value belongs to the last label printed before it."""
+        lo, hi = self.zones.cover
+        lines = _lines(self.text, lo, hi)
+        field: str | None = None
+        claimants = 0
+        split_counsel = False
+        seen: set[str] = set()
+        form_end = hi
+        for line in lines:
+            form_end = line.start
+            if len(line.text) > 220 and field != "claimant":
+                break  # a paragraph: the form is over
+            folded = _same_length_fold(line.text).replace("’", "'")
+            whole = _TRIB_WHOLE.match(folded)
+            if whole and whole.lastgroup == "skip":
+                continue
+            if whole and whole.lastgroup == "stop":
+                if "decision_date" in seen:
+                    break
+                continue
+            inline_panel = _TRIB_PANEL_INLINE.match(folded)
+            if inline_panel:
+                self._tribunal_value("panel", line.text[inline_panel.start("v") : inline_panel.end("v")], line.start + inline_panel.start("v"))
+                field = "panel"
+                continue
+            if "file" not in seen and (not self.has("docket") or field == "barefile"):
+                bare = _TRIB_BARE_FILE.match(line.text.upper().replace("‑", "-"))
+                if bare:
+                    self._tribunal_value("file", line.text, line.start)
+                    field = "barefile"
+                    continue
+            old = _TRIB_OLD.match(line.text)
+            if old:
+                self._tribunal_old(old, line)
+                claimants += old.lastgroup == "claimantline"
+                field = None
+                continue
+            spans = [(0, len(folded), whole.lastgroup)] if whole else [(m.start(), m.end(), m.lastgroup) for m in _TRIB_LABEL.finditer(folded)]
+            if split_counsel:
+                spans = [(a, b, "claimant_counsel" if name == "claimant" else name) for a, b, name in spans]
+            split_counsel = bool(spans) and any(name == "claimant_counsel" and folded[a:b] in {"counsel for the", "counsel for"} for a, b, name in spans)
+            pieces: list[tuple[str | None, int, int]] = []  # (field, start, end) of each run of value text
+            pos = 0
+            for start, end, name in spans:
+                if start > pos:
+                    pieces.append((field, pos, start))
+                field = name
+                seen.add(name)
+                if name == "private" and not self.has("private_proceeding"):
+                    self.add("private_proceeding", "no" if "public" in folded[start:end] else "yes", line.start + start, line.start + end, "tribunal:cover-form")
+                elif name == "kind" and not self.has("document_kind"):
+                    self.add("document_kind", "reasons and decision", line.start + start, line.start + end, "tribunal:cover-form", as_printed=line.text[start:end])
+                pos = end
+            if pos < len(folded):
+                pieces.append((field, pos, len(folded)))
+            for name, start, end in pieces:
+                raw = line.text[start:end]
+                lead = len(raw) - len(raw.lstrip(" :/-–?"))
+                value = raw.strip(" :/-–?")
+                if not value or name is None or name in {"applicant", "barefile", "client"}:
+                    continue
+                if name == "claimant":
+                    if not value.lower().startswith(("(a.k.a", "a.k.a", "(alias", "alias", "(also", "and", "et ", "(aka")):
+                        claimants += 1
+                    continue
+                self._tribunal_value(name, value, line.start + start + lead)
+        if 0 < claimants <= 25:
+            self.add("claimant_count", str(claimants), None, None, "derived:cover-form-lines")
+        cover_text = _fold(self.text[lo:hi][:3000])
+        for pattern, value in _TRIB_PROCEEDING:
+            m = re.search(pattern, cover_text)
+            if m:
+                self.add("proceeding_type", value, None, None, "derived:cover-words", words=m.group(0))
+                break
+        else:
+            self.add("proceeding_type", "appeal" if self.court == "RAD" else "refugee claim", None, None, "derived:default")
+        if not self.has("panel_member"):
+            # Some Vancouver forms leave the Panel line empty; the member's name is under "(signed)" at the end.
+            signed = list(_TRIB_SIGNED.finditer(self.text, hi))
+            if signed:
+                m = signed[-1]
+                before = len(self.facts)
+                self._tribunal_value("panel", m.group("v").strip(), m.start("v"))
+                for f in self.facts[before:]:
+                    f.rule = "tribunal:signature"
+        self._tribunal_body(min(form_end, hi))
+
+    def _tribunal_old(self, m: re.Match, line: _Line) -> None:
+        """The "Record of a Decision" sheet: HELD AT: / DATE: / BEFORE: X - Member / name - Counsel."""
+        kind = m.lastgroup
+        value = m.group(kind)
+        at = line.start + m.start(kind)
+        if kind == "held":
+            self._tribunal_value("hearing_place", value, at)
+        elif kind == "date":
+            self._tribunal_value("decision_date", value, at)
+        elif kind == "before":
+            self._tribunal_value("panel", value, at)
+        elif kind == "counsel":
+            self._tribunal_value("claimant_counsel", value, at)
+        elif kind == "minister":
+            self._tribunal_value("minister_counsel", value, at)
+
+    def _tribunal_value(self, name: str, value: str, at: int) -> None:
+        end = at + len(value)
+        rule = "tribunal:cover-form"
+        absent = bool(_TRIB_NONE.match(value))
+        if name == "file":
+            for m in _TRIB_FILE.finditer(value.upper().replace("‑", "-")):
+                if m.group(0) not in self.values_of("docket"):
+                    self.add("docket", m.group(0), at + m.start(), at + m.end(), rule)
+        elif name in {"hearing_date", "decision_date"}:
+            for iso, start, stop in find_dates(value):
+                if name == "decision_date" and self.has("decision_date"):
+                    break
+                self.add(name, iso, at + start, at + stop, rule)
+        elif name == "hearing_place":
+            if absent or self.has("hearing_place"):
+                return
+            place = re.sub(r"(?i)\s*fait par vid\woconf\wrence \w$|^(?:videoconferenc\w+ held in|heard by videoconference in)\s*", "", _clean(value)).strip()
+            self.add("hearing_place", place or _clean(value), at, end, rule)
+            if _VIDEO.search(value):
+                self.add("hearing_mode", "remote", at, end, rule)
+        elif name == "panel":
+            person = _TRIB_PERSON.match(value) or re.match(r"^[A-ZÀ-Ý][\w'’-]{2,}$", value)
+            if person and not absent and not _TRIB_QUALIFIER.match(value):
+                clean = _clean(re.sub(r"^(?:Me|Mr\.?|Ms\.?|Mrs\.?|Mme|M\.(?! [A-Z]\.))\s+", "", value)).rstrip(",")
+                clean = re.sub(r",?\s*(?:presiding member|member|commissaire|president\w*)$", "", clean, flags=re.I)
+                self.add("panel_member", clean, at, end, rule, key=surname_key(clean))
+        elif name in {"claimant_counsel", "minister_counsel", "officer", "representative"}:
+            fact = {"claimant_counsel": "counsel", "minister_counsel": "counsel", "officer": "tribunal_officer", "representative": "designated_representative"}[name]
+            side = {"claimant_counsel": "claimant", "minister_counsel": "minister"}.get(name, "")
+            if absent:
+                if name == "minister_counsel" and not self.has("minister_participated"):
+                    self.add("minister_participated", "no", at, end, rule)
+                elif name == "claimant_counsel" and not self.has("claimant_represented"):
+                    self.add("claimant_represented", "no", at, end, rule)
+                elif name == "representative" and not self.has("designated_representative"):
+                    self.add("designated_representative", "no", at, end, rule)
+                return
+            if _TRIB_QUALIFIER.match(value):
+                return  # "Barrister and Solicitor", "(Filing of documents)": describes the line above
+            if name == "representative":
+                if not self.has("designated_representative"):
+                    self.add("designated_representative", "yes", at, end, rule)
+                return
+            if not _TRIB_PERSON.match(value) and not re.match(r"^[X ]+$", value):
+                return
+            self.add(fact, _clean(value), at, end, rule, side=side)
+            if name == "minister_counsel" and not self.has("minister_participated"):
+                self.add("minister_participated", "yes", at, end, rule)
+            if name == "claimant_counsel" and not self.has("claimant_represented"):
+                self.add("claimant_represented", "yes", at, end, rule)
+
+    def _tribunal_outcome(self, start: int) -> None:
+        """The result, from the last sentence in the reasons that states it (footnotes left out)."""
+        keyword = _TRIB_KEYWORD_LINE.search(self.text, start)
+        if keyword and self.court == "RPD":
+            value = "negative" if keyword.group(1).upper().startswith(("NEG", "NÉG")) else "positive"
+            self.add("outcome", value, keyword.start(1), keyword.end(1), "tribunal:keyword-line")
+            return
+        notes = re.search(r"(?m)^-{10,}\s*$", self.text[start:])
+        end = start + notes.start() if notes else len(self.text)
+        signed = [m.start() for m in re.finditer(r"(?im)^\(?(?:signed|sign\w)\)?\s*$", self.text[start:end])]
+        if signed and signed[-1] > (end - start) // 2:
+            end = start + signed[-1]
+        body = re.sub(r"[\"“”«»]", " ", _same_length_fold(self.text[start:end]).replace("’", "'"))
+        patterns = _RAD_OUTCOME if self.court == "RAD" else _RPD_OUTCOME
+        found = [(m.start(), m.end(), value) for pattern, value in patterns for m in pattern.finditer(body)]
+        if not found:
+            return
+        # A "not a Convention refugee" sentence also matches the positive pattern inside it: the longer match wins.
+        found.sort(key=lambda f: (f[0], -(f[1] - f[0])))
+        kept: list[tuple[int, int, str]] = []
+        for f in found:
+            if kept and f[0] < kept[-1][1]:
+                continue
+            kept.append(f)
+        last_start, last_end, value = kept[-1]
+        near = {v for a, _b, v in kept[-2:] if last_start - a < 1500}
+        self.add("outcome", value, start + last_start, start + last_end, "tribunal:last-result-sentence", agreement="mixed" if len(near) > 1 else "")
+
+    def _tribunal_body(self, start: int) -> None:
+        opening = self.text[start : start + 5000]
+        m = _TRIB_COUNTRY.search(opening)
+        if m:
+            name = re.sub(r"\s+(?:and|et|who|qui|He|She|The|They|In|Il|Elle|La|Le)$", "", _clean(re.split(r"(?<!\bSt)\.|[,;:(]|\d", m.group("c"))[0])).strip()
+            if name and "XX" not in name:
+                self.add("claimant_country", name, start + m.start("c"), start + m.start("c") + len(m.group("c").rstrip()), "tribunal:citizen-of")
+        sample = " " + _fold(self.text[start : start + 6000]) + " "
+        en = sum(sample.count(w) for w in (" the ", " and ", " of ", " that "))
+        fr = sum(sample.count(w) for w in (" le ", " la ", " les ", " des ", " que ", " et "))
+        if en or fr:
+            self.add("text_language", "fr" if fr > en else "en", None, None, "derived:common-words", fr_words=str(fr), en_words=str(en))
+        self._tribunal_outcome(start)
+        hearing = [f.value for f in self.facts if f.name == "hearing_date"]
+        decision = self.first_fact("decision_date")
+        if hearing and decision:
+            try:
+                days = (_dt.date.fromisoformat(decision.value) - _dt.date.fromisoformat(max(hearing))).days
+            except ValueError:
+                return
+            if 0 <= days <= 3650:
+                self.add("days_hearing_to_decision", str(days), None, None, "derived:dates")
+
+    # -- certified question (FC immigration files) -------------------------------------------------------------
+
+    def certified_question(self) -> None:
+        """Whether the judge certified a question for appeal. Read from the last statement on certification in
+        the closing pages of the reasons and the judgment; nothing is recorded when no statement is found or
+        the last statement only leaves the matter open (submissions invited)."""
+        if self.court != "FC":
+            return
+        hi = self.zones.body_end
+        lo = max(self.zones.cover[1], hi - 9000)
+        window = _same_length_fold(self.text[lo:hi])
+        found: list[tuple[int, int, str]] = []
+        for pattern, value in ((_CERT_NO, "none"), (_CERT_YES, "certified")):
+            found.extend((m.start(), m.end(), value) for m in pattern.finditer(window))
+        if not found:
+            return
+        if any(value == "certified" for _s, _e, value in found):
+            # A certified question is usually announced once and followed by "no other question"; it wins.
+            start, end, value = [f for f in found if f[2] == "certified"][-1]
+        else:
+            start, end, value = max(found)
+        self.add("certified_question", value, lo + start, lo + end, f"certification.{value}")
+
+    # -- source page header ------------------------------------------------------------------------------------
+
+    def header(self) -> None:
+        lo, hi = self.zones.header
+        lines = _lines(self.text, lo, hi)
+        if not lines:
+            return
+        self.add("header_title", _clean(lines[0].text), lines[0].start, lines[0].end, "header:first-line")
+        current: str | None = None
+        for line in lines[1:]:
+            label = _HEADER_LABELS.get(_fold(line.text))
+            if label:
+                current = label
+                continue
+            if current is None or current in {"header_collection", "header_notes"}:
+                continue
+            if current == "header_judges":
+                offset = line.start
+                for piece in line.text.split(";"):
+                    name = piece.strip()
+                    if name:
+                        at = self.text.index(name, offset, line.end)
+                        self.add("header_judge", name, at, at + len(name), "header:judges")
+                    offset += len(piece) + 1
+            elif current == "header_date":
+                dates = find_dates(line.text)
+                if dates:
+                    self.add("header_date", dates[0][0], line.start + dates[0][1], line.start + dates[0][2], "header:date")
+            elif current == "header_file_numbers":
+                for piece in re.finditer(r"[^,;\s][^,;]*", line.text):
+                    value = piece.group(0).strip()
+                    self.add("header_file_number", value.upper(), line.start + piece.start(), line.start + piece.start() + len(value), "header:file-numbers")
+            else:
+                self.add(current, _clean(line.text), line.start, line.end, "header:" + current[7:].replace("_", "-"))
+
+    # -- cover page ----------------------------------------------------------------------------------------------
+
+    def cover(self) -> None:
+        lo, hi = self.zones.cover
+        lines = _lines(self.text, lo, hi)
+        self._cover_labels(lines)
+        self._panel(lines)
+        self._parties(lines)
+        # The chunker starts the reasons at their title line, so the title and the name under it sit just past the cover.
+        self._doc_kind_and_author(lines + _lines(self.text, hi, min(len(self.text), hi + 600))[:6])
+        self._heard(lines)
+        if self.court == "SCC":
+            self._scc_cover(lines)
+            self._scc_reasons_block(lines)
+            self._scc_classic(lines)
+
+    def _cover_labels(self, lines: list[_Line]) -> None:
+        seen_first_block = False
+        for i, line in enumerate(lines):
+            folded = _fold(line.text)
+            m = re.match(r"^(date|docket|dockets|dossier|dossiers|citation|neutral citation|reference|reference neutre)\s*:\s*(.*)$", folded)
+            if not m:
+                # "Montréal, Quebec, August 19, 2015" / "Ottawa (Ontario), le 14 octobre 2025"
+                if not self.has("decision_place") and i < 12 and len(line.text) < 80:
+                    dates = find_dates(line.text)
+                    if dates and dates[0][1] > 5 and dates[0][2] >= len(line.text.rstrip(". ")) - 1 and re.match(r"^[A-ZÀ-Ý]", line.text):
+                        place = line.text[: dates[0][1]]
+                        place = re.sub(r"(?i)[,\s]*\b(?:le|this|ce|the|on|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b[,\s]*$", "", place).rstrip(" ,")
+                        place = re.sub(r"(?i)[,\s]*\b(?:le|this|ce|the|on|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b[,\s]*$", "", place).rstrip(" ,")
+                        if 2 < len(place) < 50 and not re.search(r"(?i)heard|judgment|audience|entendu|delivered|order|ordonnance|jugement|rendu|dated|hearing", place):
+                            self.add("decision_place", _clean(place), line.start, line.start + len(place), "cover:place-date-line")
+                            self.add("decision_date", dates[0][0], line.start + dates[0][1], line.start + dates[0][2], "cover:place-date-line")
+                continue
+            label = m.group(1)
+            value_at = line.start + (len(line.text) - len(line.text.split(":", 1)[1].lstrip()))
+            rest = self.text[value_at : line.end]
+            if label == "date":
+                if self.has("date_line"):
+                    seen_first_block = True  # FCA repeats the title block; the first one is enough
+                    continue
+                dates = find_dates(rest)
+                if dates:
+                    self.add("date_line", dates[0][0], value_at + dates[0][1], value_at + dates[0][2], "cover:date-label")
+            elif label in {"docket", "dockets", "dossier", "dossiers"}:
+                if seen_first_block:
+                    continue
+                self._dockets(rest, value_at, "cover:docket-label")
+                # further dockets on the following lines ("A-12-20", "and A-13-20")
+                for nxt in lines[i + 1 : i + 12]:
+                    norm = nxt.text.upper().replace("‑", "-").replace("–", "-").replace("\u00ad", "-")
+                    if _DOCKET_RE.search(norm) and len(re.sub(r"(?i)\(lead file\)|and|et", "", _DOCKET_RE.sub("", norm)).strip(" ,;()")) < 4:
+                        self._dockets(nxt.text, nxt.start, "cover:docket-following-line")
+                    else:
+                        break
+            else:
+                if self.has("neutral_citation"):
+                    continue
+                n = _NEUTRAL_RE.search(rest.upper())
+                if n:
+                    self.add(
+                        "neutral_citation", f"{n.group(1)} {n.group(2)} {int(n.group(3))}", value_at + n.start(), value_at + n.end(),
+                        "cover:citation-label", court=_NEUTRAL_COURT[n.group(2)], year=n.group(1),
+                    )  # fmt: skip
+                for r in _REPORT_RE.finditer(rest):
+                    self.add("other_citation", _clean(r.group(0)), value_at + r.start(), value_at + r.end(), "cover:citation-label")
+
+    def _dockets(self, value: str, at: int, rule: str) -> None:
+        upper = value.upper().replace("‑", "-").replace("–", "-").replace("\u00ad", "-")
+        found = False
+        for m in _DOCKET_RE.finditer(upper):
+            found = True
+            docket = m.group(0)
+            if docket not in self.values_of("docket"):
+                self.add("docket", docket, at + m.start(), at + m.end(), rule)
+        if not found and self.court == "SCC":
+            for m in _SCC_DOCKET_RE.finditer(upper):
+                if m.group(1) not in self.values_of("docket"):
+                    self.add("docket", m.group(1), at + m.start(), at + m.end(), rule)
+
+    def values_of(self, name: str) -> list[str]:
+        return [f.value for f in self.facts if f.name == name]
+
+    def _add_judge(self, fact_name: str, raw: str, start: int, end: int, rule: str, **attrs: str) -> bool:
+        name = judge_name(raw)
+        if not name:
+            return False
+        key = surname_key(name)
+        if any(f.attrs.get("key") == key for f in self.facts if f.name == fact_name and f.attrs.get("type") == attrs.get("type")):
+            return False
+        self.add(fact_name, display_name(name), start, end, rule, key=key, role=_judge_role(raw) or "", **attrs)
+        return True
+
+    def _panel(self, lines: list[_Line]) -> None:
+        for i, line in enumerate(lines):
+            folded = _fold(line.text)
+            m = re.match(r"^(present|coram|before|en presence de|devant)\s*:?\s*(.*)$", folded)
+            if not m or (m.group(1) in {"before", "devant"} and ":" not in line.text):
+                continue
+            if self.has("panel_judge"):
+                break
+            label_len = len(m.group(1))
+            rest_at = line.start + label_len
+            rest = self.text[rest_at : line.end].lstrip(" : ")
+            rest_at = line.end - len(rest)
+            if rest:
+                pieces = split_judges(rest) if (self.court != "FC" or re.search(r"\bJJ\.|,", rest)) else [rest]
+                offset = rest_at
+                for piece in pieces:
+                    at = self.text.find(piece, offset, line.end)
+                    at = at if at >= 0 else rest_at
+                    self._add_judge("panel_judge", piece, at, at + len(piece), "cover:" + m.group(1).replace(" ", "-"))
+                    offset = at + len(piece)
+                # SCC lists "Wagner C.J. and Moldaver ... JJ.": the shared suffix applies to all
+            if not rest or self.court != "FC":
+                for nxt in lines[i + 1 : i + 12]:
+                    if _fold(nxt.text) in {"between:", "between", "entre :", "entre:", "entre"} or len(nxt.text) > 70:
+                        break
+                    if not _JUDGE_LINE.search(nxt.text) or ":" in nxt.text:
+                        break
+                    for piece in ([nxt.text] if not re.search(r",| and | et ", nxt.text) else split_judges(nxt.text)):
+                        at = self.text.find(piece, nxt.start, nxt.end)
+                        at = at if at >= 0 else nxt.start
+                        self._add_judge("panel_judge", piece, at, at + len(piece), "cover:" + m.group(1).replace(" ", "-") + "-lines")
+            break
+
+    def _parties(self, lines: list[_Line]) -> None:
+        start_idx = None
+        for i, line in enumerate(lines):
+            if re.match(r"^(?:b e t w e e n|between|entre)\s*:?(?:\s*(?:docket\s*:?\s*)?[a-z0-9-]{4,14})?$", _fold(line.text)):
+                start_idx = i
+                break
+        if start_idx is None:
+            return
+        names: list[_Line] = []
+        end_idx = start_idx
+        for j in range(start_idx + 1, min(len(lines), start_idx + 120)):
+            line = lines[j]
+            folded = _fold(line.text).strip(" .")
+            if folded in _JOINERS or folded.strip(":- ") in {"and", "et", "and between", "et entre", "between", "entre", ""}:
+                continue
+            if re.fullmatch(r"(?:(?:docket|dossier)\s*:?\s*)?(?:[a-z]{1,4}-\d{1,6}-\d{2}|\d{2}-[a-z]{1,4}-\d{1,5})\s*:?", folded):
+                continue  # a docket number between two party blocks
+            if _DOC_KIND.match(line.text) or re.match(r"(?i)^(heard|audience|entendu|judgment delivered|jugement rendu|coram|present|date|docket|dossier|citation)\b", folded) or re.match(r"^\[?1[\].]", folded):
+                break
+            role = _role_of_line(folded) if len(folded) < 90 else None
+            if role:
+                if names:
+                    name_text = _clean(" ".join(n.text for n in names)).strip(" ,")
+                    self.add("party", name_text, names[0].start, names[-1].end, "cover:between", role=role, role_as_printed=_clean(line.text))
+                    names = []
+                end_idx = j
+                continue
+            # a name line that ends with its role: "KIRK CHARETTE Appellant"
+            tail = re.search(r"\s(Applicants?|Respondents?|Appellants?|Plaintiffs?|Defendants?|Interveners?)$", line.text)
+            if tail and len(line.text) < 160:
+                names.append(_Line(line.start, line.start + tail.start(), line.text[: tail.start()]))
+                name_text = _clean(" ".join(n.text for n in names)).strip(" ,")
+                self.add("party", name_text, names[0].start, names[-1].end, "cover:between-inline-role", role=_ROLE_WORDS[_fold(tail.group(1))], role_as_printed=tail.group(1))
+                names = []
+                end_idx = j
+                continue
+            if len(line.text) > 8000:
+                break
+            names.append(line)
+            if len(names) > 60:
+                break
+        self._after_parties = end_idx + 1
+        for party in [f for f in self.facts if f.name == "party"]:
+            if _GOVERNMENT.search(party.value):
+                party.attrs["government"] = "yes"
+        gov_roles = sorted({p.attrs["role"] for p in self.facts if p.name == "party" and p.attrs.get("government")})
+        if gov_roles:
+            self.add("government_side", " and ".join(gov_roles), None, None, "derived:government-party-role")
+
+    def _doc_kind_and_author(self, lines: list[_Line]) -> None:
+        # FCA cover: "REASONS FOR JUDGMENT BY: X", "CONCURRED IN BY: Y", "DISSENTING REASONS BY: Z"
+        author_labels = [
+            (r"^(?:public |amended )?(?:reasons for (?:judgment|order)(?: and (?:judgment|order))?|motifs (?:du jugement|de l'ordonnance)|judgment and reasons|order and reasons|reasons for judgment and judgment)(?: of the court| de la cour)?(?: delivered)?(?: by| par)\s*:?\s*(.*)$", "author", "majority"),
+            (r"^(?:reasons for (?:judgment|order)|motifs (?:du jugement|de l'ordonnance))(?: of the court| de la cour)\s*:\s*(.*)$", "author", "majority"),
+            (r"^(?:reasons for (?:judgment|order)|motifs (?:du jugement|de l'ordonnance))\s*:\s*(.*)$", "author", "majority"),
+            (r"^(?:concurred in by|concurring|concurred|y ont souscrit|y a souscrit|motifs concourants|motifs concordants)\s*:\s*(.*)$", "concurring_judge", "concurred"),
+            (r"^(?:concurred in by|y ont souscrit|y a souscrit)\s*:?\s*(.*)$", "concurring_judge", "concurred"),
+            (r"^(?:concurring reasons(?: by)?|concurring in (?:the )?result(?: only)?(?: by)?|motifs concourants par|motifs concordants par)\s*:?\s*(.*)$", "author", "concurring"),
+            (r"^(?:dissenting reasons(?: by)?|dissenting|motifs dissidents(?: par)?|dissident)\s*:?\s*(.*)$", "author", "dissenting"),
+            (r"^(?:delivered from the bench by|prononces a l'audience par)\s*:?\s*(.*)$", "author", "majority"),
+        ]  # fmt: skip
+        for i, line in enumerate(lines):
+            folded = _fold(line.text)
+            for pattern, fact_name, kind in author_labels:
+                m = re.match(pattern, folded)
+                if not m:
+                    continue
+                if "of the court" in folded or "de la cour" in folded:
+                    if not self.has("by_the_court"):
+                        self.add("by_the_court", "yes", line.start, line.end, "cover:reasons-of-the-court")
+                rest = line.text[len(line.text) - len(m.group(1)) :] if m.group(1) else ""
+                candidates: list[tuple[str, int, int]] = []
+                if rest:
+                    at = line.end - len(rest)
+                    candidates.append((rest, at, line.end))
+                for nxt in lines[i + 1 : i + 6]:
+                    if (_JUDGE_LINE.search(nxt.text) or _fold(nxt.text).strip(" .") in {"the court", "la cour"}) and len(nxt.text) < 80 and ":" not in nxt.text and not _DOC_KIND.match(nxt.text):
+                        candidates.append((nxt.text, nxt.start, nxt.end))
+                    else:
+                        break
+                for raw, at, end in candidates:
+                    if _fold(raw).strip(" .") in {"the court", "la cour"}:
+                        if not self.has("by_the_court"):
+                            self.add("by_the_court", "yes", at, end, "cover:by-the-court")
+                        continue
+                    offset = at
+                    for piece in split_judges(raw):
+                        p_at = self.text.find(piece, offset, end)
+                        p_at = p_at if p_at >= 0 else at
+                        self._add_judge(fact_name, piece, p_at, p_at + len(piece), "cover:" + pattern_name(kind, fact_name), type=kind)
+                        offset = p_at + len(piece)
+                break
+        # Document kind: the first title line after the parties (or anywhere on the cover).
+        begin = getattr(self, "_after_parties", 0)
+        for idx in list(range(begin, len(lines))) + list(range(0, begin)):
+            line = lines[idx]
+            m = _DOC_KIND.match(line.text)
+            if not m or len(line.text) > 90:
+                continue
+            folded = _fold(line.text)
+            kind = next((label for pattern, label in _DOC_KIND_NORMAL if re.search(pattern, folded)), None)
+            if not kind:
+                continue
+            self.add("document_kind", kind, line.start, line.end, "cover:title-line", as_printed=_clean(line.text))
+            if (m.group("amended") or "").strip().lower().startswith(("amended", "corrected", "revised", "further")) or m.group("mod"):
+                self.add("amended", "yes", line.start, line.end, "cover:title-line")
+            if re.search(r"(?i)\bpublic\b", line.text):
+                self.add("public_version", "yes", line.start, line.end, "cover:title-line")
+            # Old FC style: the judge's name on the line under the title ("REASONS FOR ORDER" / "GIBSON J.")
+            if not any(f.name == "author" for f in self.facts) and idx + 1 < len(lines):
+                nxt = lines[idx + 1]
+                after = lines[idx + 2].text if idx + 2 < len(lines) else ""
+                if len(nxt.text) < 60 and re.search(r"(?i)(?:\bJ\.?\s?A\.?|\bC\.?\s?J\.?|\bJ\.|\bP\.|PROTHONOTARY|PROTONOTAIRE|JUGE|JUSTICE|ASSESSMENT\s+OFFICER|OFFICIER\s+TAXATEUR)[\s:.,]*$|^(?:LE|LA)\s+JUGE\b|^(?:MR\.?|MADAM)\s+JUSTICE", nxt.text) and not _DOC_KIND.match(nxt.text):
+                    self._add_judge("author", nxt.text, nxt.start, nxt.end, "cover:name-under-title", type="majority")
+                elif len(nxt.text) < 50 and re.match(r"(?i)^(?:assessment\s+officer|officier\s+taxateur|liquidat(?:eur|rice)\s+des\s+d[ée]pens|prothonotary|protonotaire|case\s+management\s+judge|associate\s+judge)\b", after):
+                    if self._add_judge("author", nxt.text, nxt.start, nxt.end, "cover:name-under-title", type="majority"):
+                        self.facts[-1].attrs["role"] = _judge_role(after) or ""
+            break
+
+    def _heard(self, lines: list[_Line]) -> None:
+        for line in lines:
+            folded = _fold(line.text)
+            m = re.match(r"^(?:heard|audience tenue|entendu|entendue?)\s+(?:at|a|by|par)\s+(.+?),?\s+(?:on|le|les)\s+(.+)$", folded)
+            if m and not self.has("hearing_date"):
+                for iso, s, e in find_dates(line.text):
+                    self.add("hearing_date", iso, line.start + s, line.start + e, "cover:heard-at")
+                place_m = re.match(r"(?i)^\S+\s+(?:at|à|a|by|par)\s+(.+?),?\s+(?:on|le|les)\s", line.text)
+                if place_m and not self.has("hearing_place"):
+                    self.add("hearing_place", _clean(place_m.group(1)), line.start + place_m.start(1), line.start + place_m.end(1), "cover:heard-at")
+            if re.match(r"^(?:judgment|order) delivered from the bench|^jugement rendu a l'audience|^\(?delivered from the bench", folded) or "prononces a l'audience" in folded:
+                if not self.has("from_the_bench"):
+                    self.add("from_the_bench", "yes", line.start, line.end, "cover:delivered-from-the-bench")
+            if not self.has("in_writing") and re.match(r"^(?:dealt with|decided|determined|considered|disposed of) in writing|^(?:motion|appeal|application) (?:dealt with|decided|determined|disposed of) in writing|^(?:requete|appel|demande)?\s*(?:jugee?|decidee?|tranchee?|examinee?) sur dossier|^decide(?:e)? sur (?:dossier|la base du dossier)", folded):
+                self.add("in_writing", "yes", line.start, line.end, "cover:dealt-with-in-writing")
+            if not self.has("translation") and _TRANSLATION.search(line.text):
+                self.add("translation", "yes", line.start, line.end, "cover:translation-note")
+            m2 = re.match(r"^(?:judgment|order|jugement|ordonnance) (?:delivered|rendue?) (?:at|a) .+", folded)
+            if m2 and not self.has("judgment_delivered_date"):
+                dates = find_dates(line.text)
+                if dates:
+                    self.add("judgment_delivered_date", dates[-1][0], line.start + dates[-1][1], line.start + dates[-1][2], "cover:judgment-delivered")
+
+    def _scc_cover(self, lines: list[_Line]) -> None:
+        for i, line in enumerate(lines):
+            folded = _fold(line.text)
+            # "Appeal Heard: October 12, 2018 Judgment Rendered: May 31, 2019 Docket: 37971"
+            for label, name in (("appeal heard", "hearing_date"), ("appeals heard", "hearing_date"), ("heard", "hearing_date"), ("judgment rendered", "judgment_rendered_date"), ("appel entendu", "hearing_date"), ("jugement rendu", "judgment_rendered_date"), ("reasons for judgment", "reasons_date"), ("reasons delivered", "reasons_date"), ("motifs de jugement", "reasons_date"), ("motifs deposes", "reasons_date")):
+                for m in re.finditer(rf"(?<![a-z]){label}\s*:\s*", folded):
+                    if self.has(name) and name != "hearing_date":
+                        continue
+                    seg_at = _unfold_offset(line.text, m.end())
+                    nxt_label = re.search(r"(?i)\b(?:Judgment Rendered|Jugement rendu|Docket|Dossier|Appeal Heard|Reasons)\b[^:]{0,20}:", line.text[seg_at:])
+                    seg = line.text[seg_at : seg_at + nxt_label.start()] if nxt_label else line.text[seg_at:]
+                    if name == "hearing_date" and any(f.rule == "scc:cover-line" for f in self.all_facts("hearing_date")):
+                        continue
+                    for iso, s, e in find_dates(seg):
+                        self.add(name, iso, line.start + seg_at + s, line.start + seg_at + e, "scc:cover-line")
+                        if name != "hearing_date":
+                            break
+            m = re.search(r"(?i)\b(?:Docket|Dossier)s?\s*:\s*([\d ,;and et]+)", line.text)
+            if m and not self.has("docket"):
+                self._dockets(m.group(1), line.start + m.start(1), "scc:cover-docket")
+            if not self.has("neutral_citation") or not self.has("other_citation"):
+                if folded.startswith(("citation:", "reference :", "reference:")) is False and _NEUTRAL_RE.search(line.text.upper()) and i < 12 and not self.has("neutral_citation"):
+                    n = _NEUTRAL_RE.search(line.text.upper())
+                    self.add("neutral_citation", f"{n.group(1)} {n.group(2)} {int(n.group(3))}", line.start + n.start(), line.start + n.end(), "scc:title-line", court=_NEUTRAL_COURT[n.group(2)], year=n.group(1))
+        # Old SCC reports: "Present: Kerwin C.J. and Taschereau ... JJ." is handled by _panel. The title line
+        # "Lamb v. Benoit et al., [1959] S.C.R. 321" gives the report citation.
+        if not self.has("other_citation"):
+            for line in lines[:8]:
+                for r in _REPORT_RE.finditer(line.text):
+                    self.add("other_citation", _clean(r.group(0)), line.start + r.start(), line.start + r.end(), "scc:title-line")
+                if self.has("other_citation"):
+                    break
+
+    _SCC_LABEL = re.compile(
+        r"^(?:joint |partially |partial )?(?:reasons for judgment|reasons|concurring reasons|reasons concurring in (?:the )?result|"
+        r"concurring reasons in (?:the )?result|dissenting reasons|reasons dissenting in part|reasons dissenting|"
+        r"(?:joint )?reasons concurring in part and dissenting in part|reasons (?:partially )?dissenting(?: in part)?|"
+        r"joint dissenting reasons|joint concurring reasons|partially dissenting reasons|"
+        r"motifs de jugement|motifs du jugement|motifs concordants|motifs concourants|motifs dissidents|motifs conjoints|"
+        r"motifs conjoints dissidents|motifs dissidents en partie|motifs)(?: of the court)?\s*:\s*(.*)$"
+    )
+    _SCC_JUDGES_LINE = re.compile(r"^(?:The Chief Justice|La juge en chef|Le juge en chef|[A-ZÀ-Ý][\w'’‑\-]+)(?:[\w'’‑\-., ]| and | et )*?(?:C\.J\.C?\.?|JJ?\.|juges?\b)(?:\s*\(.*\))?\s*$")
+
+    def _scc_reasons_block(self, lines: list[_Line]) -> None:
+        """'Reasons for Judgment: (paras. 1 to 35)' then 'LeBel J. (McLachlin C.J. and ... JJ. concurring)'.
+        Labels and judge lines are paired in order (some covers print all the labels first, then all the names)."""
+        labels: list[tuple[str, str]] = []
+        judge_lines: list[_Line] = []
+        started = False
+        for i, line in enumerate(lines):
+            folded = _fold(line.text)
+            m = self._SCC_LABEL.match(folded)
+            if m and len(line.text) < 160:
+                if find_dates(line.text):
+                    continue
+                started = True
+                label = folded.split(":")[0]
+                kind = "dissenting" if ("dissent" in label or "dissid" in label) and "concurring in part" not in label else ("concurring" if "concur" in label or "concord" in label or "concour" in label else "majority")
+                rest = line.text.split(":", 1)[1].strip()
+                paras = ""
+                pm = re.match(r"^\(?(par[^)]*)\)?:?\s*", rest)
+                if pm and re.match(r"(?i)\(?par", rest):
+                    paras = pm.group(1).strip()
+                    rest = rest[pm.end() :].strip()
+                labels.append((kind, paras))
+                if rest and self._SCC_JUDGES_LINE.match(rest):
+                    judge_lines.append(_Line(line.end - len(rest), line.end, rest))
+                continue
+            if not started:
+                continue
+            if re.match(r"^\(?par(?:as?|agraphe)?s?\.?\s", folded) and len(line.text) < 40:
+                if labels and not labels[-1][1]:
+                    labels[-1] = (labels[-1][0], line.text.strip("():"))
+                continue
+            if self._SCC_JUDGES_LINE.match(line.text) and len(line.text) < 300:
+                judge_lines.append(line)
+                continue
+            if re.match(r"^_+$|^note\s*:|^appeal heard and judgment rendered|^(?:counsel|coram)\b", folded):
+                continue
+            if len(judge_lines) >= len(labels):
+                break
+            if i > 0 and len(judge_lines) < len(labels) and len(line.text) > 200:
+                break
+        for (kind, paras), line in zip(labels, judge_lines):
+            raw = line.text
+            main = re.sub(r"\([^()]*\)", "", raw)
+            offset = line.start
+            suffix_all = " J." if re.search(r"\bJJ\.", main) else ""
+            for piece in split_judges(main):
+                at = self.text.find(piece, offset, line.end)
+                at = at if at >= 0 else line.start
+                marked = piece if re.search(r"J\.|C\.J|juge", piece) else piece + (suffix_all or " J.")
+                self._add_judge("author", marked, at, at + len(piece), "scc:reasons-line", type=kind, paragraphs=paras)
+                offset = at + len(piece)
+            for conc in re.finditer(r"\(([^()]*?)\s+(?:concurring|souscrivant|souscrivent)[^()]*\)", raw):
+                c_off = line.start + conc.start(1)
+                for piece in split_judges(conc.group(1)):
+                    at = self.text.find(piece, c_off, line.end)
+                    at = at if at >= 0 else c_off
+                    marked = piece if re.search(r"J\.|C\.J|juge", piece) else piece + " J."
+                    self._add_judge("concurring_judge", marked, at, at + len(piece), "scc:reasons-line", type="concurred", with_reasons=kind)
+
+    def _scc_classic(self, lines: list[_Line]) -> None:
+        """Report-style cover: 'File No.: 23764.', '1996: January 25; 1996: September 12.', 'X Appellant', 'on appeal from ...'."""
+        for i, line in enumerate(lines):
+            folded = _fold(line.text)
+            m = re.match(r"^(?:file nos?|nos? du greffe|no du greffe)\.?\s*:\s*(.+)$", folded)
+            if m and not self.has("docket"):
+                at = line.end - len(line.text.split(":", 1)[1].lstrip())
+                self._dockets(self.text[at : line.end], at, "scc:file-no")
+            # "1991: November 6; 1992: March 12."  /  "1958: June 11, 12; 1959: January 27."
+            if re.match(r"^\*?(?:18|19|20)\d{2}\s*:\s*\S", folded) and len(line.text) < 200 and not self.has("scc_date_line"):
+                found: list[tuple[str, int, int]] = []
+                for seg in re.finditer(r"((?:18|19|20)\d{2})\s*:\s*([^;]+)", line.text):
+                    year = seg.group(1)
+                    tokens = list(re.finditer(rf"(?i)\b({_MONTH_ALT})\b\.?|\b(\d{{1,2}})(?:er)?\b", _same_length_fold(seg.group(2))))
+                    day_first = bool(tokens) and tokens[0].group(2) is not None  # "5 juin" (French) or "June 5"
+                    month = None
+                    held: list = []
+                    for tok in tokens:
+                        days: list = []
+                        if tok.group(1):
+                            month = _MONTHS.get(tok.group(1).lower())
+                            if day_first:
+                                days, held = held, []
+                        elif day_first:
+                            held.append(tok)
+                        elif month:
+                            days = [tok]
+                        for day in days:
+                            try:
+                                d = _dt.date(int(year), month, int(day.group(2)))
+                            except (ValueError, TypeError):
+                                continue
+                            found.append((d.isoformat(), line.start + seg.start(2) + day.start(), line.start + seg.start(2) + day.end()))
+                if found:
+                    self.add("scc_date_line", _clean(line.text), line.start, line.end, "scc:date-line")
+                    for iso, a, b in found:
+                        self.add("scc_line_date", iso, a, b, "scc:date-line")
+            if folded.startswith(("on appeal from", "en appel de", "on appeal and cross-appeal from", "appeal from", "appeals from")) and len(line.text) < 300 and not self.has("appealed_from"):
+                court = re.sub(r"(?i)^(?:on\s+)?appeals?(?:\s+and\s+cross-appeal)?\s+from\s+(?:the\s+|a\s+judgment\s+of\s+the\s+)?|^en\s+appel\s+d[eu]\s+(?:la\s+)?", "", _clean(line.text)).strip(" .")
+                if court and i < 60:
+                    self.add("appealed_from", court, line.start, line.end, "scc:on-appeal-from")
+        # parties printed with the role at the end of the line: "Marc Michaud Appellant"
+        if not self.has("party"):
+            role_tail = re.compile(r"^(?P<name>.+?)\s*(?:\((?P<below>[^()]{3,40})\))?\s+(?P<role>Appellants?|Respondents?|Interveners?|Intervenors?|Mis en cause|Mise en cause|Appelante?s?|Intimée?s?|Intervenante?s?|Applicants?|Requérante?s?)\s*[;.,]?(?:\s*(?:and|et))?$")
+            pending: list[_Line] = []
+            for line in lines[:80]:
+                folded = _fold(line.text)
+                if folded.startswith(("indexed as", "repertorie", "file no", "present", "coram", "on appeal", "en appel", "no du greffe")) or re.match(r"^\*?(?:18|19|20)\d{2}\s*:", folded):
+                    break
+                if folded.strip(" .;-") in {"v", "c", "and", "et", "and between", "- and -", "and -"} or _REPORT_RE.search(line.text) or _NEUTRAL_RE.search(line.text.upper()):
+                    pending = []
+                    continue
+                between = re.match(r"(?i)^(?:between|entre)\s*:\s*", line.text)
+                if between:
+                    line = _Line(line.start + between.end(), line.end, line.text[between.end() :])
+                m = role_tail.match(line.text)
+                if m and len(line.text) < 400:
+                    name_lines = pending + [_Line(line.start, line.start + m.end("name"), m.group("name"))]
+                    name = _clean(" ".join(n.text for n in name_lines)).strip(" ,;")
+                    self.add("party", name, name_lines[0].start, name_lines[-1].end, "scc:name-then-role", role=_ROLE_WORDS.get(_fold(m.group("role")), _fold(m.group("role"))), role_as_printed=m.group("role"), below=m.group("below") or "")
+                    pending = []
+                elif len(line.text) < 200 and self.has("party") or (len(line.text) < 200 and re.search(r",$|\band$", line.text)):
+                    pending.append(line)
+                else:
+                    pending = []
+            for party in self.all_facts("party"):
+                if _GOVERNMENT.search(party.value):
+                    party.attrs["government"] = "yes"
+            gov_roles = sorted({p.attrs["role"] for p in self.all_facts("party") if p.attrs.get("government")})
+            if gov_roles and not self.has("government_side"):
+                self.add("government_side", " and ".join(gov_roles), None, None, "derived:government-party-role")
+
+    _DELIVERED = re.compile(
+        r"(?is)(?:English version of )?(?:the\s+)?(?P<what>judgment|reasons|opinion)s?\s+of\s+(?P<who>.{1,400}?)\s+(?:was|were)?\s*delivered(?P<oral>\s+orally)?\s+by\s*[:;]?\s*[—–\-‑]*\s*[/\n ]*\s*(?P<by>.{0,160})"
+        r"|(?:the\s+following\s+is\s+the\s+)(?P<what2>judgment|reasons)\s+delivered(?P<oral2>\s+orally)?\s+by\s*[/\n ]*\s*(?P<by2>.{0,160})"
+        r"|(?:Version fran[çc]aise (?:du jugement|des motifs) (?:de|du|des)\s+|Le jugement (?:de|du|des)\s+|Les motifs (?:de|du|des)\s+)(?P<who3>.{1,400}?)\s+(?:a [ée]t[ée]|ont [ée]t[ée]|fut|furent)\s+rendus?(?P<oral3>\s+oralement)?\s+par\s*[:;]?\s*[—–\-‑]*\s*[/\n ]*\s*(?P<by3>.{0,160})"
+    )
+    _OPENER = re.compile(r"^(?P<name>The Chief Justice|L[ea] juge en chef(?:\s+[A-ZÀ-Ý][\w'’‑\-]+)?|L[ea] juge\s+[A-ZÀ-Ý][\w'’‑\-]+(?:\s+[A-ZÀ-Ý][\w'’‑\-]+)?|(?:Sir\s+)?[A-ZÀ-Ý][\w'’‑\-. ]{1,40}?\s*(?:C\.\s?J\.(?:\s?C\.)?|JJ?\.))\s*(?P<note>\([^)]{0,60}\))?\s*[.:]?\s*(?:[—–\-‑]|$)", re.IGNORECASE)
+
+    def opinions(self, parts: list[tuple[str, int, int, str | None]]) -> None:
+        """Authors read from the opening of each set of reasons (the chunker's 'reasons' parts): mainly SCC reports,
+        where the cover does not name the author. Only used when the cover gave no author."""
+        if any(f.name == "author" for f in self.facts):
+            return
+        number = 0
+        for kind, start, end, _title in parts:
+            if kind != "reasons":
+                continue
+            number += 1
+            head = self.text[start : min(end, start + 700)]
+            m = self._DELIVERED.match(head.lstrip())
+            lead = len(head) - len(head.lstrip())
+            if m:
+                who = m.group("who") or m.group("who3") or ""
+                by = m.group("by") or m.group("by2") or m.group("by3") or ""
+                by_at = start + lead + (m.start("by") if m.group("by") is not None else m.start("by2") if m.group("by2") is not None else m.start("by3"))
+                if m.group("oral") or m.group("oral2") or m.group("oral3"):
+                    if not self.has("from_the_bench"):
+                        self.add("from_the_bench", "yes", start + lead, start + lead + m.start() + 60, "opinion:delivered-orally")
+                if re.match(r"(?i)^(?:the\s+)?court$|^la\s+cour$", _clean(who)) and not self.has("by_the_court"):
+                    self.add("by_the_court", "unanimous", start + lead, start + lead + 60, "opinion:judgment-of-the-court")
+                opener = self._OPENER.match(by.lstrip())
+                if opener:
+                    name_raw = opener.group("name")
+                    at = by_at + (len(by) - len(by.lstrip()))
+                    note = _fold(opener.group("note") or "")
+                    kind_ = "dissenting" if "dissent" in note or "dissid" in note else "majority" if number == 1 or "court" in _fold(who) else "other"
+                    pieces = split_judges(name_raw)
+                    shared = " JJ." if re.search(r"JJ\.", name_raw) else ""
+                    for piece in pieces:
+                        p_at = self.text.find(piece, at, at + len(name_raw) + 5)
+                        p_at = p_at if p_at >= 0 else at
+                        self._opinion_author(piece if re.search(r"J\.|C\.J|Chief|chef", piece) else piece + (shared or " J."), p_at, p_at + len(piece), kind_, number)
+                if who and not re.match(r"(?i)^(?:the\s+)?court$|^la\s+cour$", _clean(who)):
+                    who_at = start + lead + (m.start("who") if m.group("who") else m.start("who3"))
+                    authors = {f.attrs.get("key") for f in self.all_facts("author")}
+                    shared = bool(re.search(r"JJ\.", who))
+                    for piece in split_judges(who):
+                        p_at = self.text.find(piece, who_at, who_at + len(who) + 5)
+                        p_at = p_at if p_at >= 0 else who_at
+                        marked = piece if re.search(r"J\.|C\.J|Chief|chef", piece) else piece + " J."
+                        name = judge_name(marked)
+                        if name and surname_key(name) not in authors:
+                            self._add_judge("concurring_judge", marked, p_at, p_at + len(piece), "opinion:reasons-of", type="concurred", opinion=str(number))
+                continue
+            opener = self._OPENER.match(head.lstrip())
+            if opener and len(opener.group("name")) < 45:
+                note = _fold(opener.group("note") or "")
+                kind_ = "dissenting" if "dissent" in note or "dissid" in note else ("majority" if number == 1 else "other")
+                at = start + lead
+                name_raw = opener.group("name")
+                self._opinion_author(name_raw, at, at + len(name_raw), kind_, number)
+
+    def _opinion_author(self, raw: str, start: int, end: int, kind: str, number: int) -> None:
+        if re.match(r"(?i)^(?:the chief justice|l[ea] juge en chef)$", _clean(raw).strip(" .")):
+            chiefs = [f for f in self.all_facts("panel_judge") if f.attrs.get("role") == "chief justice"]
+            if len(chiefs) == 1:
+                c = chiefs[0]
+                if not any(f.attrs.get("key") == c.attrs.get("key") and f.attrs.get("type") == kind for f in self.all_facts("author")):
+                    self.add("author", c.value, start, end, "opinion:opening-line", key=c.attrs.get("key", ""), role="chief justice", type=kind, opinion=str(number), as_printed=_clean(raw))
+            else:
+                self.add("author", "The Chief Justice", start, end, "opinion:opening-line", key="chiefjustice", role="chief justice", type=kind, opinion=str(number))
+            return
+        self._add_judge("author", raw, start, end, "opinion:opening-line", type=kind, opinion=str(number))
+
+    def all_facts(self, name: str) -> list[Fact]:
+        return [f for f in self.facts if f.name == name]
+
+    # -- signature ---------------------------------------------------------------------------------------------
+
+    def signature(self) -> None:
+        lo = max(self.zones.cover[1], self.zones.body_end - 6000)
+        hi = self.zones.body_end
+        lines = _lines(self.text, lo, hi)
+        for i, line in enumerate(lines):
+            m = re.match(r"^[\"“«]\s*([^\"“”«»]{3,60}?)\s*[\"”»]\s*$", line.text)
+            if not m or i + 1 >= len(lines):
+                continue
+            title = _fold(lines[i + 1].text).strip(" .")
+            if not re.match(r"^(?:judge|juge|chief justice|juge en chef|associate chief justice|j\.?\s?a|j\.?\s?c\.?\s?a|c\.?\s?j|j\.?c\.?f|j\.?f\.?c|prothonotary|protonotaire|associate judge|juge adjointe?|case management judge|deputy judge|juge suppleant|juge responsable de la gestion de l'instance|j)$", title):
+                continue
+            name = _clean(m.group(1))
+            if re.match(r"^[A-ZÀ-Ý]", name) and not re.search(r"\d", name):
+                self.add("signature", name, line.start + m.start(1), line.start + m.end(1), "signature:quoted-name", key=surname_key(name), title=_clean(lines[i + 1].text))
+        text_tail = self.text[lo:]
+        m = _TRANSLATION.search(text_tail)
+        if m and not self.has("translation"):
+            self.add("translation", "yes", lo + m.start(), lo + m.end(), "signature:translation-note")
+
+    # -- back sheet --------------------------------------------------------------------------------------------
+
+    def back(self) -> None:
+        if not self.zones.back:
+            return
+        lo, hi = self.zones.back
+        lines = _lines(self.text, lo, hi)
+        current: str | None = None
+        blocks: list[tuple[str, list[_Line]]] = []
+        for line in lines[1:]:
+            folded = _fold(line.text)
+            matched = None
+            for pattern, name in _BACK_LABEL_RES:
+                if pattern.match(folded):
+                    matched = (name, None)
+                    break
+            if not matched and ":" in line.text and len(line.text) < 300:
+                for pattern, name in _BACK_INLINE_RES:
+                    m = pattern.match(folded)
+                    if m:
+                        rest = line.text.split(":", 1)[1].strip()
+                        matched = (name, _Line(line.end - len(rest), line.end, rest))
+                        break
+            if matched:
+                current = matched[0]
+                blocks.append((current, [matched[1]] if matched[1] else []))
+                continue
+            if current is not None:
+                blocks[-1][1].append(line)
+        for name, body in blocks:
+            if not body:
+                continue
+            if name == "back_docket":
+                for line in body[:6]:
+                    before = len(self.values_of("back_docket"))
+                    upper = line.text.upper().replace("‑", "-").replace("–", "-").replace("\u00ad", "-")
+                    for m in _DOCKET_RE.finditer(upper):
+                        if m.group(0) not in self.values_of("back_docket"):
+                            self.add("back_docket", m.group(0), line.start + m.start(), line.start + m.end(), "back:docket")
+                    if self.court == "SCC" and len(self.values_of("back_docket")) == before:
+                        for m in _SCC_DOCKET_RE.finditer(upper):
+                            self.add("back_docket", m.group(1), line.start + m.start(), line.start + m.end(), "back:docket")
+            elif name == "back_style_of_cause":
+                if not self.has("style_of_cause"):
+                    self.add("style_of_cause", _clean(" ".join(ln.text for ln in body[:6])), body[0].start, body[min(len(body), 6) - 1].end, "back:style-of-cause")
+            elif name == "back_place_of_hearing":
+                if not self.has("back_place_of_hearing"):
+                    place = _clean(" ".join(ln.text for ln in body[:3]))
+                    self.add("back_place_of_hearing", place, body[0].start, body[min(len(body), 3) - 1].end, "back:place-of-hearing")
+            elif name == "back_date_of_hearing":
+                if not self.has("back_hearing_date"):
+                    for line in body[:4]:
+                        for iso, s, e in find_dates(line.text):
+                            self.add("back_hearing_date", iso, line.start + s, line.start + e, "back:date-of-hearing")
+                        # "June 12 and 13, 2019": the first day has no year of its own
+                        m = re.match(rf"(?i)^(?:le |les )?({_MONTH_ALT})\.?\s+(\d{{1,2}})(?:\s*,\s*\d{{1,2}})*\s*(?:and|&|et|-|to|au)\s*\d{{1,2}}\s*,?\s*(\d{{4}})", _fold(line.text))
+                        if m:
+                            try:
+                                first = _dt.date(int(m.group(3)), _MONTHS[m.group(1)], int(m.group(2))).isoformat()
+                                if first not in self.values_of("back_hearing_date"):
+                                    self.add("back_hearing_date", first, line.start, line.end, "back:date-of-hearing-range")
+                            except (ValueError, KeyError):
+                                pass
+                        m = re.match(rf"(?i)^(?:le |les )?(\d{{1,2}})(?:er)?(?:\s*,\s*\d{{1,2}})*\s*(?:and|&|et|-|to|au)\s*\d{{1,2}}\s+({_MONTH_ALT})\.?\s*,?\s*(\d{{4}})", _fold(line.text))
+                        if m:
+                            try:
+                                first = _dt.date(int(m.group(3)), _MONTHS[m.group(2)], int(m.group(1))).isoformat()
+                                if first not in self.values_of("back_hearing_date"):
+                                    self.add("back_hearing_date", first, line.start, line.end, "back:date-of-hearing-range")
+                            except (ValueError, KeyError):
+                                pass
+            elif name == "back_dated":
+                if not self.has("back_dated"):
+                    for line in body[:2]:
+                        dates = find_dates(line.text)
+                        if dates:
+                            self.add("back_dated", dates[0][0], line.start + dates[0][1], line.start + dates[0][2], "back:dated")
+                            break
+            elif name in {"back_reasons_by", "back_concurred_by", "back_dissent_by", "back_bench_by"}:
+                kind = {"back_reasons_by": "majority", "back_concurred_by": "concurred", "back_dissent_by": "dissenting", "back_bench_by": "majority"}[name]
+                for line in body[:5]:
+                    if len(line.text) > 120:
+                        break
+                    if _fold(line.text).strip(" .") in {"the court", "la cour"}:
+                        continue
+                    if not re.search(r"(?i)(?:\bJ\.?\s?A\.?|\bC\.?\s?J\.?|\bJ\.?\s?C\.?\s?A\.?|\bJJ?\.|\bP\.|\bA\.?\s?J\.?|\bC\.?M\.?J\.?|JUSTICE|JUGE|JUDGE|PROTHONOTARY|PROTONOTAIRE|OFFICER|TAXATEUR|LIQUIDAT)", line.text) and not (line is body[0] and len(line.text) < 40):
+                        break
+                    # "WOODS J.A. MACTAVISH J.A. BIRINGER J.A." on one line
+                    pieces = re.findall(r"[^\s].*?(?:J\.?\s?A\.?|C\.?\s?J\.?(?:\s?A\.?)?|J\.?\s?C\.?\s?A\.?|J\.|JJ\.A\.)(?=\s+[A-ZÀ-Ý(]|\s*$)", line.text) or [line.text]
+                    offset = line.start
+                    for piece in pieces:
+                        for sub in split_judges(piece) if re.search(r",| and | et ", piece) else [piece]:
+                            at = self.text.find(sub, offset, line.end)
+                            at = at if at >= 0 else line.start
+                            self._add_judge("back_judge", sub, at, at + len(sub), "back:" + name[5:].replace("_", "-"), type=kind)
+                            offset = at + len(sub)
+            elif name in {"back_appearances", "back_solicitors"}:
+                self._counsel(name, body)
+            elif name == "back_in_writing":
+                pass
+        for name, body in blocks:
+            if name == "back_in_writing" and not self.has("in_writing"):
+                # the label line itself carries the fact
+                pass
+        back_text = self.text[lo:hi]
+        m = re.search(r"(?i)(?:motion|requ[êe]te)\s+(?:in\s+writing\s+)?(?:dealt\s+with|considered|[ée]crite\s+(?:jug[ée]e|examin[ée]e|trait[ée]e)|jug[ée]e\s+sur\s+dossier)[^\n]{0,80}?(?:in\s+writing|without\s+(?:the\s+)?appearance|sans\s+comparution|sur\s+dossier)", back_text)
+        if m and not self.has("in_writing"):
+            self.add("in_writing", "yes", lo + m.start(), lo + m.end(), "back:in-writing")
+
+    def _counsel(self, name: str, body: list[_Line]) -> None:
+        fact = "counsel" if name == "back_appearances" else "solicitor"
+        party_names = {_fold(p.value) for p in self.all_facts("party")}
+        pending: list[_Line] = []
+        last_side: tuple[str, str] | None = None  # set once a line carries its side at its end ("X FOR THE PLAINTIFF")
+        for line in body[:80]:
+            if _BACK_MARK.match(line.text) or re.match(r"(?i)^(?:federal court|cour f[ée]d[ée]rale)", line.text):
+                break
+            folded = _fold(line.text)
+            if folded in party_names or any(len(folded) > 8 and folded in pn for pn in party_names):
+                continue  # the party's name printed under "For the Applicant"
+            m = _SIDE.match(line.text)
+            own = _SIDE_OWN.match(line.text)
+            if m or own:
+                side = _side_role(m.group("side") if m else own.group("side"))
+                self_rep = bool(_SELF_REP.search(line.text))
+                for item in pending:
+                    self._emit_counsel(fact, item, side, _clean(line.text), self_rep)
+                pending = []
+                last_side = None
+                continue
+            inline = re.search(r"(?i)\s+((?:counsel\s+)?FOR\s+(?:THE\s+)?[A-Za-zÀ-ÿ ,/'’\-()]+|POUR\s+(?:LA\s+|LE\s+|LES\s+|L['’])[A-Za-zÀ-ÿ ,/'’\-()]+|ON\s+(?:HIS|HER|THEIR|ITS)\s+OWN\s+BEHALF)$", line.text)
+            if inline and not re.search(r"\b(?:for|FOR|pour|POUR)\b", line.text[: inline.start()]) and inline.start() > 2:
+                side_text = re.sub(r"(?i)^(?:counsel\s+)?(?:for\s+(?:the\s+)?|pour\s+(?:la\s+|le\s+|les\s+|l['’])?)", "", inline.group(1))
+                side = _side_role(side_text)
+                item = _Line(line.start, line.start + inline.start(), line.text[: inline.start()].strip())
+                for prior in pending:
+                    self._emit_counsel(fact, prior, side, _clean(inline.group(1)), False)
+                pending = []
+                self._emit_counsel(fact, item, side, _clean(inline.group(1)), bool(_SELF_REP.search(line.text)))
+                last_side = (side, _clean(inline.group(1)))
+                continue
+            if _SELF_REP.search(line.text) or re.fullmatch(r"\((?:for|pour)\s+[^()]{2,30}\)", folded):
+                if last_side is not None:
+                    for f in reversed(self.facts):
+                        if f.name == fact and f.attrs.get("side") == last_side[0]:
+                            f.attrs["self_represented"] = "yes"
+                            break
+                else:
+                    for item in pending:
+                        self._emit_counsel(fact, item, "", _clean(line.text), True)
+                    pending = []
+                continue
+            if last_side is not None:
+                self._emit_counsel(fact, line, last_side[0], last_side[1], False)
+                continue
+            pending.append(line)
+
+    def _emit_counsel(self, fact: str, item: _Line, side: str, side_as_printed: str, self_rep: bool) -> None:
+        value = _clean(item.text).strip(" ,")
+        if not value or len(value) > 120:
+            return
+        kind = "person"
+        folded = _fold(value)
+        if re.search(r" & | et associ|\bcompany\b|\bassoci[ée]s\b", folded) or re.search(r"\b(?:llp|l\.l\.p|s\.e\.n\.c\.r\.l|srl|s\.r\.l|law office|law firm|law corporation|associates|avocats|barristers|solicitors|legal (?:aid|services|clinic)|cabinet|& |lawyers|professional corporation|inc\.?$)", folded):
+            kind = "firm"
+        if re.search(r"attorney general|procureur general|procureure generale|department of justice|ministere de la justice|deputy attorney|sous-procureur", folded):
+            kind = "government"
+        if fact == "solicitor" and re.match(r"^[A-ZÀ-Ý][\w'’.\- ]+,\s*(?:[A-Z][\w .]+|\([^)]+\))$", value) and kind == "person" and not re.search(r"(?i)q\.c\.|k\.c\.|c\.r\.", value):
+            kind = "place"  # "Toronto, Ontario"
+        if re.match(r"(?i)^(?:barristers?|solicitors?|avocats?|lawyers?|barrister\s*(?:&|and)\s*solicitor|avocate?s?)(?:\s*(?:&|and|et)\s*(?:solicitors?|procureurs?))?$", value) or re.match(r"^[A-ZÀ-Ý][\w'’.\- ]+\s*\((?:Ontario|Qu[ée]bec|Quebec|Alberta|Manitoba|Saskatchewan|Colombie-Britannique|British Columbia|Nouvelle-[ÉE]cosse|Nova Scotia|Nouveau-Brunswick|New Brunswick)\)$", value):
+            kind = "place" if "(" in value else "label"
+        if kind == "label":
+            return
+        self.add(fact, value, item.start, item.end, "back:" + ("appearances" if fact == "counsel" else "solicitors-of-record"), side=side, kind=kind, side_as_printed=side_as_printed, self_represented="yes" if self_rep else "")
+
+    # -- derived -----------------------------------------------------------------------------------------------
+
+    def derived(self) -> None:
+        # decision date: the labelled date line; SCC "Judgment Rendered"; else the place-date line.
+        date_line = self.first_fact("date_line")
+        if self.court == "SCC":
+            line_dates = self.all_facts("scc_line_date")
+            for source in ("date_line", "reasons_date", "judgment_rendered_date"):
+                f = self.first_fact(source)
+                if f:
+                    self.add("decision_date", f.value, f.start, f.end, f.rule)
+                    break
+            else:
+                if line_dates:
+                    f = line_dates[-1]
+                    self.add("decision_date", f.value, f.start, f.end, f.rule)
+            decided = self.first_fact("decision_date")
+            if decided and not self.has("hearing_date"):
+                for f in line_dates:
+                    if f.value < decided.value or (len(line_dates) == 1 and f.value <= decided.value and self.has("from_the_bench")):
+                        self.add("hearing_date", f.value, f.start, f.end, f.rule)
+        if date_line and self.court != "SCC":
+            existing = self.first_fact("decision_date")
+            if existing is None:
+                self.add("decision_date", date_line.value, date_line.start, date_line.end, date_line.rule)
+            elif existing.value != date_line.value:
+                self.flags.append("decision-date:date-line-differs-from-place-line")
+        if not self.has("decision_date"):
+            for source in ("date_line", "back_dated", "header_date"):
+                f = self.first_fact(source)
+                if f:
+                    self.add("decision_date", f.value, f.start, f.end, f.rule + ">fallback")
+                    break
+        # hearing dates: cover "Heard at" first, else the back sheet.
+        if not self.has("hearing_date"):
+            for f in self.all_facts("back_hearing_date"):
+                self.add("hearing_date", f.value, f.start, f.end, f.rule)
+        if not self.has("hearing_place"):
+            f = self.first_fact("back_place_of_hearing")
+            if f:
+                self.add("hearing_place", f.value, f.start, f.end, f.rule)
+        place = self.first_fact("hearing_place")
+        back_place = self.first_fact("back_place_of_hearing")
+        for f in (place, back_place):
+            if f and _VIDEO.search(f.value):
+                self.add("hearing_mode", "remote", f.start, f.end, "derived:place-mentions-videoconference")
+                break
+        # dockets: cover first, else back sheet, else the page header.
+        if not self.has("docket"):
+            for source in ("back_docket", "header_file_number", "header_case_number"):
+                for f in self.all_facts(source):
+                    value = f.value
+                    if source != "back_docket" and not (_DOCKET_RE.fullmatch(value) or (self.court == "SCC" and value.isdigit())):
+                        continue
+                    self.add("docket", value, f.start, f.end, f.rule + ">fallback")
+                if self.has("docket"):
+                    break
+        if not self.has("neutral_citation"):
+            f = self.first_fact("header_neutral_citation")
+            if f:
+                n = _NEUTRAL_RE.search(f.value.upper())
+                if n:
+                    self.add("neutral_citation", f"{n.group(1)} {n.group(2)} {int(n.group(3))}", f.start + n.start(), f.start + n.end(), "header:neutral-citation>fallback", court=_NEUTRAL_COURT[n.group(2)], year=n.group(1))
+        # authors: cover lines first; else the back sheet "REASONS BY"; else the signature; else a one-judge panel.
+        if not any(f.name == "author" for f in self.facts):
+            for f in self.all_facts("back_judge"):
+                if f.attrs.get("type") in {"majority", "dissenting"} and not (self.court == "FCA" and f.attrs.get("type") == "majority" and f.rule == "back:reasons-by" and self._back_majority_count() > 1 and self.first_fact("by_the_court")):
+                    self.add("author", f.value, f.start, f.end, f.rule, key=f.attrs.get("key", ""), role=f.attrs.get("role", ""), type=f.attrs["type"])
+        if not any(f.name == "author" and f.attrs.get("type") == "majority" for f in self.facts):
+            sigs = self.all_facts("signature")
+            if len(sigs) == 1:
+                s = sigs[0]
+                self.add("author", s.value, s.start, s.end, "signature:quoted-name", key=s.attrs["key"], type="majority")
+            else:
+                panel = self.all_facts("panel_judge")
+                if len(panel) == 1:
+                    p = panel[0]
+                    self.add("author", p.value, p.start, p.end, p.rule + ">single-judge", key=p.attrs.get("key", ""), role=p.attrs.get("role", ""), type="majority")
+        if not any(f.name == "concurring_judge" for f in self.facts):
+            for f in self.all_facts("back_judge"):
+                if f.attrs.get("type") == "concurred":
+                    self.add("concurring_judge", f.value, f.start, f.end, f.rule, key=f.attrs.get("key", ""), type="concurred")
+        # panel: cover lines; else SCC header judges; else author + concurring.
+        if not self.has("panel_judge"):
+            for f in self.all_facts("header_judge"):
+                self.add("panel_judge", f.value, f.start, f.end, "header:judges", key=surname_key(f.value))
+        if not self.has("panel_judge"):
+            for f in [x for x in self.facts if x.name in {"author", "concurring_judge"}]:
+                if not any(p.attrs.get("key") == f.attrs.get("key") for p in self.all_facts("panel_judge")):
+                    self.add("panel_judge", f.value, f.start, f.end, f.rule + ">from-authors", key=f.attrs.get("key", ""), role=f.attrs.get("role", ""))
+        # full name from the signature, when it is the same person as the author
+        for sig in self.all_facts("signature"):
+            for f in self.facts:
+                if f.name in {"author", "panel_judge"} and f.attrs.get("key") == sig.attrs.get("key") and len(sig.value) > len(f.value):
+                    f.attrs["full_name"] = sig.value
+        # self-represented parties
+        for f in self.facts:
+            if f.name in {"counsel", "solicitor"} and f.attrs.get("self_represented") and not self.has("self_represented"):
+                self.add("self_represented", f.attrs.get("side") or "yes", f.start, f.end, "back:own-behalf")
+        # days between hearing and decision
+        decision = self.first_fact("decision_date")
+        hearings = sorted(f.value for f in self.all_facts("hearing_date"))
+        if decision and hearings:
+            days = (_dt.date.fromisoformat(decision.value) - _dt.date.fromisoformat(hearings[-1])).days
+            if 0 <= days <= 3650:
+                self.add("days_hearing_to_decision", str(days), None, None, "derived:decision-minus-last-hearing-day")
+            else:
+                self.flags.append("dates:decision-before-hearing-or-too-far")
+        # language of the text, from its labels
+        cover = _fold(self.text[self.zones.cover[0] : self.zones.cover[1]])
+        fr = len(re.findall(r"\b(?:dossier|reference|entre|demandeur|demanderesse|defendeur|appelant|intime|motifs|jugement|ordonnance|en presence de)\b", cover))
+        en = len(re.findall(r"\b(?:docket|citation|between|applicant|respondent|appellant|reasons|judgment|order|present)\b", cover))
+        if fr or en:
+            self.add("text_language", "fr" if fr > en else "en", None, None, "derived:cover-labels", fr_labels=str(fr), en_labels=str(en))
+        # file class from the first docket's letters (IMM = immigration file, T = other Federal Court file ...)
+        docket = self.first_fact("docket")
+        if docket and self.court != "SCC":
+            m = re.match(r"(?:\d{2}-)?([A-Z]{1,4})-", docket.value)
+            if m:
+                self.add("file_class", m.group(1), None, None, "derived:docket-letters", meaning=_FILE_CLASS.get(m.group(1), ""))
+
+    def _back_majority_count(self) -> int:
+        return sum(1 for f in self.all_facts("back_judge") if f.attrs.get("type") == "majority")
+
+    def first_fact(self, name: str) -> Fact | None:
+        for f in self.facts:
+            if f.name == name:
+                return f
+        return None
+
+
+def _role_of_line(folded: str) -> str | None:
+    """'respondents', '(defendant)', 'appellant (plaintiff)', 'applicant / respondent on cross-appeal' -> role."""
+    bare = re.sub(r"\([^()]*\)", " ", folded).strip(" .;,:")
+    bare = " ".join(bare.split())
+    if not bare:
+        inner = re.fullmatch(r"\(([a-z ]+)\)", folded.strip(" .;,:"))
+        bare = inner.group(1) if inner else ""
+    if bare in _ROLE_WORDS:
+        return _ROLE_WORDS[bare]
+    first = re.split(r"\s*/\s*|\s+and\s+|\s+et\s+", bare)[0].strip()
+    return _ROLE_WORDS.get(first)
+
+
+def display_name(name: str) -> str:
+    """'MCHAFFIE' -> 'McHaffie', 'DE MONTIGNY' -> 'de Montigny', "O'KEEFE" -> "O'Keefe"; mixed case is left alone."""
+    if not name.isupper():
+        return name
+    words = []
+    for word in name.split():
+        low = word.lower()
+        if low in {"de", "du", "la", "le", "van", "von", "des"} and len(name.split()) > 1:
+            words.append(low)
+            continue
+        parts = re.split(r"([-'’.])", low)
+        fixed = "".join(p.capitalize() if p not in "-'’." else p for p in parts)
+        fixed = re.sub(r"^Mc([a-z])", lambda m: "Mc" + m.group(1).upper(), fixed)
+
+        words.append(fixed)
+    return " ".join(words)
+
+
+def pattern_name(kind: str, fact_name: str) -> str:
+    return {"majority": "reasons-by", "concurred": "concurred-in-by", "concurring": "concurring-reasons-by", "dissenting": "dissenting-reasons-by"}[kind]
+
+
+def _unfold_offset(original: str, folded_offset: int) -> int:
+    """Offset in ``original`` matching an offset in ``_fold(original)`` (folding only drops accents and squeezes spaces)."""
+    count = 0
+    prev_space = True
+    for i, ch in enumerate(original):
+        if count >= folded_offset:
+            return i
+        ch = " " if ch in "  " else ch
+        if ch.isspace():
+            if not prev_space:
+                count += 1
+            prev_space = True
+            continue
+        prev_space = False
+        count += len("".join(c for c in unicodedata.normalize("NFKD", "'" if ch == "’" else ("-" if ch == "‑" else ch)) if not unicodedata.combining(c)))
+    return len(original)
+
+
+def _side_role(side_text: str) -> str:
+    folded = _fold(side_text).strip(" .,;:")
+    folded = re.sub(r"\(s\)|\(e\)s?|\(es\)", "", folded).strip()
+    folded = re.sub(r"\s*/.*$", "", folded)
+    first = folded.split(",")[0].strip()
+    for candidate in (first, first.rstrip("s"), " ".join(first.split()[:1]), " ".join(first.split()[:1]).rstrip("s")):
+        if candidate in _ROLE_WORDS:
+            return _ROLE_WORDS[candidate]
+    return ""
+
+
+def read_metadata(text: str, court: str, zones: Zones | None = None, parts: list[tuple[str, int, int, str | None]] | None = None) -> MetadataResult:
+    """Read the decision-level facts of one decision. ``zones`` should come from ``zones_from_chunks`` when the
+    chunker output is at hand; without it the cover page and back sheet are found by rule."""
+    if court not in COURTS | TRIBUNALS:
+        raise ValueError(f"metadata reader v2 covers FC, FCA, SCC, RPD and RAD only, not {court!r}")
+    text = text or ""
+    if zones is None:
+        cover_end = next((start for kind, start, _end, _title in parts or [] if kind in {"reasons", "order"}), None)
+        zones = find_zones(text, cover_end=cover_end)
+    reader = _Reader(text, court, zones)
+    if court in TRIBUNALS:
+        reader.tribunal()
+        return MetadataResult(METADATA_VERSION, court, reader.facts, reader.flags)
+    reader.header()
+    reader.cover()
+    reader.signature()
+    reader.back()
+    reader.certified_question()
+    if parts:
+        reader.opinions(parts)
+    reader.derived()
+    result = MetadataResult(METADATA_VERSION, court, reader.facts, reader.flags)
+    return result
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Checks
+# ---------------------------------------------------------------------------------------------------------------
+
+_ESSENTIAL = {
+    "FC": ("neutral_citation", "docket", "decision_date", "author", "party", "document_kind"),
+    "FCA": ("neutral_citation", "docket", "decision_date", "panel_judge", "author", "party"),
+    "SCC": ("decision_date", "panel_judge"),
+    "RPD": ("docket", "decision_date", "panel_member"),
+    "RAD": ("docket", "decision_date", "panel_member"),
+}
+
+
+def check_metadata(text: str, result: MetadataResult, *, citation: str | None = None, dataset_date: str | None = None) -> tuple[str, list[str]]:
+    """Automatic checks. Returns (status, flags): 'passed' or 'flagged'. A flagged decision is listed, not hidden."""
+    flags = list(result.flags)
+    for f in result.facts:
+        if f.start is None:
+            continue
+        if not (0 <= f.start < f.end <= len(text)):
+            flags.append(f"offsets:{f.name}")
+    for name in _ESSENTIAL[result.court]:
+        if not result.first(name):
+            if name == "author" and result.first("by_the_court"):
+                continue
+            flags.append(f"missing:{name}")
+    neutral = result.first("neutral_citation")
+    decision = result.value("decision_date")
+    if result.court in TRIBUNALS:
+        dockets = set(result.values("docket"))
+        if citation and dockets and citation.strip().upper() not in dockets:
+            flags.append("file-number:differs-from-dataset")
+        hearings = result.values("hearing_date")
+        if decision and hearings and min(hearings) > decision:
+            flags.append("dates:decision-before-hearing-or-too-far")
+    if neutral:
+        if neutral.attrs.get("court") != result.court:
+            flags.append("citation:court-differs")
+        if decision and neutral.attrs.get("year") != decision[:4]:
+            flags.append("citation:year-differs-from-decision-date")
+        if citation and _NEUTRAL_RE.search(citation.upper()):
+            n = _NEUTRAL_RE.search(citation.upper())
+            if (n.group(1), _NEUTRAL_COURT[n.group(2)], int(n.group(3))) != (neutral.value.split()[0], neutral.attrs.get("court"), int(neutral.value.split()[2])):
+                flags.append("citation:differs-from-dataset")
+    if decision:
+        if dataset_date and dataset_date != decision:
+            flags.append("decision-date:differs-from-dataset")
+        if decision > _dt.date.today().isoformat():
+            flags.append("decision-date:in-future")
+        header = result.value("header_date")
+        if header and header != decision:
+            flags.append("decision-date:differs-from-page-header")
+    header_dockets = {v.replace("‑", "-") for v in result.values("header_file_number")}
+    for value in result.values("header_case_number"):
+        header_dockets |= set(re.findall(r"\d{4,6}", value))
+    if header_dockets and result.first("docket") and not (header_dockets & set(result.values("docket"))):
+        flags.append("docket:differs-from-page-header")
+    signatures = {f.attrs.get("key") for f in result.all("signature") if len(f.attrs.get("key", "")) > 2}
+    authors = {f.attrs.get("key") for f in result.all("author")}
+    on_panel = {f.attrs.get("key") for f in result.all("panel_judge")}
+    if signatures and authors and not (signatures & authors) and not (result.court == "FCA" and signatures & on_panel):
+        flags.append("author:differs-from-signature")
+    back_dockets = set(result.values("back_docket"))
+    dockets = set(result.values("docket"))
+    if back_dockets and dockets and not (back_dockets & dockets):
+        flags.append("docket:cover-differs-from-back-sheet")
+    panel_keys = {f.attrs.get("key") for f in result.all("panel_judge")}
+    if panel_keys:
+        for f in result.all("author") + result.all("concurring_judge"):
+            if f.attrs.get("key") not in panel_keys and f.attrs.get("key") != "chiefjustice":
+                flags.append(f"judge:{f.name}-not-on-panel")
+                break
+    if result.court == "FCA" and len(panel_keys) not in {1, 3, 5} and result.first("panel_judge"):
+        flags.append("panel:unusual-size")
+    flags = sorted(set(flags))
+    return ("flagged" if flags else "passed"), flags

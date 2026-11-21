@@ -160,6 +160,8 @@ def check_result(text: str, result: ChunkResult) -> dict:
         )
         if words > limit or "\n" in h.text:
             flag("long_heading", f"heading {h.index}: {words} words")
+        if _looks_like_fragment(h.text):
+            flag("suspect_heading", f"heading {h.index}: {h.text[:60]!r}")
         if _MARKER_RE.search(h.text):
             flag("heading_contains_number", f"heading {h.index}: {h.text[:60]!r}")
 
@@ -232,3 +234,32 @@ def _fills_heading_gap(last: str, headings, start: int, end: int) -> bool:
         ):
             return True
     return False
+
+
+_SEE_RE = re.compile(
+    r"(?i)^\(\s*see\b"
+)  # "(see Re Mahjoub, 2016 FC 808, paras 65 & 78)"
+_EMPHASIS_RE = re.compile(
+    r"(?i)^\[(?:emphasis|nos italiques|je souligne|soulignement|underlining|my emphasis)"
+)
+
+
+def _looks_like_fragment(text: str) -> bool:
+    """A stored heading that reads like a piece of a sentence or citation, not a label and title: "352",
+    "114 at pages 116-117 (F.C.A.).]", "85)", "(Decision, p.2)", "[nos italiques]", "(see Re Mahjoub ...)"."""
+    s = text.strip()
+    if _item_keys(s):
+        title = re.sub(r"^\S+\s+", "", s, count=1)
+        return bool(_SEE_RE.match(title) or _EMPHASIS_RE.match(title))
+    unlabelled = re.sub(
+        r"(?<![\w(])[a-z0-9ivx]{1,4}\)", "", s
+    )  # "Step (4) -- ... a) Duty": "a)" is a label
+    return bool(
+        re.fullmatch(r"\d+", s)
+        or re.match(r"[a-z]", s)
+        or unlabelled.count(")") > unlabelled.count("(")
+        or unlabelled.count("]") > unlabelled.count("[")
+        or (s.startswith("(") and s.endswith(")"))
+        or _SEE_RE.match(s)
+        or _EMPHASIS_RE.match(s)
+    )

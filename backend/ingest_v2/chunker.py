@@ -515,6 +515,19 @@ class _Marker:
     midline: bool
     bare: bool
     bonus: float = 0.0  # small preference used only to break near-ties
+    gap_fill: bool = (
+        False  # glued or full-stop-less number used only to fill a one-number gap
+    )
+
+
+def _unbalanced_close(text: str) -> bool:
+    """A closing bracket with no opening one in ``text`` ("... at page 326.]"); labels such as "a)" are ignored."""
+    bare = re.sub(r"(?<![\w(])[a-z0-9ivxA-Z]{1,4}\)", "", text)
+    return (
+        bare.count("]") > bare.count("[")
+        or bare.count(")") > bare.count("(")
+        or bare.count("»") > bare.count("«")
+    )
 
 
 def _candidates(lines: list[_Line], *, bare: bool) -> list[_Marker]:
@@ -586,13 +599,21 @@ def _candidates(lines: list[_Line], *, bare: bool) -> list[_Marker]:
             num = int(m.group(1))
             prefix = ln.text[: m.start()].strip()
             tail = re.split(r"(?<=[.?!:])\s+", prefix)[-1] if prefix else ""
-            ends_sentence = prefix.endswith(
-                (".", "?", "!", ":", "”", '"', ")", "]", "»")
-            )
+            ends_sentence = prefix.endswith((".", "?", "!", ":", "”", '"'))
             if heading_shape(prefix) is not None or (
                 tail != prefix and heading_shape(tail) is not None
             ):
                 bonus = 0.2
+            elif num not in start_numbers and _unbalanced_close(prefix):
+                # "... (Toronto: Carswell, 2000) at page 326.] [41] I am guided": the end of a citation or
+                # quotation opened on an earlier line (its closing bracket has no opening one here). Gap-filling
+                # only, and never a heading.
+                glued_markers.append(
+                    _Marker(
+                        ln.index, ln.start + m.start() + lead, num, True, False, -0.1
+                    )
+                )
+                continue
             elif num not in start_numbers and ends_sentence:
                 bonus = 0.0
             elif _glued_title(prefix) and (
@@ -605,8 +626,10 @@ def _candidates(lines: list[_Line], *, bare: bool) -> list[_Marker]:
                 # The same number also starts a line later (often the points of the order): weakly allowed.
                 bonus = -0.3
             elif num not in start_numbers:
-                # "... in that regard [99] Chief Picard stated": the full stop is missing from the source. Used
-                # only to fill a one-number gap, like a glued number.
+                # "... in that regard [99] Chief Picard stated" (the full stop is missing from the source), "...
+                # (F.C.A.).] [41] I am guided", "(Dossier du demandeur, p. 85) [5] Le 13 mars" (a citation wrapped
+                # onto this line). Used only to fill a one-number gap, like a glued number, and the text before
+                # it stays in the previous paragraph.
                 glued_markers.append(
                     _Marker(
                         ln.index, ln.start + m.start() + lead, num, True, False, -0.2
@@ -626,9 +649,10 @@ def _candidates(lines: list[_Line], *, bare: bool) -> list[_Marker]:
     # A glued number only fills a one-number gap between two other candidates ("[2]" ... ".[3] The" ... "[4]");
     # anywhere else it is far more often a footnote reference ("... (Minister of National Defence).[1] The").
     others = {mk.num for mk in out}
-    out.extend(
-        mk for mk in glued_markers if mk.num - 1 in others and mk.num + 1 in others
-    )
+    for mk in glued_markers:
+        if mk.num - 1 in others and mk.num + 1 in others:
+            mk.gap_fill = True
+            out.append(mk)
     out.sort(key=lambda mk: mk.pos)
     return out
 
@@ -985,6 +1009,11 @@ class _Builder:
                 part.end = tail_start
                 self._tail(tail_start)
                 break
+            if nxt.gap_fill:
+                # The text before a gap-filling number is the end of the previous paragraph (often a wrapped
+                # citation such as "114 at pages 116-117 (F.C.A.).]"), never a heading.
+                self._add_paragraph(part, mk.num, mk.pos, nxt.pos, "numbered")
+                continue
             glued_body, glued_heads = (None, [])
             if nxt.midline:
                 line_start = mk.pos if nxt.line == mk.line else lines[nxt.line].start

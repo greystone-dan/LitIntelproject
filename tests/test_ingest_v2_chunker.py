@@ -633,3 +633,43 @@ def test_heading_after_a_list_is_split_off_only_when_it_does_not_continue_the_li
     assert "3. Analysis" in _headings(result)
     assert _para(result, text, 1).endswith("may seem just.")
     assert _para(result, text, 2).endswith("unreasonable decision.")
+
+
+def test_text_before_a_gap_filling_number_stays_in_the_paragraph():
+    # 2002 FCT 706 / 2002 FCT 708: "... (Toronto: Carswell, 2000) at page 326.] [2] I am guided": the wrapped
+    # end of a quotation was peeled off as a heading when [41] was found.
+    text = (
+        FC_HEADER
+        + "[1] Where there is ambiguity, the Court looks at both versions:\n"
+        + "[The shared meaning rule is set out in Sullivan, Driedger on the Construction of Statutes, 3rd ed.\n"
+        + "(Toronto: Carswell, 2000) at page 326.] [2] I am guided by the above cited authorities.\n"
+        + "[3] The application is dismissed.\n"
+        + FC_FOOTER
+    )
+    result, numbers = _numbers(text)
+    assert numbers == [1, 2, 3]
+    assert _para(result, text, 1).endswith("at page 326.]")
+    assert not any("326" in h for h in _headings(result))
+
+
+def test_check_flags_headings_that_read_like_fragments():
+    # Fragments seen as headings in the v2.4.0 review: 2002 FCT 708, 2003 FCT 14, 2023 FCA 194, 2017 FC 334.
+    from backend.ingest_v2.checks import _looks_like_fragment
+
+    for fragment in (
+        "114 at pages 116-117 (F.C.A.).]",
+        "[nos italiques]",
+        "352",
+        "(see Re Mahjoub, 2016 FC 808, paras 65 & 78)",
+        "(Decision, p.2)",
+    ):
+        assert _looks_like_fragment(fragment), fragment
+    for heading in (
+        "IV. Standard of Review",
+        "(2) Position of the Applicant",
+        "b) General Principles",
+        "OTTAWA (ONTARIO)",
+        "Step (4) -- The Duty to Report a) Duty to Report Regarding Bills",
+        "Analysis",
+    ):
+        assert not _looks_like_fragment(heading), heading

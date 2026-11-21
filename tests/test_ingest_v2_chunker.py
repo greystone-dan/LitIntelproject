@@ -2,6 +2,7 @@
 in which the old chunker went wrong; the decision it comes from is named in the test."""
 
 from backend.ingest_v2 import check_result, chunk_decision
+from backend.ingest_v2.chunker import heading_shape
 
 
 def _numbers(text, court="FC"):
@@ -794,18 +795,107 @@ def test_older_scc_footnotes_after_a_short_oral_judgment_are_not_numbered_paragr
     )
     result = chunk_decision(text, "SCC")
     assert [p.number for p in result.paragraphs] == [None]
-    assert text[result.paragraphs[0].start :].startswith("THE CHIEF JUSTICE—It will not")
+    assert text[result.paragraphs[0].start :].startswith(
+        "THE CHIEF JUSTICE—It will not"
+    )
 
 
 def test_a_bare_one_in_a_long_older_scc_decision_is_a_quoted_clause_not_the_numbering():
     # [1975] 2 SCR 124: "1. The Company undertakes ..." in a quoted contract made the whole decision paragraph 1.
-    body = "The agreement between the parties was long and detailed, and it set out many obligations of each.\n" * 100
+    body = (
+        "The agreement between the parties was long and detailed, and it set out many obligations of each.\n"
+        * 100
+    )
     text = (
         "Deuterium v. Burns\nDecision Content\nSupreme Court of Canada\n"
         "The judgment of the Court was delivered by\n"
         "RITCHIE J.—The relevant clause of the agreement reads as follows:\n"
-        "1. The Company undertakes to construct and complete the plant.\n" + body + "Appeal dismissed with costs.\n"
+        "1. The Company undertakes to construct and complete the plant.\n"
+        + body
+        + "Appeal dismissed with costs.\n"
     )
     result = chunk_decision(text, "SCC")
     assert all(p.number is None for p in result.paragraphs)
     assert len(result.paragraphs) > 50
+
+
+def _heads_of(text, court):
+    result = chunk_decision(text, court)
+    return result, [text[h.start : h.end] for h in result.headings]
+
+
+def test_numbered_heading_shapes_from_irb_and_fc_reasons_are_headings():
+    # MC0-10090, 2009 FC 563, TA9-20488, MB8-08941, 2018 FC 176, [1988] 1 SCR 564: these stayed at the end of the
+    # paragraph above.
+    titles = [
+        "1- Regarding the criteria in Zeng",
+        "1st prong of IFA test",
+        "97(1)(a) - Danger of Torture",
+        "1F(b) Exclusion of the Principal Appellant",
+        "IV. the Issues",
+        "2‑‑Sources",
+    ]
+    body = "".join(
+        f"[{i}] The panel considered the evidence before it with care in this part.\n{t}\n"
+        for i, t in enumerate(titles, 1)
+    )
+    text = (
+        "REASONS FOR DECISION\n"
+        + body
+        + f"[{len(titles) + 1}] The appeal is dismissed.\n"
+    )
+    result, heads = _heads_of(text, "RAD")
+    assert heads == titles
+    assert all(
+        not text[p.start : p.end].endswith(tuple(titles)) for p in result.paragraphs
+    )
+    # Amounts, dates and long numbered sentences are still not headings.
+    assert heading_shape("74-Barry Ibrahima") is None
+    assert heading_shape("1980 to 1984") is None
+
+
+def test_a_heading_after_a_list_under_a_colon_is_split_off():
+    # TB1-13142: "CONCLUSION" after the quoted list under "Furthermore:"; 2001 FCT 736: "3. Analysis" after the
+    # items "1. whether ..." and "2. whether ...".
+    text = (
+        "REASONS\n"
+        + "".join(
+            f"[{i}] The claimant gave evidence about the events in question here.\n"
+            for i in range(1, 6)
+        )
+        + "[6] As stated in the Longia decision:\nFurthermore:\n"
+        "Once the CRDD has decided a claim, it lacks jurisdiction to reopen for new facts.2\nCONCLUSION\n"
+        "[7] Having considered all of the evidence, the claim is rejected.\n"
+        "[8] The test is twofold, in my view:\n"
+        "1. whether the decision maker has applied the right test that is, whether the application raises an issue;\n"
+        "2. whether the decision maker has erred in law or in appreciation of the facts in determining the issue.\n"
+        "3. Analysis\n[9] In my view, the right test was applied.\n"
+    )
+    result, heads = _heads_of(text, "RPD")
+    assert heads == ["CONCLUSION", "3. Analysis"]
+    sixth = next(p for p in result.paragraphs if p.number == 6)
+    assert text[sixth.start : sixth.end].endswith("new facts.2")
+
+
+def test_scc_judgments_below_lines_and_quoted_ellipsis_titles_are_headings():
+    # [1996] 3 SCR 139 and 2012 SCC 55.
+    text = (
+        "Decision Content\n[1] The appellants were charged with fishing out of season in the region.\n"
+        "II. Judgments Below\nSuperior Court, [1989] R.J.Q. 1893, [1991] 1 C.N.L.R. 107\n"
+        "[2] The Superior Court dismissed the appeal from the acquittal entered at trial.\n"
+        "Court of Appeal (Vallerand and Deschamps JJ.A.), [1993] R.J.Q. 1350\n"
+        "[3] The Court of Appeal allowed the appeal in part, for the reasons given.\n"
+        "B. The Meaning of “Irregularities . . . That Affected the Result”\n[4] The words must be read in context.\n"
+    )
+    _, heads = _heads_of(text, "SCC")
+    assert heads[-4:] == [
+        "II. Judgments Below",
+        "Superior Court, [1989] R.J.Q. 1893, [1991] 1 C.N.L.R. 107",
+        "Court of Appeal (Vallerand and Deschamps JJ.A.), [1993] R.J.Q. 1350",
+        "B. The Meaning of “Irregularities . . . That Affected the Result”",
+    ]
+    # A quoted list item that opens with a quotation mark is not a heading.
+    assert (
+        heading_shape('7. "Long range plans . . . must adhere to the principle . . ."')
+        is None
+    )

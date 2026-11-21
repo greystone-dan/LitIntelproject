@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 200
+Active scripts documented: 201
 
 ## Catalog
 
@@ -134,6 +134,7 @@ Active scripts documented: 200
 | `ingest_hf_fc_activity.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_hf_fc_activity.py --help` |
 | `ingest_synthetic_cases.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_synthetic_cases.py --help` |
 | `ingest_v2_compare_stored.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_compare_stored.py --help` |
+| `ingest_v2_measures.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help` |
 | `ingest_v2_offline_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help` |
 | `inspect_context_variants.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\inspect_context_variants.py --help` |
 | `inspect_discussion_units.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\inspect_discussion_units.py --help` |
@@ -1945,6 +1946,20 @@ Active scripts documented: 200
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_compare_stored.py --help
+```
+
+## `scripts/ingest_v2_measures.py`
+
+**Purpose:** Independent measures for chunker v2 and for the stored paragraph rows. Reads files only: no database, no network. Usage: python scripts/ingest_v2_measures.py v2 CASES.csv --out measures.csv python scripts/ingest_v2_measures.py stored CASES.csv --chunks CHUNKS.csv --out measures.csv The same per-decision measures as the chunking baseline of 2026-11-21 (chunking-v2/baseline), so the new chunker is not graded only by its own checks: stuck_heading_real a heading-shaped line (today's chunker's own rule, scripts/chunk_cases.py) at the end of a paragraph that is not the last one, and is not a signature, date, place or list item stuck_end_lines signature, date, place or name lines left at the end of the last paragraph parts_tile_text v2 only: 1 if the parts cover the text in order with no overlap and only white space between The signature and date patterns are copied here, not imported from backend.ingest_v2.
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help
 ```
 
 ## `scripts/ingest_v2_offline_run.py`

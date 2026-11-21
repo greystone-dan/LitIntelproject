@@ -298,3 +298,19 @@ def test_compare_with_stored_rows_sorts_each_paragraph():
     new = {1: "[1] One.", 2: "[2] Two.", 3: "[3] Three. And more.", 4: "[4] Four."}
     counts = module.compare(stored, new)
     assert counts == {"new_shorter": 1, "same": 1, "new_longer": 1, "only_new": 1}
+
+
+def test_independent_measures_parts_tiling():
+    import importlib.util
+    from pathlib import Path
+    from types import SimpleNamespace as P
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / "ingest_v2_measures.py"
+    spec = importlib.util.spec_from_file_location("ingest_v2_measures", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    text = "abc\n\ndef"
+    assert module.parts_tile_text(text, [P(start=0, end=3), P(start=5, end=8)]) == 1
+    assert module.parts_tile_text(text, [P(start=0, end=3), P(start=6, end=8)]) == 0
+    assert module.parts_tile_text(text, [P(start=0, end=6), P(start=5, end=8)]) == 0
+    assert module.end_line_kind("Johanne Gauthier J.A.”") == "end"

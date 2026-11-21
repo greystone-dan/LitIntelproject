@@ -131,7 +131,7 @@ def http_get(
     retries: int = 3,
     delay: float = 1.0,
     request_budget: RequestBudget | None = None,
-) -> str:
+) -> str:  # retries=1 means exactly one attempt per request (the rolling task backs off by itself)
     last_err: Exception | None = None
     for attempt in range(1, retries + 1):
         try:
@@ -450,13 +450,14 @@ def process_imm(
     client: httpx.Client,
     imm: str,
     request_budget: RequestBudget | None = None,
+    retries: int = 3,
 ) -> dict[str, Any]:
     imm = imm.strip().upper()
 
     # Metadata
     meta_text = ""
     try:
-        meta_text = http_get(client, FC_META_URL.format(imm=imm), request_budget=request_budget)
+        meta_text = http_get(client, FC_META_URL.format(imm=imm), retries=retries, request_budget=request_budget)
     except Exception as exc:
         log_print(f"  [warn] meta fetch failed for {imm}: {exc}")
 
@@ -465,7 +466,7 @@ def process_imm(
     # Record of events
     re_text = ""
     try:
-        re_text = http_get(client, FC_RE_URL.format(imm=imm), request_budget=request_budget)
+        re_text = http_get(client, FC_RE_URL.format(imm=imm), retries=retries, request_budget=request_budget)
     except Exception as exc:
         log_print(f"  [warn] RE fetch failed for {imm}: {exc}")
 

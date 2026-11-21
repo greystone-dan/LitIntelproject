@@ -22,9 +22,8 @@ Politeness and safety: at least 2 s between files plus jitter; lowest process pr
 window (default 23:00 to 06:00 Eastern; the window end is a hard stop) and under --max-minutes. Back-off when the
 Court slows or throttles: HTTP 429/5xx, a timeout, or replies much slower than normal -> pause 5 min and double the gap
 between files (2 s up to 30 s); a second signal within the hour -> pause 15 min; a third in one night -> pause 30 min and
-stay at the slowest rate. A Retry-After from the Court is always honoured as the minimum pause. Throttles count
-toward "10 failures in a row", and 3 throttles in a row at the slowest rate stop the night (Daniel chose back-off over
-stop-at-once on 2026-11-21). HTTP 403 or a login/challenge page stops the night at once and is never worked around.
+stay at the slowest rate. A Retry-After from the Court is always honoured as the minimum pause. Any throttle after
+that third back-off ends the night. Each throttled attempt counts toward "10 failures in a row". Daniel chose back-off over stop-at-once on 2026-11-21. HTTP 403 or a login/challenge page stops the night at once and is never worked around.
 Also stops after 10 failures in a row, 10 missing files in a row among files that had entries, or when a stop file appears.
 
 Subcommands:
@@ -96,7 +95,7 @@ WHERE nc.imm ~ '^IMM-[0-9]+-[0-9]{{2}}$'
 """
 CHECK_COLUMNS = """\
        (SELECT max(ch.checked_at) FROM fc_activity_checks ch
-          WHERE ch.imm_number = nc.imm AND ch.outcome IN ('new', 'ok', 'unchanged')) AS last_check,
+          WHERE ch.imm_number = nc.imm AND ch.outcome IN ('new', 'ok', 'unchanged', 'missing')) AS last_check,
        (SELECT count(*) FROM fc_activity_checks ch
           WHERE ch.imm_number = nc.imm AND ch.outcome IN ('new', 'ok', 'unchanged')) AS n_checks,
        (SELECT count(*) FROM fc_activity_checks ch
@@ -566,7 +565,7 @@ class Night:
         default_factory=lambda: {"pulled": 0, "new_files": 0, "new_entries": 0, "missing": 0, "errors": 0, "throttled": 0}
     )
     consecutive_failures: int = 0
-    throttles_at_ceiling: int = 0
+    on_failure: Callable[[str], None] | None = None
     consecutive_empty_refresh: int = 0
     fetched_any: bool = False
     health_gate: Any = None
@@ -597,10 +596,8 @@ class Night:
                 self.consecutive_failures += 1  # a throttle counts toward "10 failures in a row"
                 if self.consecutive_failures >= 10:
                     raise StopNight("10 failures in a row")
-                if self.backoff.delay_ms >= self.backoff.ceiling_ms:
-                    self.throttles_at_ceiling += 1
-                    if self.throttles_at_ceiling >= 3:
-                        raise StopNight("the Court kept throttling at the slowest rate (3 in a row at 30 s); stopped for the night")
+                if self.backoff.capped:
+                    raise StopNight("the Court throttled again after the third back-off (already at the slowest rate); stopped for the night")
                 pause = self.backoff.on_signal(self.probe.retry_after)
                 self.log(f"[back-off] {imm}: throttle signal (HTTP {self.probe.statuses or 'no reply'}); paused {pause:.0f}s, gap now {self.backoff.delay_ms} ms")
                 continue
@@ -608,11 +605,11 @@ class Night:
                 self.stats["errors"] += 1
                 self.consecutive_failures += 1
                 self.log(f"[error] {imm}: {result.get('error')}")
+                self._failed(imm)
                 if self.consecutive_failures >= 10:
                     raise StopNight("10 failures in a row")
                 return None
             self.consecutive_failures = 0
-            self.throttles_at_ceiling = 0
             self.backoff.on_clean()
             if self.latency.observe(seconds):
                 self.stats["throttled"] += 1
@@ -620,7 +617,13 @@ class Night:
                 self.log(f"[back-off] replies much slower than normal; paused {pause:.0f}s, gap now {self.backoff.delay_ms} ms")
             return result
         self.stats["errors"] += 1  # three throttled attempts on one file: give up on it for tonight
+        self._failed(imm)
         return None
+
+    def _failed(self, imm: str) -> None:
+        """Record an 'error' check, so a file that keeps failing is left alone after 3 errors in a week."""
+        if self.on_failure is not None:
+            self.on_failure(imm)
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -691,6 +694,12 @@ def cmd_run(args: argparse.Namespace) -> int:
 
             gate = HealthGate(url=args.site_health_url, log=log)
         night = Night(args, run_id, run_dir, deadline, client, probe, Backoff(delay_ms=args.delay_ms, floor_ms=args.delay_ms), log=log, health_gate=gate)
+        if not args.dry_run:
+            def record_failure(imm: str) -> None:
+                with SessionLocal() as db:
+                    record_check(db, imm, "error", None, None, run_id)
+
+            night.on_failure = record_failure
         ledger = None if args.dry_run else (run_dir / f"ledger_{run_id}.jsonl").open("a", encoding="utf-8", buffering=1)
         stopped_by = "finished"
         run_row_id = None

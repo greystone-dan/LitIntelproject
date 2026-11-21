@@ -318,18 +318,48 @@ def test_probe_reads_retry_after(monkeypatch, tmp_path):
     assert signal == "throttle" and probe.retry_after == 600
 
 
-def test_night_stops_after_three_throttles_at_the_ceiling(monkeypatch, tmp_path):
-    night, _ = make_night(lambda r: httpx.Response(429), monkeypatch, tmp_path)
+def test_night_stops_on_a_throttle_after_the_third_back_off(monkeypatch, tmp_path):
+    night, clock = make_night(lambda r: httpx.Response(429), monkeypatch, tmp_path)
     with pytest.raises(roll.StopNight, match="slowest rate"):
         for _ in range(5):
             night.fetch("IMM-1-26")
-    assert night.backoff.delay_ms == night.backoff.ceiling_ms
+    assert clock.slept == [300, 900, 1800]  # three back-offs, then the fourth throttle ends the night
+    assert night.backoff.capped
+
+
+def test_night_waits_the_courts_retry_after(monkeypatch, tmp_path):
+    answers = iter([429, 429])
+
+    def handler(request):
+        code = next(answers, 200)
+        return httpx.Response(429, headers={"Retry-After": "1200"}) if code == 429 else ok_handler(request)
+
+    night, clock = make_night(handler, monkeypatch, tmp_path)
+    assert night.fetch("IMM-1-26") is not None
+    assert clock.slept == [1200]
+
+
+def test_failures_are_recorded(monkeypatch, tmp_path):
+    night, _ = make_night(lambda r: httpx.Response(404), monkeypatch, tmp_path)
+    failed: list[str] = []
+    night.on_failure = failed.append
+    assert night.fetch("IMM-7-26") is None
+    assert failed == ["IMM-7-26"]
+
+
+def test_missing_counts_as_a_pull_so_it_is_not_repicked_every_night():
+    # A refreshed file that comes back missing gets a 'missing' check; that check counts as its last pull.
+    assert "'missing'" in roll.CHECK_COLUMNS.split("AS last_check")[0]
+    row = {"imm": "IMM-3-26", "last_dt": TODAY - timedelta(days=40), "scraped_timestamp": NOW - timedelta(days=60),
+           "last_check": NOW - timedelta(days=1), "n_checks": 0}
+    assert roll.due_queue([row], TODAY, NOW) == []
 
 
 def test_throttles_count_toward_ten_failures(monkeypatch, tmp_path):
-    answers = iter([429] * 9 + [404])
-    night, _ = make_night(lambda r: httpx.Response(next(answers, 404)), monkeypatch, tmp_path)
-    night.backoff.ceiling_ms = 10**9  # keep the ceiling rule out of the way
+    answers = iter([429] * 6 + [404] * 40)  # two requests per attempt: 3 throttled attempts, then plain errors
+    night, _ = make_night(lambda r: httpx.Response(next(answers)), monkeypatch, tmp_path)
+    assert night.fetch("IMM-1-26") is None  # 3 throttled attempts = 3 toward the count
+    assert night.consecutive_failures == 3
     with pytest.raises(roll.StopNight, match="10 failures"):
-        for _ in range(10):
+        for _ in range(7):
             night.fetch("IMM-1-26")

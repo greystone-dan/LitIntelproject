@@ -10,11 +10,11 @@ from __future__ import annotations
 import re
 
 from backend.ingest_v2.chunker import (
-    _LABEL_RE,
     ChunkResult,
-    _label_values,
+    _item_keys,
     _labelled_title,
-    _roman_value,
+    _next_item,
+    _successor,
     heading_shape,
     opens_reasons,
 )
@@ -160,6 +160,8 @@ def check_result(text: str, result: ChunkResult) -> dict:
         )
         if words > limit or "\n" in h.text:
             flag("long_heading", f"heading {h.index}: {words} words")
+        if _looks_like_fragment(h.text):
+            flag("suspect_heading", f"heading {h.index}: {h.text[:60]!r}")
         if _MARKER_RE.search(h.text):
             flag("heading_contains_number", f"heading {h.index}: {h.text[:60]!r}")
 
@@ -206,53 +208,6 @@ def check_result(text: str, result: ChunkResult) -> dict:
     }
 
 
-def _item_keys(text: str) -> dict[str, tuple[int, ...]]:
-    """The list styles a line's label may belong to, with its value: "10.4." is digit (10, 4), "D." upper (4),
-    "IV." roman (4), "(c)" plower (3). A single "I", "V" or "X" may be roman or a letter."""
-    match = _LABEL_RE.match(text or "")
-    if not match:
-        return {}
-    if match.group("roman") or match.group("upper"):
-        return {style: (value,) for style, value in _label_values(text).items()}
-    if match.group("digit"):
-        return {"digit": tuple(int(n) for n in match.group("digit").split("."))}
-    for key, kind in (
-        ("lower", "letter"),
-        ("lroman", "roman"),
-        ("plower", "letter"),
-        ("proman", "roman"),
-        ("pdigit", "digit"),
-        ("pupper", "letter"),
-    ):
-        label = match.group(key)
-        if label:
-            if kind == "letter":
-                value = ord(label.lower()) - 96
-            elif kind == "roman":
-                value = _roman_value(label.upper()) or 0
-            else:
-                value = int(label)
-            keys = {key: (value,)}
-            if key in ("lower", "plower") and label in "ivx":
-                roman = "lroman" if key == "lower" else "proman"
-                keys[roman] = (_roman_value(label.upper()) or 0,)
-            return keys
-    return {}
-
-
-def _successor(a: tuple[int, ...], b: tuple[int, ...]) -> bool:
-    """b is the item right after a at the same depth: (2,) -> (3,), (10, 3) -> (10, 4)."""
-    return len(a) == len(b) and a[:-1] == b[:-1] and a[-1] > 0 and b[-1] == a[-1] + 1
-
-
-def _next_item(body_line: str, last: str) -> bool:
-    """True when ``last`` is the next item of the list ``body_line`` belongs to ("B." after "A. ...", "4." after
-    "3."). "IV. Standard of Review" after "D. Did the RAD err ...?" and "10.4. Item (a)" after "10. The
-    adjustments ..." are not: those are headings after the list."""
-    body, head = _item_keys(body_line), _item_keys(last)
-    return any(_successor(body[s], head[s]) for s in body.keys() & head.keys())
-
-
 def _fills_heading_gap(last: str, headings, start: int, end: int) -> bool:
     """True when ``last`` is the missing step of the decision's own heading sequence: the nearest heading of its
     style before the paragraph is one less and the nearest one after it is one more ("III. Issues" ...
@@ -279,3 +234,32 @@ def _fills_heading_gap(last: str, headings, start: int, end: int) -> bool:
         ):
             return True
     return False
+
+
+_SEE_RE = re.compile(
+    r"(?i)^\(\s*see\b"
+)  # "(see Re Mahjoub, 2016 FC 808, paras 65 & 78)"
+_EMPHASIS_RE = re.compile(
+    r"(?i)^\[(?:emphasis|nos italiques|je souligne|soulignement|underlining|my emphasis)"
+)
+
+
+def _looks_like_fragment(text: str) -> bool:
+    """A stored heading that reads like a piece of a sentence or citation, not a label and title: "352",
+    "114 at pages 116-117 (F.C.A.).]", "85)", "(Decision, p.2)", "[nos italiques]", "(see Re Mahjoub ...)"."""
+    s = text.strip()
+    if _item_keys(s):
+        title = re.sub(r"^\S+\s+", "", s, count=1)
+        return bool(_SEE_RE.match(title) or _EMPHASIS_RE.match(title))
+    unlabelled = re.sub(
+        r"(?<![\w(])[a-z0-9ivx]{1,4}\)", "", s
+    )  # "Step (4) -- ... a) Duty": "a)" is a label
+    return bool(
+        re.fullmatch(r"\d+", s)
+        or re.match(r"[a-z]", s)
+        or unlabelled.count(")") > unlabelled.count("(")
+        or unlabelled.count("]") > unlabelled.count("[")
+        or (s.startswith("(") and s.endswith(")"))
+        or _SEE_RE.match(s)
+        or _EMPHASIS_RE.match(s)
+    )

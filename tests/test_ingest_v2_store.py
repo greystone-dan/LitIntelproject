@@ -184,3 +184,20 @@ def test_round_trip_write_redo_and_undo(pg_conn):
     store.undo_run(conn, run1)
     conn.commit()
     assert all(v == 0 for v in store.run_row_counts(conn, run1).values())
+
+
+def test_site_login_is_read_from_the_site_folder_and_never_described_with_its_password(
+    tmp_path,
+):
+    backend = tmp_path / "backend"
+    backend.mkdir()
+    (backend / "__init__.py").write_text("")
+    (backend / "database.py").write_text(
+        'DATABASE_URL = "postgresql://site_user:s3cret@localhost:5432/caselibrary"\n'
+    )
+    url = store.resolve_url(None, str(tmp_path))
+    assert url.endswith("@localhost:5432/caselibrary") and "s3cret" in url
+    assert store.describe_url(url) == "site_user@localhost:5432/caselibrary"
+    assert (
+        store.resolve_url("postgresql://a@b/c", str(tmp_path)) == "postgresql://a@b/c"
+    )

@@ -503,3 +503,61 @@ def undo_run(conn: Connection, run_id: int) -> dict:
         {"r": run_id},
     )
     return plan
+
+
+_SITE_URL_CODE = (
+    "from sqlalchemy.engine import make_url\n"
+    "from backend.database import DATABASE_URL\n"
+    "print(make_url(str(DATABASE_URL)).render_as_string(hide_password=False) "
+    "if not hasattr(DATABASE_URL, 'render_as_string') else DATABASE_URL.render_as_string(hide_password=False))"
+)
+
+
+def site_database_url(site_dir: str) -> str:
+    """The site's own database URL, read the way the site reads it (its settings file), without printing it.
+
+    Runs a short Python process inside ``site_dir`` so the site's own backend/database.py builds the URL. The URL
+    (which holds the password) is returned to the caller only; callers print describe_url() instead.
+    """
+    import subprocess
+    import sys as _sys
+
+    done = subprocess.run(
+        [_sys.executable, "-c", _SITE_URL_CODE],
+        cwd=site_dir,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if done.returncode != 0:
+        raise RuntimeError(
+            f"could not read the site's database settings in {site_dir} (exit {done.returncode})"
+        )
+    url = done.stdout.strip().splitlines()[-1] if done.stdout.strip() else ""
+    if not url:
+        raise RuntimeError(f"the site's database settings in {site_dir} gave no URL")
+    return url
+
+
+def describe_url(url: str) -> str:
+    """user@host:port/database, never the password."""
+    from sqlalchemy.engine import make_url
+
+    parsed = make_url(url)
+    return f"{parsed.username}@{parsed.host}:{parsed.port or 5432}/{parsed.database}"
+
+
+def resolve_url(database_url: str | None, site_dir: str | None) -> str:
+    """--database-url, else --site-dir (the site's own login), else DATABASE_URL."""
+    import os
+
+    if database_url:
+        return database_url
+    if site_dir:
+        return site_database_url(site_dir)
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        raise SystemExit(
+            "no database URL: pass --site-dir, --database-url or set DATABASE_URL"
+        )
+    return url

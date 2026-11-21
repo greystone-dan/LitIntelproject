@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 203
+Active scripts documented: 204
 
 ## Catalog
 
@@ -134,6 +134,7 @@ Active scripts documented: 203
 | `ingest_hf_fc_activity.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_hf_fc_activity.py --help` |
 | `ingest_synthetic_cases.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_synthetic_cases.py --help` |
 | `ingest_v2_compare_stored.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_compare_stored.py --help` |
+| `ingest_v2_create_schema.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_create_schema.py --help` |
 | `ingest_v2_measures.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help` |
 | `ingest_v2_offline_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help` |
 | `ingest_v2_undo_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help` |
@@ -1950,6 +1951,20 @@ Active scripts documented: 203
 .\venv\Scripts\python.exe scripts\ingest_v2_compare_stored.py --help
 ```
 
+## `scripts/ingest_v2_create_schema.py`
+
+**Purpose:** Create the ingest_v2 database section from backend/ingest_v2/schema.sql (plan: chunking-v2, step 4). DRY RUN BY DEFAULT, read only: prints the login it would use (never the password), whether that login may create a schema in this database, whether ingest_v2 already exists, and the SHA-256 of schema.sql. --apply runs schema.sql in ONE transaction (all of it or nothing) and lists the tables created. It needs Daniel's typed yes, and --expect-sha256 equal to the schema file hash named in that post. It creates new objects only and touches no other schema. Undo (also needs his yes, while the section is empty or after undoing its runs): DROP SCHEMA ingest_v2 CASCADE; Usage: python scripts/ingest_v2_create_schema.py --site-dir C:\ilit\app [--apply --expect-sha256 HASH]
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_create_schema.py --help
+```
+
 ## `scripts/ingest_v2_measures.py`
 
 **Purpose:** Independent measures for chunker v2 and for the stored paragraph rows. Reads files only: no database, no network. Usage: python scripts/ingest_v2_measures.py v2 CASES.csv --out measures.csv python scripts/ingest_v2_measures.py stored CASES.csv --chunks CHUNKS.csv --out measures.csv The same per-decision measures as the chunking baseline of 2026-11-21 (chunking-v2/baseline), so the new chunker is not graded only by its own checks: stuck_heading_real a heading-shaped line (today's chunker's own rule, scripts/chunk_cases.py) at the end of a paragraph that is not the last one, and is not a signature, date, place or list item stuck_end_lines signature, date, place or name lines left at the end of the last paragraph parts_tile_text v2 only: 1 if the parts cover the text in order with no overlap and only white space between The signature and date patterns are copied here, not imported from backend.ingest_v2.
@@ -1994,7 +2009,7 @@ Active scripts documented: 203
 
 ## `scripts/ingest_v2_write.py`
 
-**Purpose:** Write chunker v2 output into the ingest_v2 database section (plan: chunking-v2, steps 5 and 6). DRY RUN BY DEFAULT: it reads the decisions (SELECT on public.cases), chunks and checks them, compares them with what ingest_v2 already holds (if the section exists), and prints the rows it WOULD write per table and court. Nothing is written. A dry run works with the read-only login. --apply writes, insert-only, into ingest_v2 only (never public.*). It needs the section to exist (backend/ingest_v2/schema.sql) and Daniel's typed yes to a post naming this command, the commit and the predicted counts from the dry run. With --expect-versions N it stops before writing anything unless the count of new versions equals N (the number in that post). After writing it counts the run's rows in the database and reports any difference from the prediction. Undo: scripts/ingest_v2_undo_run.py --run-id R. Usage: python scripts/ingest_v2_write.py --ids pilot_ids.csv --mode pilot --code-commit SHA [--apply --expect-versions N] python scripts/ingest_v2_write.py --all --mode full --code-commit SHA [--apply --expect-versions N] The database URL comes from DATABASE_URL (or --database-url). The job holds one connection, runs at low priority, gives each statement a time limit and, with --health-url, pauses while the site answers slowly.
+**Purpose:** Write chunker v2 output into the ingest_v2 database section (plan: chunking-v2, steps 5 and 6). DRY RUN BY DEFAULT: it reads the decisions (SELECT on public.cases), chunks and checks them, compares them with what ingest_v2 already holds (if the section exists), and prints the rows it WOULD write per table and court. Nothing is written. A dry run works with the read-only login. --apply writes, insert-only, into ingest_v2 only (never public.*). It needs the section to exist (backend/ingest_v2/schema.sql) and Daniel's typed yes to a post naming this command, the commit and the predicted counts from the dry run. With --expect-versions N it stops before writing anything unless the count of new versions equals N (the number in that post). After writing it counts the run's rows in the database and reports any difference from the prediction. Undo: scripts/ingest_v2_undo_run.py --run-id R. Usage: python scripts/ingest_v2_write.py --ids pilot_ids.csv --mode pilot --code-commit SHA [--apply --expect-versions N] python scripts/ingest_v2_write.py --all --mode full --code-commit SHA [--apply --expect-versions N] The database login comes from --site-dir (the site's own settings, never printed), --database-url or DATABASE_URL. The job holds one connection, runs at low priority, gives each statement a time limit and, with --health-url, pauses while the site answers slowly.
 
 **Operational class:** Source acquisition or canonical import
 

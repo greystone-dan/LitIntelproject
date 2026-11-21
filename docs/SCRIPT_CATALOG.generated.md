@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 201
+Active scripts documented: 203
 
 ## Catalog
 
@@ -136,6 +136,8 @@ Active scripts documented: 201
 | `ingest_v2_compare_stored.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_compare_stored.py --help` |
 | `ingest_v2_measures.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help` |
 | `ingest_v2_offline_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help` |
+| `ingest_v2_undo_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help` |
+| `ingest_v2_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_write.py --help` |
 | `inspect_context_variants.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\inspect_context_variants.py --help` |
 | `inspect_discussion_units.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\inspect_discussion_units.py --help` |
 | `judge_alias_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\judge_alias_report.py --help` |
@@ -1974,6 +1976,34 @@ Active scripts documented: 201
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help
+```
+
+## `scripts/ingest_v2_undo_run.py`
+
+**Purpose:** Undo one ingest_v2 run (plan: chunking-v2, section 2.6). Touches the ingest_v2 section only. DRY RUN BY DEFAULT: prints what the undo would do (rows per table, pointers moved back, pointers removed), read only. --apply needs --expect-versions N equal to the dry run's case_versions count, then in ONE transaction moves each decision's current pointer back to its previous version (or removes it if the run wrote its first version), deletes the run's versions with their parts, headings and paragraphs, and marks the run "undone" (the run row is kept as the record). Only the latest run that is not already undone can be undone. An undo is a deletion: it needs Daniel's typed yes to a post with the dry-run output. Usage: python scripts/ingest_v2_undo_run.py --run-id R [--apply --expect-versions N]
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help
+```
+
+## `scripts/ingest_v2_write.py`
+
+**Purpose:** Write chunker v2 output into the ingest_v2 database section (plan: chunking-v2, steps 5 and 6). DRY RUN BY DEFAULT: it reads the decisions (SELECT on public.cases), chunks and checks them, compares them with what ingest_v2 already holds (if the section exists), and prints the rows it WOULD write per table and court. Nothing is written. A dry run works with the read-only login. --apply writes, insert-only, into ingest_v2 only (never public.*). It needs the section to exist (backend/ingest_v2/schema.sql) and Daniel's typed yes to a post naming this command, the commit and the predicted counts from the dry run. With --expect-versions N it stops before writing anything unless the count of new versions equals N (the number in that post). After writing it counts the run's rows in the database and reports any difference from the prediction. Undo: scripts/ingest_v2_undo_run.py --run-id R. Usage: python scripts/ingest_v2_write.py --ids pilot_ids.csv --mode pilot --code-commit SHA [--apply --expect-versions N] python scripts/ingest_v2_write.py --all --mode full --code-commit SHA [--apply --expect-versions N] The database URL comes from DATABASE_URL (or --database-url). The job holds one connection, runs at low priority, gives each statement a time limit and, with --health-url, pauses while the site answers slowly.
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_write.py --help
 ```
 
 ## `scripts/inspect_context_variants.py`

@@ -270,9 +270,19 @@ def test_widen_courts_script_dry_run_apply_and_undo(pg_conn):
 
     code, out = run()
     assert code == 0 and "dry run: nothing changed" in out
+
+    # While the check is narrow, the writer's guard refuses RPD and RAD before any run is created.
+    assert sorted(set(["FC", "RPD", "RAD"]) - store.allowed_courts(conn)) == [
+        "RAD",
+        "RPD",
+    ]
+    conn.rollback()
+
     code, out = run("--apply")
     assert code == 0 and "'RPD'" in out.splitlines()[-1]
     code, out = run("--apply")
     assert code == 2 and "STOP" in out  # already widened
+    assert store.allowed_courts(conn) >= {"RPD", "RAD"}
+    conn.rollback()
     code, out = run("--undo")
     assert code == 0 and "'RPD'" not in out.splitlines()[-1]

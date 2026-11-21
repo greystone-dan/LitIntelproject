@@ -33,22 +33,13 @@ NARROW = ("FC", "FCA", "SCC")
 WIDE = ("FC", "FCA", "SCC", "RPD", "RAD")
 CONSTRAINT = "case_versions_court_check"
 
-CURRENT_CHECKS = text(
-    "SELECT c.conname, pg_get_constraintdef(c.oid) FROM pg_constraint c "
-    "JOIN pg_class t ON t.oid = c.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace "
-    "WHERE n.nspname = 'ingest_v2' AND t.relname = 'case_versions' AND c.contype = 'c' "
-    "AND pg_get_constraintdef(c.oid) LIKE '%court%' ORDER BY 1"
-)
+CURRENT_CHECKS = store.COURT_CHECKS
 PER_COURT = text(
     "SELECT court, count(*) FROM ingest_v2.case_versions GROUP BY court ORDER BY court"
 )
 
 
-def courts_in(definition: str) -> tuple[str, ...]:
-    """The court codes named in a check definition, in order."""
-    import re
-
-    return tuple(re.findall(r"'([A-Z]+)'", definition))
+courts_in = store.courts_in
 
 
 def check_sql(courts: tuple[str, ...]) -> str:

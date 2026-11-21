@@ -18,6 +18,7 @@ from __future__ import annotations
 import collections
 import hashlib
 import json
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -269,6 +270,25 @@ def schema_exists(conn: Connection) -> bool:
             {"s": SCHEMA},
         ).scalar()
     )
+
+
+COURT_CHECKS = text(
+    "SELECT c.conname, pg_get_constraintdef(c.oid) FROM pg_constraint c "
+    "JOIN pg_class t ON t.oid = c.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace "
+    "WHERE n.nspname = 'ingest_v2' AND t.relname = 'case_versions' AND c.contype = 'c' "
+    "AND pg_get_constraintdef(c.oid) LIKE '%court%' ORDER BY 1"
+)
+
+
+def courts_in(definition: str) -> tuple[str, ...]:
+    """The court codes named in a check definition, in order."""
+    return tuple(re.findall(r"'([A-Z]+)'", definition))
+
+
+def allowed_courts(conn: Connection) -> set[str]:
+    """The courts the live ingest_v2.case_versions court check accepts (all of them must hold)."""
+    sets = [set(courts_in(d)) for _, d in conn.execute(COURT_CHECKS)]
+    return set.intersection(*sets) if sets else set(SCOPE)
 
 
 def current_fingerprints(

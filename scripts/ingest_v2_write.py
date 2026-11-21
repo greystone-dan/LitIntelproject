@@ -14,7 +14,7 @@ Usage:
     python scripts/ingest_v2_write.py --ids pilot_ids.csv --mode pilot --code-commit SHA [--apply --expect-versions N]
     python scripts/ingest_v2_write.py --all --mode full --code-commit SHA [--apply --expect-versions N]
 
-The database URL comes from DATABASE_URL (or --database-url). The job holds one connection, runs at low priority,
+The database login comes from --site-dir (the site's own settings, never printed), --database-url or DATABASE_URL. The job holds one connection, runs at low priority,
 gives each statement a time limit and, with --health-url, pauses while the site answers slowly.
 """
 
@@ -25,7 +25,6 @@ import collections
 import csv
 import hashlib
 import json
-import os
 import sys
 import time
 from pathlib import Path
@@ -118,6 +117,11 @@ def main() -> int:
     )
     parser.add_argument("--database-url", default=None)
     parser.add_argument(
+        "--site-dir",
+        default=None,
+        help="use the site's own database login, read from its settings in this folder (never printed)",
+    )
+    parser.add_argument(
         "--report",
         default=None,
         help="write one CSV row per decision (status, written or same)",
@@ -131,9 +135,8 @@ def main() -> int:
         raise SystemExit(
             "--apply needs --expect-versions N (the count from the dry run in the approval post)"
         )
-    url = args.database_url or os.environ.get("DATABASE_URL")
-    if not url:
-        raise SystemExit("no database URL: set DATABASE_URL or pass --database-url")
+    url = store.resolve_url(args.database_url, args.site_dir)
+    print("database login:", store.describe_url(url))
 
     print("priority:", lower_process_priority())
     print(
@@ -252,6 +255,11 @@ def main() -> int:
                 f"STOP: {decisions_new} new versions, expected {args.expect_versions}. Nothing written."
             )
             return 2
+        if decisions_new == 0:
+            print(
+                "nothing to write: every decision is the same as its current version. No run created."
+            )
+            return 0
 
         # Pass 2: write, batch by batch, each batch its own transaction.
         with conn.begin():

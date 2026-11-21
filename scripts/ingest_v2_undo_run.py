@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -37,14 +36,18 @@ def main() -> int:
     )
     parser.add_argument("--expect-versions", type=int, default=None)
     parser.add_argument("--database-url", default=None)
+    parser.add_argument(
+        "--site-dir",
+        default=None,
+        help="use the site's own database login, read from its settings in this folder (never printed)",
+    )
     args = parser.parse_args()
     if args.apply and args.expect_versions is None:
         raise SystemExit(
             "--apply needs --expect-versions N (case_versions from the dry run)"
         )
-    url = args.database_url or os.environ.get("DATABASE_URL")
-    if not url:
-        raise SystemExit("no database URL: set DATABASE_URL or pass --database-url")
+    url = store.resolve_url(args.database_url, args.site_dir)
+    print("database login:", store.describe_url(url))
     engine = make_limited_engine(
         url, statement_timeout_ms=600_000, application_name="ilit-ingest-v2-undo"
     )

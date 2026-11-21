@@ -24,7 +24,7 @@ import itertools
 import re
 from dataclasses import dataclass, field
 
-CHUNKER_VERSION = "2.3.0"
+CHUNKER_VERSION = "2.3.1"
 
 # ---------------------------------------------------------------------------------------------------------------
 # Result types

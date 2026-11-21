@@ -314,3 +314,98 @@ def test_independent_measures_parts_tiling():
     assert module.parts_tile_text(text, [P(start=0, end=3), P(start=6, end=8)]) == 0
     assert module.parts_tile_text(text, [P(start=0, end=6), P(start=5, end=8)]) == 0
     assert module.end_line_kind("Johanne Gauthier J.A.”") == "end"
+
+
+OLD_SCR_HEADER = (
+    "Russell v. Russell\nCollection\nSupreme Court Judgments\nReport\n(1918) 57 SCR 1\nDecision Content\n"
+    "Held: the caveat was good. Per Idington J.—The Act governs the caveat in this case.\n"
+    "APPEAL from a decision of the Appellate Division reversing the judgment of the trial judge[1].\n"
+    "R. B. Bennett K.C. for the appellant.\nJ. D. Matheson for the respondent.\n"
+)
+OLD_BODY = " ".join(
+    ["The facts of the matter are not in dispute between the parties."] * 30
+)
+
+
+def test_old_scc_footnotes_are_not_paragraphs_and_each_judge_opens_reasons():
+    # (1918) 57 SCR 1 and [1974] SCR 1144: no paragraph numbers; the footnotes "[1] ..." at the end were read as
+    # paragraphs 1 and 2, leaving the whole decision in the front matter. Each judge's reasons open with
+    # "NAME J.—" running into the text; the headnote's "Per Idington J.—" is not reasons.
+    text = (
+        OLD_SCR_HEADER
+        + "THE CHIEF JUSTICE:—I would allow the appeal. "
+        + OLD_BODY
+        + "\nI would allow the appeal.\nDAVIES J. (dissenting):—The single question is the caveat. "
+        + OLD_BODY
+        + "\n[Page 3]\nIDINGTON J.—The Alberta Legislature passed an Act. "
+        + OLD_BODY
+        + " and so it"
+        + "\n[Page 4]\ncontinues on the next page.\nAppeal allowed with costs.\n"
+        + "Solicitors for the appellant: Bennett & Co.\n[1] (1917) 12 Alta. L.R. 1.\n[2] [1916] 2 A.C. 1.\n"
+    )
+    result = chunk_decision(text, "SCC")
+    report = check_result(text, result)
+    assert result.numbering == "none"
+    reasons = [p for p in result.parts if p.kind == "reasons"]
+    assert [p.title for p in reasons] == [
+        "THE CHIEF JUSTICE:—",
+        "DAVIES J. (dissenting):—",
+        "IDINGTON J.—",
+    ]
+    assert "Per Idington" in text[result.parts[0].start : result.parts[0].end]
+    assert not {"reasons_text_lost", "reasons_small"} & {
+        f["code"] for f in report["flags"]
+    }, report["flags"]
+    # The page marker in mid-sentence stays inside the paragraph it interrupts.
+    joined = [
+        text[p.start : p.end]
+        for p in result.paragraphs
+        if "[Page 4]" in text[p.start : p.end]
+    ]
+    assert joined and joined[0].endswith("continues on the next page.")
+
+
+def test_old_scc_numbered_sections_are_not_paragraphs():
+    # [1993] 1 SCR 554: "1. The Standard of Review" opens a section in an unnumbered decision; each judge numbers
+    # sections from 1 again, which failed as duplicate paragraph numbers.
+    section = " ".join(
+        ["The tribunal applied the wrong test to the complaint before it."] * 80
+    )
+    text = (
+        OLD_SCR_HEADER.replace("(1918) 57 SCR 1", "[1993] 1 SCR 554")
+        + "The judgment of the Court was delivered by\nLAMER C.J.—\n1. The Standard of Review\n"
+        + section
+        + "\n2. Family Status\n"
+        + section
+        + "\nThe following are the reasons delivered by\nL'HEUREUX-DUBÉ J. (dissenting)—\n1. The Standard of Review\n"
+        + section
+        + "\n2. Purpose of the Act\n"
+        + section
+        + "\nAppeal dismissed.\n"
+    )
+    result = chunk_decision(text, "SCC")
+    report = check_result(text, result)
+    assert report["status"] != "failed", report["flags"]
+    assert result.numbering == "none"
+    assert sum(1 for p in result.parts if p.kind == "reasons") == 2
+    assert "1. The Standard of Review" in [h.text for h in result.headings]
+
+
+def test_headnote_paragraph_references_do_not_hide_the_real_numbering():
+    # 2006 SCC 33: the headnote line "[1] [14] [17] [26] [34]" was read as paragraph 1, so the bare numbering of
+    # the reasons ("1 These appeals ...") was never used.
+    body = "\n".join(
+        f"{n} Paragraph {n} of the reasons sets out the analysis." for n in range(1, 8)
+    )
+    text = (
+        SCC_HEADER.replace("1 William", "One William")
+        .replace("2 Kelvin", "Two Kelvin")
+        .replace("3 Main", "Three Main")
+        .replace("4 Bay", "Four Bay")
+        + "[1] [14] [17] [26] [34]\nThe judge must weigh the evidence.\n"
+        + "The judgment of the Court was delivered by\nThe Chief Justice —\n"
+        + body
+        + "\nAppeals dismissed.\n"
+    )
+    result, numbers = _numbers(text, "SCC")
+    assert numbers == list(range(1, 8))

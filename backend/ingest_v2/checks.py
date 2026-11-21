@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from backend.ingest_v2.chunker import ChunkResult, heading_shape
+from backend.ingest_v2.chunker import ChunkResult, heading_shape, opens_reasons
 
 HARD_FLAGS = {
     "part_overlap_or_gap",
@@ -86,6 +86,26 @@ def check_result(text: str, result: ChunkResult) -> dict:
             flag(
                 "reasons_text_lost",
                 f"part {part.index}: {overlap} characters counted twice",
+            )
+
+    # 3b. The reasons hold most of a long decision. Old reports whose footnotes were read as the numbering left
+    # nearly the whole decision in the front matter.
+    reasons_chars = sum(p.end - p.start for p in result.parts if p.kind == "reasons")
+    for part in result.parts:
+        if part.kind not in {"front_matter", "tail"}:
+            continue
+        size = part.end - part.start
+        opens = any(
+            opens_reasons(line.strip())
+            for line in text[part.start : part.end].split("\n")
+            if line.strip()
+        )
+        if (opens and size > reasons_chars) or (
+            size > 10000 and size > 3 * reasons_chars
+        ):
+            flag(
+                "reasons_small",
+                f"{part.kind} of {size} characters against {reasons_chars} in the reasons",
             )
 
     # 4. Numbering: unique within a set of reasons, and missing numbers explained.

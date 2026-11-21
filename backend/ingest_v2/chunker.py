@@ -20,10 +20,11 @@ No database access, no model calls. ``backend.ingest_v2.checks.check_result`` ch
 from __future__ import annotations
 
 import collections
+import itertools
 import re
 from dataclasses import dataclass, field
 
-CHUNKER_VERSION = "2.0.0"
+CHUNKER_VERSION = "2.1.0"
 
 # ---------------------------------------------------------------------------------------------------------------
 # Result types
@@ -241,6 +242,34 @@ def _roman_value(label: str) -> int | None:
     return total
 
 
+# Older SCC reports open each judge's reasons on a line that starts with the author and runs on into the text:
+# "IDINGTON J.—The Alberta Legislature ...", "DAVIES J. (dissenting):—The single question ...". Headnote lines that
+# summarise each judge ("Per Duff and Anglin JJ.—...") start with "Per" and are not reasons.
+_INLINE_AUTHOR_RE = re.compile(
+    r"^(?!Per\b)((?:(?:The\s+)?[A-Z][A-Za-z’'.\- ]{1,60}?\s(?:J|JJ|C\.J|C\.J\.C|C\.J\.O|J\.A)\."
+    r"|THE\s+CHIEF\s+JUSTICE|The\s+Chief\s+Justice)(?:\s*\([^)]{0,40}\))?\s*:?\s*[—–]+)\s*\S"
+)
+
+
+_PAGE_MARKER_RE = re.compile(r"^\[(?:Page|p\.)\s*\d{1,5}\]$")
+
+
+# What follows a number that is a footnote or a list of paragraph references, not a paragraph: "[1] [1955] S.C.R.
+# 637.", "1 (1910) 43 Can. S.C.R. 536", "[1] [14] [17] [26]" (paragraph references in an SCC headnote).
+_FOOTNOTE_REST_RE = re.compile(r"^\s*(?:\[\d{1,4}\](?:\s|$)|[\[(]\d{4}[\])])")
+
+
+def opens_reasons(text: str) -> bool:
+    """A line that clearly opens a set of reasons: "... was delivered by" or an author line running into the text.
+
+    Judge names on their own ("NADON J.A.") are left out, since they also appear in the list of judges at the top."""
+    if _INLINE_AUTHOR_RE.match(text):
+        return True
+    return _is_opinion_intro(text) and bool(
+        re.search(r"(?i)\b(?:delivered|given|rendus?|prononcés?)\b", text)
+    )
+
+
 def _label_style(text: str) -> str | None:
     match = _LABEL_RE.match(text or "")
     if not match:
@@ -407,12 +436,18 @@ def _candidates(lines: list[_Line], *, bare: bool) -> list[_Marker]:
     for ln in lines:
         m = _BRACKET_START_RE.match(ln.text)
         if m:
+            if _FOOTNOTE_REST_RE.match(ln.text[m.end() :]):
+                continue
             out.append(_Marker(ln.index, ln.start, int(m.group(1)), False, False))
             start_numbers.add(int(m.group(1)))
             continue
         if bare:
             m = _BARE_START_RE.match(ln.text)
-            if m and 0 < int(m.group(1)) <= 2000:
+            if (
+                m
+                and 0 < int(m.group(1)) <= 2000
+                and not _FOOTNOTE_REST_RE.match(ln.text[m.end() :])
+            ):
                 out.append(_Marker(ln.index, ln.start, int(m.group(1)), False, True))
                 start_numbers.add(int(m.group(1)))
     # A line-start number right under a line ending in ":" is usually a quoted paragraph or the first item of a
@@ -563,9 +598,9 @@ def chunk_decision(
 
     chain = _choose_sequence(_candidates(lines, bare=False), intro_lines)
     numbering = "bracket"
-    if chain and not _chain_is_believable(chain, intro_lines, bracket=True):
+    if chain and not _chain_is_believable(chain, intro_lines, bracket=True, text=text):
         chain = []
-    if len(chain) < 3 and not (chain and chain[0].num == 1):
+    if len(chain) < 3:
         # Bare numbers ("12 The Court ..."): only after the first reasons title when there is one, so numbers in a
         # headnote or a list of addresses are not read as paragraphs.
         after = intro_lines[0] if intro_lines else -1
@@ -579,9 +614,10 @@ def chunk_decision(
         scc = (court or "").upper() == "SCC"
         if (
             bare_chain
-            and _chain_is_believable(bare_chain, intro_lines, bracket=False)
+            and _chain_is_believable(bare_chain, intro_lines, bracket=False, text=text)
             and len(bare_chain) > len(chain)
             and (scc or title_first)
+            and not _chain_is_numbered_sections(bare_chain, lines)
         ):
             chain, numbering = bare_chain, "bare"
     if not chain:
@@ -590,18 +626,46 @@ def chunk_decision(
 
 
 def _chain_is_believable(
-    chain: list[_Marker], intro_lines: list[int], *, bracket: bool
+    chain: list[_Marker], intro_lines: list[int], *, bracket: bool, text: str = ""
 ) -> bool:
+    first = chain[0]
+    # Footnotes "[1] [1955] S.C.R. 637." at the end of an old unnumbered decision are not the paragraph numbering:
+    # a run of numbers that leaves most of the decision before it is believed only right after a reasons title.
+    after_title = any(first.line - 6 <= idx < first.line for idx in intro_lines)
+    if text and not after_title and first.pos > 3 * (len(text) - first.pos):
+        return False
     if len(chain) >= 3:
         return True
     # One or two paragraphs: the first must be "1". "[1]" is strong evidence on its own; a bare "1" also needs a
     # reasons title shortly before it.
-    first = chain[0]
     if first.num != 1:
         return False
     if bracket:
         return True
-    return any(first.line - 6 <= idx < first.line for idx in intro_lines)
+    return after_title
+
+
+def _chain_is_numbered_sections(chain: list[_Marker], lines: list[_Line]) -> bool:
+    """Bare numbers that open sections ("1. The Standard of Review") or long lists, not paragraphs.
+
+    Older SCC reports have no paragraph numbers; their bare numbers are section headings, so each "paragraph" is
+    a whole section. Signs: most numbered lines are short heading-like lines, or the pieces are very long."""
+    if len(chain) < 2:
+        return False
+    starts = [lines[mk.line].start for mk in chain] + [lines[-1].end if lines else 0]
+    sizes = sorted(b - a for a, b in itertools.pairwise(starts))
+    if sizes[len(sizes) // 2] > 4000:
+        return True
+    # A short run with a very long piece: the numbers open a few sections or a list, not every paragraph.
+    if len(chain) < 15 and sizes[-1] > 15000:
+        return True
+    heading_like = 0
+    for mk in chain:
+        rest = lines[mk.line].text[mk.pos - lines[mk.line].start :]
+        rest = re.sub(r"^\d{1,4}[.)]?\s*", "", rest)
+        if rest and len(rest.split()) <= 10 and not rest.endswith((".", ";", ",", ":")):
+            heading_like += 1
+    return heading_like * 2 >= len(chain)
 
 
 class _Builder:
@@ -612,6 +676,8 @@ class _Builder:
         self.headings: list[Heading] = []
         self.paragraphs: list[Paragraph] = []
         self.notes: list[str] = []
+        self._last_line_end = -1
+        self._join_next = False
 
     # -- helpers ---------------------------------------------------------------------------------------------
 
@@ -996,39 +1062,102 @@ class _Builder:
     # -- unnumbered decisions --------------------------------------------------------------------------------
 
     def unnumbered(self, court: str | None) -> ChunkResult:
-        """No usable paragraph numbers: each line of the reasons is a paragraph, heading-shaped lines are headings."""
+        """No usable paragraph numbers: each line of the reasons is a paragraph, heading-shaped lines are headings.
+
+        Each set of reasons starts at a reasons title ("The judgment of the Court was delivered by") or, in older
+        reports, at a line that opens with its author ("IDINGTON J.—The Alberta Legislature ...")."""
         text, lines = self.text, self.lines
         if not text.strip():
             return self._result("none", [])
-        start_line = next(
-            (ln.index for ln in lines if _is_opinion_intro(ln.text)), None
-        )
-        if start_line is None:
+
+        def opens_reasons(ln: _Line) -> bool:
+            return _is_opinion_intro(ln.text) or bool(_INLINE_AUTHOR_RE.match(ln.text))
+
+        starts = [ln.index for ln in lines if ln.text and opens_reasons(ln)]
+        if starts:
+            start_line = starts[0]
+        else:
             start_line = next(
                 (ln.index + 1 for ln in lines if ln.text == "Decision Content"), 0
             )
-        reasons_start = (
-            lines[start_line].start if start_line < len(lines) else len(text)
-        )
+            starts = [start_line]
+        # The reasons end at the back matter or an appendix; signature, date and closing lines just before that
+        # end belong to the tail, wherever they are inside the reasons they stay paragraphs.
         end_line = len(lines)
         for ln in lines[start_line + 1 :]:
             t = ln.text
-            if t and (
-                _BACK_MATTER_RE.match(t) or _APPENDIX_RE.match(t) or _is_signature(t)
-            ):
+            if t and (_BACK_MATTER_RE.match(t) or _APPENDIX_RE.match(t)):
                 end_line = ln.index
                 break
+        j = end_line - 1
+        while j > start_line and (
+            not lines[j].text
+            or _is_signature(lines[j].text)
+            or _CLOSING_RE.match(lines[j].text)
+            or _DATE_LINE_RE.match(lines[j].text)
+        ):
+            j -= 1
+        end_line = j + 1
+        reasons_start = (
+            lines[start_line].start if start_line < len(lines) else len(text)
+        )
         reasons_end = lines[end_line].start if end_line < len(lines) else len(text)
         self._front_and_order(0, reasons_start)
-        part = self._add_part("reasons", reasons_start, reasons_end, opinion_number=1)
-        if part is not None:
-            for ln in lines[start_line:end_line]:
+        bounds: list[int] = []
+        for i in starts:
+            if not start_line <= i < end_line:
+                continue
+            # "The judgment of the Court was delivered by" and the author line just after it open one set of reasons.
+            if (
+                bounds
+                and _is_opinion_intro(lines[bounds[-1]].text)
+                and all(
+                    not ln.text or _is_opinion_intro(ln.text)
+                    for ln in lines[bounds[-1] : i]
+                )
+            ):
+                continue
+            bounds.append(i)
+        bounds = bounds or [start_line]
+        for number, first in enumerate(bounds, start=1):
+            last = bounds[number] if number < len(bounds) else end_line
+            p_start = lines[first].start if first < len(lines) else len(text)
+            p_end = lines[last].start if last < len(lines) else reasons_end
+            p_end = min(p_end, reasons_end)
+            part = self._add_part("reasons", p_start, p_end, opinion_number=number)
+            if part is None:
+                continue
+            for ln in lines[first:last]:
                 if not ln.text:
                     continue
                 if _is_opinion_intro(ln.text):
                     part.title_spans.append((ln.start, ln.end))
                     part.title = (part.title + " / " if part.title else "") + ln.text
                     continue
+                last = self.paragraphs[-1] if self.paragraphs else None
+                last_open = (
+                    last is not None
+                    and last.part_index == part.index
+                    and last.end == self._last_line_end
+                )
+                # Old reports insert "[Page 1145]" where the printed page turns, often mid-sentence: the marker and
+                # the line after it stay in the paragraph it interrupts.
+                if _PAGE_MARKER_RE.match(ln.text) and last_open:
+                    self._join_next = not self.text[last.start : last.end].endswith(
+                        (".", ":", ";", "?", "!", "”", '"')
+                    )
+                    last.end = ln.end
+                    self._last_line_end = ln.end
+                    continue
+                if self._join_next and last_open:
+                    self._join_next = False
+                    last.end = ln.end
+                    self._last_line_end = ln.end
+                    continue
+                self._join_next = False
+                author = _INLINE_AUTHOR_RE.match(ln.text)
+                if author and not part.title:
+                    part.title = author.group(1).strip()
                 shape = heading_shape(
                     ln.text,
                     self._prev_nonblank(ln.index),
@@ -1036,8 +1165,10 @@ class _Builder:
                 )
                 if shape is not None and (shape.label or shape.style == "caps"):
                     self._add_heading(part, ln.start, ln.end, shape)
+                    self._last_line_end = -1
                 else:
                     self._add_paragraph(part, None, ln.start, ln.end, "unnumbered")
+                    self._last_line_end = ln.end
         self._tail(reasons_end)
         self.notes.append("unnumbered")
         self._finish("none", [])

@@ -255,3 +255,46 @@ def test_unnumbered_decision_is_flagged_not_dropped():
 def test_empty_text():
     result = chunk_decision("", "FC")
     assert result.parts == [] and result.paragraphs == []
+
+
+def test_compare_with_stored_rows_sorts_each_paragraph():
+    import importlib.util
+    from pathlib import Path
+
+    path = (
+        Path(__file__).resolve().parents[1] / "scripts" / "ingest_v2_compare_stored.py"
+    )
+    spec = importlib.util.spec_from_file_location("ingest_v2_compare_stored", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    stored = module.stored_paragraphs(
+        [
+            {
+                "chunk_index": "0",
+                "chunk_label": "heading",
+                "paragraph_start": "",
+                "text": "I. Overview",
+            },
+            {
+                "chunk_index": "1",
+                "chunk_label": "1",
+                "paragraph_start": "1",
+                "text": "[1] One.\nII. Facts",
+            },
+            {
+                "chunk_index": "2",
+                "chunk_label": "2",
+                "paragraph_start": "2",
+                "text": "[2]  Two.",
+            },
+            {
+                "chunk_index": "3",
+                "chunk_label": "3",
+                "paragraph_start": "3",
+                "text": "[3] Three.",
+            },
+        ]
+    )
+    new = {1: "[1] One.", 2: "[2] Two.", 3: "[3] Three. And more.", 4: "[4] Four."}
+    counts = module.compare(stored, new)
+    assert counts == {"new_shorter": 1, "same": 1, "new_longer": 1, "only_new": 1}

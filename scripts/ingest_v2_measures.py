@@ -181,7 +181,7 @@ def main() -> int:
         w = csv.writer(out)
         for m in csv.DictReader(fh):
             court = (m.get("court") or "").upper()
-            if court not in {"FC", "FCA", "SCC"}:
+            if court not in {"FC", "FCA", "SCC", "RPD", "RAD"}:
                 continue
             extra = {}
             if args.mode == "stored":

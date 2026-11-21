@@ -24,7 +24,7 @@ import itertools
 import re
 from dataclasses import dataclass, field
 
-CHUNKER_VERSION = "2.4.0"
+CHUNKER_VERSION = "2.5.0"
 
 # ---------------------------------------------------------------------------------------------------------------
 # Result types
@@ -212,6 +212,36 @@ _BACK_MATTER_RE = re.compile(
     r"AVOCATS\s+INSCRITS\s+AU\s+DOSSIER|AVOCATS\s+AU\s+DOSSIER|COMPARUTIONS)\s*:?.*$"
     r"|^(?:Solicitors?|Procureurs?|Procureure?s?|Avocats?)\s+(?:for|pour|de)\s+(?:the\s+|l[’']|la\s+|le\s+|les\s+)?.{0,200}$",
 )
+# Immigration and Refugee Board (RPD, RAD) decisions open with a bilingual cover table ("Counsel for the Minister",
+# "N/A", "Conseil du (de la) ministre") and close with a signature, endnotes and a repeated form footer
+# ("IRB translation", "Disponible en français", "RAD.25.02 (April 4, 2019)", "RAD File No. / ...").
+_IRB_COVER_RE = re.compile(
+    r"(?i)^(?:N/?A|Nil|Conseil(?:\(s\))?\s+d.{0,60}|Agent\(e\).{0,60}|Représentant.{0,60}|Demandeu.{0,60}|Date\(s\).{0,60}"
+    r"|Date\s+de\s+la\s+décision|Lieu\s+de\s+l.audience|Tribunal|Panel|Counsel\s+for\s+the\s+.{0,60}|Tribunal\s+Officer"
+    r"|Designated\s+Representative.{0,10}|Minister.?s\s+Counsel.{0,60}|Place\s+of\s+Hearing|Date\s+of\s+Decision|Claimant\(s\)"
+    r"|Appellant\(s\)|Respondent\(s\)|Appelant.{0,40}|Intimé.{0,40}|Interpr[eè]te?r?)$"
+)
+_IRB_TAIL_RE = re.compile(
+    r"(?i)^(?:IRB\s+translation|Traduction\s+de\s+la\s+CISR|Original\s+language\s*:.{0,40}|Langue\s+d.origine.{0,40}"
+    r"|Disponible\s+en\s+(?:français|anglais)|Available\s+in\s+English|R[AP]D\.\d{1,2}\.\d{1,2}\b.{0,40}|[-_]{5,}"
+    r"|R[AP]D\s+File\s+No\..{0,80}|\((?:signed|signé|signée)(?:\s+by|\s+par)?\)|-*\s*REASONS\s+CONCLUDED\s*-*)$"
+)
+# An endnote block: "1 RPD record, page 136." then "2 Canada (...) v. Huruglica, 2016 FCA 93." ("10Dan-Ash v. ..." can
+# lose its space). "1." and "1)" are list items, not endnotes.
+_ENDNOTE_RE = re.compile(
+    r"^(?:\[(\d{1,3})\]\s*|(\d{1,3})(?:\s+|(?=[A-Z“\"(\[])))(?=[^\s.)])"
+)
+
+
+def _endnote_number(text: str) -> int | None:
+    m = _ENDNOTE_RE.match(text)
+    if not m:
+        return None
+    return int(m.group(1) or m.group(2))
+
+
+IRB_COURTS = frozenset({"RPD", "RAD"})
+
 _COURT_LINE_RE = re.compile(
     r"^(?:FEDERAL\s+COURT(?:\s+OF\s+APPEAL)?|COUR\s+FÉDÉRALE|COUR\s+D[’']APPEL\s+FÉDÉRALE)$"
 )
@@ -743,7 +773,7 @@ def chunk_decision(
     text = text or ""
     lines = _lines(text)
     intro_lines = [ln.index for ln in lines if _is_opinion_intro(ln.text)]
-    builder = _Builder(text, lines)
+    builder = _Builder(text, lines, court)
 
     chain = _choose_sequence(_candidates(lines, bare=False), intro_lines)
     numbering = "bracket"
@@ -818,9 +848,12 @@ def _chain_is_numbered_sections(chain: list[_Marker], lines: list[_Line]) -> boo
 
 
 class _Builder:
-    def __init__(self, text: str, lines: list[_Line]):
+    def __init__(self, text: str, lines: list[_Line], court: str | None = None):
         self.text = text
         self.lines = lines
+        # RPD and RAD (Immigration and Refugee Board) decisions get the IRB cover, endnote and footer rules.
+        self.irb = (court or "").upper() in IRB_COURTS
+        self.scc = (court or "").upper() == "SCC"
         self.parts: list[Part] = []
         self.headings: list[Heading] = []
         self.paragraphs: list[Paragraph] = []
@@ -979,7 +1012,11 @@ class _Builder:
             while cut > 0 and pre_labels[cut - 1][0] in {"heading", "blank"}:
                 cut -= 1
             pre_labels = pre_labels[cut:]
-            if any(_PARTY_RE.match(lines[i].text) for _, i in pre_labels):
+            if any(
+                _PARTY_RE.match(lines[i].text)
+                or (self.irb and _IRB_COVER_RE.match(lines[i].text))
+                for _, i in pre_labels
+            ):
                 pre_labels = []
         while pre_labels and pre_labels[0][0] == "blank":
             pre_labels.pop(0)
@@ -1145,6 +1182,40 @@ class _Builder:
                 if kind == "intro":
                     part.title = (part.title + " / " if part.title else "") + ln.text
 
+    def _irb_end(self, idx: int) -> bool:
+        """In an RPD or RAD decision, line ``idx`` ends the reasons: a form footer line, or note 1 of the endnote
+        block in the second half of the text, with note 2 within the next 30 lines (a quoted provision can sit
+        under note 1)."""
+        if not self.irb:
+            return False
+        ln = self.lines[idx]
+        if _IRB_TAIL_RE.match(ln.text):
+            return True
+        if _endnote_number(ln.text) != 1 or ln.start < len(self.text) // 2:
+            return False
+        rest = []
+        for nxt in self.lines[idx + 1 :]:
+            if _IRB_TAIL_RE.match(nxt.text):
+                break
+            if nxt.text:
+                rest.append(nxt)
+        # A single note: nothing but a few short lines after it.
+        if len(rest) <= 3 and all(len(nxt.text) < 120 for nxt in rest):
+            return True
+        return any(_endnote_number(nxt.text) == 2 for nxt in rest[:30])
+
+    def _scc_notes_start(self, idx: int) -> bool:
+        """In an older SCC report without paragraph numbers, line ``idx`` opens the footnote block at the end:
+        note 1 ("[1] [1922] 2 K.B. 530.") in the second half of the text, with most lines after it notes too."""
+        if not self.scc:
+            return False
+        ln = self.lines[idx]
+        if _endnote_number(ln.text) != 1 or ln.start < len(self.text) // 2:
+            return False
+        rest = [nxt.text for nxt in self.lines[idx + 1 :] if nxt.text]
+        notes = sum(1 for t in rest if _endnote_number(t) is not None)
+        return notes >= 1 and notes >= 0.6 * len(rest)
+
     def _last_paragraph_end(self, mk: _Marker) -> tuple[int, int]:
         """End of the last numbered paragraph and the start of what follows it (signatures, order, back matter)."""
         lines = self.lines
@@ -1159,6 +1230,7 @@ class _Builder:
                 or _BACK_MATTER_RE.match(t)
                 or _COURT_LINE_RE.match(t)
                 or _is_opinion_intro(t)
+                or self._irb_end(idx)
             ):
                 break
             idx += 1
@@ -1256,6 +1328,22 @@ class _Builder:
         starts = [ln.index for ln in lines if ln.text and opens_reasons(ln)]
         if starts:
             start_line = starts[0]
+        elif self.irb:
+            # The IRB cover (file numbers, names, hearing dates, counsel) is all short lines: the reasons start
+            # at the first full line of text, with a heading just above it ("DECISION") kept in the reasons.
+            first_long = next(
+                (ln.index for ln in lines[:120] if len(ln.text) >= 120), 0
+            )
+            start_line = first_long
+            if (
+                first_long > 0
+                and lines[first_long - 1].text
+                and not _IRB_COVER_RE.match(lines[first_long - 1].text)
+                and heading_shape(lines[first_long - 1].text) is not None
+                and lines[first_long - 1].text.isupper()
+            ):
+                start_line = first_long - 1
+            starts = [start_line]
         else:
             start_line = next(
                 (ln.index + 1 for ln in lines if ln.text == "Decision Content"), 0
@@ -1266,7 +1354,12 @@ class _Builder:
         end_line = len(lines)
         for ln in lines[start_line + 1 :]:
             t = ln.text
-            if t and (_BACK_MATTER_RE.match(t) or _APPENDIX_RE.match(t)):
+            if t and (
+                _BACK_MATTER_RE.match(t)
+                or _APPENDIX_RE.match(t)
+                or self._irb_end(ln.index)
+                or self._scc_notes_start(ln.index)
+            ):
                 end_line = ln.index
                 break
         j = end_line - 1
@@ -1335,6 +1428,24 @@ class _Builder:
                     self._last_line_end = ln.end
                     continue
                 self._join_next = False
+                # Older SCC reports sometimes break a line mid-sentence ("... in which" / "it was urged ..."): a
+                # line that starts in lower case continues a paragraph that ends in a word or a comma.
+                if (
+                    self.scc
+                    and last_open
+                    and ln.text[:1].islower()
+                    and len(ln.text) >= 25
+                ):
+                    prev = self.text[last.start : last.end].rstrip()
+                    prev_line = prev.rsplit("\n", 1)[-1]
+                    if (
+                        prev
+                        and (prev[-1].isalnum() or prev[-1] == ",")
+                        and not _PARTY_RE.match(prev_line)
+                    ):
+                        last.end = ln.end
+                        self._last_line_end = ln.end
+                        continue
                 author = _INLINE_AUTHOR_RE.match(ln.text)
                 if author and not part.title:
                     part.title = author.group(1).strip()

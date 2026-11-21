@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from backend.ingest_v2 import check_result, chunk_decision
 
-SCOPE = {"FC", "FCA", "SCC"}
+SCOPE = {"FC", "FCA", "SCC", "RPD", "RAD"}  # chunking checks only; the writer keeps store.SCOPE
 
 
 def main() -> int:

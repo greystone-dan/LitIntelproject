@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 207
+Active scripts documented: 208
 
 ## Catalog
 
@@ -139,6 +139,7 @@ Active scripts documented: 207
 | `ingest_v2_fingerprints.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_fingerprints.py --help` |
 | `ingest_v2_measures.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help` |
 | `ingest_v2_offline_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help` |
+| `ingest_v2_side_by_side.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help` |
 | `ingest_v2_undo_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help` |
 | `ingest_v2_widen_courts.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_widen_courts.py --help` |
 | `ingest_v2_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_write.py --help` |
@@ -2022,6 +2023,20 @@ Active scripts documented: 207
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help
+```
+
+## `scripts/ingest_v2_side_by_side.py`
+
+**Purpose:** Old and new paragraphs side by side, for a list of decisions (chunking-v2). READ ONLY. For each decision it reads, in one read-only transaction: - the paragraph rows the site uses now (public.case_chunks, chunk_set = 'paragraph'), and - the current ingest_v2 version (parts, headings and paragraphs, with its status and flags), and writes ONE self-contained HTML page: old rows on the left, the new headings and paragraphs on the right. Nothing is written to the database. The page holds decision text, so keep it inside the project. Usage: python scripts/ingest_v2_side_by_side.py --site-dir C:\ilit\app --ids ids.csv --out side_by_side.html The ids file is a CSV with an "id" column, or one id per line (at most 300 ids).
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help
 ```
 
 ## `scripts/ingest_v2_undo_run.py`

@@ -168,6 +168,31 @@ def select_retry(known: set[int], highest: int, first_miss: dict[int, datetime],
     return sorted(keep)
 
 
+def parse_steps(value: str | None) -> list[int]:
+    """'1500,3000,5000' -> [1500, 3000, 5000]."""
+    if not value:
+        return []
+    steps = [int(part) for part in value.split(",") if part.strip()]
+    if not steps or any(step < 1 or step > 5000 for step in steps):
+        raise ValueError("--step-up values must be between 1 and 5000")
+    return steps
+
+
+def step_up_index(steps: list[int], state: dict[str, Any] | None) -> int:
+    """Which step tonight uses: move up one only after a clean night at the full step size
+    (no throttle, no error, finished or time limit; a halved night keeps the same step)."""
+    if not steps or not state or "step_index" not in state:
+        return 0
+    index = min(int(state.get("step_index", 0)), len(steps) - 1)
+    clean = (
+        int(state.get("cap", -1)) == steps[index]
+        and int(state.get("throttled", 0)) == 0
+        and int(state.get("errors", 0)) == 0
+        and str(state.get("stopped_by", "")) in ("finished", "time or window limit")
+    )
+    return min(index + 1, len(steps) - 1) if clean else index
+
+
 def local_now() -> datetime:
     """Current time in Eastern; falls back to this computer's clock when the time-zone database is missing."""
     try:
@@ -663,9 +688,19 @@ def cmd_run(args: argparse.Namespace) -> int:
     # Last night's throttling halves tonight's cap.
     state_path = run_dir / "state.json"
     cap, new_cap = args.cap, args.new_cap
+    state: dict[str, Any] | None = None
     if state_path.exists():
         try:
             state = json.loads(state_path.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            state = None
+    steps = parse_steps(args.step_up)
+    step_index = step_up_index(steps, state)
+    if steps:
+        cap = steps[step_index]
+        log(f"Step-up {steps}: tonight is step {step_index + 1} of {len(steps)}, cap {cap:,} refreshes.")
+    if state:
+        try:
             if int(state.get("throttled", 0)) >= 2:
                 cap, new_cap = max(1, min(cap, int(state.get("cap", cap)) // 2)), max(1, min(new_cap, int(state.get("new_cap", new_cap)) // 2))
                 log(f"Last night was throttled {state['throttled']} times: cap halved to {cap} refreshes and {new_cap} new files.")
@@ -791,7 +826,8 @@ def cmd_run(args: argparse.Namespace) -> int:
                 ledger.close()
             if not args.dry_run:
                 state_path.write_text(json.dumps({"run_id": run_id, "cap": cap, "new_cap": new_cap, "throttled": night.stats["throttled"],
-                                                  "stopped_by": stopped_by}, indent=2), encoding="utf-8")
+                                                  "errors": night.stats["errors"], "stopped_by": stopped_by,
+                                                  "step_index": step_index}, indent=2), encoding="utf-8")
                 _finish_run_row(run_row_id, stopped_by, summary)
             client.close()
             if log_handle:
@@ -891,6 +927,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--cap", type=int, default=1200, help="refresh files per night (steady 1200; catch-up 1500, 3000, 5000)")
     run.add_argument("--new-cap", type=int, default=150, help="new IMM files per night (catch-up 500)")
     run.add_argument("--max-minutes", type=float, default=120.0, help="hard stop (steady 120; catch-up up to 420)")
+    run.add_argument("--step-up", help="e.g. 1500,3000,5000: refresh cap per night, moving up one step only after a clean night (overrides --cap)")
     run.add_argument("--miss-streak", type=int, default=10)
     run.add_argument("--delay-ms", type=int, default=MIN_DELAY_MS, help="gap between files (minimum 2000)")
     run.add_argument("--jitter-ms", type=int, default=500)
@@ -921,6 +958,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             parser.error("caps, minutes and miss streak must be positive")
         if args.cap > 5000:
             parser.error("--cap above 5000 is not approved")
+        try:
+            parse_steps(args.step_up)
+        except ValueError as exc:
+            parser.error(str(exc))
         for value in (args.window_start, args.window_end):
             try:
                 parse_hhmm(value)

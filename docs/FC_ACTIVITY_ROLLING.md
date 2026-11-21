@@ -24,6 +24,15 @@ A file that fails gets an `error` check row; after 3 errors in a week it is left
 ## Do not use the older backlog runner meanwhile
 `scripts/fc_activity_backlog.py` (`store_additive`) finds an existing file only by citation or two key hashes. Files stored only under `raw_payload.imm_number` would get a duplicate file there. The rolling task's `find_case_id` also checks `raw_payload` and is safe. Do not run the backlog runner until that is fixed.
 
+## Step-up
+`--step-up 1500,3000,5000` sets tonight's refresh cap from a list. The first night uses the first size. The task moves one step up only after a clean night at the full step size: no throttling, no errors, and it ended because it finished or reached the time or window limit. A night that ran halved after throttling keeps the same step. Otherwise it stays on the same step. It never goes past the last size, and the halving rule above still applies. The step is kept in `data/fc_activity_rolling/state.json` (`step_index`).
+
+## Nightly scheduled task (needs Daniel's typed yes to install)
+- `scripts/service/install_fc_rolling_task.ps1` registers `iLitFcRolling`. It runs every day at 23:00 as the signed-in user (S4U, so nobody needs to be signed in, with the same user as `iLitSite`). It runs hidden at low priority, with one copy at a time, a safety limit of 7.5 hours, and no late start when a night is missed. Default arguments: `--step-up 1500,3000,5000 --new-cap 500 --max-minutes 420`. Change them with `-RunArgs "..."`.
+- `scripts/service/run_fc_rolling.ps1` is what the task runs (`fc_activity_rolling.py run` plus the arguments). The log is `logs\fc_rolling\rolling-YYYYMMDD.log`.
+- Pause or stop: create `data\fc_activity_rolling\stop.txt`. A running night stops within one file, and later nights do nothing until the file is deleted. To remove the task, run `scripts/service/uninstall_fc_rolling_task.ps1`. One night's rows can be removed with `undo <run id>`.
+- The script reads the database login from the repo's `.env`, the same way the site does.
+
 ## Commands
 ```
 python scripts/fc_activity_rolling.py plan                       # read only, no Court contact

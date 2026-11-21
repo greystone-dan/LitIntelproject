@@ -11,6 +11,7 @@ import re
 
 from backend.ingest_v2.chunker import (
     ChunkResult,
+    _continues_list,
     _labelled_title,
     heading_shape,
     opens_reasons,
@@ -167,9 +168,17 @@ def check_result(text: str, result: ChunkResult) -> dict:
         if para.kind == "numbered" and len(lines) > 1:
             last = lines[-1]
             shape = heading_shape(last, lines[-2], "")
-            in_list = lines[-2].endswith(":") or (
-                heading_shape(lines[-2]) is not None
-                and (heading_shape(lines[-2]).style == shape.style if shape else False)
+            in_list = (
+                lines[-2].endswith(":")
+                or (
+                    heading_shape(lines[-2]) is not None
+                    and (
+                        heading_shape(lines[-2]).style == shape.style
+                        if shape
+                        else False
+                    )
+                )
+                or _continues_list(lines[-2], last)
             )
             if (
                 shape is not None

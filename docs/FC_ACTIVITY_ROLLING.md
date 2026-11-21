@@ -1,0 +1,30 @@
+# Rolling FC Activity task
+
+`scripts/fc_activity_rolling.py` keeps the FC Activity data current, one night at a time. No AI or model calls.
+
+## What one night does
+1. **New IMM numbers.** For the current year (and last year in January) it asks the Court's public registry for the numbers after the highest one stored, until 10 in a row do not exist. It also re-asks gaps within 50 numbers below the highest and numbers that were missing in the last 14 days.
+2. **Rolling refresh.** Files our rule classifier does not call closed, when due: last entry within 30 days every 7 days, within 6 months every 30, older or none every 90, older than a year and already re-pulled once every 365. Filing years of the last four calendar years go first, then older files; oldest last-pulled first.
+
+"Closed" is our classifier's guess, not a Court status.
+
+## Writes
+Insert-only. New files and missing docket entries are added; existing rows are never changed. Each pull adds one row to `fc_activity_checks` (that is the "last pulled" record). Each night's added rows are listed in `data/fc_activity_rolling/ledger_<run id>.jsonl`, and `undo <run id>` removes exactly those rows (dry run unless `--yes`). One row per night goes to `ingestion_runs` (source_type `fc_activity_rolling`).
+
+## Politeness and stopping
+- At least 2 s between files plus jitter, one file at a time, identified user agent, lowest process priority.
+- Runs only inside the window (default 23:00 to 06:00 Eastern; the end is a hard stop) and under `--max-minutes`.
+- Back-off on HTTP 429/5xx, a timeout, or five replies in a row slower than 3 times normal: pause 5 min and double the gap (2 s up to 30 s); a second signal within the hour pauses 15 min; a third in a night pauses 30 min and keeps the slowest rate. After 50 clean files the gap steps down by a quarter.
+- Stops at once on HTTP 403 or an HTML challenge/login page (never worked around), after 10 failures in a row, after 10 previously active files in a row come back empty, or when `data/fc_activity_rolling/stop.txt` exists.
+- If a night was throttled twice or more, the next night's caps are halved.
+
+## Commands
+```
+python scripts/fc_activity_rolling.py plan                       # read only, no Court contact
+python scripts/fc_activity_rolling.py create-table               # dry run; --apply --expect-sha256 HASH needs Daniel's yes
+python scripts/fc_activity_rolling.py run --dry-run --limit 20 --ignore-window   # contacts the Court, writes nothing
+python scripts/fc_activity_rolling.py run                        # steady night: 1,200 refreshes, 150 new files, 120 min
+python scripts/fc_activity_rolling.py run --cap 5000 --new-cap 500 --max-minutes 420   # catch-up night (step up 1,500 / 3,000 / 5,000)
+python scripts/fc_activity_rolling.py undo <run id> [--yes]
+```
+Live writes, the table, catch-up sizes and any scheduled task each need Daniel's typed yes (project rules).

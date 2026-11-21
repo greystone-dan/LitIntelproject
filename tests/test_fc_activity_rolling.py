@@ -1,0 +1,305 @@
+"""Tests for the rolling FC Activity task (scripts/fc_activity_rolling.py).
+
+Offline: pure logic, the back-off ladder with a fake clock, and the Court fetch with a mock transport.
+No database and no network.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import date, datetime, time as dtime, timedelta, timezone
+
+import httpx
+import pytest
+
+from scripts import fc_activity_rolling as roll
+
+TODAY = date(2026, 11, 21)
+NOW = datetime(2026, 11, 21, 4, 0, tzinfo=timezone.utc)
+
+
+# --- tiers, order, retry -------------------------------------------------------------------
+
+
+def test_tier_days_by_last_entry_age():
+    assert roll.tier_days(TODAY - timedelta(days=5), TODAY, 0) == 7
+    assert roll.tier_days(TODAY - timedelta(days=100), TODAY, 0) == 30
+    assert roll.tier_days(TODAY - timedelta(days=300), TODAY, 0) == 90
+    assert roll.tier_days(None, TODAY, 0) == 90
+    # Older than a year: 90 days until re-pulled once, then once a year.
+    assert roll.tier_days(TODAY - timedelta(days=800), TODAY, 0) == 90
+    assert roll.tier_days(TODAY - timedelta(days=800), TODAY, 1) == 365
+
+
+def test_last_pulled_uses_latest_of_check_and_scrape():
+    old = datetime(2026, 9, 1, tzinfo=timezone.utc)
+    new = datetime(2026, 11, 1, tzinfo=timezone.utc)
+    assert roll.last_pulled_of({"last_check": None, "scraped_timestamp": old}) == old
+    assert roll.last_pulled_of({"last_check": new, "scraped_timestamp": old}) == new
+    assert roll.last_pulled_of({"last_check": None, "scraped_timestamp": None}) is None
+    naive = datetime(2026, 9, 1)
+    assert roll.last_pulled_of({"scraped_timestamp": naive}).tzinfo is not None
+
+
+def test_is_due_respects_tier():
+    busy = {"imm": "IMM-1-26", "last_dt": TODAY - timedelta(days=3), "n_checks": 0}
+    assert not roll.is_due({**busy, "scraped_timestamp": NOW - timedelta(days=6)}, TODAY, NOW)
+    assert roll.is_due({**busy, "scraped_timestamp": NOW - timedelta(days=8)}, TODAY, NOW)
+    assert roll.is_due({**busy, "scraped_timestamp": None}, TODAY, NOW)
+
+
+def test_due_queue_recent_years_first_then_oldest_pull():
+    stale = NOW - timedelta(days=400)
+    rows = [
+        {"imm": "IMM-5-22", "last_dt": None, "scraped_timestamp": stale - timedelta(days=100)},
+        {"imm": "IMM-9-26", "last_dt": None, "scraped_timestamp": stale},
+        {"imm": "IMM-3-25", "last_dt": None, "scraped_timestamp": stale - timedelta(days=10)},
+        {"imm": "IMM-4-23", "last_dt": None, "scraped_timestamp": None},
+        {"imm": "IMM-7-26", "last_dt": None, "scraped_timestamp": NOW - timedelta(days=1)},  # not due
+        {"imm": "IMM-8-26", "last_dt": None, "scraped_timestamp": None, "n_errors": 3},  # erroring, left alone
+    ]
+    assert [r["imm"] for r in roll.due_queue(rows, TODAY, NOW)] == ["IMM-4-23", "IMM-3-25", "IMM-9-26", "IMM-5-22"]
+
+
+def test_select_retry_gaps_and_fourteen_day_limit():
+    known = {1, 2, 3, 5, 6, 8, 10}
+    first_miss = {
+        4: NOW - timedelta(days=20),  # missing for too long: dropped
+        7: NOW - timedelta(days=2),  # recent miss: retried
+    }
+    assert roll.select_retry(known, 10, first_miss, NOW, lookback=50) == [7, 9]
+    assert roll.select_retry(set(range(1, 101)), 100, {}, NOW) == []
+
+
+def test_parse_imm():
+    assert roll.parse_imm("IMM-12-26") == (26, 12)
+    assert roll.parse_imm(" imm-3-05 ") == (5, 3)
+    assert roll.parse_imm("T-1-26") is None
+
+
+# --- window --------------------------------------------------------------------------------
+
+
+def test_window_crossing_midnight():
+    start, end = dtime(23, 0), dtime(6, 0)
+    at = lambda h, m=0: datetime(2026, 11, 21, h, m)  # noqa: E731
+    assert roll.in_window(at(23, 30), start, end)
+    assert roll.in_window(at(2), start, end)
+    assert not roll.in_window(at(6), start, end)
+    assert not roll.in_window(at(15), start, end)
+    assert roll.in_window(at(14), dtime(9, 0), dtime(17, 0))
+
+
+def test_window_deadline_is_next_close():
+    assert roll.window_deadline(datetime(2026, 11, 21, 23, 15), dtime(6, 0)) == datetime(2026, 11, 22, 6, 0)
+    assert roll.window_deadline(datetime(2026, 11, 22, 2, 0), dtime(6, 0)) == datetime(2026, 11, 22, 6, 0)
+
+
+# --- back-off ------------------------------------------------------------------------------
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 0.0
+        self.slept: list[float] = []
+
+    def now(self) -> float:
+        return self.t
+
+    def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        self.t += seconds
+
+
+def test_backoff_ladder():
+    clock = FakeClock()
+    backoff = roll.Backoff(clock=clock.now, sleeper=clock.sleep)
+    assert backoff.on_signal() == 300 and backoff.delay_ms == 4000
+    assert backoff.on_signal() == 900 and backoff.delay_ms == 8000  # second within the hour
+    assert backoff.on_signal() == 1800 and backoff.delay_ms == 30_000 and backoff.capped  # third in the night
+    for _ in range(200):
+        backoff.on_clean()
+    assert backoff.delay_ms == 30_000  # stays slow for the rest of the night once capped
+    assert clock.slept == [300, 900, 1800]
+
+
+def test_backoff_second_signal_after_an_hour_is_a_first_level_pause_and_recovers():
+    clock = FakeClock()
+    backoff = roll.Backoff(clock=clock.now, sleeper=clock.sleep)
+    backoff.on_signal()
+    clock.t += 4000
+    assert backoff.on_signal() == 300
+    assert backoff.delay_ms == 8000
+    for _ in range(50):
+        backoff.on_clean()
+    assert backoff.delay_ms == 6000
+    for _ in range(500):
+        backoff.on_clean()
+    assert backoff.delay_ms == 2000  # never below the floor
+
+
+def test_latency_watch_needs_five_slow_in_a_row():
+    watch = roll.LatencyWatch()
+    for _ in range(25):
+        assert not watch.observe(0.3)
+    assert not any(watch.observe(5.0) for _ in range(4))
+    assert watch.observe(5.0)
+    assert not watch.observe(0.3)
+
+
+# --- Court fetch with a mock transport -----------------------------------------------------
+
+RE_JSON = json.dumps({"Count": 1, "data": [{"DOC_DT": "2026-11-01", "RECORDED_ENTRY": "Application for leave filed", "RE_NO": "1",
+                                             "DOCNO": "1", "STYLE_OF_CAUSE": "A v. Canada"}]})
+META_JSON = json.dumps({"data": [{"STYLE_OF_CAUSE": "A v. Canada"}]})
+
+
+def client_for(handler):
+    client, probe = roll.build_client(transport=httpx.MockTransport(handler))
+    return client, probe
+
+
+def ok_handler(request: httpx.Request) -> httpx.Response:
+    body = RE_JSON if "proceedingQueriesRE" in str(request.url) else META_JSON
+    return httpx.Response(200, text=body)
+
+
+@pytest.mark.parametrize(
+    "handler, signal",
+    [
+        (ok_handler, None),
+        (lambda r: httpx.Response(429), "throttle"),
+        (lambda r: httpx.Response(503), "throttle"),
+        (lambda r: httpx.Response(403), "refused"),
+        (lambda r: httpx.Response(200, text="<html>Please verify you are human</html>"), "challenge"),
+        (lambda r: httpx.Response(404), "error"),
+    ],
+)
+def test_fetch_one_signals(handler, signal):
+    client, probe = client_for(handler)
+    with client:
+        result, got, seconds = roll.fetch_one(client, probe, "IMM-1-26")
+    assert got == signal
+    assert seconds >= 0
+    if signal is None:
+        assert result["style_of_cause"] == "A v. Canada"
+        assert len(result["entries_json"]) == 1
+
+
+def test_fetch_one_timeout_is_a_throttle_signal():
+    def handler(request):
+        raise httpx.ReadTimeout("slow", request=request)
+
+    client, probe = client_for(handler)
+    with client:
+        _result, got, _ = roll.fetch_one(client, probe, "IMM-1-26")
+    assert got == "throttle"
+
+
+def test_fetch_one_makes_one_attempt_per_request():
+    calls: list[str] = []
+
+    def handler(request):
+        calls.append(str(request.url))
+        return httpx.Response(429)
+
+    client, probe = client_for(handler)
+    with client:
+        roll.fetch_one(client, probe, "IMM-1-26")
+    assert len(calls) == 2  # meta + entries, no hidden retries
+
+
+def test_identified_user_agent(monkeypatch):
+    monkeypatch.delenv("FC_ACTIVITY_USER_AGENT", raising=False)
+    seen: list[str] = []
+
+    def handler(request):
+        seen.append(request.headers["user-agent"])
+        return ok_handler(request)
+
+    client, probe = client_for(handler)
+    with client:
+        roll.fetch_one(client, probe, "IMM-1-26")
+    assert seen and all(ua.startswith("iLit-") for ua in seen)
+
+
+# --- Night.fetch: back-off and stopping, without a database ---------------------------------
+
+
+def make_night(handler, monkeypatch, tmp_path, **overrides):
+    monkeypatch.setattr(roll.time, "sleep", lambda s: None)
+    clock = FakeClock()
+    args = roll.parse_args(["run", "--stop-file", str(tmp_path / "stop.txt"), "--jitter-ms", "0", *overrides.get("argv", [])])
+    client, probe = client_for(handler)
+    night = roll.Night(args, "test", tmp_path, deadline_epoch=roll.time.time() + 3600, client=client, probe=probe,
+                       backoff=roll.Backoff(clock=clock.now, sleeper=clock.sleep), log=lambda m: None)
+    return night, clock
+
+
+def test_night_refusal_stops_at_once(monkeypatch, tmp_path):
+    night, _ = make_night(lambda r: httpx.Response(403), monkeypatch, tmp_path)
+    with pytest.raises(roll.StopNight, match="refused"):
+        night.fetch("IMM-1-26")
+
+
+def test_night_throttle_backs_off_then_succeeds(monkeypatch, tmp_path):
+    answers = iter([429, 429])
+
+    def handler(request):
+        code = next(answers, 200)
+        return httpx.Response(code) if code != 200 else ok_handler(request)
+
+    night, clock = make_night(handler, monkeypatch, tmp_path)
+    result = night.fetch("IMM-1-26")
+    assert result is not None and result["style_of_cause"] == "A v. Canada"
+    assert night.stats["throttled"] == 1 and clock.slept == [300]
+    assert night.backoff.delay_ms == 4000
+
+
+def test_night_ten_failures_in_a_row_stop(monkeypatch, tmp_path):
+    night, _ = make_night(lambda r: httpx.Response(404), monkeypatch, tmp_path)
+    for _ in range(9):
+        assert night.fetch("IMM-1-26") is None
+    with pytest.raises(roll.StopNight, match="10 failures"):
+        night.fetch("IMM-1-26")
+
+
+def test_night_stop_file_and_deadline(monkeypatch, tmp_path):
+    night, _ = make_night(ok_handler, monkeypatch, tmp_path)
+    (tmp_path / "stop.txt").write_text("x")
+    with pytest.raises(roll.StopNight, match="stop file"):
+        night.fetch("IMM-1-26")
+    (tmp_path / "stop.txt").unlink()
+    night.deadline_epoch = 0
+    with pytest.raises(roll.StopNight, match="time"):
+        night.fetch("IMM-1-26")
+
+
+# --- arguments and the table SQL -----------------------------------------------------------
+
+
+def test_parse_args_defaults_and_guards():
+    args = roll.parse_args(["run"])
+    assert (args.cap, args.new_cap, args.max_minutes, args.delay_ms) == (1200, 150, 120.0, 2000)
+    assert (args.window_start, args.window_end) == ("23:00", "06:00")
+    for bad in (["run", "--delay-ms", "500"], ["run", "--cap", "6000"], ["run", "--cap", "0"], ["run", "--window-start", "late"]):
+        with pytest.raises(SystemExit):
+            roll.parse_args(bad)
+    assert roll.parse_args(["run", "--cap", "5000", "--new-cap", "500", "--max-minutes", "420"]).cap == 5000
+
+
+def test_checks_table_sql_is_new_objects_only():
+    sql = roll.CHECKS_TABLE_SQL.upper()
+    for word in ("ALTER", "DROP", "DELETE", "UPDATE", "TRUNCATE", "INSERT"):
+        assert word not in sql
+    assert sql.count("CREATE TABLE") == 1 and sql.count("CREATE INDEX") == 2
+    assert len(roll.CHECKS_TABLE_SHA256) == 64
+
+
+def test_queue_sql_formats_both_ways():
+    with_checks = roll.QUEUE_SQL.format(check_columns=roll.CHECK_COLUMNS)
+    without = roll.QUEUE_SQL.format(check_columns=roll.NO_CHECK_COLUMNS)
+    assert "fc_activity_checks" in with_checks and "fc_activity_checks" not in without
+    assert "{2}" in with_checks and "{lifecycle_status,status}" in with_checks  # braces survive formatting
+    for sql in (with_checks, without):
+        assert "UPDATE" not in sql.upper() and "DELETE" not in sql.upper()

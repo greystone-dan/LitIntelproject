@@ -185,6 +185,14 @@ def test_every_located_fact_points_at_its_words():
     assert FC_EN[docket.start : docket.end] == "IMM-1234-21"
 
 
+def test_docket_printed_with_soft_hyphens():
+    # 2018 FC 286 prints "Docket: T-222-17" with soft hyphens (U+00AD) in place of the hyphens.
+    text = FC_EN.replace("IMM-1234-21", "T\u00ad222\u00ad17")
+    r = _read(text, "FC")
+    assert r.values("docket") == ["T-222-17"]
+    assert r.values("back_docket") == ["T-222-17"]
+
+
 def test_fc_french():
     r = _read(FC_FR, "FC")
     assert r.value("neutral_citation") == "2023 CF 820"  # as printed

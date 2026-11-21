@@ -845,7 +845,7 @@ class _Reader:
                 self._dockets(rest, value_at, "cover:docket-label")
                 # further dockets on the following lines ("A-12-20", "and A-13-20")
                 for nxt in lines[i + 1 : i + 12]:
-                    norm = nxt.text.upper().replace("‑", "-").replace("–", "-")
+                    norm = nxt.text.upper().replace("‑", "-").replace("–", "-").replace("\u00ad", "-")
                     if _DOCKET_RE.search(norm) and len(re.sub(r"(?i)\(lead file\)|and|et", "", _DOCKET_RE.sub("", norm)).strip(" ,;()")) < 4:
                         self._dockets(nxt.text, nxt.start, "cover:docket-following-line")
                     else:
@@ -863,7 +863,7 @@ class _Reader:
                     self.add("other_citation", _clean(r.group(0)), value_at + r.start(), value_at + r.end(), "cover:citation-label")
 
     def _dockets(self, value: str, at: int, rule: str) -> None:
-        upper = value.upper().replace("‑", "-").replace("–", "-")
+        upper = value.upper().replace("‑", "-").replace("–", "-").replace("\u00ad", "-")
         found = False
         for m in _DOCKET_RE.finditer(upper):
             found = True
@@ -1369,7 +1369,7 @@ class _Reader:
             if name == "back_docket":
                 for line in body[:6]:
                     before = len(self.values_of("back_docket"))
-                    upper = line.text.upper().replace("‑", "-").replace("–", "-")
+                    upper = line.text.upper().replace("‑", "-").replace("–", "-").replace("\u00ad", "-")
                     for m in _DOCKET_RE.finditer(upper):
                         if m.group(0) not in self.values_of("back_docket"):
                             self.add("back_docket", m.group(0), line.start + m.start(), line.start + m.end(), "back:docket")

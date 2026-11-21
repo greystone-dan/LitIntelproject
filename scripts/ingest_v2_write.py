@@ -46,8 +46,11 @@ from backend.ingest_v2 import store  # noqa: E402
 
 SELECT_BY_IDS = text(
     "SELECT id, court, citation, full_text FROM cases WHERE id IN :ids "
-    "AND court IN ('FC', 'FCA', 'SCC') AND full_text IS NOT NULL AND full_text <> '' ORDER BY id"
-).bindparams(bindparam("ids", expanding=True))
+    "AND court IN :scope AND full_text IS NOT NULL AND full_text <> '' ORDER BY id"
+).bindparams(
+    bindparam("ids", expanding=True),
+    bindparam("scope", value=list(store.SCOPE), expanding=True),
+)
 SELECT_ALL_IDS = text(
     "SELECT id FROM cases WHERE court IN :courts AND full_text IS NOT NULL AND full_text <> '' ORDER BY id"
 ).bindparams(bindparam("courts", expanding=True))
@@ -87,7 +90,7 @@ def main() -> int:
     parser.add_argument(
         "--courts",
         default="FC,FCA,SCC",
-        help="with --all: which courts (default all three)",
+        help="with --all: which courts (default FC, FCA and SCC)",
     )
     parser.add_argument("--mode", choices=["pilot", "full", "redo"], required=True)
     parser.add_argument(
@@ -130,7 +133,7 @@ def main() -> int:
 
     courts = [c.strip().upper() for c in args.courts.split(",") if c.strip()]
     if not courts or any(c not in store.SCOPE for c in courts):
-        raise SystemExit("--courts must be FC, FCA and/or SCC")
+        raise SystemExit("--courts must be among FC, FCA, SCC, RPD and RAD")
     if args.apply and args.expect_versions is None:
         raise SystemExit(
             "--apply needs --expect-versions N (the count from the dry run in the approval post)"

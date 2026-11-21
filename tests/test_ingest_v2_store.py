@@ -68,7 +68,9 @@ def test_build_rows_are_word_for_word_and_headings_are_separate():
 
 def test_out_of_scope_court_is_refused():
     with pytest.raises(ValueError):
-        store.build_rows(1, "RAD", None, _decision())
+        store.build_rows(1, "TCC", None, _decision())
+    # RPD and RAD are in scope since 2026-11-21 (Daniel: add them to the chunking work).
+    assert store.build_rows(1, "RAD", None, _decision()).version["court"] == "RAD"
 
 
 def test_unchanged_decisions_are_not_written_again():
@@ -234,3 +236,43 @@ def test_offline_fingerprints_match_the_writer(tmp_path):
     assert rows[0]["output_sha256"] == expect.output_sha256
     assert rows[0]["source_sha256"] == expect.source_sha256
     assert rows[0]["paragraphs"] == "3"
+
+
+def test_widen_courts_script_dry_run_apply_and_undo(pg_conn):
+    # Recreate the section as it was first created (court check FC, FCA, SCC), then widen and undo it.
+    import subprocess
+    import sys
+
+    from sqlalchemy import text
+
+    conn = pg_conn
+    narrow = SCHEMA_SQL.read_text(encoding="utf-8").replace(
+        "CHECK (court IN ('FC', 'FCA', 'SCC', 'RPD', 'RAD'))",
+        "CHECK (court IN ('FC', 'FCA', 'SCC'))",
+    )
+    assert narrow != SCHEMA_SQL.read_text(encoding="utf-8")
+    conn.execute(text("DROP SCHEMA ingest_v2 CASCADE"))
+    conn.execute(text(narrow))
+    conn.commit()
+    script = (
+        Path(__file__).resolve().parents[1] / "scripts" / "ingest_v2_widen_courts.py"
+    )
+    url = os.environ["INGEST_V2_TEST_DATABASE_URL"]
+
+    def run(*extra):
+        out = subprocess.run(
+            [sys.executable, str(script), "--database-url", url, *extra],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return out.returncode, out.stdout
+
+    code, out = run()
+    assert code == 0 and "dry run: nothing changed" in out
+    code, out = run("--apply")
+    assert code == 0 and "'RPD'" in out.splitlines()[-1]
+    code, out = run("--apply")
+    assert code == 2 and "STOP" in out  # already widened
+    code, out = run("--undo")
+    assert code == 0 and "'RPD'" not in out.splitlines()[-1]

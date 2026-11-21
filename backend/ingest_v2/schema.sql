@@ -36,7 +36,7 @@ CREATE TABLE ingest_v2.case_versions (
     version_id       bigserial PRIMARY KEY,
     case_id          bigint NOT NULL,             -- public.cases.id (no foreign key on purpose)
     run_id           bigint NOT NULL REFERENCES ingest_v2.runs (run_id),
-    court            text NOT NULL CHECK (court IN ('FC', 'FCA', 'SCC')),
+    court            text NOT NULL CHECK (court IN ('FC', 'FCA', 'SCC', 'RPD', 'RAD')),
     citation         text,
     source_sha256    text NOT NULL,               -- fingerprint of the full_text the offsets point into
     source_length    integer NOT NULL,

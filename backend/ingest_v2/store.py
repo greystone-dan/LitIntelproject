@@ -42,7 +42,7 @@ from backend.ingest_v2.checks import check_result
 from backend.ingest_v2.chunker import CHUNKER_VERSION, ChunkResult, chunk_decision
 
 SCHEMA = "ingest_v2"
-SCOPE = ("FC", "FCA", "SCC")
+SCOPE = ("FC", "FCA", "SCC", "RPD", "RAD")
 ROW_TABLES = ("case_versions", "parts", "headings", "paragraphs")
 
 # Core tables only (no ORM models), so the site's metadata and Alembic never see them.
@@ -202,7 +202,7 @@ def build_rows(
     """Chunk and check one decision and lay out its rows. Pure: no database."""
     court = (court or "").upper()
     if court not in SCOPE:
-        raise ValueError(f"court {court!r} is outside FC, FCA and SCC")
+        raise ValueError(f"court {court!r} is outside FC, FCA, SCC, RPD and RAD")
     result = chunk_decision(full_text, court)
     report = check_result(full_text, result)
     version = {

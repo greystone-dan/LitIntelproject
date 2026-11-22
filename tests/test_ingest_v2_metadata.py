@@ -457,3 +457,82 @@ def test_second_citizenship_is_kept_or_flagged():
     r = read_metadata(text, "RAD")
     flags = check_metadata(text, r)[1]
     assert "country:second-citizenship-unread" in flags and "claimant_country" in doubtful_fields(flags)
+
+
+KEYWORDS = "\nREFUGEE PROTECTION DIVISION / CREDIBILITY / MALE / %s / SRI LANKA\n"
+
+
+def test_not_accepting_is_not_a_positive_result():
+    # found on unseen decisions: "I do not accept the claimant would forget" was read as an accepted claim
+    text = RPD_FORM.replace("[2] The panel quotes a case: the appellant there was a Convention refugee.\n",
+                            "[2] These are the reasons I reject the refugee claim.\n").replace(
+        "[3] The panel finds that the claimants are not Convention refugees. The claims are rejected.\n",
+        "[3] His claim fails. I do not accept the claimant would forget such a core event.\n")
+    r = read_metadata(text, "RPD")
+    assert r.value("outcome") in (None, "negative")
+    text = RPD_FORM.replace("The claims are rejected.", "The claims are rejected. The panel does not accept the claims of persecution.")
+    assert read_metadata(text, "RPD").value("outcome") == "negative"
+
+
+def test_keyword_line_with_both_results_is_mixed_and_a_differing_line_is_flagged():
+    split = RPD_FORM + KEYWORDS % "POSITIVE / NERGATIVE"
+    assert read_metadata(split, "RPD").value("outcome") == "mixed"
+    text = RPD_FORM + KEYWORDS % "POSITIVE"  # the reasons reject the claims, the keyword line says positive
+    r = read_metadata(text, "RPD")
+    flags = check_metadata(text, r)[1]
+    assert "outcome:keyword-differs-from-result-sentence" in flags and "outcome" in doubtful_fields(flags)
+    agree = RPD_FORM + KEYWORDS % "NEGATIVE"
+    r = read_metadata(agree, "RPD")
+    assert r.value("outcome") == "negative" and not [f for f in check_metadata(agree, r)[1] if f.startswith("outcome")]
+
+
+def test_opening_result_that_differs_from_the_closing_is_flagged():
+    text = RAD_FORM.replace("OVERVIEW\n", "OVERVIEW\n[0] I dismiss the appeal of XXXX XXXX.\n")
+    r = read_metadata(text, "RAD")
+    assert "outcome:opening-differs-from-closing" in check_metadata(text, r)[1]
+    asked = RAD_FORM.replace("OVERVIEW\n", "OVERVIEW\n[0] The Minister asked that the RAD dismiss the appeal.\n")
+    assert not [f for f in check_metadata(asked, read_metadata(asked, "RAD"))[1] if f.startswith("outcome")]
+
+
+def test_keyword_line_country_fills_and_cross_checks():
+    none = RPD_FORM.replace("a citizen of Sri Lanka, claims", "claims") + KEYWORDS % "NEGATIVE"
+    r = read_metadata(none, "RPD")
+    assert r.value("claimant_country") == "Sri Lanka" and r.first("claimant_country").rule == "tribunal:keyword-line"
+    other = RPD_FORM.replace("a citizen of Sri Lanka, claims", "whose spouse is a citizen of Portugal, claims") + KEYWORDS % "NEGATIVE"
+    flags = check_metadata(other, read_metadata(other, "RPD"))[1]
+    assert "country:differs-from-keyword-line" in flags and "claimant_country" in doubtful_fields(flags)
+    same = RPD_FORM + KEYWORDS % "NEGATIVE"
+    assert not [f for f in check_metadata(same, read_metadata(same, "RPD"))[1] if f.startswith("country")]
+
+
+def test_rad_counsel_label_wordings_and_label_without_name():
+    for label in ("Counsel for the person who is\nthe subject of the appeal", "Counsel for the persons who is/are the subject of the appeal",
+                  "Counsel for the person who is|are the subject of the appeal", "Counsel for the respondent"):
+        text = RAD_FORM.replace("Counsel for the person who is the subject of the appeal", label)
+        r = read_metadata(text, "RAD")
+        assert ("Paul Lawyer", "claimant") in {(f.value, f.attrs.get("side")) for f in r.all("counsel")}, label
+    text = RAD_FORM.replace("Paul Lawyer\n", "paul lawyer & cie\n")
+    flags = check_metadata(text, read_metadata(text, "RAD"))[1]
+    assert "counsel:label-without-name" in flags and "counsel" in doubtful_fields(flags)
+
+
+def test_appearance_lines_that_are_not_counsel_and_names_without_a_side():
+    def counsel(text):
+        r = _read(text, "FC")
+        return [(f.value, f.attrs.get("side")) for f in r.all("counsel")], check_metadata(text, r)[1]
+
+    base = "APPEARANCES:\nJane Counsel\nFor The Applicant\nPaul Crown\nFor The Respondent\n"
+    got, _ = counsel(FC_EN.replace(base, "APPEARANCES:\nJane Counsel\nFor The Applicant\nACME BRANDS CO.\nNot present\nFor The Respondent\n"))
+    assert got == [("Jane Counsel", "applicant")]
+    got, _ = counsel(FC_EN.replace(base, "APPEARANCES:\nJane Counsel\nFor The Applicant\nKaren Gainer, QC\nFor The Respondent\n"))
+    assert ("Karen Gainer, QC", "respondent") in got
+    got, flags = counsel(FC_EN.replace(base, "APPEARANCES:\nJohn Smith\nThe Applicant, on his own behalf\nPaul Crown\nFor The Respondent\n"))
+    assert ("Paul Crown", "respondent") in got and "counsel:side-uncertain" not in flags
+    got, flags = counsel(FC_EN.replace(base, base + "Peter Extra\nJUDGMENT DEBTOR OF SOME KIND\n"))
+    assert "counsel:side-uncertain" in flags  # a name under a label the reader does not know
+
+
+def test_heading_of_a_second_joined_file_is_not_a_party_name():
+    text = FCA_EN.replace("MARY JONES\nRespondent\n", "MARY JONES\nRespondent\nBETWEEN: Docket: A-201-18\nTHE MINISTER OF CITIZENSHIP AND IMMIGRATION\nAppellant\nand\nJOHN JONES\nRespondent\n", 1)
+    names = [f.value for f in _read(text, "FCA").all("party")]
+    assert "JOHN JONES" in names and not [n for n in names if "BETWEEN" in n.upper() or "DOCKET" in n.upper()]

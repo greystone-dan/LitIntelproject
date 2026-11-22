@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.2.0"
+METADATA_VERSION = "1.3.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -463,7 +463,7 @@ _TRIB_LABEL = re.compile(
     r"|(?P<file>^file (?:number|no\.?)|(?:r[pa]d|s[pa]r) file(?: no\.?| number)?(?:\s*/\s*(?:n\W{0,2}o?\W?\s*)?(?:de )?dossier(?: de la)?\s+s[pa]r)?|n\W{0,2}o?\W?\s*(?:de )?dossier(?: de la)? s[pa]r|dossier de la s[pa]r|file no\.?\s*/\s*n\W{0,2}\s*(?:de )?dossier)"
     r"|(?P<private>private proceeding|huis clos|in private|public proceeding|in public|audience publique)"
     r"|(?P<kind>reasons and decision|motifs et d\wcision)"
-    r"|(?P<claimant_counsel>counsel for the (?:claimant|person)\(?s?\)?(?: who (?:is|are|is\(are\))\s?the subject of the appeal)?|claimant'?s'? counsel|for the claimant\(?s?\)?|pour les? ?\(?s?\)? demandeur\S*(?: ?\(s\))?|appell?ant'?s'? counsel|for the applicant\(?s?\)?|counsel for the protected persons?|counsel for the appellant\(?s?\)?|conseil\(?s?\)? (?:de l'|des |du |de la )appelante?\(?s?\)?|protected persons?$"
+    r"|(?P<claimant_counsel>counsel for the (?:claimant|person)(?:\(?s?\)?|\|s|\{\|s\})(?: ?who(?: (?:is ?\(are\)|is ?[/|] ?are|\{is\|are\}|is|are)(?:\s?the subject of the appeal)?)?)?|counsel for the respondent\(?s?\)?$|claimant'?s'? counsel|for the claimant\(?s?\)?|pour les? ?\(?s?\)? demandeur\S*(?: ?\(s\))?|appell?ant'?s'? counsel|for the applicant\(?s?\)?|counsel for the protected persons?|counsel for the appellant\(?s?\)?|conseil\(?s?\)? (?:de l'|des |du |de la )appelante?\(?s?\)?|protected persons?$"
     r"|conseil\(?s?\)?\s+(?:du|de la|des|du\s*/\s*de la\s*/\s*des|du \(de la/des\)|\(de la/des\)|du \(de la\)|de la/du)?\s*(?:demandeur\S*(?: d'asile)?|personne\(?s?\)? en cause)|conseil\(?s?\)? (?:du \(de la/des\)|\(de la/des\)|du\s*/\s*de la\s*/\s*des|de la \(des\))$|personnes? protegee\(?s?\)?$|^counsel for the(?! minister))"
     r"|(?P<minister_counsel>counsel for the minister|minister'?s counsel|conseil\(?s?\)? (?:du|de la|du \(de la\)|de la/du|du/de la) ministre)"
     r"|(?P<officer>tribunal officer|refugee protection officer|agent\(?e?\)? (?:du|de|des) tribuna\w+|agent\(?e?\)? de (?:la )?protection des r\wfugi\ws)"
@@ -492,10 +492,18 @@ _RAD_OUTCOME = [
     (re.compile(r"appeals? (?:is|are) (?:therefore |hereby |thus )?allowed|allows? th(?:e|is|ese) appeals?|sets? aside the (?:decision|determination)|substitut\w+ (?:its|my|the following|our|the) (?:own )?(?:determination|decision)|refers? the (?:matter|case|claims?) (?:back )?to the (?:rpd|refugee protection division)|accueille l'appel|l'appel est accueilli"), "allowed"),
 ]
 _RPD_OUTCOME = [
-    (re.compile(r"(?:not|failed to|fail to|n'a pas|n'ont pas) (?:established?|satisf\w+|demonstrated?|shown?|met|proven?|prove|discharged?|etabli|demontre)[^.]{0,160}?(?:convention refugees?|persons? in need of protection|refugie)|(?:is|are) not (?:a )?\s*convention refugees?|(?:is|are) neither (?:a )?\s*convention refugees?|not (?:to be )?(?:a )?\s*convention refugees?\s* (?:n?or|and not)|rejects? (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?|claims? (?:for refugee protection )?(?:is|are) (?:therefore |hereby |accordingly )?(?:rejected|denied|dismissed)|n'(?:a|ont) pas (?:la )?qualite de refugie|rejette (?:la|les) demandes?|claims? (?:is|are|has been|have been) (?:declared )?abandoned|application (?:to cease|to vacate)[^.]{0,80}? is (?:allowed|granted)"), "negative"),
-    (re.compile(r"(?:is|are) (?:a )?\s*convention refugees?|(?:is|are) (?:a )?\s*persons? in need of protection|(?:accepts?|allows?) (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?(?: for refugee protection)?|claims? (?:for refugee protection )?(?:is|are) (?:therefore |hereby |accordingly )?(?:accepted|allowed|granted)|(?:a|ont) (?:la )?qualite de refugie|accueille (?:la|les) demandes?"), "positive"),
+    (re.compile(r"(?:not|failed to|fail to|n'a pas|n'ont pas) (?:established?|satisf\w+|demonstrated?|shown?|met|proven?|prove|discharged?|etabli|demontre)[^.]{0,160}?(?:convention refugees?|persons? in need of protection|refugie)|(?:is|are) not (?:a )?\s*convention refugees?|(?:is|are) neither (?:a )?\s*convention refugees?|not (?:to be )?(?:a )?\s*convention refugees?\s* (?:n?or|and not)|rejects? (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?\b|claims? (?:for refugee protection )?(?:is|are) (?:therefore |hereby |accordingly )?(?:rejected|denied|dismissed)|n'(?:a|ont) pas (?:la )?qualite de refugie|rejette (?:la|les) demandes?|claims? (?:is|are|has been|have been) (?:declared )?abandoned|application (?:to cease|to vacate)[^.]{0,80}? is (?:allowed|granted)"), "negative"),
+    (re.compile(r"(?:is|are) (?:a )?\s*convention refugees?|(?:is|are) (?:a )?\s*persons? in need of protection|(?:accepts?|allows?) (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?\b(?: for refugee protection)?|claims? (?:for refugee protection )?(?:is|are) (?:therefore |hereby |accordingly )?(?:accepted|allowed|granted)|(?:a|ont) (?:la )?qualite de refugie|accueille (?:la|les) demandes?"), "positive"),
 ]
 _TRIB_KEYWORD_LINE = re.compile(r"(?m)^[^\n]*?/ ?(NEGATIVE|POSITIVE|NÉGATIF|POSITIF|NÉGATIVE|POSITIVE) ?/[^\n]*$")
+# the reasons open with their own result: "[1] I dismiss this appeal.", "These are the reasons I reject the refugee claim of"
+_TRIB_OPENING = re.compile(
+    r"\b(?:i|we|the panel|the rad|the rpd|the tribunal|the board|the refugee appeal division|the refugee protection division) (?:therefore |hereby |thus )?"
+    r"(?:(?P<neg>reject|dismiss)|(?P<pos>allow|accept))(?:s|es|ed)? (?:the|this|his|her|their|these) (?:refugee )?(?:protection )?(?:claim|appeal)s?\b"
+)
+_TRIB_KEYWORD_WORD = re.compile(r"^(?:(?P<neg>N[A-ZÉ]{1,3}GATI[VF]E?)|(?P<pos>POSITI[VF]E?))$")
+# words before a result phrase that make it no result: "I do not accept the claim that...", "whether she is a Convention refugee"
+_TRIB_NOT_A_RESULT = re.compile(r"(?:\bnot|n't|\bcannot|\bunable to|\bnever|\bnor|\bwhether|\bif|\bne|\bpas)(?: (?:the |a )?\w+){0,3} ?$")
 _TRIB_SIGNED = re.compile(r"(?im)^\(?(?:signed|sign\w)\)?[ \t]*\n[ \t]*[\"“«]?[ \t]*(?P<v>[A-ZÀ-Ý][^\"”»\n]{2,60}?)[ \t]*[\"”»]?[ \t]*$")
 _TRIB_FILE = re.compile(r"\b[A-Z]{1,2}[A-Z0-9]\d?-\d{4,6}\b")
 _TRIB_FILE_LOOSE = re.compile(r"\b((?=[A-Z0-9]*\d)[A-Z]{1,2}[A-Z0-9]\d?|[A-Z]{1,2}[A-Z0-9]\d?(?=\s?-))(?:\s?-\s?|\s)(\d{4,6})\b((?:\s*/\s*\d{2,6}\b(?!-))*)")
@@ -539,6 +547,22 @@ def _is_country(candidate: str) -> bool:
 
 
 _COUNTRY_SHORT = frozenset({"usa", "us", "uk", "uae", "drc", "prc"})
+_COUNTRY_SAME = {
+    "slovak republic": "slovakia", "czechia": "czech republic", "burma": "myanmar", "ivory coast": "cote d'ivoire", "viet nam": "vietnam",
+    "usa": "united states", "us": "united states", "united states of america": "united states", "uk": "united kingdom", "uae": "united arab emirates",
+    "drc": "congo", "zaire": "congo", "prc": "china", "russian federation": "russia", "turkiye": "turkey", "swaziland": "eswatini", "cameroun": "cameroon",
+    "south korea": "korea", "north macedonia": "macedonia", "saint vincent and the grenadines": "saint vincent", "st. vincent": "saint vincent",
+    "st. vincent and the grenadines": "saint vincent", "st. lucia": "saint lucia", "st. kitts and nevis": "saint kitts and nevis", "trinidad": "trinidad and tobago",
+    "bosnia-herzegovina": "bosnia and herzegovina", "serbia and montenegro": "serbia", "yugoslavia": "serbia",
+}
+
+
+def _country_key(name: str) -> str:
+    """One key for the forms of a country's name: 'the Slovak Republic' and 'SLOVAKIA' give 'slovakia'."""
+    folded = _fold(name).replace("’", "'").strip(" ,.;")
+    bare = _COUNTRY_FORM.sub("", folded, count=1).strip()
+    bare = bare.replace(".", "") if bare.replace(".", "") in _COUNTRY_SHORT else bare
+    return _COUNTRY_SAME.get(bare, bare)
 
 
 _FILE_CLASS = {
@@ -627,6 +651,8 @@ class _Reader:
                 claimants += old.lastgroup == "claimantline"
                 field = None
                 continue
+            if field == "claimant_counsel" and re.fullmatch(r"(?:who )?(?:is ?\(are\) |is |are )?(?:of )?the subject of the appeal", folded.strip()):
+                continue  # the counsel label ran on to a second line
             spans = [(0, len(folded), whole.lastgroup)] if whole else [(m.start(), m.end(), m.lastgroup) for m in _TRIB_LABEL.finditer(folded)]
             if split_counsel:
                 spans = [(a, b, "claimant_counsel" if name == "claimant" else name) for a, b, name in spans]
@@ -655,7 +681,11 @@ class _Reader:
                     if not re.match(r"(?i)^\(?\s*(?:a\.?k\.?a|alias|also|and\b|et\b|of the appeal|de l'appel)", value):
                         claimants += 1
                     continue
+                if name == "claimant_counsel" and re.fullmatch(r"(?i)(?:of )?the subject of the appeal", value):
+                    continue  # the label ran on to a second line
                 self._tribunal_value(name, value, line.start + start + lead)
+        if "claimant_counsel" in seen and not self.has("claimant_represented"):
+            self.flags.append("counsel:label-without-name")  # the form has the counsel label and nothing was read under it
         # Each claimant has a file number of their own, so the file numbers give the count; the name lines of the
         # form are the second source (several names often share one line, so fewer lines is not a conflict).
         files = len(set(self.values_of("docket")))
@@ -752,6 +782,9 @@ class _Reader:
                     self.add("designated_representative", "yes", at, end, rule)
                 return
             plain = _clean(re.sub(r"\((?:for|pour)\b[^()]*\)", " ", value))  # "Jane Doe (for MB7-12345)"
+            bare = _clean(re.sub(r"\([^()]*\)", " ", plain))
+            if bare != plain and re.search(r"(?i)\((?:[^()]*\b)?(?:law office|law firm|legal|llp|associates|avocats)\b[^()]*\)", plain) and _TRIB_PERSON.match(bare) and not re.search(r"(?i)\b(?:associates|associ[ée]s|llp|law office|law firm|legal|avocats|& )", bare):
+                plain = bare  # "Tina Hlimi (Law Office - Tina Hlimi)"
             if re.match(r"(?i)^(?:conseil|counsel|personnes?|appelant|demandeur|du |de la |des )", plain) or re.search(r"(?i)\b(?:associates|associ[ée]s|llp|law office|law firm|legal|avocats|& )", plain):
                 return  # half of a printed label ("Conseil de la"), or a firm's name
             if re.search(r"(?i)\b(?:reasons?|decision|d[ée]cision|motifs|oral|hearing|audience|tribunal|officer|agent|representative|claimant|appellant|interpreter|interpr[èe]te)\b", plain):
@@ -765,12 +798,70 @@ class _Reader:
                 self.add("claimant_represented", "yes", at, end, rule)
 
     def _tribunal_outcome(self, start: int) -> None:
-        """The result, from the last sentence in the reasons that states it (footnotes left out)."""
+        """The result. RPD: the keyword line under the reasons when there is one; otherwise the last sentence in
+        the reasons that states it (footnotes left out). Every other place that states a result is compared with
+        it, and a difference is recorded in `agreement` so that the check can flag it."""
+        kept = self._result_sentences(start)
+        opening = self._opening_result(start)
         keyword = _TRIB_KEYWORD_LINE.search(self.text, start)
         if keyword and self.court == "RPD":
-            value = "negative" if keyword.group(1).upper().startswith(("NEG", "NÉG")) else "positive"
-            self.add("outcome", value, keyword.start(1), keyword.end(1), "tribunal:keyword-line")
+            words = [_TRIB_KEYWORD_WORD.match(word.strip().upper()) for word in keyword.group(0).split("/")]
+            kinds = {"negative" if m.group("neg") else "positive" for m in words if m}
+            # "POSITIVE / NEGATIVE": one claimant accepted and another rejected
+            value = "mixed" if len(kinds) > 1 else ("negative" if keyword.group(1).upper().startswith(("NEG", "NÉG")) else "positive")
+            agreement = ""
+            if value != "mixed" and kept and kept[-1][2] != value:
+                agreement = "keyword-differs"
+            elif value != "mixed" and opening and opening[0] != value:
+                agreement = "opening-differs"
+            self.add("outcome", value, keyword.start(1), keyword.end(1), "tribunal:keyword-line", agreement=agreement)
             return
+        if not kept:
+            return
+        last_start, last_end, value = kept[-1]
+        near = {v for a, _b, v in kept[-2:] if last_start - a < 1500}
+        agreement = "mixed" if len(near) > 1 else ("opening-differs" if opening and opening[0] != value else "")
+        self.add("outcome", value, start + last_start, start + last_end, "tribunal:last-result-sentence", agreement=agreement)
+
+    def _opening_result(self, start: int) -> list[str]:
+        body = _same_length_fold(self.text[start : start + 2500]).replace("’", "'")
+        m = _TRIB_OPENING.search(body)
+        if not m or _TRIB_NOT_A_RESULT.search(body[max(0, m.start() - 45) : m.start()]):
+            return []
+        if re.search(r"\b(?:that|dated?|20\d\d,?) $", body[max(0, m.start() - 12) : m.start()]):
+            return []  # "requests that the RAD allow the appeal"; an earlier decision in the same file
+        if ("appeal" in m.group(0)) != (self.court == "RAD"):
+            return []  # in a RAD decision "the RPD rejected the claim" is the decision under appeal
+        negative, positive = ("dismissed", "allowed") if self.court == "RAD" else ("negative", "positive")
+        return [negative if m.group("neg") else positive]
+
+    def _country_from_keyword_line(self, start: int) -> None:
+        """RPD keyword line under the reasons ("... / MALE / NEGATIVE / RWANDA"): the second place a country is
+        printed. It fills the country when the reasons give none, and is compared with it when they do."""
+        keyword = _TRIB_KEYWORD_LINE.search(self.text, start) if self.court == "RPD" else None
+        if not keyword:
+            return
+        found: list[tuple[str, int]] = []
+        at = keyword.start()
+        for word in keyword.group(0).split("/"):
+            name = word.strip()
+            if name and _is_country(name) and _country_key(name) not in {_country_key(n) for n, _ in found}:
+                found.append((name, at + (len(word) - len(word.lstrip()))))
+            at += len(word) + 1
+        if not found:
+            return
+        read = self.first_fact("claimant_country")
+        if read is None:
+            if len(found) == 1 and "country:not-a-known-country" not in self.flags and "country:second-citizenship-unread" not in self.flags:
+                name, where = found[0]
+                self.add("claimant_country", name.title() if name.isupper() else name, where, where + len(name), "tribunal:keyword-line")
+            return
+        printed = {_country_key(part) for part in re.split(r"\s+(?:and|et)\s+(?:(?:of|de|du)\s+|d['’])?", read.value)}
+        if not printed & {_country_key(n) for n, _ in found}:
+            self.flags.append("country:differs-from-keyword-line")
+
+    def _result_sentences(self, start: int) -> list[tuple[int, int, str]]:
+        """Each sentence of the reasons that states a result, in order: (start, end, value), offsets from `start`."""
         notes = re.search(r"(?m)^-{10,}\s*$", self.text[start:])
         end = start + notes.start() if notes else len(self.text)
         signed = [m.start() for m in re.finditer(r"(?im)^\(?(?:signed|sign\w)\)?\s*$", self.text[start:end])]
@@ -778,9 +869,12 @@ class _Reader:
             end = start + signed[-1]
         body = re.sub(r"[\"“”«»]", " ", _same_length_fold(self.text[start:end]).replace("’", "'"))
         patterns = _RAD_OUTCOME if self.court == "RAD" else _RPD_OUTCOME
-        found = [(m.start(), m.end(), value) for pattern, value in patterns for m in pattern.finditer(body)]
-        if not found:
-            return
+        found = [
+            (m.start(), m.end(), value)
+            for pattern, value in patterns
+            for m in pattern.finditer(body)
+            if not (value in {"positive", "allowed"} and _TRIB_NOT_A_RESULT.search(body[max(0, m.start() - 45) : m.start()]))
+        ]
         # A "not a Convention refugee" sentence also matches the positive pattern inside it: the longer match wins.
         found.sort(key=lambda f: (f[0], -(f[1] - f[0])))
         kept: list[tuple[int, int, str]] = []
@@ -788,9 +882,7 @@ class _Reader:
             if kept and f[0] < kept[-1][1]:
                 continue
             kept.append(f)
-        last_start, last_end, value = kept[-1]
-        near = {v for a, _b, v in kept[-2:] if last_start - a < 1500}
-        self.add("outcome", value, start + last_start, start + last_end, "tribunal:last-result-sentence", agreement="mixed" if len(near) > 1 else "")
+        return kept
 
     def _tribunal_body(self, start: int) -> None:
         opening = self.text[start : start + 5000]
@@ -805,6 +897,7 @@ class _Reader:
             name = known or ""
             if name:
                 self.add("claimant_country", name, start + m.start("c"), start + m.start("c") + len(m.group("c").rstrip()), "tribunal:citizen-of")
+        self._country_from_keyword_line(start)
         sample = " " + _fold(self.text[start : start + 6000]) + " "
         en = sum(sample.count(w) for w in (" the ", " and ", " of ", " that "))
         fr = sum(sample.count(w) for w in (" le ", " la ", " les ", " des ", " que ", " et "))
@@ -1019,6 +1112,8 @@ class _Reader:
             folded = _fold(line.text).strip(" .")
             if folded in _JOINERS or folded.strip(":- ") in {"and", "et", "and between", "et entre", "between", "entre", ""}:
                 continue
+            if re.fullmatch(r"(?:and )?(?:between|entre)\s*:?\s*(?:(?:docket|dossier)\s*:?\s*)?[a-z0-9-]{4,14}\s*:?", folded):
+                continue  # the heading of a second joined file: "BETWEEN: Docket: A-166-09"
             if re.fullmatch(r"(?:(?:docket|dossier)\s*:?\s*)?(?:[a-z]{1,4}-\d{1,6}-\d{2}|\d{2}-[a-z]{1,4}-\d{1,5})\s*:?", folded):
                 continue  # a docket number between two party blocks
             if _DOC_KIND.match(line.text) or re.match(r"(?i)^(heard|audience|entendu|judgment delivered|jugement rendu|coram|present|date|docket|dossier|citation)\b", folded) or re.match(r"^\[?1[\].]", folded):
@@ -1472,6 +1567,15 @@ class _Reader:
             if len(named) < len(self.all_facts("panel_judge")):
                 # each judge wrote separately and not every judge of the panel was found at the head of an opinion
                 self.flags.append("author:list-may-be-incomplete")
+        if self.court == "SCC" and authors and "author:list-may-be-incomplete" not in self.flags:
+            # the report says a judge of this panel delivered a judgment, and no reasons of that judge were found
+            panel = {f.attrs.get("key") for f in self.all_facts("panel_judge")}
+            have = {f.attrs.get("key") for f in authors}
+            for m in re.finditer(r"delivered by (?:Mr\.? Justice )?([A-Z][\w'’\-]+(?: [A-Z][\w'’\-]+)?),? (?:C\.\s?J|J)\b", self.text):
+                key = surname_key(m.group(1))
+                if key in panel and key not in have:
+                    self.flags.append("author:list-may-be-incomplete")
+                    break
 
     def _opinion_line_scan(self, parts: list[tuple[str, int, int, str | None]]) -> None:
         """Old reports, where each judge's opinion starts with 'STRONG J.-' on its own line and the chunker gives one
@@ -1660,6 +1764,13 @@ class _Reader:
 
     _ROLE_ALONE = re.compile(r"(?i)^(?:the\s+)?(?P<side>applicants?|respondents?|appellants?|plaintiffs?|defendants?|interveners?|intervenors?|demandeurs?|demanderesses?|d[ée]fendeurs?|d[ée]fenderesses?|appelante?s?|intim[ée]e?s?)(?P<own>\s+in\s+(?:(?:his|her|their)\s+)?own\s+right|\s+in\s+person)?\s*[:.]?$")
 
+    _LOOKS_LIKE_A_PERSON = re.compile(
+        r"^(?!.*\b(?:Canada|Commission|Association|Corporation|Inc|Ltd|Limited|Board|Agency|Minister|Attorney|Union|Nation|Band|Company|Society|Council|LLP|Office|Department|Group|Court)\b)"
+        r"(?:Mr\.|Ms\.|Mrs\.|Me|Dr\.)?\s*[A-ZÀ-Ý][\w.'’\-]+(?: [A-ZÀ-Ý][\w.'’\-]*){1,3}(?:,? (?:Q\.?C|K\.?C|c\.r)\.?)?$"
+    )
+    # "The Appellant, on his own behalf": a side label of its own line, for the name above it
+    _ROLE_OWN_BEHALF = re.compile(r"(?i)^(?:the\s+)?(?P<side>applicants?|respondents?|appellants?|plaintiffs?|defendants?)\s*,?\s+(?P<own>on\s+(?:his|her|their|its)\s+own\s+behalf|self[- ]represented)\s*\.?$")
+
     def _counsel(self, name: str, body: list[_Line]) -> None:
         """Names under APPEARANCES / SOLICITORS OF RECORD, each with the side printed for it.
 
@@ -1694,7 +1805,7 @@ class _Reader:
                 continue  # the party's name in capitals under its "FOR THE ..." line
             m = _SIDE.match(line.text)
             own = _SIDE_OWN.match(line.text)
-            alone = self._ROLE_ALONE.match(line.text.strip())
+            alone = self._ROLE_ALONE.match(line.text.strip()) or self._ROLE_OWN_BEHALF.match(line.text.strip())
             if m or own or alone:
                 side = _side_role(m.group("side") if m else own.group("side") if own else alone.group("side"))
                 self_rep = bool(_SELF_REP.search(line.text)) or bool(alone and alone.group("own"))
@@ -1742,6 +1853,12 @@ class _Reader:
                 carried.extend(self.facts[before:])
                 continue
             pending.append(line)
+        if fact == "counsel":
+            left = [p for p in pending if self._LOOKS_LIKE_A_PERSON.match(p.text.strip()) and not self._NOT_COUNSEL.match(p.text) and not self._PLACE_LINE.match(p.text)]
+            if left or any(f.name == "counsel" and f.attrs.get("kind") == "person" and not f.attrs.get("side") and not f.attrs.get("self_represented") and not f.attrs.get("side_uncertain") and not re.search(r"(?i)\b(?:for|pour)\b", f.attrs.get("side_as_printed") or "") for f in self.facts):
+                # a name with no side label the reader knows ("DÉBITRICE JUDICIAIRE"), or a label it could not place
+                if "counsel:side-uncertain" not in self.flags:
+                    self.flags.append("counsel:side-uncertain")
         if doubtful and (fact == "counsel" or not carried):
             # a name between two labels: the label may belong to the first, the last or the middle name of a group
             for f in doubtful:
@@ -1751,7 +1868,7 @@ class _Reader:
                 self.flags.append("counsel:side-uncertain")
 
     _NOT_COUNSEL = re.compile(
-        r"(?i)^(?:n\s?/\s?a|none|nil|aucune?|and|et|co-?counsel|(?:and\s+)?(?:plaintiffs?|defendants?|applicants?|respondents?|appellants?)\s+(?:by|to|in|on)\s+.*|no\s+one\b.*|no\s+appearance.*|personne|\(.*\)|(?:the\s+)?(?:applicants?|respondents?|appellants?|plaintiffs?|defendants?|interveners?)|"
+        r"(?i)^(?:n\s?/\s?a|none|nil|aucune?|and|et|co-?counsel|(?:and\s+)?(?:plaintiffs?|defendants?|applicants?|respondents?|appellants?)\s+(?:by|to|in|on)\s+.*|no\s+one\b.*|no\s+appearance.*|not\s+(?:present|appearing|represented)\b.*|non\s+repr[ée]sent[ée]e?s?\b.*|absente?s?|personne|\(.*\)|(?:the\s+)?(?:applicants?|respondents?|appellants?|plaintiffs?|defendants?|interveners?)|"
         r"(?:for|pour)\s+(?:the\s+|l[ae]s?\s+)?.*|(?:barristers?|solicitors?|avocats?)\b.*)$"
     )
     _PLACE_LINE = re.compile(
@@ -1759,6 +1876,9 @@ class _Reader:
         r"New Brunswick|Nouveau-Brunswick|Newfoundland(?: and Labrador)?|Terre-Neuve(?:-et-Labrador)?|Prince Edward Island|Yukon|Nunavut|Northwest Territories)|"
         r"ON|QC|BC|AB|MB|SK|NS|NB|NL|PE|PEI|YT|NT|NU|Ont\.?|Qu[ée]\.?|Alta\.?|Man\.?|Sask\.?|B\.\s?C\.|N\.\s?S\.|N\.\s?B\.|P\.\s?E\.\s?I\.)\)?\.?$"
     )
+
+    # "Karen Gainer, QC" is Queen's Counsel, not a town in Quebec: two or three name words, none of them a place word
+    _QC_PERSON = re.compile(r"^(?!.*\b(?:Montr[ée]al|Qu[ée]bec|Laval|Gatineau|Sherbrooke|Longueuil|Rivi[èe]res?|Saint\w*|Sainte\w*|St|Ste|Ville|Mont|Lac|Val|City|Hull|Trois|Les|La|Le)\b)[A-ZÀ-Ý][\w.'’\-]*(?: [A-ZÀ-Ý][\w.'’\-]*){1,3},\s*(?:Q\.?C|K\.?C|c\.r)\.?$")
 
     def _emit_counsel(self, fact: str, item: _Line, side: str, side_as_printed: str, self_rep: bool) -> None:
         value = re.sub(r"(?i),?\s+(?:and|et)$|^(?:and|et)\s+", "", _clean(item.text).strip(" ,")).strip(" ,")
@@ -1783,7 +1903,9 @@ class _Reader:
             if re.search(r"[A-Za-zÀ-ÿ]{3}", value) and not self._NOT_COUNSEL.match(value):
                 self.flags.append("counsel:unreadable-line")
             return
-        if fact == "counsel" and (re.search(r"\d", value) or self._NOT_COUNSEL.match(value) or self._PLACE_LINE.match(value) or not re.search(r"[A-Za-zÀ-ÿ]{2}", value)):
+        if fact == "counsel" and value.upper() == value and re.search(r"\b(?:INC|LTD|LT[ÉE]E|LIMITED|LIMIT[ÉE]E|CORP|CORPORATION|CO|COMPANY|COMPAGNIE|LLC|PLC|GMBH|S\.A|AG|N\.V|B\.V)\.?$", value):
+            return  # a party's name printed in capitals inside the appearances block ("JIM BEAM BRANDS CO.")
+        if fact == "counsel" and (re.search(r"\d", value) or self._NOT_COUNSEL.match(value) or (self._PLACE_LINE.match(value) and not self._QC_PERSON.match(value)) or not re.search(r"[A-Za-zÀ-ÿ]{2}", value)):
             return  # a phone number, a city, "N/A", a role word: not a person appearing
         kind = "person"
         folded = _fold(value)
@@ -2101,6 +2223,10 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
         outcome = result.first("outcome")
         if outcome and outcome.attrs.get("agreement") == "mixed":
             flags.append("outcome:result-sentences-disagree")
+        elif outcome and outcome.attrs.get("agreement") == "keyword-differs":
+            flags.append("outcome:keyword-differs-from-result-sentence")
+        elif outcome and outcome.attrs.get("agreement") == "opening-differs":
+            flags.append("outcome:opening-differs-from-closing")
     if neutral:
         if neutral.attrs.get("court") != result.court:
             flags.append("citation:court-differs")

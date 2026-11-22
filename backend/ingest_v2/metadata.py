@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.12.0"
+METADATA_VERSION = "1.13.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -548,6 +548,8 @@ _TRIB_NATIONALITY = re.compile(
 )
 
 
+# "(the appellants) are minor children and US citizens": the United States named by its adjective
+_TRIB_US_CITIZEN = re.compile(r"\b(?:[Aa]ppellants?|[Cc]laimants?)\)?,? (?:is|are|was|were) (?:both |all |each )?(?:an? )?(?:minor child(?:ren)? and )?(?P<n>US|U\.S\.|American|United States) (?:citizens?|nationals?)\b")
 _OTHER_NATIONALITY = re.compile(r"\b(?:" + "|".join(k.title().replace(" ", r"\s") for k in sorted(_NATIONALITY, key=len, reverse=True)) + r")\b")
 
 
@@ -1008,12 +1010,18 @@ class _Reader:
         if not self.has("claimant_country") and "country:not-a-known-country" not in self.flags:
             adjectives = list(_TRIB_NATIONALITY.finditer(self.text[start : start + 2500]))
             countries = {_NATIONALITY[a.group("n").lower()] for a in adjectives}
+            american = _TRIB_US_CITIZEN.search(self.text[start : start + 2500])
+            if american:
+                adjectives = [american] if not adjectives else adjectives
+                countries.add("United States")
             if len(countries) == 1:  # "The Appellants, both Chinese nationals, ..."
                 a = adjectives[0]
                 self.add("claimant_country", countries.pop(), start + a.start("n"), start + a.end("n"), "tribunal:nationality-adjective", as_printed=a.group("n"))
                 country = self.facts[-1].value
                 rest = self.text[start + a.end() : start + a.end() + 2500]
                 others = {_NATIONALITY[o.group(0).lower()] for o in _OTHER_NATIONALITY.finditer(rest)} - {country}
+                if country == "United States":
+                    rest = re.sub(r"\b(?:American|United States|US) (?:citizens?|nationals?|passports?)\b|\bAmerican\b|\bcountry of citizenship\b", " ", rest)
                 if others or re.search(r"(?i)\bcitizenship\b|\bcitizens? of\b|\bnationals? of\b|\bnationalit(?:y|ies)\b|\bdual\b|\bstateless\b|\balso\b[^.]{0,80}\bcitizens?\b|\bAmerican\b|\b(?:United States|American|Canadian|Jordanian|British|French|Italian|Israeli|Saudi|Kuwaiti|South African) (?:citizens?|nationals?|passport)", rest):
                     # "a Syrian citizen who acquired Jordanian citizenship": another citizenship is named and not read
                     self.flags.append("country:second-citizenship-unread")
@@ -1598,6 +1606,7 @@ class _Reader:
         r"\s*(?P<note>\([^)\n]{0,60}\))?\s*[.:]?\s*[—–]"
     )
 
+    _NUMBER_BEFORE_NAME = re.compile(r"^\s*(?:[IVXLC]{1,7}|\d{1,3})\.\s*(?=(?:[A-ZÀ-Ý][\w'’‑\-]+\s?){1,2},?(?:\s*(?:C\.\s?J\.?|J\.?))+\s*$)")
     _MID_LINE_OPENER = re.compile(r"(?<=[.;\d\]] )(?P<name>The Chief Justice|[A-ZÀ-Ý][A-Za-zÀ-ÿ'’‑\-]+,? (?:C\.\s?J\.|J\.)) ?[.:]? ?[—–]")
 
     def _opener_in(self, by: str, by_at: int):
@@ -1771,6 +1780,8 @@ class _Reader:
         for m in self._LINE_OPENER.finditer(self.text, lo):
             raw = m.group("name")
             note = _fold(m.group("note") or "")
+            if re.match(r"(?i)per\s", raw.strip()):
+                continue  # "Per Ritchie, C. J.—That neither...": a headnote line, not the start of his reasons
             if re.match(r"(?i)^the chief justice$", raw.strip()):
                 key = next((k for k, f in panel.items() if f.attrs.get("role") == "chief justice"), None)
             else:
@@ -1797,6 +1808,10 @@ class _Reader:
             else:
                 self.add("author", "The Chief Justice", start, end, "opinion:opening-line", key="chiefjustice", role="chief justice", type=kind, opinion=str(number))
             return
+        numbered = self._NUMBER_BEFORE_NAME.match(raw)
+        if numbered:  # "II. Le Dain J.--", "I.LAMER C.J. --": a paragraph number printed in front of the name
+            raw = raw[numbered.end():]
+            start += numbered.end()
         self._add_judge("author", raw, start, end, "opinion:opening-line", type=kind, opinion=str(number))
 
     def all_facts(self, name: str) -> list[Fact]:
@@ -2227,6 +2242,26 @@ class _Reader:
             for f in self.facts:
                 if f.name in {"author", "panel_judge"} and f.attrs.get("key") == sig.attrs.get("key") and len(sig.value) > len(f.value):
                     f.attrs["full_name"] = sig.value
+        # a "counsel" who is the party: "Mr. Wayne Karl Babcock / FOR THE APPLICANT" where he is the applicant
+        own = {}
+        for party in self.all_facts("party"):
+            if party.attrs.get("government"):
+                continue
+            for piece in [party.value] + re.split(r",\s+|\s+(?:and|et)\s+", party.value):
+                if len(piece.split()) >= 2:
+                    own.setdefault(_fold(piece), party.attrs.get("role") or "")
+        for f in [x for x in self.facts if x.name == "counsel" and x.attrs.get("kind") == "person"]:
+            bare = _fold(re.sub(r"(?i)^(?:Mr\.?|Ms\.?|Mrs\.?|Mme|Me|M\.|Dr\.?)\s+", "", f.value))
+            if bare not in own:
+                continue
+            if f.attrs.get("self_represented"):
+                continue
+            moving = {"appellant", "applicant"}  # "FOR THE APPLICANT" under an appeal's cover: the same party
+            side = f.attrs.get("side") or ""
+            if own[bare] and (side in {own[bare], ""} or {side, own[bare]} <= moving):
+                f.attrs["self_represented"] = "yes"  # kept in the list like every party who appears in person, and marked
+            elif "counsel:same-name-as-a-party" not in self.flags:
+                self.flags.append("counsel:same-name-as-a-party")
         # self-represented parties
         for f in self.facts:
             if f.name in {"counsel", "solicitor"} and f.attrs.get("self_represented") and not self.has("self_represented"):
@@ -2443,6 +2478,8 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
             flags.append(f"{field}:name-holds-a-role-word")  # "Intervener The Attorney General ...": not cut cleanly
     if any(_CITATION_IN_NAME.search(f.value) for f in result.all("party")):
         flags.append("party:name-holds-a-citation")  # "Nelson v. C.T.C. Mortgage Corp., [1986] 1 S.C.R. 749 Robert ...": a title line
+    if result.court == "SCC" and any(re.match(r"(?:[IVXLC]{2,}\.|[IVX]\.|\d|Per\s)", f.value) for f in result.all("author")):
+        flags.append("author:name-has-a-number-in-front")  # "II. Le Dain": a paragraph number read as part of the name
     neutral = result.first("neutral_citation")
     decision = result.value("decision_date")
     if result.court in TRIBUNALS:

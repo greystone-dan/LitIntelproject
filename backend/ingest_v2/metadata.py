@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.7.0"
+METADATA_VERSION = "1.8.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -1656,6 +1656,14 @@ class _Reader:
                 if key in panel and key not in have:
                     self.flags.append("author:list-may-be-incomplete")
                     break
+        if self.court == "SCC" and authors and "author:list-may-be-incomplete" not in self.flags:
+            # the headnote names a dissenting judge of this panel ("Held (Judson J. dissenting)") whose reasons were not read
+            panel = {f.attrs.get("key") for f in self.all_facts("panel_judge")}
+            have = {f.attrs.get("key") for f in authors} | {f.attrs.get("key") for f in self.all_facts("concurring_judge")}
+            for m in _SCC_HEADNOTE_DISSENT.finditer(self.text):
+                if any(surname_key(name) in panel and surname_key(name) not in have for name in m.group(1, 2, 3) if name):
+                    self.flags.append("author:dissent-in-headnote-not-read")
+                    break
 
     def _opinion_line_scan(self, parts: list[tuple[str, int, int, str | None]]) -> None:
         """Old reports, where each judge's opinion starts with 'STRONG J.-' on its own line and the chunker gives one
@@ -1664,7 +1672,7 @@ class _Reader:
         if not panel:
             return
         starts = [start for kind, start, _e, _t in parts if kind == "reasons"]
-        lo = min(starts) if starts else self.zones.cover_end
+        lo = min(starts) if starts else self.zones.cover[1]
         number = 0
         for m in self._LINE_OPENER.finditer(self.text, lo):
             raw = m.group("name")
@@ -2256,7 +2264,12 @@ _ESSENTIAL = {
 
 # Which stored fields a flag puts in doubt. A flagged field is not to be used as a sure value: the write step
 # leaves it empty (the facts stay in the audit trail). "missing:" flags have no field to doubt.
+_SCC_HEADNOTE_DISSENT = re.compile(
+    r"\b([A-Z][\w'’\-]+)(?:, ([A-Z][\w'’\-]+))?(?:,? and ([A-Z][\w'’\-]+))?,? (?:C\.\s?J\.?|JJ?\.),? ?\(?(?:dissenting|dissident)"
+)
+_SCC_COVER_SIDE_ROLE = re.compile(r"(?im)\b(mise?[- ]en[- ]cause|mis[- ]en[- ]cause)[.;:]?\s*$")
 _FLAG_FIELDS = {
+    "party:": ("party",),
     "author:": ("author",),
     "judge:author-not-on-panel": ("author", "panel_judge"),
     "judge:concurring_judge-not-on-panel": ("concurring_judge", "panel_judge"),
@@ -2300,6 +2313,14 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
             if name == "party" and result.court == "SCC" and re.match(r"(?i)^\s*(?:reference\b|re:?\s|in\s+re\b|in\s+the\s+matter\b|renvoi\b)", result.value("header_title") or ""):
                 continue  # a reference has no appellant or respondent
             flags.append(f"missing:{name}")
+    if result.court == "SCC" and result.first("party"):
+        roles = {(f.attrs.get("role") or "").lower() for f in result.all("party")}
+        movers = any(r.startswith(("appellant", "applicant", "petitioner", "plaintiff", "requ", "demande")) for r in roles)
+        answers = any(r.startswith(("respondent", "defendant", "intim", "defende")) for r in roles)
+        if movers != answers:
+            flags.append("party:one-side-missing")  # an appellant with no respondent stored, or the reverse
+        elif _SCC_COVER_SIDE_ROLE.search(text[:3000]) and not any(r.startswith("mis") for r in roles):
+            flags.append("party:role-on-cover-not-stored")  # a mise-en-cause party printed on the cover
     neutral = result.first("neutral_citation")
     decision = result.value("decision_date")
     if result.court in TRIBUNALS:

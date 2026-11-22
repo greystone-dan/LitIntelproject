@@ -651,3 +651,20 @@ def test_application_to_reopen_gives_its_own_result_and_a_partial_result_is_in_d
     flags = check_metadata(part, r)[1]
     assert "outcome:partial-result-wording" in flags and "outcome" in doubtful_fields(flags)
     assert not [f for f in check_metadata(RAD_FORM, read_metadata(RAD_FORM, "RAD"))[1] if f.startswith("outcome")]
+
+
+def test_scc_a_dissent_named_in_the_headnote_and_a_missing_side_are_flagged():
+    # found on unseen decisions: a dissent that starts in the middle of a line was left out with no flag
+    head = "Held (McIntyre J. dissenting): The appeal should be dismissed.\n"
+    body = "The judgment of Dickson C.J. and Beetz and Estey JJ. was delivered by\nTHE CHIEF JUSTICE—The appeal fails. I would dismiss. McINTYRE J. (dissenting):—I would allow.\n"
+    text = SCC_REPORT + head + body
+    front = len(SCC_REPORT + head)
+    r = read_metadata(text, "SCC", parts=[("front_matter", 0, front, None), ("reasons", front, len(text), None)])
+    flags = check_metadata(text, r, dataset_date="1987-11-19")[1]
+    assert [f.value for f in r.all("author")] == ["Dickson"]
+    assert ("author:dissent-in-headnote-not-read" in flags or "author:list-may-be-incomplete" in flags) and "author" in doubtful_fields(flags)
+    # a respondent stored with no appellant
+    one = SCC_REPORT.replace("Jerry Sample Appellant (Applicant)\nand\n", "Jerry Sample (Plaintiff);\nand\n")
+    r = read_metadata(one, "SCC", parts=[("front_matter", 0, len(one), None)])
+    if r.all("party"):
+        assert "party:one-side-missing" in check_metadata(one, r, dataset_date="1987-11-19")[1]

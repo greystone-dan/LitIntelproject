@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.9.0"
+METADATA_VERSION = "1.10.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -488,8 +488,8 @@ _TRIB_PROCEEDING = [
     (r"re-?instate\w*|retablissement", "reinstatement"),
 ]
 _RAD_OUTCOME = [
-    (re.compile(r"appeals? (?:is|are) (?:therefore |hereby |thus )?dismissed|dismiss(?:es|ed)? th(?:e|is|ese) appeals?|confirms? the (?:decision|determination) of the (?:rpd|refugee protection division)|rejette l'appel|l'appel est rejete|appeal is rejected|appeals? (?:therefore |accordingly |thus )?(?:fails?\b|cannot succeed|does not succeed)"), "dismissed"),
-    (re.compile(r"appeals? (?:is|are) (?:therefore |hereby |thus )?allowed|allows? th(?:e|is|ese) appeals?|sets? aside the (?:decision|determination)|(?:decision|determination)(?: of the rpd)? is (?:hereby |therefore )?set aside|substitut(?:es?|ed) (?:its|my|the following|our|the) (?:own )?(?:determination|decision)|refers? the (?:matter|case|claims?) (?:back )?to the (?:rpd|refugee protection division)|accueille l'appel|l'appel est accueilli|appeals? (?:therefore |accordingly |thus )?succeeds?\b"), "allowed"),
+    (re.compile(r"appeals? (?:is|are) (?:therefore |hereby |thus )?dismissed|dismiss(?:es|ed)? th(?:e|is|ese) appeals?|confirms? the (?:decision|determination) of the (?:rpd|refugee protection division)|rejette l'appel|l'appel est rejete|appeal is rejected|appeals? (?:is|are) (?:therefore |hereby |thus )?denied|appeals? of [^.;]{3,90}? (?:is|are) (?:therefore |hereby |thus )?(?:dismissed|rejected|denied)|dismiss(?:es|ed|ing)? (?:her|his|their) appeals?|dismiss(?:es|ed|ing)? the appeals? of|appeals? (?:therefore |accordingly |thus )?(?:fails?\b|cannot succeed|does not succeed)"), "dismissed"),
+    (re.compile(r"appeals? (?:is|are) (?:therefore |hereby |thus )?(?:allowed|granted)|appeals? of [^.;]{3,90}? (?:is|are) (?:therefore |hereby |thus )?(?:allowed|granted)|(?:allow(?:s|ed|ing)?|grant(?:s|ed|ing)?) (?:th(?:e|is|ese)|her|his|their) appeals?|sets? aside the (?:decision|determination)|(?:decision|determination)(?: of the rpd)? is (?:hereby |therefore )?set aside|substitut(?:es?|ed) (?:its|my|the following|our|the) (?:own )?(?:determination|decision)|refers? the (?:matter|case|claims?) (?:back )?to the (?:rpd|refugee protection division)|accueille l'appel|l'appel est accueilli|appeals? (?:therefore |accordingly |thus )?succeeds?\b"), "allowed"),
 ]
 _RPD_OUTCOME = [
     (re.compile(r"(?:not|failed to|fail to|n'a pas|n'ont pas) (?:established?|satisf\w+|demonstrated?|shown?|met|proven?|prove|discharged?|etabli|demontre)[^.]{0,160}?(?:convention refugees?|persons? in need of protection|refugie)|(?:is|are) not (?:a )?\s*convention refugees?|(?:neither|none) of (?:the|these) (?:claimants|applicants)(?: herein)? (?:is|are) (?:a )?\s*convention refugees?|neither claimant is (?:a )?\s*convention refugees?|(?:am|is|are) (?:therefore |hereby )?(?:rejecting|dismissing|denying) (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?\b|(?:is|are) neither (?:a )?\s*convention refugees?|not (?:to be )?(?:a )?\s*convention refugees?\s* (?:n?or|and not)|rejects? (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?\b|claims? (?:for refugee protection )?(?:is|are) (?:therefore |hereby |accordingly )?(?:rejected|denied|dismissed)|n'(?:a|ont) pas (?:la )?qualite de refugie|rejette (?:la|les) demandes?|claims? (?:is|are|has been|have been) (?:declared )?abandoned|application (?:to cease|to vacate)[^.]{0,80}? is (?:allowed|granted)"), "negative"),
@@ -516,7 +516,7 @@ _TRIB_KEYWORD_WORD = re.compile(r"^(?:(?P<neg>N[A-ZÉ]{1,3}GATI[VF]E?)|(?P<pos>P
 _TRIB_NOT_A_RESULT = re.compile(r"(?:\bnot|n't|\bcannot|\bunable to|\bnever|\bnor|\bneither|\bnone|\bwhether|\bif|\bne|\bpas)(?: (?:the |a )?\w+){0,3} ?$")
 _TRIB_SIGNED = re.compile(r"(?im)^\(?(?:signed|sign\w)\)?[ \t]*\n[ \t]*[\"“«]?[ \t]*(?P<v>[A-ZÀ-Ý][^\"”»\n]{2,60}?)[ \t]*[\"”»]?[ \t]*$")
 _TRIB_FILE = re.compile(r"\b[A-Z]{1,2}[A-Z0-9]\d?-\d{4,6}\b")
-_TRIB_FILE_LOOSE = re.compile(r"\b((?=[A-Z0-9]*\d)[A-Z]{1,2}[A-Z0-9]\d?|[A-Z]{1,2}[A-Z0-9]\d?(?=\s?-))(?:\s?-\s?|\s)(\d{4,6})\b((?:\s*/\s*\d{2,6}\b(?!-))*)")
+_TRIB_FILE_LOOSE = re.compile(r"\b((?=[A-Z0-9]*\d)[A-Z]{1,2}[A-Z0-9]\d?|[A-Z]{1,2}[A-Z0-9]\d?(?=\s?-))(?:\s?-\s?|\s)(\d{4,6})\b((?:\s*/\s*\d{1,6}\b(?!-))*)")
 _TRIB_NONE = re.compile(r"(?i)^\W*(?:not attending|not present|absente?|no appearance|did not (?:participate|appear)|n\s?/\s?a|nil|none|s\s?[/.]\s?o\.?|aucune?|no one|personne|not applicable|sans objet|no counsel(?: identified| of record| present)?|none identified|no representative|unrepresented|self[- ]represented)\W*$")
 _TRIB_QUALIFIER = re.compile(r"(?i)^\(?(?:barristers?\b.*|solicitors?\b.*|application\b.*|redetermination\b.*|avocate?s?|counsel|lawyer|filing of documents|deposit of documents|documents only|by documents|in writing|original decision.*|written submissions?|by written submissions?|immigration consultant|consultante? en immigration|student[- ]at[- ]law|[^)]{0,60}\))\.?$")
 _TRIB_PERSON = re.compile(r"^(?:Me |Mr\.? |Ms\.? |Mrs\.? |Mme |M\. )?[A-ZÀ-Ý][\w.'’‑-]*(?:[ ,]+(?:[A-ZÀ-Ý][\w.'’‑-]*|de|van|der|la|le|du|di|el|al|bin|von|[a-z]{1,3})){1,6},?(?: (?:Presiding )?Member| commissaire)?$")
@@ -781,7 +781,7 @@ class _Reader:
                 if number not in self.values_of("docket"):
                     self.add("docket", number, at + m.start(), at + m.start() + len(m.group(0)) - len(m.group(3) or ""), rule)
                 pos = m.start(3) if m.group(3) else -1
-                for extra in re.finditer(r"/\s*(\d{2,6})", m.group(3) or ""):
+                for extra in re.finditer(r"/\s*(\d{1,6})", m.group(3) or ""):
                     # "TB7-12345/46/47": the later numbers repeat the first with their last digits changed
                     digits = extra.group(1)
                     if len(digits) <= len(m.group(2)):
@@ -1238,7 +1238,7 @@ class _Reader:
                 continue  # second half of a role printed over two lines ("Plaintiffs / Defendants to counterclaim")
             if not re.search(r"[a-z]", folded):
                 continue  # a rule of underscores or dashes
-            if not names and _LOWER_COURT_ROLE.fullmatch(folded.strip(" ,;")):
+            if not names and (_LOWER_COURT_ROLE.fullmatch(folded.strip(" ,;")) or re.fullmatch(r"\([^()]*\b(?:appellants?|respondents?|applicants?|plaintiffs?|defendants?)\b[^()]*\)", folded.strip(" ,;"))):
                 continue  # "(Respondent in the Trial Division)" under the role line: the role below, not a name
             role = _role_of_line(folded) if len(folded) < 90 else None
             if role:
@@ -1516,14 +1516,14 @@ class _Reader:
                     self.add("appealed_from", court, line.start, line.end, "scc:on-appeal-from")
         # parties printed with the role at the end of the line: "Marc Michaud Appellant"
         if not self.has("party"):
-            role_tail = re.compile(r"^(?P<name>.+?)\s*(?:\((?P<below>[^()]{3,40})\),?)?\s+(?P<role>Appellants?|Respondents?|Interveners?|Intervenors?|Intervenants?|Mis en cause|Mise en cause|Appelante?s?|Intimée?s?|Intervenante?s?|Applicants?|Requérante?s?)(?:\s+[èe]s[ \-]qualit[ée]s?)?\s*(?:\((?P<below2>[^()]{3,40})\))?\s*[;.,]?(?:\s*(?:and|et))?$", re.IGNORECASE)
+            role_tail = re.compile(r"^(?P<name>.+?)\s*(?:\((?P<below>[^()]{3,40})\),?)?\s+(?P<role>Appellants?|Respondents?|Interveners?|Intervenors?|Intervenants?|Mis en cause|Mise en cause|Third Part(?:y|ies)|Appelante?s?|Intimée?s?|Intervenante?s?|Applicants?|Requérante?s?)(?:\s+[èe]s[ \-]qualit[ée]s?)?\s*(?:\((?P<below2>[^()]{3,40})\))?\s*[;.,]?(?:\s*(?:and|et))?$", re.IGNORECASE)
             role_alone = re.compile(r"(?i)^(?P<role>Appellants?|Respondents?|Interveners?|Intervenors?|Intervenants?|Appelante?s?|Intimée?s?)\s*[;.,]?$")
             pending: list[_Line] = []
             for line in lines[:80]:
                 folded = _fold(line.text)
                 if folded.startswith(("indexed as", "repertorie", "file no", "present", "coram", "on appeal", "en appel", "no du greffe")) or re.match(r"^\*?(?:18|19|20)\d{2}\s*:", folded):
                     break
-                if folded.strip(" .;-") in {"v", "c", "and", "et", "and between", "- and -", "and -"} or _REPORT_RE.search(line.text) or _NEUTRAL_RE.search(line.text.upper()) or re.match(r"^(?:date|supreme court of canada|cour supreme du canada|in the matter of|in re|dans l'affaire)\b", folded):
+                if folded.strip(" .;-") in {"v", "c", "and", "et", "and between", "- and -", "and -"} or _REPORT_RE.search(line.text) or _NEUTRAL_RE.search(line.text.upper()) or re.match(r"^(?:date|supreme court of canada|cour supreme du canada|(?:and )?in the matter of|in re|(?:et )?dans l'affaire)\b", folded):
                     pending = []
                     continue
                 alone = role_alone.match(line.text.strip())
@@ -1932,7 +1932,7 @@ class _Reader:
             if _BACK_MARK.match(line.text) or re.match(r"(?i)^(?:federal court|cour f[ée]d[ée]rale)", line.text):
                 break
             folded = _fold(line.text)
-            if re.fullmatch(r"\((?:the )?(?:plaintiffs?|defendants?|appellants?|respondents?|applicants?)(?: (?:by|to|in) [a-z' \-]{3,60})?\)", folded):
+            if re.fullmatch(r"\([^()]*\b(?:plaintiffs?|defendants?|appellants?|respondents?|applicants?)\b[^()]*\)", folded.replace("’", "'")):
                 continue  # "(DEFENDANT BY COUNTERCLAIM)" under a party's name: a role, not a person
             if folded in party_names or any(len(folded) > 8 and folded in pn for pn in party_names):
                 if name == "back_appearances" and not after_label and folded in party_names and not self.has("self_represented") and self._LOOKS_LIKE_A_PERSON.match(line.text.strip()) and not re.search(r"attorney general|procureur|minister|ministre|majesty|majeste|canada|commission|agency|agence|\b(?:inc|ltd|ltee|corp|llp|limited)\b", folded):
@@ -2223,6 +2223,7 @@ _ROLE_WORD_IN_NAME = re.compile(
     r"(?i)^(?:appellants?|respondents?|applicants?|plaintiffs?|defendants?|interveners?|intervenors?|intervenants?|mis(?:e|es)? en cause)\b[ :,]"
     r"|[ ,](?:appellants?|respondents?|applicants?|interveners?|intervenors?)$"
     r"|\((?:the )?(?:appellants?|respondents?|applicants?|plaintiffs?|defendants?|petitioners?|interveners?|intervenors?)\b[^()]*\)"
+    r"|^\(|\bin the matter\b|^(?:and|et)\b"
 )
 
 
@@ -2332,7 +2333,7 @@ _ESSENTIAL = {
 _SCC_HEADNOTE_DISSENT = re.compile(
     r"\b([A-Z][\w'’\-]+)(?:, ([A-Z][\w'’\-]+))?(?:,? and ([A-Z][\w'’\-]+))?,? (?:C\.\s?J\.?|JJ?\.),? ?\(?(?:dissenting|dissident)"
 )
-_SCC_COVER_SIDE_ROLE = re.compile(r"(?im)\b(mise?[- ]en[- ]cause|mis[- ]en[- ]cause)[.;:]?\s*$")
+_SCC_COVER_SIDE_ROLE = re.compile(r"(?im)\b(mise?[- ]en[- ]cause|mis[- ]en[- ]cause|third part(?:y|ies))[.;:]?\s*$")
 _FLAG_FIELDS = {
     "party:": ("party",),
     "author:": ("author",),
@@ -2384,8 +2385,10 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
         answers = any(r.startswith(("respondent", "defendant", "intim", "defende")) for r in roles)
         if movers != answers:
             flags.append("party:one-side-missing")  # an appellant with no respondent stored, or the reverse
-        elif _SCC_COVER_SIDE_ROLE.search(text[:3000]) and not any(r.startswith("mis") for r in roles):
+        elif _SCC_COVER_SIDE_ROLE.search(text[:3000]) and not any(r.startswith(("mis", "third")) for r in roles):
             flags.append("party:role-on-cover-not-stored")  # a mise-en-cause party printed on the cover
+    if result.court == "SCC" and result.first("party") and re.search(r"(?m)^(?:AND )?IN THE MATTER\b", text[:4000]):
+        flags.append("party:in-the-matter-cover")  # a reference or a statutory matter: heading text sits among the names
     for field in ("party", "counsel"):
         if any(_ROLE_WORD_IN_NAME.search(f.value) for f in result.all(field)):
             flags.append(f"{field}:name-holds-a-role-word")  # "Intervener The Attorney General ...": not cut cleanly

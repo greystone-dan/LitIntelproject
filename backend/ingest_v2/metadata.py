@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.1.0"
+METADATA_VERSION = "1.2.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -275,7 +275,7 @@ def split_judges(raw: str) -> list[str]:
 
 _CONTENT_MARK = re.compile(r"(?m)^[ \t]*(?:Decision Content|Contenu de la décision)[ \t]*$")
 _BACK_MARK = re.compile(
-    r"(?im)^[ \t]*(?:(?:NAMES? OF )?(?:COUNSEL AND )?SOLICITORS OF RECORD|AVOCATS INSCRITS AU DOSSIER|"
+    r"(?im)^[ \t]*(?:(?:NAMES? OF )?(?:COUNSEL(?:LORS)? AND )?SOLICITORS (?:OF|ON THE) RECORD|AVOCATS INSCRITS AU DOSSIER|"
     r"NOMS DES AVOCATS ET (?:DES )?(?:AVOCATS|PROCUREURS) INSCRITS AU DOSSIER|PROCUREURS INSCRITS AU DOSSIER)[ \t]*:?[ \t]*$"
 )
 _FIRST_PARA = re.compile(r"(?m)^[ \t]*(?:[IVX]+\.\s+[^\n]{0,80}?)?\[1\]|^[ \t]*1\.?[ \t]+[A-Z]|^[ \t]*1\s*$")
@@ -307,11 +307,18 @@ def find_zones(text: str, cover_end: int | None = None, back_start: int | None =
     back: tuple[int, int] | None = None
     if back_start is None:
         # The last back-sheet title that is followed by a labelled line (DOCKET: / DOSSIER :).
+        # The "SOLICITORS OF RECORD:" label inside a sheet (it follows that sheet's APPEARANCES) is not a title.
+        inner_label = None
         for m in reversed(list(_BACK_MARK.finditer(text, cover_end))):
             window = _fold(text[m.end() : m.end() + 400])
-            if re.search(r"\b(?:docket|dossier|court file|style of cause|intitule)\b", window):
+            if re.search(r"\b(?:dockets?|dossiers?|court file|styles? of cause|intitules?)\b", window):
+                if re.search(r"(?im)^[ \t]*(?:APPEARANCES(?: BY)?|COMPARUTIONS|ONT COMPARU|WRITTEN (?:SUBMISSIONS|REPRESENTATIONS)(?: BY)?)[ \t]*:", text[max(cover_end, m.start() - 2500) : m.start()]):
+                    inner_label = inner_label if inner_label is not None else m.start()
+                    continue
                 back_start = m.start()
                 break
+        if back_start is None:
+            back_start = inner_label
     if back_start is not None and back_start > cover_end:
         back = (back_start, len(text))
     return Zones((0, header_end), (cover_start, cover_end), back, back[0] if back else len(text))
@@ -496,8 +503,44 @@ _TRIB_NONE = re.compile(r"(?i)^\W*(?:not attending|not present|absente?|no appea
 _TRIB_QUALIFIER = re.compile(r"(?i)^\(?(?:barristers?\b.*|solicitors?\b.*|application\b.*|redetermination\b.*|avocate?s?|counsel|lawyer|filing of documents|deposit of documents|documents only|by documents|in writing|original decision.*|written submissions?|by written submissions?|immigration consultant|consultante? en immigration|student[- ]at[- ]law|[^)]{0,60}\))\.?$")
 _TRIB_PERSON = re.compile(r"^(?:Me |Mr\.? |Ms\.? |Mrs\.? |Mme |M\. )?[A-ZÀ-Ý][\w.'’‑-]*(?:[ ,]+(?:[A-ZÀ-Ý][\w.'’‑-]*|de|van|der|la|le|du|di|el|al|bin|von|[a-z]{1,3})){1,6},?(?: (?:Presiding )?Member| commissaire)?$")
 _TRIB_COUNTRY = re.compile(
-    r"(?:citizens?|nationals?|citoyen(?:ne)?s?|ressortissant(?:e)?s?) (?:of|from|du|de la|des|de l['’]|d['’]|de)\s?(?:both )?(?P<c>(?:the |la |le |les )?[A-ZÉ][\w.'’-]+(?:[ -](?:of|and|the|du|de|et|[A-ZÉ][\w.'’-]+)){0,5})"
+    r"(?:citizens?|nationals?|citoyen(?:ne)?s?|ressortissant(?:e)?s?) (?:of|from|du|de la|des|de l['’]|d['’]|de)\s?(?:both )?(?P<c>(?:the |la |le |les )?[A-ZÉ][\w.'’-]+(?:[ -](?:of|and|the|du|de|et|d['’][A-ZÉ][\w-]+|[A-ZÉ][\w.'’-]+)){0,5})"
 )
+_COUNTRIES = frozenset(
+    "afghanistan|albania|algeria|andorra|angola|antigua and barbuda|argentina|armenia|australia|austria|azerbaijan|bahamas|bahrain|bangladesh|barbados|belarus|belgium|belize|benin|bhutan|bolivia|bosnia and herzegovina|bosnia-herzegovina|botswana|brazil|brunei|bulgaria|burkina faso|burma|burundi|cambodia|cameroon|cameroun|canada|cape verde|central african republic|chad|chile|china|colombia|comoros|congo|costa rica|cote d'ivoire|croatia|cuba|cyprus|czech republic|czechia|czechoslovakia|denmark|djibouti|dominica|dominican republic|east timor|ecuador|egypt|el salvador|equatorial guinea|eritrea|estonia|eswatini|ethiopia|fiji|finland|france|gabon|gambia|georgia|germany|ghana|greece|grenada|guatemala|guinea|guinea-bissau|guyana|haiti|honduras|hong kong|hungary|iceland|india|indonesia|iran|iraq|ireland|israel|italy|ivory coast|jamaica|japan|jordan|kazakhstan|kenya|kiribati|korea|kosovo|kuwait|kyrgyzstan|laos|latvia|lebanon|lesotho|liberia|libya|liechtenstein|lithuania|luxembourg|macedonia|madagascar|malawi|malaysia|maldives|mali|malta|mauritania|mauritius|mexico|moldova|monaco|mongolia|montenegro|morocco|mozambique|myanmar|namibia|nepal|netherlands|new zealand|nicaragua|niger|nigeria|north korea|north macedonia|norway|oman|pakistan|palestine|panama|papua new guinea|paraguay|peru|philippines|poland|portugal|qatar|romania|russia|russian federation|rwanda|saint kitts and nevis|saint lucia|saint vincent|saint vincent and the grenadines|samoa|san marino|sao tome and principe|saudi arabia|senegal|serbia|serbia and montenegro|seychelles|sierra leone|singapore|slovak republic|slovakia|slovenia|solomon islands|somalia|south africa|south korea|south sudan|spain|sri lanka|st. kitts and nevis|st. lucia|st. vincent|st. vincent and the grenadines|sudan|suriname|swaziland|sweden|switzerland|syria|taiwan|tajikistan|tanzania|thailand|togo|tonga|trinidad|trinidad and tobago|tunisia|turkey|turkiye|turkmenistan|uganda|ukraine|united arab emirates|united kingdom|united states|united states of america|uruguay|uzbekistan|vanuatu|venezuela|viet nam|vietnam|yemen|yugoslavia|zaire|zambia|zimbabwe".split("|")
+)
+_COUNTRY_FORM = re.compile(
+    r"^(?:the )?(?:(?:people's |democratic |islamic |federal |federative |socialist |arab |united |bolivarian |co-operative |cooperative |hashemite |democratic socialist |democratic people's |federal democratic )*"
+    r"(?:republic|kingdom|state|commonwealth|sultanate|union|emirate|principality) of (?:the )?)?"
+)
+
+
+def known_country(value: str) -> str | None:
+    """The longest leading part of `value` that is a country's name ('the Republic of Senegal', 'Sri Lanka'), or
+    None. 'Sri Lanka of Tamil' gives 'Sri Lanka'; 'Tibet' gives None."""
+    words = value.split()
+    for n in range(len(words), 0, -1):
+        candidate = " ".join(words[:n]).strip(" ,.;")
+        if _is_country(candidate):
+            return candidate
+        parts = re.split(r"\s+(?:and|et)\s+(?:(?:of|de|du)\s+|d['’])?", candidate)
+        if len(parts) == 2 and all(_is_country(part) for part in parts):
+            return candidate  # two citizenships: "Brazil and the United States"
+    return None
+
+
+def _is_country(candidate: str) -> bool:
+    folded = _fold(candidate).replace("’", "'").replace("peoples' ", "people's ").replace("peoples ", "people's ").strip(" ,.;")
+    folded = re.sub(r"\bst\.(?=\S)", "st. ", folded)
+    for form in (folded, folded.replace("-", " ")):
+        bare = _COUNTRY_FORM.sub("", form, count=1).strip()
+        if bare in _COUNTRIES or bare.replace(".", "") in _COUNTRY_SHORT:
+            return True
+    return False
+
+
+_COUNTRY_SHORT = frozenset({"usa", "us", "uk", "uae", "drc", "prc"})
+
+
 _FILE_CLASS = {
     "IMM": "immigration and refugee",
     "T": "Federal Court general file",
@@ -711,6 +754,8 @@ class _Reader:
             plain = _clean(re.sub(r"\((?:for|pour)\b[^()]*\)", " ", value))  # "Jane Doe (for MB7-12345)"
             if re.match(r"(?i)^(?:conseil|counsel|personnes?|appelant|demandeur|du |de la |des )", plain) or re.search(r"(?i)\b(?:associates|associ[ée]s|llp|law office|law firm|legal|avocats|& )", plain):
                 return  # half of a printed label ("Conseil de la"), or a firm's name
+            if re.search(r"(?i)\b(?:reasons?|decision|d[ée]cision|motifs|oral|hearing|audience|tribunal|officer|agent|representative|claimant|appellant|interpreter|interpr[èe]te)\b", plain):
+                return  # a heading ("ORAL REASONS FOR DECISION"), not a person
             if not _TRIB_PERSON.match(_clean(re.sub(r"\([^()]*\)", " ", plain))) and not re.match(r"^[X ]+$", value):
                 return
             self.add(fact, plain, at, end, rule, side=side)
@@ -752,7 +797,13 @@ class _Reader:
         m = _TRIB_COUNTRY.search(opening)
         if m:
             name = re.sub(r"(?:\s+(?:and|et|who|qui|He|She|The|the|They|In|Il|Elle|La|Le))+$", "", _clean(re.split(r"(?<!\bSt)\.|[,;:(]|\d", m.group("c"))[0])).strip()
-            if name and "XX" not in name:
+            known = known_country(name) if name and "XX" not in name else None
+            if name and "XX" not in name and not known:
+                self.flags.append("country:not-a-known-country")  # left empty: "Tibet", a region, a mangled line
+            if known and re.match(r"\s*(?:and|et)\b", name[len(known):]):
+                self.flags.append("country:second-citizenship-unread")  # "Haiti and the Turks and Caicos": incomplete
+            name = known or ""
+            if name:
                 self.add("claimant_country", name, start + m.start("c"), start + m.start("c") + len(m.group("c").rstrip()), "tribunal:citizen-of")
         sample = " " + _fold(self.text[start : start + 6000]) + " "
         en = sum(sample.count(w) for w in (" the ", " and ", " of ", " that "))
@@ -972,6 +1023,10 @@ class _Reader:
                 continue  # a docket number between two party blocks
             if _DOC_KIND.match(line.text) or re.match(r"(?i)^(heard|audience|entendu|judgment delivered|jugement rendu|coram|present|date|docket|dossier|citation)\b", folded) or re.match(r"^\[?1[\].]", folded):
                 break
+            if re.fullmatch(r"(?:and\s+)?(?:plaintiffs?|defendants?|applicants?|respondents?|appellants?)\s+(?:by|to|in|on)\s+(?:the\s+)?(?:counter-?\s?claim|cross-?\s?appeal|cross-?\s?claim)", folded.strip(" ,;:/")):
+                continue  # second half of a role printed over two lines ("Plaintiffs / Defendants to counterclaim")
+            if not re.search(r"[a-z]", folded):
+                continue  # a rule of underscores or dashes
             role = _role_of_line(folded) if len(folded) < 90 else None
             if role:
                 if names:
@@ -1687,8 +1742,8 @@ class _Reader:
                 carried.extend(self.facts[before:])
                 continue
             pending.append(line)
-        if doubtful and not carried:
-            # no name line after the last label, so the page does not say which layout it is
+        if doubtful and (fact == "counsel" or not carried):
+            # a name between two labels: the label may belong to the first, the last or the middle name of a group
             for f in doubtful:
                 f.attrs["side_uncertain"] = "yes"
                 f.attrs["side"] = ""
@@ -1696,7 +1751,7 @@ class _Reader:
                 self.flags.append("counsel:side-uncertain")
 
     _NOT_COUNSEL = re.compile(
-        r"(?i)^(?:n\s?/\s?a|none|nil|aucune?|and|et|co-?counsel|no\s+one\b.*|no\s+appearance.*|personne|\(.*\)|(?:the\s+)?(?:applicants?|respondents?|appellants?|plaintiffs?|defendants?|interveners?)|"
+        r"(?i)^(?:n\s?/\s?a|none|nil|aucune?|and|et|co-?counsel|(?:and\s+)?(?:plaintiffs?|defendants?|applicants?|respondents?|appellants?)\s+(?:by|to|in|on)\s+.*|no\s+one\b.*|no\s+appearance.*|personne|\(.*\)|(?:the\s+)?(?:applicants?|respondents?|appellants?|plaintiffs?|defendants?|interveners?)|"
         r"(?:for|pour)\s+(?:the\s+|l[ae]s?\s+)?.*|(?:barristers?|solicitors?|avocats?)\b.*)$"
     )
     _PLACE_LINE = re.compile(
@@ -1707,6 +1762,7 @@ class _Reader:
 
     def _emit_counsel(self, fact: str, item: _Line, side: str, side_as_printed: str, self_rep: bool) -> None:
         value = re.sub(r"(?i),?\s+(?:and|et)$|^(?:and|et)\s+", "", _clean(item.text).strip(" ,")).strip(" ,")
+        value = re.sub(r"\s+(?:AND\s+)?(?:PLAINTIFFS?|DEFENDANTS?)\s+BY\s+COUNTERCLAIM$", "", value)  # second half of the side label
         if fact == "counsel" and "/" in value and all(len(part.split()) >= 2 for part in value.split("/")):
             at = item.start
             for part in value.split("/"):  # "Jamie Mills / Adrian Howard / Chantal Saunders"
@@ -1816,6 +1872,12 @@ class _Reader:
         if not any(f.name == "author" for f in self.facts):
             for f in self.all_facts("back_judge"):
                 if f.attrs.get("type") in {"majority", "dissenting"} and not (self.court == "FCA" and f.attrs.get("type") == "majority" and f.rule == "back:reasons-by" and self._back_majority_count() > 1 and self.first_fact("by_the_court")):
+                    sigs = self.all_facts("signature")
+                    if f.attrs["type"] == "majority" and len(sigs) == 1 and f.attrs.get("key") and sigs[0].attrs.get("key") == f.attrs["key"] and len(sigs[0].value) > len(f.value):
+                        # the back sheet prints the surname only ("CAMPBELL J."); the signature has the full name
+                        s = sigs[0]
+                        self.add("author", s.value, s.start, s.end, "signature:quoted-name", key=s.attrs["key"], role=f.attrs.get("role", ""), type="majority")
+                        continue
                     self.add("author", f.value, f.start, f.end, f.rule, key=f.attrs.get("key", ""), role=f.attrs.get("role", ""), type=f.attrs["type"])
         if not any(f.name == "author" and f.attrs.get("type") == "majority" for f in self.facts):
             sigs = self.all_facts("signature")
@@ -1996,7 +2058,10 @@ _FLAG_FIELDS = {
     "file-number:": ("docket", "claimant_count"),
     "citation:": ("neutral_citation",),
     "outcome:": ("outcome",),
+    "country:": ("claimant_country",),
 }
+# flags that put no stored field in doubt: a missing field is already empty; an offsets flag is a reader bug
+_NO_FIELD_FLAGS = ("missing:", "offsets:")
 
 
 def doubtful_fields(flags: list[str]) -> set[str]:
@@ -2084,7 +2149,14 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
         if panel_keys and not (3 <= len(panel_keys) <= 9):
             flags.append("panel:unusual-size")
         report_dates = result.values("scc_line_date")
-        if decision and report_dates and decision != max(report_dates):
+        # earlier dates of the same year on that line are hearing dates ("1967: October 12; November 28.")
+        if decision and report_dates and decision not in report_dates and not (max(report_dates) < decision and max(report_dates)[:4] == decision[:4]):
             flags.append("decision-date:differs-from-report-date-line")
+    if result.court in {"FC", "FCA"}:
+        headings = len(re.findall(r"(?im)^[ \t]*(?:APPEARANCES(?: BY)?|COMPARUTIONS|ONT COMPARU)[ \t]*:", text))
+        if headings > 1 and result.first("counsel"):
+            flags.append("counsel:more-than-one-back-sheet")  # joined files: names from different sheets may be mixed
+        elif headings and not result.first("counsel"):
+            flags.append("counsel:heading-without-names")
     flags = sorted(set(flags))
     return ("flagged" if flags else "passed"), flags

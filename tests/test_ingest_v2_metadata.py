@@ -4,6 +4,10 @@ shaped like a real decision of that court and period; names are invented."""
 import pytest
 
 from backend.ingest_v2 import chunk_decision
+import re
+from pathlib import Path
+
+import backend.ingest_v2.metadata as metadata_module
 from backend.ingest_v2.metadata import (
     check_metadata,
     doubtful_fields,
@@ -162,7 +166,7 @@ def test_fc_english_cover_signature_and_back_sheet():
     assert r.value("neutral_citation") == "2022 FC 301"
     assert r.values("docket") == ["IMM-1234-21"]
     assert r.value("decision_date") == "2022-03-04"  # not the date quoted in paragraph 1
-    assert r.value("author") == "Example"
+    assert r.value("author") == "Anne B. Example"  # back sheet "EXAMPLE J." and the signature agree: full name
     assert r.value("document_kind") == "judgment and reasons"
     assert [(f.value, f.attrs["role"]) for f in r.all("party")][0] == ("JOHN SMITH", "applicant")
     assert r.value("government_side") == "respondent"
@@ -199,7 +203,7 @@ def test_fc_french():
     assert r.value("neutral_citation") == "2023 CF 820"  # as printed
     assert r.first("neutral_citation").attrs["court"] == "FC"
     assert r.value("decision_date") == "2023-06-12"
-    assert r.value("author") == "Exemple"
+    assert r.value("author") == "Luc Exemple"
     assert r.value("hearing_date") == "2023-05-30"
     assert r.value("text_language") == "fr"
     assert r.value("certified_question") == "none"
@@ -370,3 +374,86 @@ def test_tribunal_label_halves_are_not_counsel_and_country_is_trimmed():
     r = read_metadata(text, "RAD")
     assert [f.value for f in r.all("counsel")] == ["Paul Lawyer", "Anne Crown"]
     assert r.value("claimant_country") == "Colombia"
+
+
+def test_country_must_be_a_known_country():
+    known = metadata_module.known_country
+    assert known("the People's Republic of China") == "the People's Republic of China"
+    assert known("Sri Lanka of Tamil") == "Sri Lanka"
+    assert known("Brazil and the United States") == "Brazil and the United States"
+    assert known("Trinidad and Tobago") == "Trinidad and Tobago"
+    assert known("the Democratic Republic of the Congo") == "the Democratic Republic of the Congo"
+    assert known("Guinea-Bissau") == "Guinea-Bissau"
+    assert known("Tibet") is None and known("Hutu") is None
+    text = RAD_FORM.replace("is a citizen of Georgia. The", "is a citizen of Tibet. The")
+    r = read_metadata(text, "RAD")
+    flags = check_metadata(text, r)[1]
+    assert r.value("claimant_country") is None
+    assert "country:not-a-known-country" in flags and "claimant_country" in doubtful_fields(flags)
+
+
+def test_tribunal_heading_is_not_counsel():
+    text = RAD_FORM.replace("Anne Crown\nConseil du ministre\n", "N/A\nConseil du ministre\nORAL REASONS FOR DECISION\n")
+    assert [f.value for f in read_metadata(text, "RAD").all("counsel")] == ["Paul Lawyer"]
+
+
+def test_back_sheet_is_found_when_the_cover_is_printed_again_after_it():
+    cover = FC_EN.split("APPEARANCES:")[0]
+    sheet = "APPEARANCES:\nAmy One\nFOR THE APPLICANT\nBert Two\nFOR THE RESPONDENT\nSOLICITORS OF RECORD:\nOne Law LLP\nFOR THE APPLICANT\n"
+    text = cover + sheet + "Date: 20200102\nDocket: T-1-20\nBETWEEN:\nJOHN DOE\nApplicant\n"
+    r = read_metadata(text, "FC")
+    assert [(f.value, f.attrs["side"]) for f in r.all("counsel")] == [("Amy One", "applicant"), ("Bert Two", "respondent")]
+
+
+def test_counsel_checks_for_joined_sheets_and_empty_headings():
+    text, r = _back_sheet("Amy One\nFor The Applicant\nBert Two\nFor The Respondent\n")
+    assert not [f for f in check_metadata(text, r)[1] if f.startswith("counsel:")]
+    twice = text + "APPEARANCES:\nCara Three\nFor The Applicant\n"
+    assert "counsel:more-than-one-back-sheet" in check_metadata(twice, read_metadata(twice, "FC"))[1]
+    empty_text, empty = _back_sheet("N/A\nFor The Applicant\nN/A\nFor The Respondent\n")
+    assert not empty.all("counsel") and "counsel:heading-without-names" in check_metadata(empty_text, empty)[1]
+
+
+def test_counsel_between_two_side_labels_keeps_no_side():
+    text, r = _back_sheet("Mr. Adam One FOR THE APPLICANT\nMr. Bert Two\nMs. Cara Three FOR THE RESPONDENTS\nMr. Dan Four\n")
+    sides = {f.value: f.attrs["side"] for f in r.all("counsel")}
+    assert sides["Mr. Adam One"] == "applicant" and sides["Mr. Bert Two"] == "" and sides["Ms. Cara Three"] == "respondent"
+    assert "counsel:side-uncertain" in check_metadata(text, r)[1]
+
+
+def test_party_names_drop_counterclaim_role_lines_and_rules():
+    text = FC_EN.replace("BETWEEN:\n", "BETWEEN:\n_______________\n", 1)
+    assert [f.value for f in read_metadata(text, "FC").all("party")] == [f.value for f in read_metadata(FC_EN, "FC").all("party")]
+    first_role = re.search(r"\n(Applicants?|Plaintiffs?)\n", FC_EN)
+    assert first_role
+    with_counterclaim = FC_EN.replace(first_role.group(0), first_role.group(0) + "Defendants by Counterclaim\n", 1)
+    assert [f.value for f in read_metadata(with_counterclaim, "FC").all("party")] == [f.value for f in read_metadata(FC_EN, "FC").all("party")]
+
+
+def test_every_flag_the_reader_can_raise_names_its_field_or_is_listed_as_none():
+    source = Path(metadata_module.__file__).read_text(encoding="utf-8")
+    raised = set(re.findall(r"flags\.append\(f?\"([a-z_-]+:[a-z{}_.\-]*)", source))
+    assert len(raised) > 20
+    raised = {flag.replace("{f.name}", name) for flag in raised for name in ("author", "concurring_judge")}
+    for flag in raised:
+        covered = doubtful_fields([flag]) or flag.startswith(metadata_module._NO_FIELD_FLAGS)
+        assert covered, flag
+
+
+def test_back_sheet_surname_gives_way_to_the_full_signature_name():
+    # 2001 to 2004 FC shape: no "PRESENT" line; the back sheet says "REASONS ... BY: EXAMPLE J."
+    text = FC_EN.replace("PRESENT: The Honourable Madam Justice Example\n", "").replace(
+        "JUDGMENT AND REASONS:\nEXAMPLE J.", "REASONS FOR ORDER AND ORDER BY:\nEXAMPLE J.")
+    r = _read(text, "FC")
+    assert r.value("author") == "Anne B. Example"
+    other = _read(text.replace("“Anne B. Example”", "“Anne B. Other”"), "FC")
+    assert other.value("author") == "Example"  # a different surname: the back sheet stands
+
+
+def test_second_citizenship_is_kept_or_flagged():
+    known = metadata_module.known_country
+    assert known("Croatia and of Serbia") == "Croatia and of Serbia"
+    text = RAD_FORM.replace("is a citizen of Georgia. The", "is a citizen of Haiti and the Turks and Caicos. The")
+    r = read_metadata(text, "RAD")
+    flags = check_metadata(text, r)[1]
+    assert "country:second-citizenship-unread" in flags and "claimant_country" in doubtful_fields(flags)

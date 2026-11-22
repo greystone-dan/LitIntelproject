@@ -634,3 +634,20 @@ def test_a_request_or_a_quoted_rule_is_not_the_result_and_an_opposite_statement_
     alleged = RPD_FORM.replace("[1.1] The panel", "[1.05] She alleges that she is a Convention refugee because of her political opinion.\n[1.1] The panel")
     r = read_metadata(alleged, "RPD")
     assert r.value("outcome") == "negative" and not [f for f in check_metadata(alleged, r)[1] if f.startswith("outcome")]
+
+
+def test_application_to_reopen_gives_its_own_result_and_a_partial_result_is_in_doubt():
+    # found by comparing with the existing dataset: the recited earlier decision was stored as the result
+    reopen = RAD_FORM.replace("[1.1] For the reasons below, the appeal is allowed.\n", "[1.1] The applicant asks that the RAD reopen his appeal, which was dismissed for lack of perfection. The RAD dismissed the appeal on January 15, 2016.\n").replace(
+        "[2] The appeal is allowed. I set aside the determination of the RPD and substitute my own determination that the Appellant is a Convention refugee.\n",
+        "[2] There was no breach of natural justice. The application to reopen is denied.\n[3] This application is denied.\n")
+    r = read_metadata(reopen, "RAD")
+    assert r.value("proceeding_type") == "reopening" and r.value("outcome") == "dismissed" and r.first("outcome").rule == "tribunal:application-result"
+    allowed = reopen.replace("The application to reopen is denied.\n[3] This application is denied.", "The application to reopen is allowed.\n[3] This application is allowed.")
+    assert read_metadata(allowed, "RAD").value("outcome") == "allowed"
+    # "allowed in part": kept, and in doubt
+    part = RAD_FORM.replace("[2] The appeal is allowed. I set", "[2] The appeal is allowed in part. I set")
+    r = read_metadata(part, "RAD")
+    flags = check_metadata(part, r)[1]
+    assert "outcome:partial-result-wording" in flags and "outcome" in doubtful_fields(flags)
+    assert not [f for f in check_metadata(RAD_FORM, read_metadata(RAD_FORM, "RAD"))[1] if f.startswith("outcome")]

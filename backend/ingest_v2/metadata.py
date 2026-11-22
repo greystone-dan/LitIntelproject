@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.6.0"
+METADATA_VERSION = "1.7.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -500,6 +500,11 @@ _RPD_OUTCOME = [
 _TRIB_MODAL_BEFORE = re.compile(r"(?:\b(?:must|should|may|might|can|could|would|shall|to|either|doit|peut|devrait)(?: \w+){0,2} ?|\([a-d]\) ?| or |, )$")
 _TRIB_DECIDED_TO = re.compile(r"\b(?:decid\w+|conclud\w+|determin\w+|ha(?:s|ve)|going|choos\w+|chose|discretion[^.]{0,60}) to(?: \w+){0,2} ?$")
 _TRIB_REQUEST_IN_SENTENCE = re.compile(r"\b(?:asks?|asking|asked|requests?|requesting|requested|seeks?|seeking|sought|submits?|submitted|argues?|argued|wants?|urges?|may|must|should|could|whether|provides that|alleg\w+|contend\w*|claiming|claim(?:s|ed)? (?:that|to be)|stat(?:es|ed|ing) that|maintain\w*|basis for|establish(?:ed|es|ing)? that|to show|unlikely|unable|everyone|anyone|any person|ground that|allows the rad|first decision|previous decision|earlier decision|demandent?|soutien\w+)\b[^.;]*$")
+_TRIB_PARTIAL = re.compile(r"(?:allow\w*|dismiss\w*|sets? aside|accueill\w+|rejet\w+)[^.\n]{0,80}?\b(?:in part|en partie)\b|\bsplit decision\b|appeals? (?:is|are) (?:allowed|dismissed) (?:regarding|with respect to|for|as regards) the")
+_TRIB_APPLICATION_RESULT = re.compile(
+    r"applications?(?: to re-?open[^.\n]{0,80}?| for re-?opening[^.\n]{0,80}?)? (?:is|are|must be) (?:therefore |hereby |accordingly )?(?:(?P<neg>denied|dismissed|rejected|refused)|(?P<pos>allowed|granted))"
+    r"|(?:(?P<neg2>den(?:y|ies)|dismiss(?:es)?|rejects?|refuses?)|(?P<pos2>allows?|grants?)) (?:the|this|their|his|her) application"
+)
 _TRIB_KEYWORD_LINE = re.compile(r"(?m)^[^\n]*?/ ?(NEGATIVE|POSITIVE|NÉGATIF|POSITIF|NÉGATIVE|POSITIVE) ?/[^\n]*$")
 # the reasons open with their own result: "[1] I dismiss this appeal.", "These are the reasons I reject the refugee claim of"
 _TRIB_OPENING = re.compile(
@@ -707,8 +712,13 @@ class _Reader:
         else:
             opening = _fold(self.text[form_end : form_end + 1500]) if self.court == "RPD" else ""
             asked = re.search(r"(?:application|asks?|applies|applied|request\w*|demande)[^.]{0,200}?\b(?:to (?P<v>vacate)|(?P<v2>annul)er|to (?P<c>cease)|(?:constat\w* )?(?P<c2>la perte) de l'asile)", opening)
+            reopen = re.search(r"(?:application|applied|applies|asks?|asked|request\w*|demande)[^.]{0,160}?\b(?:re-?open|reouverture|rouvrir)", _fold(self.text[form_end : form_end + 2500]))
             if asked:
                 self.add("proceeding_type", "vacation" if asked.group("v") or asked.group("v2") else "cessation", None, None, "derived:opening-words", words=asked.group(0)[-60:])
+            elif reopen and _TRIB_APPLICATION_RESULT.search(_fold(self.text[form_end:])):
+                # an application to reopen recites the earlier decision; its own result is that of the application.
+                # Only when the reasons also decide an application: a reopened appeal decided on its merits is an appeal.
+                self.add("proceeding_type", "reopening", None, None, "derived:opening-words", words=reopen.group(0)[-60:])
             else:
                 self.add("proceeding_type", "appeal" if self.court == "RAD" else "refugee claim", None, None, "derived:default")
         if not self.has("panel_member"):
@@ -813,6 +823,9 @@ class _Reader:
         """The result. RPD: the keyword line under the reasons when there is one; otherwise the last sentence in
         the reasons that states it (footnotes left out). Every other place that states a result is compared with
         it, and a difference is recorded in `agreement` so that the check can flag it."""
+        if "reopening" in self.values_of("proceeding_type"):
+            self._application_outcome(start)
+            return
         kept = self._result_sentences(start)
         opening = self._opening_result(start)
         keyword = _TRIB_KEYWORD_LINE.search(self.text, start)
@@ -833,7 +846,25 @@ class _Reader:
         last_start, last_end, value = kept[-1]
         near = {v for a, _b, v in kept[-2:] if last_start - a < 1500}
         agreement = "mixed" if len(near) > 1 else ("opening-differs" if opening and opening[0] != value else "")
-        self.add("outcome", value, start + last_start, start + last_end, "tribunal:last-result-sentence", agreement=agreement, places=self._result_places(value, kept, opening, 0), opposite=self._opposite(value, kept))
+        self.add("outcome", value, start + last_start, start + last_end, "tribunal:last-result-sentence", agreement=agreement, places=self._result_places(value, kept, opening, 0), opposite=self._opposite(value, kept), partial=self._partial(start))
+
+    def _partial(self, start: int) -> str:
+        """'1' when the reasons word a result as partial or split ("the appeal is allowed in part")."""
+        body = _same_length_fold(self.text[start:]).replace("’", "'")
+        return "1" if _TRIB_PARTIAL.search(body) else "0"
+
+    def _application_outcome(self, start: int) -> None:
+        """An application to reopen: the result is that of the application, never the earlier decision it recites."""
+        body = _same_length_fold(self.text[start:]).replace("’", "'")
+        found = [(m.start(), m.end(), "dismissed" if m.group("neg") or m.group("neg2") else "allowed") for m in _TRIB_APPLICATION_RESULT.finditer(body) if not self._is_request(body, m.start())]
+        if not found:
+            return
+        a, b, value = found[-1]
+        spots: list[int] = []
+        for at, _end, v in found:
+            if v == value and (not spots or at - spots[-1] > 400):
+                spots.append(at)
+        self.add("outcome", value, start + a, start + b, "tribunal:application-result", places=str(min(len(spots), 2)), opposite=str(sum(1 for _a, _b, v in found if v != value)))
 
     @staticmethod
     def _opposite(value: str, kept: list[tuple[int, int, str]]) -> str:
@@ -2289,6 +2320,8 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
             flags.append("outcome:stated-in-one-place")  # no second place in the decision confirms it
         elif outcome and outcome.attrs.get("opposite", "0") != "0":
             flags.append("outcome:other-result-also-stated")  # some sentence in the reasons states the opposite
+        elif outcome and outcome.attrs.get("partial") == "1":
+            flags.append("outcome:partial-result-wording")  # "allowed in part", "split decision": not one plain result
     if neutral:
         if neutral.attrs.get("court") != result.court:
             flags.append("citation:court-differs")

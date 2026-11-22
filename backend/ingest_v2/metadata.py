@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.10.0"
+METADATA_VERSION = "1.11.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -620,6 +620,11 @@ _CERT_YES = re.compile(
 )
 
 
+def _country_parts(value: str) -> set[str]:
+    """The countries in a stored value that may name two: "Somalia and of Djibouti" -> somalia, djibouti."""
+    return {_country_key(part) for part in re.split(r"\s+(?:and|et)\s+(?:(?:of|de|du)\s+|d['’])?", value)}
+
+
 class _Reader:
     def __init__(self, text: str, court: str, zones: Zones):
         self.text = text
@@ -940,7 +945,7 @@ class _Reader:
                 name, where = found[0]
                 self.add("claimant_country", name.title() if name.isupper() else name, where, where + len(name), "tribunal:keyword-line")
             return
-        printed = {_country_key(part) for part in re.split(r"\s+(?:and|et)\s+(?:(?:of|de|du)\s+|d['’])?", read.value)}
+        printed = _country_parts(read.value)
         if not printed & {_country_key(n) for n, _ in found}:
             self.flags.append("country:differs-from-keyword-line")
 
@@ -993,6 +998,12 @@ class _Reader:
                 self.flags.append("country:not-the-country-of-the-claim")  # "a citizen of India, a country against which he has not made a claim"
             if name:
                 self.add("claimant_country", name, start + m.start("c"), start + m.start("c") + len(m.group("c").rstrip()), "tribunal:citizen-of")
+                for other in _TRIB_COUNTRY.finditer(opening):
+                    named = known_country(_clean(re.split(r"(?<!\bSt)\.|[,;:(]|\d", other.group("c"))[0]))
+                    if named and _country_key(named) != _country_key(name) and not _country_parts(named) <= _country_parts(name):
+                        # "the Minor Appellants, who are citizens of the United States ... are citizens of Zimbabwe"
+                        self.flags.append("country:two-countries-of-citizenship")
+                        break
         self._country_from_keyword_line(start)
         if not self.has("claimant_country") and "country:not-a-known-country" not in self.flags:
             adjectives = list(_TRIB_NATIONALITY.finditer(self.text[start : start + 2500]))

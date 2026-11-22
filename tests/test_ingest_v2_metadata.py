@@ -734,3 +734,21 @@ def test_split_results_short_file_numbers_third_party_and_heading_text_among_par
     # FC 2014 FC 646: a bracket line that holds a role word is not the start of the next party's name
     text = FC_EN.replace("JOHN SMITH\nApplicant\nand\n", "JOHN SMITH\nApplicant\n(former employees / respondents before the referee)\nand\n", 1)
     assert [f.value for f in read_metadata(text, "FC").all("party")] == ["JOHN SMITH", "THE MINISTER OF CITIZENSHIP AND IMMIGRATION"]
+
+
+def test_two_different_countries_of_citizenship_in_the_opening_put_the_country_in_doubt():
+    # found by the Reviewer (RAD MC0-09242): the minors' country was stored for a family that fears another country
+    one = "[1] XXXX XXXX is a citizen of Georgia. The"
+    assert one in RAD_FORM
+    text = RAD_FORM.replace(
+        one,
+        "[1] The appeal of the Minor Appellants, who are citizens of the United States, is dismissed.\n"
+        "[2] The Principal and Associate Appellants are citizens of Zimbabwe. The",
+    )
+    r = read_metadata(text, "RAD")
+    flags = check_metadata(text, r)[1]
+    assert r.value("claimant_country") == "the United States"
+    assert "country:two-countries-of-citizenship" in flags and "claimant_country" in doubtful_fields(flags)
+    # the same country named twice is not two countries
+    twice = RAD_FORM.replace(one, one[:-4] + " His spouse is also a citizen of Georgia. The")
+    assert not any(f.startswith("country:") for f in check_metadata(twice, read_metadata(twice, "RAD"))[1])

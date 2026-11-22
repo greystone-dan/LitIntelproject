@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.8.0"
+METADATA_VERSION = "1.9.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -532,6 +532,25 @@ _COUNTRY_FORM = re.compile(
 )
 
 
+_NATIONALITY = {
+    "chinese": "China", "nigerian": "Nigeria", "indian": "India", "haitian": "Haiti", "hungarian": "Hungary", "pakistani": "Pakistan",
+    "colombian": "Colombia", "mexican": "Mexico", "iranian": "Iran", "turkish": "Turkey", "somali": "Somalia", "eritrean": "Eritrea",
+    "ethiopian": "Ethiopia", "sri lankan": "Sri Lanka", "bangladeshi": "Bangladesh", "afghan": "Afghanistan", "syrian": "Syria",
+    "iraqi": "Iraq", "egyptian": "Egypt", "lebanese": "Lebanon", "ukrainian": "Ukraine", "russian": "Russia", "albanian": "Albania",
+    "croatian": "Croatia", "slovak": "Slovakia", "czech": "Czech Republic", "romanian": "Romania", "jamaican": "Jamaica", "cuban": "Cuba",
+    "venezuelan": "Venezuela", "ghanaian": "Ghana", "kenyan": "Kenya", "ugandan": "Uganda", "rwandan": "Rwanda", "burundian": "Burundi",
+    "cameroonian": "Cameroon", "congolese": "Congo", "zimbabwean": "Zimbabwe", "nepali": "Nepal", "nepalese": "Nepal", "vietnamese": "Vietnam",
+    "filipino": "Philippines", "brazilian": "Brazil", "peruvian": "Peru", "honduran": "Honduras", "salvadoran": "El Salvador", "guatemalan": "Guatemala",
+}
+_TRIB_NATIONALITY = re.compile(
+    r"\b(?:[Aa]ppellants?|[Cc]laimants?)\b,? (?:(?:is|are|was|were) )?(?:both |all |each )?(?:an? )?(?P<n>" + "|".join(sorted(_NATIONALITY, key=len, reverse=True)).replace(" ", r"\s") + r")(?i:\s(?:nationals?|citizens?))\b",
+    re.I,
+)
+
+
+_OTHER_NATIONALITY = re.compile(r"\b(?:" + "|".join(k.title().replace(" ", r"\s") for k in sorted(_NATIONALITY, key=len, reverse=True)) + r")\b")
+
+
 def known_country(value: str) -> str | None:
     """The longest leading part of `value` that is a country's name ('the Republic of Senegal', 'Sri Lanka'), or
     None. 'Sri Lanka of Tamil' gives 'Sri Lanka'; 'Tibet' gives None."""
@@ -611,6 +630,9 @@ class _Reader:
         self._seq: dict[str, int] = {}
 
     def add(self, name: str, value: str, start: int | None, end: int | None, rule: str, **attrs: str) -> Fact:
+        if name == "party":
+            # "(Defendant by Counterclaim) APOTEX INC." and "A. C. Rogers (Defendant)." : the bracket is a role, not the name
+            value = _PARTY_ROLE_BRACKET_END.sub("", _PARTY_ROLE_BRACKET_START.sub("", value)).strip(" ,") or value
         seq = self._seq.get(name, 0)
         self._seq[name] = seq + 1
         fact = Fact(name, value, start, end, rule, seq, {k: v for k, v in attrs.items() if v})
@@ -972,6 +994,26 @@ class _Reader:
             if name:
                 self.add("claimant_country", name, start + m.start("c"), start + m.start("c") + len(m.group("c").rstrip()), "tribunal:citizen-of")
         self._country_from_keyword_line(start)
+        if not self.has("claimant_country") and "country:not-a-known-country" not in self.flags:
+            adjectives = list(_TRIB_NATIONALITY.finditer(self.text[start : start + 2500]))
+            countries = {_NATIONALITY[a.group("n").lower()] for a in adjectives}
+            if len(countries) == 1:  # "The Appellants, both Chinese nationals, ..."
+                a = adjectives[0]
+                self.add("claimant_country", countries.pop(), start + a.start("n"), start + a.end("n"), "tribunal:nationality-adjective", as_printed=a.group("n"))
+                country = self.facts[-1].value
+                rest = self.text[start + a.end() : start + a.end() + 2500]
+                others = {_NATIONALITY[o.group(0).lower()] for o in _OTHER_NATIONALITY.finditer(rest)} - {country}
+                if others or re.search(r"(?i)\bcitizenship\b|\bcitizens? of\b|\bnationals? of\b|\bnationalit(?:y|ies)\b|\bdual\b|\bstateless\b|\balso\b[^.]{0,80}\bcitizens?\b|\bAmerican\b|\b(?:United States|American|Canadian|Jordanian|British|French|Italian|Israeli|Saudi|Kuwaiti|South African) (?:citizens?|nationals?|passport)", rest):
+                    # "a Syrian citizen who acquired Jordanian citizenship": another citizenship is named and not read
+                    self.flags.append("country:second-citizenship-unread")
+                key = _country_key(country)
+                for place in re.finditer(r"\b(?:return(?:ing|ed|s)? to|removal to|removed to|go(?:ing)? back to|persecution in|risk in) ((?:the )?[A-Z][A-Za-z'’\-]+(?: [A-Z][A-Za-z'’\-]+){0,3})", rest):
+                    named = known_country(place.group(1))
+                    if named and _country_key(named) != key:
+                        self.flags.append("country:not-the-country-of-the-claim")  # the fear is of another country
+                        break
+                if re.search(r"(?i)\b(?:not|never|no) (?:made|making|make|advanced|asserted|filed)?\s?(?:a |any )?(?:refugee )?claim[^.,]{0,40}\bagainst\b|\bagainst which \w+ (?:has|have|had|did) not\b", self.text[start : start + 5000]):
+                    self.flags.append("country:not-the-country-of-the-claim")
         sample = " " + _fold(self.text[start : start + 6000]) + " "
         en = sum(sample.count(w) for w in (" the ", " and ", " of ", " that "))
         fr = sum(sample.count(w) for w in (" le ", " la ", " les ", " des ", " que ", " et "))
@@ -1196,6 +1238,8 @@ class _Reader:
                 continue  # second half of a role printed over two lines ("Plaintiffs / Defendants to counterclaim")
             if not re.search(r"[a-z]", folded):
                 continue  # a rule of underscores or dashes
+            if not names and _LOWER_COURT_ROLE.fullmatch(folded.strip(" ,;")):
+                continue  # "(Respondent in the Trial Division)" under the role line: the role below, not a name
             role = _role_of_line(folded) if len(folded) < 90 else None
             if role:
                 if names:
@@ -1360,7 +1404,7 @@ class _Reader:
 
     _SCC_LABEL = re.compile(
         r"^(?:joint |partially |partial )?(?:reasons for judgment|reasons|concurring reasons|reasons concurring in (?:the )?result|"
-        r"concurring reasons in (?:the )?result|dissenting reasons|reasons dissenting in part|reasons dissenting|"
+        r"concurring reasons in (?:the )?result|reasons concurring in part|concurring reasons in part|dissenting reasons|reasons dissenting in part|reasons dissenting|"
         r"(?:joint )?reasons concurring in part and dissenting in part|reasons (?:partially )?dissenting(?: in part)?|"
         r"joint dissenting reasons|joint concurring reasons|partially dissenting reasons|"
         r"motifs de jugement|motifs du jugement|motifs concordants|motifs concourants|motifs dissidents|motifs conjoints|"
@@ -1408,6 +1452,8 @@ class _Reader:
                 break
             if i > 0 and len(judge_lines) < len(labels) and len(line.text) > 200:
                 break
+        if len(labels) > len(judge_lines) and judge_lines:
+            self.flags.append("author:list-may-be-incomplete")  # a reasons label with no judge line read for it
         for (kind, paras), line in zip(labels, judge_lines):
             raw = line.text
             main = re.sub(r"\([^()]*\)", "", raw)
@@ -1877,7 +1923,7 @@ class _Reader:
         after_label = False
         wrapped = False  # the side label above ran on to this line
         connective = re.compile(r"(?i)(?:\b(?:of|and|the|et|de|du|des|for)|[,&])$")
-        for line in body[:80]:
+        for index, line in enumerate(body[:80]):
             if wrapped or re.match(r"^(?:of|the|de|du|des)\s", line.text):
                 if wrapped and name == "back_appearances" and re.match(r"^(?:Mr\.|Ms\.|Mrs\.|Me|Dr\.)?\s*[A-ZÀ-Ý][a-zà-ÿ.]+\s+[A-ZÀ-Ý]", line.text) and "counsel:unreadable-line" not in self.flags:
                     self.flags.append("counsel:unreadable-line")  # may be a name printed beside the rest of the label
@@ -1886,7 +1932,13 @@ class _Reader:
             if _BACK_MARK.match(line.text) or re.match(r"(?i)^(?:federal court|cour f[ée]d[ée]rale)", line.text):
                 break
             folded = _fold(line.text)
+            if re.fullmatch(r"\((?:the )?(?:plaintiffs?|defendants?|appellants?|respondents?|applicants?)(?: (?:by|to|in) [a-z' \-]{3,60})?\)", folded):
+                continue  # "(DEFENDANT BY COUNTERCLAIM)" under a party's name: a role, not a person
             if folded in party_names or any(len(folded) > 8 and folded in pn for pn in party_names):
+                if name == "back_appearances" and not after_label and folded in party_names and not self.has("self_represented") and self._LOOKS_LIKE_A_PERSON.match(line.text.strip()) and not re.search(r"attorney general|procureur|minister|ministre|majesty|majeste|canada|commission|agency|agence|\b(?:inc|ltd|ltee|corp|llp|limited)\b", folded):
+                    # "Clotilde Bérubé / FOR THE APPELLANT" where she is the appellant: a party appearing in person
+                    label = _SIDE.match(body[index + 1].text) if index + 1 < len(body) else None
+                    self.add("self_represented", (_side_role(label.group("side")) if label else "") or "yes", line.start, line.end, "back:party-appears-in-person")
                 continue  # the party's name printed under "For the Applicant"
             tokens = set(re.findall(r"[a-z]{3,}", folded)) - {"and", "the", "for"}
             if after_label and line.text.upper() == line.text and len(tokens) >= 2 and any(len(tokens & pt) * 3 >= len(tokens) * 2 for pt in party_tokens):
@@ -1978,6 +2030,8 @@ class _Reader:
     def _emit_counsel(self, fact: str, item: _Line, side: str, side_as_printed: str, self_rep: bool) -> None:
         value = re.sub(r"(?i),?\s+(?:and|et)$|^(?:and|et)\s+", "", _clean(item.text).strip(" ,")).strip(" ,")
         value = re.sub(r"\s+(?:AND\s+)?(?:PLAINTIFFS?|DEFENDANTS?)\s+BY\s+COUNTERCLAIM$", "", value)  # second half of the side label
+        if fact == "counsel" and self_rep:
+            value = re.sub(r"(?i),?\s+(?:the\s+)?(?:appellant|respondent|applicant|plaintiff|defendant)s?$", "", value)  # "Mr. Ian Brown Appellant on his own behalf"
         if fact == "counsel" and "/" in value and all(len(part.split()) >= 2 for part in value.split("/")):
             at = item.start
             for part in value.split("/"):  # "Jamie Mills / Adrian Howard / Chantal Saunders"
@@ -2161,6 +2215,17 @@ class _Reader:
         return None
 
 
+_PARTY_ROLE_BRACKET_START = re.compile(r"(?i)^\((?:the )?(?:appellants?|respondents?|applicants?|plaintiffs?|defendants?|petitioners?)(?: (?:by|to|in|before|at) [a-z' \-]{3,60})?\)\s+(?=\S)")
+_PARTY_ROLE_BRACKET_END = re.compile(r"(?i)(?<=\S)\s*,?\s*\((?:the )?(?:appellants?|respondents?|applicants?|plaintiffs?|defendants?|petitioners?)\)[.;,]?$")
+_LOWER_COURT_ROLE = re.compile(r"\((?:the )?(?:appellants?|respondents?|applicants?|plaintiffs?|defendants?|petitioners?|interveners?|intervenors?)(?: (?:in|before|at) [a-z' ]{3,60})?\)")
+# a role or label word inside a stored name: the name was not cut cleanly from the page
+_ROLE_WORD_IN_NAME = re.compile(
+    r"(?i)^(?:appellants?|respondents?|applicants?|plaintiffs?|defendants?|interveners?|intervenors?|intervenants?|mis(?:e|es)? en cause)\b[ :,]"
+    r"|[ ,](?:appellants?|respondents?|applicants?|interveners?|intervenors?)$"
+    r"|\((?:the )?(?:appellants?|respondents?|applicants?|plaintiffs?|defendants?|petitioners?|interveners?|intervenors?)\b[^()]*\)"
+)
+
+
 def _role_of_line(folded: str) -> str | None:
     """'respondents', '(defendant)', 'appellant (plaintiff)', 'applicant / respondent on cross-appeal' -> role."""
     bare = re.sub(r"\([^()]*\)", " ", folded).strip(" .;,:")
@@ -2321,6 +2386,9 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
             flags.append("party:one-side-missing")  # an appellant with no respondent stored, or the reverse
         elif _SCC_COVER_SIDE_ROLE.search(text[:3000]) and not any(r.startswith("mis") for r in roles):
             flags.append("party:role-on-cover-not-stored")  # a mise-en-cause party printed on the cover
+    for field in ("party", "counsel"):
+        if any(_ROLE_WORD_IN_NAME.search(f.value) for f in result.all(field)):
+            flags.append(f"{field}:name-holds-a-role-word")  # "Intervener The Attorney General ...": not cut cleanly
     neutral = result.first("neutral_citation")
     decision = result.value("decision_date")
     if result.court in TRIBUNALS:

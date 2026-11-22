@@ -780,3 +780,27 @@ def test_scc_title_line_above_the_names_bracket_role_and_one_line_opinions():
     # "(Third Parties)" is stored under the same role word as "Third Party"
     text = SCC_REPORT.replace("The Attorney General of Canada Intervener\n", "Daniel Example and Simon Example (Third Parties).\n")
     assert [(f.value, f.attrs["role"]) for f in read_metadata(text, "SCC").all("party")][-1] == ("Daniel Example and Simon Example", "third party")
+
+
+def test_paragraph_number_before_a_judge_name_party_as_own_counsel_and_us_citizens():
+    # SCC [1988] 1 SCR 1206, [1995] 4 SCR 5: "II. Le Dain J.--" is Le Dain, not "II. Le Dain"
+    text, r = _scc_with("The judgment of the Court was delivered by\nII. Estey J.--The appeal is allowed.\n")
+    assert [f.value for f in r.all("author")] == ["Estey"]
+    assert "author:name-has-a-number-in-front" not in check_metadata(text, r)[1]
+    assert metadata_module._Reader._NUMBER_BEFORE_NAME.match("IV.CORY J") and not metadata_module._Reader._NUMBER_BEFORE_NAME.match("L. Heureux Dube Smith J.")
+    # FC 2007 FC 280: the applicant's own name under APPEARANCES is the applicant in person, not counsel
+    text = FC_EN.split("APPEARANCES:")[0] + "APPEARANCES:\nMr. John Smith\nFOR THE APPLICANT\nPaul Crown\nFOR THE RESPONDENT\nSOLICITORS OF RECORD:\nAttorney General of Canada\nFOR THE RESPONDENT\n"
+    r = read_metadata(text, "FC")
+    assert [(f.value, f.attrs.get("self_represented") or "") for f in r.all("counsel")] == [("Mr. John Smith", "yes"), ("Paul Crown", "")]
+    assert r.value("self_represented") == "applicant"
+    # the same name on the other side is not decided: counsel is put in doubt
+    r = read_metadata(text.replace("Mr. John Smith\nFOR THE APPLICANT\nPaul Crown\nFOR THE RESPONDENT", "Amy One\nFOR THE APPLICANT\nMr. John Smith\nFOR THE RESPONDENT"), "FC")
+    assert "counsel:same-name-as-a-party" in r.flags and "counsel" in doubtful_fields(r.flags)
+    # RAD MB8-14109: "(the appellants) are minor children and US citizens"
+    body = "REASONS FOR DECISION\n[1] XXXX and XXXX (the appellants) are minor children and US citizens.\n[2] They appeal a decision of the Refugee Protection Division.\n"
+    text = RAD_FORM.split("REASONS FOR DECISION")[0] + body
+    r = read_metadata(text, "RAD")
+    assert r.value("claimant_country") == "United States" and not any(f.startswith("country:") for f in r.flags)
+    # their mother's other nationality in the next lines puts the country in doubt
+    r = read_metadata(text + "[3] Their mother is a Haitian citizen.\n", "RAD")
+    assert "country:second-citizenship-unread" in r.flags

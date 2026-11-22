@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.3.0"
+METADATA_VERSION = "1.4.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -700,7 +700,12 @@ class _Reader:
                 self.add("proceeding_type", value, None, None, "derived:cover-words", words=m.group(0))
                 break
         else:
-            self.add("proceeding_type", "appeal" if self.court == "RAD" else "refugee claim", None, None, "derived:default")
+            opening = _fold(self.text[form_end : form_end + 1500]) if self.court == "RPD" else ""
+            asked = re.search(r"(?:application|asks?|applies|applied|request\w*|demande)[^.]{0,200}?\b(?:to (?P<v>vacate)|(?P<v2>annul)er|to (?P<c>cease)|(?:constat\w* )?(?P<c2>la perte) de l'asile)", opening)
+            if asked:
+                self.add("proceeding_type", "vacation" if asked.group("v") or asked.group("v2") else "cessation", None, None, "derived:opening-words", words=asked.group(0)[-60:])
+            else:
+                self.add("proceeding_type", "appeal" if self.court == "RAD" else "refugee claim", None, None, "derived:default")
         if not self.has("panel_member"):
             # Some Vancouver forms leave the Panel line empty; the member's name is under "(signed)" at the end.
             signed = list(_TRIB_SIGNED.finditer(self.text, hi))
@@ -761,7 +766,7 @@ class _Reader:
         elif name == "panel":
             person = _TRIB_PERSON.match(value) or re.match(r"^[A-ZÀ-Ý][\w'’-]{2,}$", value)
             if person and not absent and not _TRIB_QUALIFIER.match(value) and not re.search(r"(?i)\bsigned\b|\bsign[ée]e?\b|\boriginal\b", value):
-                clean = _clean(re.sub(r"^(?:Me|Mr\.?|Ms\.?|Mrs\.?|Mme|M\.(?! [A-Z]\.))\s+", "", value)).rstrip(",")
+                clean = _clean(re.sub(r"^(?:Me|Mr\.?|Ms\.?|Mrs\.?|Mme|M\.(?! [A-Z]\.)(?= \S+ \S))\s+", "", value)).rstrip(",")  # "M. Pettinella" keeps its initial; "M. Jean Roy" is Monsieur
                 clean = re.sub(r",?\s*(?:presiding member|member|commissaire|president\w*)$", "", clean, flags=re.I)
                 self.add("panel_member", clean, at, end, rule, key=surname_key(clean))
         elif name in {"claimant_counsel", "minister_counsel", "officer", "representative"}:
@@ -777,6 +782,8 @@ class _Reader:
                 return
             if _TRIB_QUALIFIER.match(value):
                 return  # "Barrister and Solicitor", "(Filing of documents)": describes the line above
+            if (name == "minister_counsel" and "no" in self.values_of("minister_participated")) or (name == "claimant_counsel" and "no" in self.values_of("claimant_represented")):
+                return  # the form says "N/A" under this label: a later line is not this side's counsel
             if name == "representative":
                 if not self.has("designated_representative"):
                     self.add("designated_representative", "yes", at, end, rule)
@@ -787,7 +794,7 @@ class _Reader:
                 plain = bare  # "Tina Hlimi (Law Office - Tina Hlimi)"
             if re.match(r"(?i)^(?:conseil|counsel|personnes?|appelant|demandeur|du |de la |des )", plain) or re.search(r"(?i)\b(?:associates|associ[ée]s|llp|law office|law firm|legal|avocats|& )", plain):
                 return  # half of a printed label ("Conseil de la"), or a firm's name
-            if re.search(r"(?i)\b(?:reasons?|decision|d[ée]cision|motifs|oral|hearing|audience|tribunal|officer|agent|representative|claimant|appellant|interpreter|interpr[èe]te)\b", plain):
+            if re.search(r"(?i)\b(?:reasons?|decision|d[ée]cision|motifs|oral|hearing|audience|tribunal|officer|agent|representative|claimant|appellant|interpreter|interpr[èe]te|summary|allegations?|all[ée]gations?|issues?|analysis|analyse|introduction|determination|d[ée]termination|background|facts|faits|conclusion|identity|identit[ée]|credibility|cr[ée]dibilit[ée]|overview|aper[çc]u|contexte|questions? en litige)\b", plain):
                 return  # a heading ("ORAL REASONS FOR DECISION"), not a person
             if not _TRIB_PERSON.match(_clean(re.sub(r"\([^()]*\)", " ", plain))) and not re.match(r"^[X ]+$", value):
                 return
@@ -895,6 +902,8 @@ class _Reader:
             if known and re.match(r"\s*(?:and|et)\b", name[len(known):]):
                 self.flags.append("country:second-citizenship-unread")  # "Haiti and the Turks and Caicos": incomplete
             name = known or ""
+            if name and re.search(r"(?i)\b(?:not|never|no) (?:made|making|make|advanced|asserted|filed)?\s?(?:a |any )?(?:refugee )?claim[^.,]{0,40}\bagainst\b|\bagainst which \w+ (?:has|have|had|did) not\b", opening):
+                self.flags.append("country:not-the-country-of-the-claim")  # "a citizen of India, a country against which he has not made a claim"
             if name:
                 self.add("claimant_country", name, start + m.start("c"), start + m.start("c") + len(m.group("c").rstrip()), "tribunal:citizen-of")
         self._country_from_keyword_line(start)
@@ -1133,7 +1142,11 @@ class _Reader:
             # a name line that ends with its role: "KIRK CHARETTE Appellant"
             tail = re.search(r"\s(Applicants?|Respondents?|Appellants?|Plaintiffs?|Defendants?|Interveners?)$", line.text)
             if tail and len(line.text) < 160:
-                names.append(_Line(line.start, line.start + tail.start(), line.text[: tail.start()]))
+                if not re.fullmatch(r"(?i)third party (?:plaintiffs?|defendants?)\s*/?", line.text[: tail.start()].strip()):
+                    # ("Third Party Plaintiffs / Appellants" is all role: no part of it is a name)
+                    names.append(_Line(line.start, line.start + tail.start(), line.text[: tail.start()]))
+                if not names:
+                    continue
                 name_text = _clean(" ".join(n.text for n in names)).strip(" ,")
                 self.add("party", name_text, names[0].start, names[-1].end, "cover:between-inline-role", role=_ROLE_WORDS[_fold(tail.group(1))], role_as_printed=tail.group(1))
                 names = []
@@ -1432,7 +1445,7 @@ class _Reader:
                 self.add("government_side", " and ".join(gov_roles), None, None, "derived:government-party-role")
 
     _DELIVERED = re.compile(
-        r"(?is)(?:English version of )?(?:the\s+)?(?P<what>judgment|reasons|opinion)s?\s+of\s+(?P<who>.{1,400}?)\s+(?:was|were)?\s*delivered(?P<oral>\s+orally)?\s+by\s*[:;]?\s*[—–\-‑]*\s*[/\n ]*\s*(?P<by>.{0,160})"
+        r"(?is)(?:English version of )?(?:the\s+)?(?P<what>judgment|reasons|opinion)s?\s+of\s+(?P<who>.{1,400}?)\s+(?:was|were)?\s*(?:delivered|rendered)(?P<oral>\s+orally)?\s+by\s*[:;]?\s*[—–\-‑]*\s*[/\n ]*\s*(?P<by>.{0,160})"
         r"|(?:the\s+following\s+is\s+the\s+)(?P<what2>judgment|reasons)\s+delivered(?P<oral2>\s+orally)?\s+by\s*[/\n ]*\s*(?P<by2>.{0,160})"
         r"|(?:Version fran[çc]aise (?:du jugement|des motifs) (?:de|du|des)\s+|Le jugement (?:de|du|des)\s+|Les motifs (?:de|du|des)\s+)(?P<who3>.{1,400}?)\s+(?:a [ée]t[ée]|ont [ée]t[ée]|fut|furent)\s+rendus?(?P<oral3>\s+oralement)?\s+par\s*[:;]?\s*[—–\-‑]*\s*[/\n ]*\s*(?P<by3>.{0,160})"
     )
@@ -1571,7 +1584,7 @@ class _Reader:
             # the report says a judge of this panel delivered a judgment, and no reasons of that judge were found
             panel = {f.attrs.get("key") for f in self.all_facts("panel_judge")}
             have = {f.attrs.get("key") for f in authors}
-            for m in re.finditer(r"delivered by (?:Mr\.? Justice )?([A-Z][\w'’\-]+(?: [A-Z][\w'’\-]+)?),? (?:C\.\s?J|J)\b", self.text):
+            for m in re.finditer(r"(?:delivered|rendered) by (?:Mr\.? Justice )?([A-Z][\w'’\-]+(?: [A-Z][\w'’\-]+)?),? (?:C\.\s?J|J)\b", self.text):
                 key = surname_key(m.group(1))
                 if key in panel and key not in have:
                     self.flags.append("author:list-may-be-incomplete")
@@ -1878,7 +1891,7 @@ class _Reader:
     )
 
     # "Karen Gainer, QC" is Queen's Counsel, not a town in Quebec: two or three name words, none of them a place word
-    _QC_PERSON = re.compile(r"^(?!.*\b(?:Montr[ée]al|Qu[ée]bec|Laval|Gatineau|Sherbrooke|Longueuil|Rivi[èe]res?|Saint\w*|Sainte\w*|St|Ste|Ville|Mont|Lac|Val|City|Hull|Trois|Les|La|Le)\b)[A-ZÀ-Ý][\w.'’\-]*(?: [A-ZÀ-Ý][\w.'’\-]*){1,3},\s*(?:Q\.?C|K\.?C|c\.r)\.?$")
+    _QC_PERSON = re.compile(r"^(?!.*\b(?:Montr[ée]al|Qu[ée]bec|Laval|Gatineau|Sherbrooke|Longueuil|Rivi[èe]res?|Saint\w*|Sainte\w*|St|Ste|Ville|Mont|Lac|Val|City|Hull|Trois|Les|La|Le|Baie|Pointe|Rouyn|Port|Cap|Sept|Sault|New|Fort|Grand|Grande|North|South|West|East|Notre|Sorel|Salaberry|Vaudreuil|Deux|Haut|Bois|Mont-\w+|Sainte?-\w+|[A-Z][\w]*-[A-Z][\w\-]*)\b)[A-ZÀ-Ý][\w.'’\-]*(?: [A-ZÀ-Ý][\w.'’\-]*){1,3}(?:,\s*|\s+(?=Q\.?C\.?$|K\.?C\.?$))(?:Q\.?C|K\.?C|c\.r)\.?$")
 
     def _emit_counsel(self, fact: str, item: _Line, side: str, side_as_printed: str, self_rep: bool) -> None:
         value = re.sub(r"(?i),?\s+(?:and|et)$|^(?:and|et)\s+", "", _clean(item.text).strip(" ,")).strip(" ,")

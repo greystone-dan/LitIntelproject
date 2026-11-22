@@ -536,3 +536,50 @@ def test_heading_of_a_second_joined_file_is_not_a_party_name():
     text = FCA_EN.replace("MARY JONES\nRespondent\n", "MARY JONES\nRespondent\nBETWEEN: Docket: A-201-18\nTHE MINISTER OF CITIZENSHIP AND IMMIGRATION\nAppellant\nand\nJOHN JONES\nRespondent\n", 1)
     names = [f.value for f in _read(text, "FCA").all("party")]
     assert "JOHN JONES" in names and not [n for n in names if "BETWEEN" in n.upper() or "DOCKET" in n.upper()]
+
+
+def test_na_closes_a_counsel_label_and_a_heading_is_not_a_name():
+    # found on unseen decisions: "Counsel for the Minister / n/a" and then "SUMMARY OF ALLEGATIONS" stored as counsel
+    text = RPD_FORM.replace("N/A\nConseil du ministre\nREASONS FOR DECISION\n", "n/a\nConseil du ministre\n").replace(
+        "[2] The panel quotes", "SUMMARY OF ALLEGATIONS\nJohn Later\n[2] The panel quotes")
+    r = read_metadata(text, "RPD")
+    assert [f.value for f in r.all("counsel")] == ["Jane Counsel"] and r.value("minister_participated") == "no"
+    text = RPD_FORM.replace("N/A\nConseil du ministre\nREASONS FOR DECISION\n", "SUMMARY OF ALLEGATIONS\n")
+    assert [f.value for f in read_metadata(text, "RPD").all("counsel")] == ["Jane Counsel"]
+
+
+def test_member_initial_m_is_kept_and_monsieur_is_dropped():
+    assert read_metadata(RPD_FORM.replace("A. B. Panelist\nTribunal", "M. Panelist\nTribunal"), "RPD").value("panel_member") == "M. Panelist"
+    assert read_metadata(RPD_FORM.replace("A. B. Panelist\nTribunal", "M. Jean Panelist\nTribunal"), "RPD").value("panel_member") == "Jean Panelist"
+
+
+def test_application_to_vacate_is_read_from_the_opening_paragraph():
+    text = RPD_FORM.replace("[1] XXXX XXXX, a citizen of Sri Lanka, claims refugee protection with her minor son.",
+                            "[1] The Minister asks the tribunal, under section 109 of the IRPA, to vacate the decision granting refugee status to XXXX, a citizen of Sri Lanka.")
+    assert read_metadata(text, "RPD").value("proceeding_type") == "vacation"
+    assert read_metadata(RPD_FORM, "RPD").value("proceeding_type") == "refugee claim"
+
+
+def test_citizenship_that_is_not_the_country_of_the_claim_is_flagged():
+    text = RPD_FORM.replace("claims refugee protection with her minor son.", "a country against which she has not made a refugee claim. She fears return to Tibet.")
+    r = read_metadata(text, "RPD")
+    flags = check_metadata(text, r)[1]
+    assert "country:not-the-country-of-the-claim" in flags and "claimant_country" in doubtful_fields(flags)
+    assert "country:not-the-country-of-the-claim" not in check_metadata(RPD_FORM, read_metadata(RPD_FORM, "RPD"))[1]
+
+
+def test_counsel_qc_without_a_comma_is_a_person_and_a_town_is_not():
+    _text, r = _back_sheet("Brian Casey QC\nFor The Applicant\nBaie Comeau QC\nMs. Dora Four\nFor The Respondent\n")
+    assert [f.value for f in r.all("counsel")] == ["Brian Casey QC", "Ms. Dora Four"]
+
+
+def test_third_party_role_line_is_not_part_of_a_party_name():
+    text = FCA_EN.replace("MARY JONES\nRespondent\n", "MARY JONES\nThird Party Defendants / Respondent\n")
+    assert [(f.value, f.attrs["role"]) for f in read_metadata(text, "FCA").all("party")] == [
+        (f.value, f.attrs["role"]) for f in read_metadata(FCA_EN, "FCA").all("party")]
+
+
+def test_scc_judgment_rendered_by():
+    text, r = _scc_with("The judgment of the Court was rendered by\nEstey J.—The appellant is a member of the force.\n")
+    assert [(f.value, f.attrs["type"]) for f in r.all("author")] == [("Estey", "majority")]
+    assert "author:list-may-be-incomplete" not in check_metadata(text, r)[1]

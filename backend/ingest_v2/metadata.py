@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.5.0"
+METADATA_VERSION = "1.6.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -488,13 +488,18 @@ _TRIB_PROCEEDING = [
     (r"re-?instate\w*|retablissement", "reinstatement"),
 ]
 _RAD_OUTCOME = [
-    (re.compile(r"appeals? (?:is|are) (?:therefore |hereby |thus )?dismissed|dismiss(?:es|ed)? th(?:e|is|ese) appeals?|confirms? the (?:decision|determination) of the (?:rpd|refugee protection division)|rejette l'appel|l'appel est rejete|appeal is rejected"), "dismissed"),
-    (re.compile(r"appeals? (?:is|are) (?:therefore |hereby |thus )?allowed|allows? th(?:e|is|ese) appeals?|sets? aside the (?:decision|determination)|substitut\w+ (?:its|my|the following|our|the) (?:own )?(?:determination|decision)|refers? the (?:matter|case|claims?) (?:back )?to the (?:rpd|refugee protection division)|accueille l'appel|l'appel est accueilli"), "allowed"),
+    (re.compile(r"appeals? (?:is|are) (?:therefore |hereby |thus )?dismissed|dismiss(?:es|ed)? th(?:e|is|ese) appeals?|confirms? the (?:decision|determination) of the (?:rpd|refugee protection division)|rejette l'appel|l'appel est rejete|appeal is rejected|appeals? (?:therefore |accordingly |thus )?(?:fails?\b|cannot succeed|does not succeed)"), "dismissed"),
+    (re.compile(r"appeals? (?:is|are) (?:therefore |hereby |thus )?allowed|allows? th(?:e|is|ese) appeals?|sets? aside the (?:decision|determination)|(?:decision|determination)(?: of the rpd)? is (?:hereby |therefore )?set aside|substitut(?:es?|ed) (?:its|my|the following|our|the) (?:own )?(?:determination|decision)|refers? the (?:matter|case|claims?) (?:back )?to the (?:rpd|refugee protection division)|accueille l'appel|l'appel est accueilli|appeals? (?:therefore |accordingly |thus )?succeeds?\b"), "allowed"),
 ]
 _RPD_OUTCOME = [
     (re.compile(r"(?:not|failed to|fail to|n'a pas|n'ont pas) (?:established?|satisf\w+|demonstrated?|shown?|met|proven?|prove|discharged?|etabli|demontre)[^.]{0,160}?(?:convention refugees?|persons? in need of protection|refugie)|(?:is|are) not (?:a )?\s*convention refugees?|(?:neither|none) of (?:the|these) (?:claimants|applicants)(?: herein)? (?:is|are) (?:a )?\s*convention refugees?|neither claimant is (?:a )?\s*convention refugees?|(?:am|is|are) (?:therefore |hereby )?(?:rejecting|dismissing|denying) (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?\b|(?:is|are) neither (?:a )?\s*convention refugees?|not (?:to be )?(?:a )?\s*convention refugees?\s* (?:n?or|and not)|rejects? (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?\b|claims? (?:for refugee protection )?(?:is|are) (?:therefore |hereby |accordingly )?(?:rejected|denied|dismissed)|n'(?:a|ont) pas (?:la )?qualite de refugie|rejette (?:la|les) demandes?|claims? (?:is|are|has been|have been) (?:declared )?abandoned|application (?:to cease|to vacate)[^.]{0,80}? is (?:allowed|granted)"), "negative"),
     (re.compile(r"(?:is|are) (?:a )?\s*convention refugees?|(?:is|are) (?:a )?\s*persons? in need of protection|(?:accepts?|allows?) (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?\b(?: for refugee protection)?|claims? (?:for refugee protection )?(?:is|are) (?:therefore |hereby |accordingly )?(?:accepted|allowed|granted)|(?:a|ont) (?:la )?qualite de refugie|accueille (?:la|les) demandes?"), "positive"),
 ]
+# a result phrase that is a request, a duty or a quoted rule, not this decision's result: "asks the RAD to set
+# aside the determination", "the RAD must substitute its own decision", "the appeal should be allowed"
+_TRIB_MODAL_BEFORE = re.compile(r"(?:\b(?:must|should|may|might|can|could|would|shall|to|either|doit|peut|devrait)(?: \w+){0,2} ?|\([a-d]\) ?| or |, )$")
+_TRIB_DECIDED_TO = re.compile(r"\b(?:decid\w+|conclud\w+|determin\w+|ha(?:s|ve)|going|choos\w+|chose|discretion[^.]{0,60}) to(?: \w+){0,2} ?$")
+_TRIB_REQUEST_IN_SENTENCE = re.compile(r"\b(?:asks?|asking|asked|requests?|requesting|requested|seeks?|seeking|sought|submits?|submitted|argues?|argued|wants?|urges?|may|must|should|could|whether|provides that|alleg\w+|contend\w*|claiming|claim(?:s|ed)? (?:that|to be)|stat(?:es|ed|ing) that|maintain\w*|basis for|establish(?:ed|es|ing)? that|to show|unlikely|unable|everyone|anyone|any person|ground that|allows the rad|first decision|previous decision|earlier decision|demandent?|soutien\w+)\b[^.;]*$")
 _TRIB_KEYWORD_LINE = re.compile(r"(?m)^[^\n]*?/ ?(NEGATIVE|POSITIVE|NÉGATIF|POSITIF|NÉGATIVE|POSITIVE) ?/[^\n]*$")
 # the reasons open with their own result: "[1] I dismiss this appeal.", "These are the reasons I reject the refugee claim of"
 _TRIB_OPENING = re.compile(
@@ -821,14 +826,19 @@ class _Reader:
                 agreement = "keyword-differs"
             elif value != "mixed" and opening and opening[0] != value:
                 agreement = "opening-differs"
-            self.add("outcome", value, keyword.start(1), keyword.end(1), "tribunal:keyword-line", agreement=agreement, places=self._result_places(value, kept, opening, 1))
+            self.add("outcome", value, keyword.start(1), keyword.end(1), "tribunal:keyword-line", agreement=agreement, places=self._result_places(value, kept, opening, 1), opposite=self._opposite(value, kept))
             return
         if not kept:
             return
         last_start, last_end, value = kept[-1]
         near = {v for a, _b, v in kept[-2:] if last_start - a < 1500}
         agreement = "mixed" if len(near) > 1 else ("opening-differs" if opening and opening[0] != value else "")
-        self.add("outcome", value, start + last_start, start + last_end, "tribunal:last-result-sentence", agreement=agreement, places=self._result_places(value, kept, opening, 0))
+        self.add("outcome", value, start + last_start, start + last_end, "tribunal:last-result-sentence", agreement=agreement, places=self._result_places(value, kept, opening, 0), opposite=self._opposite(value, kept))
+
+    @staticmethod
+    def _opposite(value: str, kept: list[tuple[int, int, str]]) -> str:
+        """How many sentences anywhere in the reasons state the other result. Any at all puts the result in doubt."""
+        return str(sum(1 for _a, _b, v in kept if v != value)) if value != "mixed" else "0"
 
     @staticmethod
     def _result_places(value: str, kept: list[tuple[int, int, str]], opening: list[str], keyword: int) -> str:
@@ -895,6 +905,7 @@ class _Reader:
             for pattern, value in patterns
             for m in pattern.finditer(body)
             if not (value in {"positive", "allowed"} and _TRIB_NOT_A_RESULT.search(body[max(0, m.start() - 45) : m.start()]))
+            and not self._is_request(body, m.start())
         ]
         # A "not a Convention refugee" sentence also matches the positive pattern inside it: the longer match wins.
         found.sort(key=lambda f: (f[0], -(f[1] - f[0])))
@@ -904,6 +915,15 @@ class _Reader:
                 continue
             kept.append(f)
         return kept
+
+    @staticmethod
+    def _is_request(body: str, at: int) -> bool:
+        """True when the result phrase at `at` is something asked for or a rule being quoted, not the result."""
+        before = body[max(0, at - 260) : at]
+        sentence = re.split(r"\.\s|\n|;", before)[-1]
+        if _TRIB_MODAL_BEFORE.search(sentence) and not _TRIB_DECIDED_TO.search(sentence):
+            return True
+        return bool(_TRIB_REQUEST_IN_SENTENCE.search(sentence))
 
     def _tribunal_body(self, start: int) -> None:
         opening = self.text[start : start + 5000]
@@ -2267,6 +2287,8 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
             flags.append("outcome:opening-differs-from-closing")
         elif outcome and outcome.value != "mixed" and outcome.attrs.get("places") == "1":
             flags.append("outcome:stated-in-one-place")  # no second place in the decision confirms it
+        elif outcome and outcome.attrs.get("opposite", "0") != "0":
+            flags.append("outcome:other-result-also-stated")  # some sentence in the reasons states the opposite
     if neutral:
         if neutral.attrs.get("court") != result.court:
             flags.append("citation:court-differs")

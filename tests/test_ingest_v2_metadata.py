@@ -166,7 +166,7 @@ def test_fc_english_cover_signature_and_back_sheet():
     assert r.value("neutral_citation") == "2022 FC 301"
     assert r.values("docket") == ["IMM-1234-21"]
     assert r.value("decision_date") == "2022-03-04"  # not the date quoted in paragraph 1
-    assert r.value("author") == "Example"
+    assert r.value("author") == "Anne B. Example"  # back sheet "EXAMPLE J." and the signature agree: full name
     assert r.value("document_kind") == "judgment and reasons"
     assert [(f.value, f.attrs["role"]) for f in r.all("party")][0] == ("JOHN SMITH", "applicant")
     assert r.value("government_side") == "respondent"
@@ -203,7 +203,7 @@ def test_fc_french():
     assert r.value("neutral_citation") == "2023 CF 820"  # as printed
     assert r.first("neutral_citation").attrs["court"] == "FC"
     assert r.value("decision_date") == "2023-06-12"
-    assert r.value("author") == "Exemple"
+    assert r.value("author") == "Luc Exemple"
     assert r.value("hearing_date") == "2023-05-30"
     assert r.value("text_language") == "fr"
     assert r.value("certified_question") == "none"
@@ -438,3 +438,22 @@ def test_every_flag_the_reader_can_raise_names_its_field_or_is_listed_as_none():
     for flag in raised:
         covered = doubtful_fields([flag]) or flag.startswith(metadata_module._NO_FIELD_FLAGS)
         assert covered, flag
+
+
+def test_back_sheet_surname_gives_way_to_the_full_signature_name():
+    # 2001 to 2004 FC shape: no "PRESENT" line; the back sheet says "REASONS ... BY: EXAMPLE J."
+    text = FC_EN.replace("PRESENT: The Honourable Madam Justice Example\n", "").replace(
+        "JUDGMENT AND REASONS:\nEXAMPLE J.", "REASONS FOR ORDER AND ORDER BY:\nEXAMPLE J.")
+    r = _read(text, "FC")
+    assert r.value("author") == "Anne B. Example"
+    other = _read(text.replace("“Anne B. Example”", "“Anne B. Other”"), "FC")
+    assert other.value("author") == "Example"  # a different surname: the back sheet stands
+
+
+def test_second_citizenship_is_kept_or_flagged():
+    known = metadata_module.known_country
+    assert known("Croatia and of Serbia") == "Croatia and of Serbia"
+    text = RAD_FORM.replace("is a citizen of Georgia. The", "is a citizen of Haiti and the Turks and Caicos. The")
+    r = read_metadata(text, "RAD")
+    flags = check_metadata(text, r)[1]
+    assert "country:second-citizenship-unread" in flags and "claimant_country" in doubtful_fields(flags)

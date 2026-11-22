@@ -522,7 +522,7 @@ def known_country(value: str) -> str | None:
         candidate = " ".join(words[:n]).strip(" ,.;")
         if _is_country(candidate):
             return candidate
-        parts = re.split(r"\s+(?:and|et)\s+", candidate)
+        parts = re.split(r"\s+(?:and|et)\s+(?:(?:of|de|du)\s+|d['’])?", candidate)
         if len(parts) == 2 and all(_is_country(part) for part in parts):
             return candidate  # two citizenships: "Brazil and the United States"
     return None
@@ -800,6 +800,8 @@ class _Reader:
             known = known_country(name) if name and "XX" not in name else None
             if name and "XX" not in name and not known:
                 self.flags.append("country:not-a-known-country")  # left empty: "Tibet", a region, a mangled line
+            if known and re.match(r"\s*(?:and|et)\b", name[len(known):]):
+                self.flags.append("country:second-citizenship-unread")  # "Haiti and the Turks and Caicos": incomplete
             name = known or ""
             if name:
                 self.add("claimant_country", name, start + m.start("c"), start + m.start("c") + len(m.group("c").rstrip()), "tribunal:citizen-of")
@@ -1870,6 +1872,12 @@ class _Reader:
         if not any(f.name == "author" for f in self.facts):
             for f in self.all_facts("back_judge"):
                 if f.attrs.get("type") in {"majority", "dissenting"} and not (self.court == "FCA" and f.attrs.get("type") == "majority" and f.rule == "back:reasons-by" and self._back_majority_count() > 1 and self.first_fact("by_the_court")):
+                    sigs = self.all_facts("signature")
+                    if f.attrs["type"] == "majority" and len(sigs) == 1 and f.attrs.get("key") and sigs[0].attrs.get("key") == f.attrs["key"] and len(sigs[0].value) > len(f.value):
+                        # the back sheet prints the surname only ("CAMPBELL J."); the signature has the full name
+                        s = sigs[0]
+                        self.add("author", s.value, s.start, s.end, "signature:quoted-name", key=s.attrs["key"], role=f.attrs.get("role", ""), type="majority")
+                        continue
                     self.add("author", f.value, f.start, f.end, f.rule, key=f.attrs.get("key", ""), role=f.attrs.get("role", ""), type=f.attrs["type"])
         if not any(f.name == "author" and f.attrs.get("type") == "majority" for f in self.facts):
             sigs = self.all_facts("signature")

@@ -838,3 +838,37 @@ def test_old_back_sheet_title_label_words_before_a_judge_name_and_alleged_citize
     r = read_metadata(RAD_FORM.split("REASONS FOR DECISION")[0] + body, "RAD")
     assert r.value("claimant_country") == "Somalia" and r.first("claimant_country").attrs.get("stated_as") == "alleged"
     assert not read_metadata(RAD_FORM, "RAD").first("claimant_country").attrs.get("stated_as")
+
+
+def test_scc_faults_found_in_the_unread_by_hand_check():
+    # [1974] SCR 387: "and of" inside the list; [1945] SCR 134: ", dissenting," after the list
+    _text, r = _scc_with("The judgment of Dickson C.J. and of Beetz and Estey JJ. was delivered by\nEstey J.—The appeal fails.\n")
+    assert [f.value for f in r.all("concurring_judge")] == ["Dickson", "Beetz"] and "concurring:list-may-be-incomplete" not in r.flags
+    _text, r = _scc_with("The judgment of the Chief Justice and of Beetz and Estey JJ: was delivered by:\nEstey J.—The appeal fails.\n")
+    assert [(f.value, f.attrs.get("role") or "") for f in r.all("concurring_judge")] == [("Dickson", "chief justice"), ("Beetz", "")]
+    _text, r = _scc_with("The judgment of McIntyre and de Grandpré JJ., dissenting, was delivered by\nDE GRANDPRÉ J.—I would allow.\n")
+    assert [f.value for f in r.all("concurring_judge")] == ["McIntyre"] and "concurring:list-may-be-incomplete" not in r.flags
+    # a name in the list that cannot be read puts the list in doubt
+    _text, r = _scc_with("The judgment of Beetz, 4 and Estey JJ. was delivered by\nEstey J.—The appeal fails.\n")
+    assert "concurring:list-may-be-incomplete" in r.flags and "concurring_judge" in doubtful_fields(r.flags)
+    # [1992] 3 SCR 161: the first judge only hands the judgment to another
+    text, r = _scc_with("The judgment of the Court was delivered orally by\nBeetz J. ‑‑ The Court is ready to hand down judgment. The judgment will be pronounced by Mr. Justice Estey.\nEstey J. ‑‑ This is an appeal as of right.\n")
+    flags = check_metadata(text, r)[1]
+    assert "author:judgment-handed-to-another-judge" in flags and "author" in doubtful_fields(flags)
+    # [1989] 1 SCR 1133: "la Forest" where the panel prints "La Forest"
+    text, r = _scc_with("The judgment of the Court was delivered by\nEstey J.—The appeal fails.\n")
+    next(f for f in r.facts if f.name == "author").value = "ESTEY"
+    assert "author:letter-case-differs-from-panel" in check_metadata(text, r)[1]
+    # [1948] SCR 115: "Present: The Chief Justice and ..." names no Chief Justice
+    assert metadata_module._SCC_PRESENT_UNNAMED_CHIEF.search("Present: The Chief Justice and Taschereau, Rand, Estey and Locke JJ.")
+    assert not metadata_module._SCC_PRESENT_UNNAMED_CHIEF.search("Present: Kerwin C.J. and Taschereau J.")
+    # 2014 SCC 38: one judge, whose opening line is already stored, is one author and not two
+    text = SCC_REPORT.split("Present:")[0] + "Present: Estey J.\nmotion for directions\nThe following is the order delivered by\n"
+    body = "Estey J. — The issue is whether the refusal may be reviewed.\n"
+    r = read_metadata(text + body, "SCC", parts=[("front_matter", 0, len(text), None), ("reasons", len(text), len(text) + len(body), None)])
+    assert [(f.value, f.attrs["type"]) for f in r.all("author")] == [("Estey", "majority")]
+    # FC id 18576: "Mr. Kirk Charette APPEARING" under APPEARANCES
+    text = FC_EN.split("APPEARANCES:")[0] + "APPEARANCES:\nMr. John Roe APPEARING\nFOR THE APPLICANT\nPaul Crown\nFOR THE RESPONDENT\n"
+    r = read_metadata(text, "FC")
+    if any("APPEARING" in f.value.upper() for f in r.all("counsel")):
+        assert "counsel:name-holds-a-stray-word" in check_metadata(text, r)[1]

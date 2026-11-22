@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.14.0"
+METADATA_VERSION = "1.15.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -1710,12 +1710,25 @@ class _Reader:
                     who_at = seg_start + (m.start("who") if m.group("who") else m.start("who3"))
                     authors = {f.attrs.get("key") for f in self.all_facts("author")}
                     who_clean = re.sub(r"\((?:dissenting|dissident)[^)]*\)", " ", who)
+                    who_clean = re.sub(r"\band of (?=[A-ZÀ-Ý])", "and ", who_clean)
+                    who_clean = re.sub(r"(?i),?\s*\b(?:dissenting|dissidents?)\b(?:\s+in\s+part)?,?", " ", who_clean)  # "Taschereau and Kellock JJ., dissenting,"  # "Fauteux C.J. and of Abbott, ..."
                     for piece in split_judges(who_clean):
                         p_at = self.text.find(piece, who_at, who_at + len(who) + 5)
                         p_at = p_at if p_at >= 0 else who_at
-                        marked = piece if re.search(r"J\.|C\.J|Chief|chef", piece) else piece + " J."
+                        piece_ = piece.rstrip(" :")  # "Estey JJ:"
+                        if re.match(r"(?i)^(?:the\s+)?chief justice$|^(?:le\s+|la\s+)?juge en chef$", piece_):
+                            chiefs = [f for f in self.all_facts("panel_judge") if f.attrs.get("role") == "chief justice"]
+                            if len(chiefs) == 1 and chiefs[0].attrs.get("key") not in authors:
+                                c = chiefs[0]
+                                self.add("concurring_judge", c.value, p_at, p_at + len(piece), "opinion:reasons-of", key=c.attrs.get("key", ""), role="chief justice", type="concurred", opinion=str(number))
+                            elif len(chiefs) != 1:
+                                self.flags.append("concurring:list-may-be-incomplete")  # the Chief Justice is not named
+                            continue
+                        marked = piece_ if re.search(r"J\.|C\.J|Chief|chef", piece_) else re.sub(r"\s+JJ?$", "", piece_) + " J."
                         name = judge_name(marked)
-                        if name and surname_key(name) not in authors:
+                        if not name:
+                            self.flags.append("concurring:list-may-be-incomplete")  # a name in the list was not read
+                        elif surname_key(name) not in authors:
                             self._add_judge("concurring_judge", marked, p_at, p_at + len(piece), "opinion:reasons-of", type="concurred", opinion=str(number))
                 continue
             found = self._opener_in(head[lead:], start + lead)
@@ -1766,12 +1779,18 @@ class _Reader:
                     break
         if self.court == "SCC" and authors and "author:list-may-be-incomplete" not in self.flags:
             # the headnote names a dissenting judge of this panel ("Held (Judson J. dissenting)") whose reasons were not read
-            panel = {f.attrs.get("key") for f in self.all_facts("panel_judge")}
+            panel = {f.attrs.get("key") for f in self.all_facts("panel_judge")} | {surname_key(f.value) for f in self.all_facts("header_judge")}
             have = {f.attrs.get("key") for f in authors} | {f.attrs.get("key") for f in self.all_facts("concurring_judge")}
             for m in _SCC_HEADNOTE_DISSENT.finditer(self.text):
                 if any(surname_key(name) in panel and surname_key(name) not in have for name in m.group(1, 2, 3) if name):
                     self.flags.append("author:dissent-in-headnote-not-read")
                     break
+            for m in re.finditer(r"\bHeld,?\s*\(([^()]{3,120}?),?\s+(?:dissenting|dissident)", self.text[:20000]):
+                # "Held (Anglin C.J.C. and Smith J. dissenting)": each judge carries a title of his own
+                for piece in split_judges(m.group(1)):
+                    name = judge_name(piece if re.search(r"J\.|C\.\s?J", piece) else piece + " J.")
+                    if name and surname_key(name) in panel and surname_key(name) not in have and "author:dissent-in-headnote-not-read" not in self.flags:
+                        self.flags.append("author:dissent-in-headnote-not-read")
 
     def _opinion_line_scan(self, parts: list[tuple[str, int, int, str | None]], skip: set | None = None) -> None:
         """Old reports, where each judge's opinion starts with 'STRONG J.-' on its own line and the chunker gives one
@@ -2247,7 +2266,15 @@ class _Reader:
                 panel = self.all_facts("panel_judge")
                 if len(panel) == 1:
                     p = panel[0]
-                    self.add("author", p.value, p.start, p.end, p.rule + ">single-judge", key=p.attrs.get("key", ""), role=p.attrs.get("role", ""), type="majority")
+                    same = [f for f in self.all_facts("author") if f.attrs.get("key") and f.attrs.get("key") == p.attrs.get("key")]
+                    if same and len(same) == len(self.all_facts("author")):
+                        # the one judge's own opening line is already stored: keep one entry, with the fuller name
+                        same[0].attrs["type"] = "majority"
+                        if len(p.value) >= len(same[0].value):
+                            same[0].value, same[0].start, same[0].end = p.value, p.start, p.end
+                        self.facts = [f for f in self.facts if f.name != "author" or f is same[0]]
+                    else:
+                        self.add("author", p.value, p.start, p.end, p.rule + ">single-judge", key=p.attrs.get("key", ""), role=p.attrs.get("role", ""), type="majority")
         if not any(f.name == "concurring_judge" for f in self.facts):
             for f in self.all_facts("back_judge"):
                 if f.attrs.get("type") == "concurred":
@@ -2439,6 +2466,8 @@ _ESSENTIAL = {
 _SCC_HEADNOTE_DISSENT = re.compile(
     r"\b([A-Z][\w'’\-]+)(?:, ([A-Z][\w'’\-]+))?(?:,? and ([A-Z][\w'’\-]+))?,? (?:C\.\s?J\.?|JJ?\.),? ?\(?(?:dissenting|dissident)"
 )
+_SCC_HANDED_OVER = re.compile(r"(?i)\b(?:judgment|decision|reasons)\s+(?:of the Court\s+)?will\s+be\s+(?:pronounced|delivered|given|rendered|read)\s+by\b|\bjugement\s+sera\s+(?:rendu|prononc[ée])\s+par\b")
+_SCC_PRESENT_UNNAMED_CHIEF = re.compile(r"(?im)^\s*present\s*:?\s*[—–-]?\s*the chief justice\b(?!\s+(?:of|sir|[A-Z][a-z]+\s+C\.))")
 _SCC_COVER_SIDE_ROLE = re.compile(r"(?im)\b(mise?[- ]en[- ]cause|mis[- ]en[- ]cause|third part(?:y|ies))[.;:]?\s*$")
 _CITATION_IN_NAME = re.compile(r"\s[vc]\.\s+(?!\d)|\b(?:S\.\s?C\.\s?R|R\.\s?C\.\s?S)\b|\[(?:1[89]|20)\d{2}\]|\b(?:1[89]|20)\d{2} (?:SCC|CSC|FCA?|CAF|CF)\b|(?i:\bversion with page numbers\b)")
 _FLAG_FIELDS = {
@@ -2448,6 +2477,7 @@ _FLAG_FIELDS = {
     "judge:concurring_judge-not-on-panel": ("concurring_judge", "panel_judge"),
     "panel:": ("panel_judge",),
     "counsel:": ("counsel",),
+    "concurring:": ("concurring_judge",),
     "claimant-count:": ("claimant_count",),
     "decision-date:": ("decision_date", "days_hearing_to_decision"),
     "dates:": ("decision_date", "hearing_date", "days_hearing_to_decision"),
@@ -2505,6 +2535,18 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
         flags.append("author:name-holds-a-stray-word")  # "Of . Martineau": a label word read as part of the name
     if result.court == "SCC" and any(re.match(r"(?:[IVXLC]{2,}\.|[IVX]\.|\d|Per\s)", f.value) for f in result.all("author")):
         flags.append("author:name-has-a-number-in-front")  # "II. Le Dain": a paragraph number read as part of the name
+    if result.court == "SCC":
+        if result.first("author") and _SCC_HANDED_OVER.search(text):
+            flags.append("author:judgment-handed-to-another-judge")  # "The judgment will be pronounced by Mr. Justice Sopinka"
+        by_key = {f.attrs.get("key"): f.value for f in result.all("panel_judge")}
+        for f in result.all("author") + result.all("concurring_judge"):
+            other = by_key.get(f.attrs.get("key"))
+            if other and other != f.value and other.lower() == f.value.lower():
+                flags.append(("author" if f.name == "author" else "concurring") + ":letter-case-differs-from-panel")  # "la Forest", "TasChereau"
+        if _SCC_PRESENT_UNNAMED_CHIEF.search(text[:6000]) and not any(f.attrs.get("role") == "chief justice" for f in result.all("panel_judge")):
+            flags.append("panel:chief-justice-not-named")  # "Present: The Chief Justice and Taschereau, ... JJ."
+    if any(re.search(r"(?i)\bappearing\b", f.value) for f in result.all("counsel")):
+        flags.append("counsel:name-holds-a-stray-word")  # "Mr. Kirk Charette APPEARING"
     neutral = result.first("neutral_citation")
     decision = result.value("decision_date")
     if result.court in TRIBUNALS:

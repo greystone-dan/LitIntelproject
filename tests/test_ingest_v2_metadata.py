@@ -752,3 +752,31 @@ def test_two_different_countries_of_citizenship_in_the_opening_put_the_country_i
     # the same country named twice is not two countries
     twice = RAD_FORM.replace(one, one[:-4] + " His spouse is also a citizen of Georgia. The")
     assert not any(f.startswith("country:") for f in check_metadata(twice, read_metadata(twice, "RAD"))[1])
+
+
+def test_scc_title_line_above_the_names_bracket_role_and_one_line_opinions():
+    # SCC [1986] 1 SCR 749: the title and its page number, split over two lines, are not part of the appellant's name
+    text = SCC_REPORT.replace("Sample v. Example Police, [1987] 2 S.C.R. 582\n", "Sample and others v. Example Police, [1987] 2 S.C.R.\n582\n")
+    r = read_metadata(text, "SCC")
+    assert r.all("party")[0].value == "Jerry Sample" and not any(f.startswith("party:") for f in check_metadata(text, r)[1])
+    # and a name that still holds a title or a report citation is held back
+    assert metadata_module._CITATION_IN_NAME.search("Nelson and others v. C.T.C. Mortgage Corp., [1986] 1 S.C.R. 749 Robert Hannes Nelson")
+    assert not metadata_module._CITATION_IN_NAME.search("The Attorney General of Canada") and not metadata_module._CITATION_IN_NAME.search("J. V. Smith and Sons Ltd.")
+    # SCC [1977] 1 SCR 722: a party whose role is printed in brackets after the name
+    text = SCC_REPORT.replace("The Attorney General of Canada Intervener\n", "Example Workers, Local # 3 (Respondent).\n")
+    assert [(f.value, f.attrs["role"]) for f in read_metadata(text, "SCC").all("party")][-1] == ("Example Workers, Local # 3", "respondent")
+    # SCC [1952] 1 SCR 508: one-sentence opinions outside the "delivered by" block
+    text, r = _scc_with(
+        "Cases cited: Smith v. Jones 13. The Chief Justice :—Je concours dans ses conclusions.\n"
+        "The judgment of Beetz and Estey JJ. was delivered by\nEstey, J.:—Le demandeur demande la nullité.\n"
+        "McIntyre, J.:—Pour les raisons données par M. le Juge Estey, je maintiendrais l'appel.\n"
+    )
+    assert [(f.value, f.attrs["type"]) for f in r.all("author")] == [("Estey", "other"), ("McIntyre", "other")]
+    flags = check_metadata(text, r)[1]
+    assert "author:list-may-be-incomplete" in flags and "author" in doubtful_fields(flags)  # the Chief Justice's line was not read
+    # SCC [1988] 1 SCR 30: a running header and the page viewer's link label printed in front of the first name
+    text = SCC_REPORT.replace("Jerry Sample Appellant", "[1987] 2 S.C.R.\nSAMPLE v. EXAMPLE POLICE\n582\nVersion with page numbers (details) Jerry Sample Appellant")
+    assert read_metadata(text, "SCC").all("party")[0].value == "Jerry Sample"
+    # "(Third Parties)" is stored under the same role word as "Third Party"
+    text = SCC_REPORT.replace("The Attorney General of Canada Intervener\n", "Daniel Example and Simon Example (Third Parties).\n")
+    assert [(f.value, f.attrs["role"]) for f in read_metadata(text, "SCC").all("party")][-1] == ("Daniel Example and Simon Example", "third party")

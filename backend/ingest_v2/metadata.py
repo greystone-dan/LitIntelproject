@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.11.0"
+METADATA_VERSION = "1.12.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -378,7 +378,7 @@ _ROLE_WORDS = {
     "intervenors": "intervener", "intervenant": "intervener", "intervenants": "intervener",
     "intervenante": "intervener", "intervenantes": "intervener",
     "respondent to the motion": "respondent", "moving party": "applicant", "responding party": "respondent",
-    "third party": "third party", "mis en cause": "mis en cause", "mise en cause": "mis en cause",
+    "third party": "third party", "third parties": "third party", "mis en cause": "mis en cause", "mise en cause": "mis en cause",
 }  # fmt: skip
 _JOINERS = {"v", "c", "- vs -", "vs", "vs.", "- v. -", "and", "et", "- and -", "-and-", "- et -", "-et-", "and between:", "and between", "et entre :", "et entre:", "et entre", "v.", "c.", "- and", "and -"}  # fmt: skip
 
@@ -1529,12 +1529,24 @@ class _Reader:
         if not self.has("party"):
             role_tail = re.compile(r"^(?P<name>.+?)\s*(?:\((?P<below>[^()]{3,40})\),?)?\s+(?P<role>Appellants?|Respondents?|Interveners?|Intervenors?|Intervenants?|Mis en cause|Mise en cause|Third Part(?:y|ies)|Appelante?s?|Intimée?s?|Intervenante?s?|Applicants?|Requérante?s?)(?:\s+[èe]s[ \-]qualit[ée]s?)?\s*(?:\((?P<below2>[^()]{3,40})\))?\s*[;.,]?(?:\s*(?:and|et))?$", re.IGNORECASE)
             role_alone = re.compile(r"(?i)^(?P<role>Appellants?|Respondents?|Interveners?|Intervenors?|Intervenants?|Appelante?s?|Intimée?s?)\s*[;.,]?$")
+            # "Canadian Association of Industrial, Mechanical and Allied Workers, Local # 3 (Respondent)."
+            role_bracket = re.compile(r"(?i)^(?P<name>.+?)\s+\((?P<role>Appellants?|Respondents?|Interveners?|Intervenors?|Intervenants?|Mis en cause|Mise en cause|Third Part(?:y|ies))\)(?P<below>)(?P<below2>)\s*[;.,]?(?:\s*(?:and|et))?$")
             pending: list[_Line] = []
-            for line in lines[:80]:
+            for at, line in enumerate(lines[:80]):
                 folded = _fold(line.text)
                 if folded.startswith(("indexed as", "repertorie", "file no", "present", "coram", "on appeal", "en appel", "no du greffe")) or re.match(r"^\*?(?:18|19|20)\d{2}\s*:", folded):
                     break
                 if folded.strip(" .;-") in {"v", "c", "and", "et", "and between", "- and -", "and -"} or _REPORT_RE.search(line.text) or _NEUTRAL_RE.search(line.text.upper()) or re.match(r"^(?:date|supreme court of canada|cour supreme du canada|(?:and )?in the matter of|in re|(?:et )?dans l'affaire)\b", folded):
+                    pending = []
+                    continue
+                viewer = re.match(r"(?i)version with page numbers(?:\s*\(details\))?\s*", line.text)
+                if viewer:  # a link label of the page viewer, printed in front of the first name
+                    line = _Line(line.start + viewer.end(), line.end, line.text[viewer.end() :])
+                    if not line.text.strip():
+                        pending = []
+                        continue
+                if not role_tail.match(line.text) and (re.search(r"\s[vc]\.\s|\b(?:S\.\s?C\.\s?R|R\.\s?C\.\s?S)\.?\s*$", line.text) or re.fullmatch(r"\d{1,4}", line.text.strip())):
+                    # "Nelson and others v. C.T.C. Mortgage Corp., [1986] 1 S.C.R." then "749": the title, split in two
                     pending = []
                     continue
                 alone = role_alone.match(line.text.strip())
@@ -1552,6 +1564,10 @@ class _Reader:
                 if between:
                     line = _Line(line.start + between.end(), line.end, line.text[between.end() :])
                 m = role_tail.match(line.text)
+                if not m and {"appellant", "respondent"} <= {p.attrs.get("role") for p in self.all_facts("party")} and not (at + 1 < len(lines) and role_alone.match(lines[at + 1].text.strip())):
+                    # only for a further party once both sides are stored: on old covers a bracket alone is the role
+                    # in the court below, and the role here follows on the next line
+                    m = role_bracket.match(line.text)
                 if m and len(line.text) < 400:
                     name_lines = pending + [_Line(line.start, line.start + m.end("name"), m.group("name"))]
                     name = _clean(" ".join(n.text for n in name_lines)).strip(" ,;")
@@ -1581,6 +1597,8 @@ class _Reader:
         r"(?m)^[ \t]*(?P<name>THE CHIEF JUSTICE|The Chief Justice|(?:Sir\s+)?(?:[A-Z]\.\s?){0,3}[A-ZÀ-Ý][A-Za-zÀ-ÿ'’‑\-]+(?:\s[A-ZÀ-Ý][A-Za-zÀ-ÿ'’‑\-]+)?,?\s*(?:C\.\s?J\.|J\.))"
         r"\s*(?P<note>\([^)\n]{0,60}\))?\s*[.:]?\s*[—–]"
     )
+
+    _MID_LINE_OPENER = re.compile(r"(?<=[.;\d\]] )(?P<name>The Chief Justice|[A-ZÀ-Ý][A-Za-zÀ-ÿ'’‑\-]+,? (?:C\.\s?J\.|J\.)) ?[.:]? ?[—–]")
 
     def _opener_in(self, by: str, by_at: int):
         """The judge named at the start of a set of reasons. Tries the first lines after 'delivered by', skipping a
@@ -1695,6 +1713,25 @@ class _Reader:
                 self.add("by_the_court", "unanimous", found[2], found[2] + 9, "opinion:the-court-opening")
         if self.court == "SCC" and not delivered_seen:
             self._opinion_line_scan(parts)
+        elif self.court == "SCC" and not self.has("by_the_court") and self.all_facts("author"):
+            # "Fauteux, J.:-Pour les raisons données par M. le Juge Taschereau, je maintiendrais l'appel": a judge of the
+            # panel, named in no 'judgment of ... was delivered by', who wrote a line of his own
+            self._opinion_line_scan(parts, skip={f.attrs.get("key") for f in self.all_facts("concurring_judge")})
+            panel = {f.attrs.get("key"): f for f in self.all_facts("panel_judge")}
+            named = {f.attrs.get("key") for f in self.all_facts("author")} | {f.attrs.get("key") for f in self.all_facts("concurring_judge")}
+            first = min((s_ for k_, s_, _e, _t in parts if k_ == "reasons"), default=len(self.text))
+            for mid in self._MID_LINE_OPENER.finditer(self.text, max(0, first - 600)):
+                # "... Ledoux v. Motors Supply Ltd. 13. The Chief Justice :-J'ai eu l'avantage ...": an opinion that
+                # starts in the middle of a line, by a judge of the panel not yet accounted for
+                raw = mid.group("name")
+                if re.match(r"(?i)^the chief justice$", raw):
+                    key = next((k for k, f in panel.items() if f.attrs.get("role") == "chief justice"), None)
+                else:
+                    name = judge_name(raw)
+                    key = surname_key(name) if name else None
+                if key in panel and key not in named:
+                    self.flags.append("author:list-may-be-incomplete")
+                    break
         authors = self.all_facts("author")
         # one judge wrote, nothing says otherwise and the Court spoke as one: these are the reasons of the Court
         if len(authors) == 1 and authors[0].attrs.get("type") == "other" and self.has("by_the_court"):
@@ -1722,7 +1759,7 @@ class _Reader:
                     self.flags.append("author:dissent-in-headnote-not-read")
                     break
 
-    def _opinion_line_scan(self, parts: list[tuple[str, int, int, str | None]]) -> None:
+    def _opinion_line_scan(self, parts: list[tuple[str, int, int, str | None]], skip: set | None = None) -> None:
         """Old reports, where each judge's opinion starts with 'STRONG J.-' on its own line and the chunker gives one
         block. A name counts only when that judge is on the panel read from the cover."""
         panel = {f.attrs.get("key"): f for f in self.all_facts("panel_judge")}
@@ -1739,7 +1776,7 @@ class _Reader:
             else:
                 name = judge_name(raw)
                 key = surname_key(name) if name else None
-            if not key or key not in panel:
+            if not key or key not in panel or key in (skip or ()):
                 continue
             if any(f.attrs.get("key") == key for f in self.all_facts("author")):
                 continue
@@ -2345,6 +2382,7 @@ _SCC_HEADNOTE_DISSENT = re.compile(
     r"\b([A-Z][\w'’\-]+)(?:, ([A-Z][\w'’\-]+))?(?:,? and ([A-Z][\w'’\-]+))?,? (?:C\.\s?J\.?|JJ?\.),? ?\(?(?:dissenting|dissident)"
 )
 _SCC_COVER_SIDE_ROLE = re.compile(r"(?im)\b(mise?[- ]en[- ]cause|mis[- ]en[- ]cause|third part(?:y|ies))[.;:]?\s*$")
+_CITATION_IN_NAME = re.compile(r"\s[vc]\.\s+(?!\d)|\b(?:S\.\s?C\.\s?R|R\.\s?C\.\s?S)\b|\[(?:1[89]|20)\d{2}\]|\b(?:1[89]|20)\d{2} (?:SCC|CSC|FCA?|CAF|CF)\b|(?i:\bversion with page numbers\b)")
 _FLAG_FIELDS = {
     "party:": ("party",),
     "author:": ("author",),
@@ -2403,6 +2441,8 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
     for field in ("party", "counsel"):
         if any(_ROLE_WORD_IN_NAME.search(f.value) for f in result.all(field)):
             flags.append(f"{field}:name-holds-a-role-word")  # "Intervener The Attorney General ...": not cut cleanly
+    if any(_CITATION_IN_NAME.search(f.value) for f in result.all("party")):
+        flags.append("party:name-holds-a-citation")  # "Nelson v. C.T.C. Mortgage Corp., [1986] 1 S.C.R. 749 Robert ...": a title line
     neutral = result.first("neutral_citation")
     decision = result.value("decision_date")
     if result.court in TRIBUNALS:

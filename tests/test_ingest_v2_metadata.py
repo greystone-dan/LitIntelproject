@@ -804,3 +804,37 @@ def test_paragraph_number_before_a_judge_name_party_as_own_counsel_and_us_citize
     # their mother's other nationality in the next lines puts the country in doubt
     r = read_metadata(text + "[3] Their mother is a Haitian citizen.\n", "RAD")
     assert "country:second-citizenship-unread" in r.flags
+
+
+def test_old_back_sheet_title_label_words_before_a_judge_name_and_alleged_citizenship():
+    # 2001 FCT 1224: "NAMES OF SOLICITORS AND SOLICITORS OF RECORD" is a back-sheet title; "APPEARANCES" has no colon
+    cover = FC_EN.split("APPEARANCES:")[0].split("SOLICITORS OF RECORD")[0]
+    sheet = (
+        "FEDERAL COURT OF CANADA\nTRIAL DIVISION\nNAMES OF SOLICITORS AND SOLICITORS OF RECORD\nDOCKET: IMM-1234-21\n"
+        "STYLE OF CAUSE: John Smith v. The Minister of Citizenship and Immigration\nPLACE OF HEARING: Winnipeg, Manitoba\n"
+        "REASONS FOR ORDER AND ORDER\nOF THE HONOURABLE MADAM JUSTICE EXAMPLE\nDATED: March 4, 2022\n"
+        "APPEARANCES\nDavid Davis for the Applicant\nAliyah Rahaman for the Respondent\n"
+        "SOLICITORS OF RECORD\nDavis Law for the Applicant\nDeputy Attorney General of Canada for the Respondent\n"
+    )
+    text = cover + sheet
+    assert metadata_module.find_zones(text).back is not None
+    r = read_metadata(text, "FC")
+    assert [(f.value, f.attrs.get("side")) for f in r.all("counsel")] == [("David Davis", "applicant"), ("Aliyah Rahaman", "respondent")]
+    # the label words above the name are not part of it
+    assert all(not re.match(r"(?i)of\b|and\b", f.value) for f in r.all("author") + r.all("back_judge"))
+    assert [f.value for f in r.all("back_judge")] == ["Example"]
+    # two names and two sides on one line: the counsel list is put in doubt
+    r = read_metadata(text.replace("David Davis for the Applicant\nAliyah Rahaman for the Respondent\n", "David Davis for the Applicant Aliyah Rahaman for the Respondent\n"), "FC")
+    assert "counsel:line-may-hold-two-names" in r.flags
+    # a heading with no colon and no names read is flagged like one with a colon
+    bare = cover + sheet.split("APPEARANCES\n")[0] + "APPEARANCES\n"
+    assert "counsel:heading-without-names" in check_metadata(bare, read_metadata(bare, "FC"))[1]
+    # a judge's name that still holds a label word is held back
+    r = read_metadata(text, "FC")
+    r.facts.append(metadata_module.Fact("author", "And Order Of Example", None, None, "test", attrs={"key": "example", "type": "majority"}))
+    assert "author:name-holds-a-stray-word" in check_metadata(text, r)[1]
+    # RAD MB6-02583, TB9-09847: citizenship that is only alleged is stored and marked
+    body = "REASONS FOR DECISION\n[1] XXXX XXXX (the Appellant) alleges to be a citizen of Somalia. He appeals a decision of the Refugee Protection Division.\n"
+    r = read_metadata(RAD_FORM.split("REASONS FOR DECISION")[0] + body, "RAD")
+    assert r.value("claimant_country") == "Somalia" and r.first("claimant_country").attrs.get("stated_as") == "alleged"
+    assert not read_metadata(RAD_FORM, "RAD").first("claimant_country").attrs.get("stated_as")

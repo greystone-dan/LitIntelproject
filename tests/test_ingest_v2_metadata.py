@@ -6,6 +6,7 @@ import pytest
 from backend.ingest_v2 import chunk_decision
 from backend.ingest_v2.metadata import (
     check_metadata,
+    doubtful_fields,
     find_dates,
     judge_name,
     read_metadata,
@@ -238,3 +239,134 @@ def test_checks_flag_disagreements():
 def test_other_courts_are_refused():
     with pytest.raises(ValueError):
         read_metadata("text", "IAD")
+
+
+# --- version 1.1.0: fixes from the 2026-11-22 hand check ----------------------------------------------------------
+
+
+def test_panel_lists_with_honorifics_footnotes_and_small_particles():
+    def names(raw):
+        return [judge_name(p if "J" in p else p + " J.") for p in split_judges(raw)]
+
+    assert names("Sir W. J. Sample, Knt., C.J., and Strong, Fournier and Gwynne, JJ.") == ["W. J. Sample", "Strong", "Fournier", "Gwynne"]
+    assert names("Sample C.J.* and Wilson,* La Forest and de Grandpré JJ.") == ["Sample", "Wilson", "La Forest", "de Grandpré"]
+    assert names("Sample C.J.[1] And Martland And Hall JJ.") == ["Sample", "Martland", "Hall"]
+    assert names("Davies and Brodeur JJ. and Sample C.J. ad hoc.") == ["Davies", "Brodeur", "Sample"]
+
+
+SCC_REPORT = (
+    "Decision Content\nSample v. Example Police, [1987] 2 S.C.R. 582\n"
+    "Jerry Sample Appellant (Applicant)\nand\nThe Chief of Police for Example Respondent (Respondent)\nand\n"
+    "The Attorney General of Canada Intervener\nindexed as: sample v. example police\nFile No.: 20090.\n"
+    "1987: March 4; 1987: November 19.\nPresent: Dickson C.J. and Beetz, Estey, McIntyre and de Grandpré JJ.\n"
+    "on appeal from the court of appeal for ontario\n"
+)
+
+
+def _scc_with(body: str):
+    text = SCC_REPORT + body
+    start = len(SCC_REPORT)
+    return text, read_metadata(text, "SCC", parts=[("front_matter", 0, start, None), ("reasons", start, len(text), None)])
+
+
+def test_scc_author_after_a_paragraph_number_and_parties_with_a_bracket_after_the_role():
+    text, r = _scc_with("The judgment of the Court was delivered by\n1. Estey J.‑‑The appellant is a member of the force.\n")
+    assert [(f.value, f.attrs["type"]) for f in r.all("author")] == [("Estey", "majority")]
+    assert [(f.value, f.attrs["role"]) for f in r.all("party")] == [
+        ("Jerry Sample", "appellant"), ("The Chief of Police for Example", "respondent"), ("The Attorney General of Canada", "intervener")]
+    assert r.values("panel_judge")[-1] == "de Grandpré"
+    assert check_metadata(text, r, dataset_date="1987-11-19")[0] == "passed"
+
+
+def test_scc_the_chief_justice_and_a_stated_dissent():
+    text, r = _scc_with(
+        "The judgment of Dickson C.J. and Beetz and Estey JJ. was delivered by\nTHE CHIEF JUSTICE—The appeal fails.\n"
+    )
+    assert [(f.value, f.attrs["type"]) for f in r.all("author")] == [("Dickson", "majority")]
+    _text, r = _scc_with("The judgment of McIntyre and de Grandpré JJ. (dissenting) was delivered by\nDE GRANDPRÉ J.—I would allow.\n")
+    assert [(f.value, f.attrs["type"]) for f in r.all("author")] == [("de Grandpré", "dissenting")]
+
+
+def test_scc_without_author_or_parties_is_flagged():
+    text, r = _scc_with("Appeal dismissed with costs.\n")
+    assert "missing:author" in check_metadata(text, r)[1]
+
+
+def _back_sheet(appearances: str):
+    text = FC_EN.split("APPEARANCES:")[0] + "APPEARANCES:\n" + appearances + "SOLICITORS OF RECORD:\nCounsel Law Office\nFor The Applicant\n"
+    return text, read_metadata(text, "FC")
+
+
+def test_counsel_side_printed_on_the_last_name_of_each_group():
+    _text, r = _back_sheet("Mr. Adam One\nMr. Bert Two For the Applicant\nMs. Cara Three\nMs. Dora Four For the Respondent\n")
+    assert [(f.value, f.attrs["side"]) for f in r.all("counsel")] == [
+        ("Mr. Adam One", "applicant"), ("Mr. Bert Two", "applicant"), ("Ms. Cara Three", "respondent"), ("Ms. Dora Four", "respondent")]
+
+
+def test_counsel_side_unclear_is_left_empty_and_flagged():
+    text, r = _back_sheet("Mr. Adam One FOR THE APPLICANT\nMr. Bert Two\nMs. Cara Three FOR THE RESPONDENT\n")
+    sides = {f.value: f.attrs["side"] for f in r.all("counsel")}
+    assert sides == {"Mr. Adam One": "applicant", "Mr. Bert Two": "", "Ms. Cara Three": "respondent"}
+    flags = check_metadata(text, r)[1]
+    assert "counsel:side-uncertain" in flags and "counsel" in doubtful_fields(flags)
+
+
+def test_counsel_lines_that_are_not_people_are_dropped():
+    _text, r = _back_sheet("Ms. Wendy Anderson\n(416) 555-0100\nToronto, Ontario\nFor The Applicant\nN/A\nFor The Respondent\n")
+    assert [(f.value, f.attrs["side"]) for f in r.all("counsel")] == [("Ms. Wendy Anderson", "applicant")]
+
+
+RAD_FORM_FAMILY = (
+    "Immigration and\nRefugee Board of Canada\nRefugee Appeal Division\n"
+    "RAD File No. / No de dossier de la SAR : TB7- 04203/04/05\nPrivate Proceeding / Huis clos\n"
+    "Reasons and decision ? Motifs et décision\nPerson(s) who is(are) the subject of the appeal\nXXXX XXXX XXXX XXXX XXXX XXXX\n"
+    "Personne(s) en cause\nAppeal considered / heard at\nToronto, Ontario\nAppel instruit / entendu à\n"
+    "Date of decision\nJuly 29. 2020\nDate de la décision\nPanel\nPat Sample\nTribunal\n"
+    "REASONS FOR DECISION\n[1] XXXX and her children are citizens of Hungary. They appeal a decision of the Refugee Protection Division.\n"
+    "[2] The appeal is dismissed.\n"
+)
+
+
+def test_tribunal_file_numbers_with_a_space_and_short_forms_give_the_claimant_count():
+    r = read_metadata(RAD_FORM_FAMILY, "RAD")
+    assert r.values("docket") == ["TB7-04203", "TB7-04204", "TB7-04205"]
+    assert r.value("claimant_count") == "3"
+    assert r.value("decision_date") == "2020-07-29"
+    assert r.value("panel_member") == "Pat Sample"
+
+
+def test_doubtful_fields_maps_flags_to_fields():
+    assert doubtful_fields(["missing:party"]) == set()
+    assert doubtful_fields(["claimant-count:more-name-lines-than-file-numbers", "decision-date:differs-from-dataset"]) == {
+        "claimant_count", "decision_date", "days_hearing_to_decision"}
+
+
+def test_counsel_joined_names_wrapped_labels_and_stray_words():
+    text, r = _back_sheet(
+        "Ms. Amy One and Bert Two\nFor The Applicant\n"
+        "Mr. Carl Three For the Respondents, Bank of\nNova Scotia and Scotia Capital Inc.\nCO-COUNSEL\nCanada\nMr. H.B. Four, and\nFor The Respondent\n"
+    )
+    assert [(f.value, f.attrs["side"]) for f in r.all("counsel")] == [
+        ("Ms. Amy One", "applicant"), ("Bert Two", "applicant"), ("Mr. Carl Three", "respondent"), ("Mr. H.B. Four", "respondent")]
+    assert "counsel:unreadable-line" in check_metadata(text, r)[1]
+
+
+def test_counsel_applicant_in_own_right_is_a_side_label():
+    _text, r = _back_sheet("Mr. Adam One\nApplicant in own right\nMs. Cara Three\nRespondent\n")
+    assert [(f.value, f.attrs["side"], f.attrs.get("self_represented") or "") for f in r.all("counsel")] == [
+        ("Mr. Adam One", "applicant", "yes"), ("Ms. Cara Three", "respondent", "")]
+
+
+def test_solicitors_on_the_record_ends_the_appearances():
+    text = FC_EN.split("APPEARANCES:")[0] + "WRITTEN REPRESENTATIONS BY:\nAmy One FOR APPLICANT\nBert Two FOR RESPONDENT\nSOLICITORS ON THE RECORD:\nOne Law LLP FOR APPLICANT\nEdmonton, Alberta\n"
+    r = read_metadata(text, "FC")
+    assert [(f.value, f.attrs["side"]) for f in r.all("counsel")] == [("Amy One", "applicant"), ("Bert Two", "respondent")]
+    assert "One Law LLP" in [f.value for f in r.all("solicitor")]
+
+
+def test_tribunal_label_halves_are_not_counsel_and_country_is_trimmed():
+    text = RAD_FORM.replace("Paul Lawyer\nConseil de la personne en cause", "Paul Lawyer\nConseil de la\npersonne en cause").replace(
+        "is a citizen of Georgia. The", "is a citizen of Colombia and the claim of his wife is joined. The")
+    r = read_metadata(text, "RAD")
+    assert [f.value for f in r.all("counsel")] == ["Paul Lawyer", "Anne Crown"]
+    assert r.value("claimant_country") == "Colombia"

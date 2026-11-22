@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.13.0"
+METADATA_VERSION = "1.14.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -167,7 +167,7 @@ _JUDGE_LINE = re.compile(
 
 # Words that are titles, not part of a name.
 _TITLE_WORDS = re.compile(
-    r"(?i)\b(?:the|right|honourable|honorable|hon\.?|l'honorable|mr\.?|mrs\.?|ms\.?|madam|madame|mme\.?|monsieur|m\.|"
+    r"(?i)\b(?:the|right|honourable|honorable|hon\.?|his\s+lordship|par\s+int[ée]rim|l'honorable|mr\.?|mrs\.?|ms\.?|madam|madame|mme\.?|monsieur|m\.|"
     r"associate|acting|deputy|chief|justice|juge|judge|en\s+chef|adjoint|adjointe|adjointe?\s+par\s+interim|"
     r"(?:le|la|les)\s+juges?(?:\s+en\s+chef)?|(?:le|la)\s+proto\w+|case\s+management|senior|prothonotary|protonotaire|protonotaire\s+adjointe?|sir|lord|dame|esquire|esq\.?)\b"
 )
@@ -275,7 +275,7 @@ def split_judges(raw: str) -> list[str]:
 
 _CONTENT_MARK = re.compile(r"(?m)^[ \t]*(?:Decision Content|Contenu de la décision)[ \t]*$")
 _BACK_MARK = re.compile(
-    r"(?im)^[ \t]*(?:(?:NAMES? OF )?(?:COUNSEL(?:LORS)? AND )?SOLICITORS (?:OF|ON THE) RECORD|AVOCATS INSCRITS AU DOSSIER|"
+    r"(?im)^[ \t]*(?:(?:NAMES? OF )?(?:(?:COUNSEL(?:LORS)?|SOLICITORS) AND )?SOLICITORS (?:OF|ON THE) RECORD|AVOCATS INSCRITS AU DOSSIER|"
     r"NOMS DES AVOCATS ET (?:DES )?(?:AVOCATS|PROCUREURS) INSCRITS AU DOSSIER|PROCUREURS INSCRITS AU DOSSIER)[ \t]*:?[ \t]*$"
 )
 _FIRST_PARA = re.compile(r"(?m)^[ \t]*(?:[IVX]+\.\s+[^\n]{0,80}?)?\[1\]|^[ \t]*1\.?[ \t]+[A-Z]|^[ \t]*1\s*$")
@@ -304,6 +304,7 @@ def find_zones(text: str, cover_end: int | None = None, back_start: int | None =
     elif cover_end is None or cover_end <= cover_start + 150:
         cover_end = min(len(text), cover_start + 8000)
     cover_end = min(cover_end, cover_start + 30000)
+    cover_by_rule = by_rule is not None and by_rule - cover_start <= 30000
     back: tuple[int, int] | None = None
     if back_start is None:
         # The last back-sheet title that is followed by a labelled line (DOCKET: / DOSSIER :).
@@ -311,7 +312,7 @@ def find_zones(text: str, cover_end: int | None = None, back_start: int | None =
         inner_label = None
         for m in reversed(list(_BACK_MARK.finditer(text, cover_end))):
             window = _fold(text[m.end() : m.end() + 400])
-            if re.search(r"\b(?:dockets?|dossiers?|court file|styles? of cause|intitules?)\b", window):
+            if re.search(r"\b(?:dockets?|dossiers?|court file|file no|styles? of cause|intitules?)\b", window):
                 if re.search(r"(?im)^[ \t]*(?:APPEARANCES(?: BY)?|COMPARUTIONS|ONT COMPARU|WRITTEN (?:SUBMISSIONS|REPRESENTATIONS)(?: BY)?)[ \t]*:", text[max(cover_end, m.start() - 2500) : m.start()]):
                     inner_label = inner_label if inner_label is not None else m.start()
                     continue
@@ -319,6 +320,9 @@ def find_zones(text: str, cover_end: int | None = None, back_start: int | None =
                 break
         if back_start is None:
             back_start = inner_label
+    if back_start is not None and not cover_by_rule and cover_start + 150 < back_start <= cover_end:
+        # a short decision with no numbered paragraph: the assumed cover length ran over the back sheet
+        cover_end = back_start - 1
     if back_start is not None and back_start > cover_end:
         back = (back_start, len(text))
     return Zones((0, header_end), (cover_start, cover_end), back, back[0] if back else len(text))
@@ -999,7 +1003,8 @@ class _Reader:
             if name and re.search(r"(?i)\b(?:not|never|no) (?:made|making|make|advanced|asserted|filed)?\s?(?:a |any )?(?:refugee )?claim[^.,]{0,40}\bagainst\b|\bagainst which \w+ (?:has|have|had|did) not\b", opening):
                 self.flags.append("country:not-the-country-of-the-claim")  # "a citizen of India, a country against which he has not made a claim"
             if name:
-                self.add("claimant_country", name, start + m.start("c"), start + m.start("c") + len(m.group("c").rstrip()), "tribunal:citizen-of")
+                alleged = re.search(r"(?i)\b(?:presumed|alleg(?:es|ed|edly)|claim(?:s|ed|ing)|purport(?:s|ed)|purportedly) (?:to be |that (?:he|she|they) (?:is|are) )?(?:an? |both )?$", opening[max(0, m.start() - 60) : m.start()])
+                self.add("claimant_country", name, start + m.start("c"), start + m.start("c") + len(m.group("c").rstrip()), "tribunal:citizen-of", stated_as="alleged" if alleged else "")
                 for other in _TRIB_COUNTRY.finditer(opening):
                     named = known_country(_clean(re.split(r"(?<!\bSt)\.|[,;:(]|\d", other.group("c"))[0]))
                     if named and _country_key(named) != _country_key(name) and not _country_parts(named) <= _country_parts(name):
@@ -1926,7 +1931,12 @@ class _Reader:
                     if not re.search(r"(?i)(?:\bJ\.?\s?A\.?|\bC\.?\s?J\.?|\bJ\.?\s?C\.?\s?A\.?|\bJJ?\.|\bP\.|\bA\.?\s?J\.?|\bC\.?M\.?J\.?|JUSTICE|JUGE|JUDGE|PROTHONOTARY|PROTONOTAIRE|OFFICER|TAXATEUR|LIQUIDAT)", line.text) and not (line is body[0] and len(line.text) < 40):
                         break
                     # "WOODS J.A. MACTAVISH J.A. BIRINGER J.A." on one line
-                    pieces = re.findall(r"[^\s].*?(?:J\.?\s?A\.?|C\.?\s?J\.?(?:\s?A\.?)?|J\.?\s?C\.?\s?A\.?|J\.|JJ\.A\.)(?=\s+[A-ZÀ-Ý(]|\s*$)", line.text) or [line.text]
+                    # "OF THE HONOURABLE MR. JUSTICE MARTINEAU", "AND ORDER OF: ..." under the label: label words, not the name
+                    lead = re.match(r"(?i)\s*(?:(?:and|et)\s+(?:orders?|judgments?|jugement|ordonnance)\b\s*)?(?:(?:of|by|de|par)\b\s*:?\s*)?(?=\S)", line.text)
+                    line_text = line.text[lead.end():] if lead and re.match(r"(?i)\s*(?:and|et|of|by|de|par)\b", line.text) and not re.match(r"(?i)\s*de\s+[A-ZÀ-Ý]", line.text) else line.text
+                    if not line_text.strip():
+                        continue
+                    pieces = re.findall(r"[^\s].*?(?:J\.?\s?A\.?|C\.?\s?J\.?(?:\s?A\.?)?|J\.?\s?C\.?\s?A\.?|J\.|JJ\.A\.)(?=\s+[A-ZÀ-Ý(]|\s*$)", line_text) or [line_text]
                     offset = line.start
                     for piece in pieces:
                         for sub in split_judges(piece) if re.search(r",| and | et ", piece) else [piece]:
@@ -1987,6 +1997,10 @@ class _Reader:
         wrapped = False  # the side label above ran on to this line
         connective = re.compile(r"(?i)(?:\b(?:of|and|the|et|de|du|des|for)|[,&])$")
         for index, line in enumerate(body[:80]):
+            if fact == "counsel" and len(re.findall(r"(?i)\S\s+(?:for|pour)\s+(?:the\s+|la\s+|le\s+|les\s+|l['’])?(?:applicant|respondent|appellant|plaintiff|defendant|interven|demande|d[ée]fende|intim|appelant)", line.text)) >= 2:
+                # "David Roberts for the Respondent Fiona Keith for the Intervenor": two names and sides on one line
+                if "counsel:line-may-hold-two-names" not in self.flags:
+                    self.flags.append("counsel:line-may-hold-two-names")
             if wrapped or re.match(r"^(?:of|the|de|du|des)\s", line.text):
                 if wrapped and name == "back_appearances" and re.match(r"^(?:Mr\.|Ms\.|Mrs\.|Me|Dr\.)?\s*[A-ZÀ-Ý][a-zà-ÿ.]+\s+[A-ZÀ-Ý]", line.text) and "counsel:unreadable-line" not in self.flags:
                     self.flags.append("counsel:unreadable-line")  # may be a name printed beside the rest of the label
@@ -2062,6 +2076,9 @@ class _Reader:
                 self._emit_counsel(fact, line, last_side[0], last_side[1], False)
                 carried.extend(self.facts[before:])
                 continue
+            if fact == "counsel" and re.search(r"[a-zà-ÿ.]\s+(?:FOR|POUR)\s+(?:THE\s+|LES?\s+|LA\s+)?[A-ZÀ-Ý]", line.text) and "counsel:unreadable-line" not in self.flags:
+                # "Mr. Tom Hart FOR THE INTERVENERS LFA District 34 Lobster Committee ...": a side the reader could not take
+                self.flags.append("counsel:unreadable-line")
             pending.append(line)
         if fact == "counsel":
             left = [p for p in pending if self._LOOKS_LIKE_A_PERSON.match(p.text.strip()) and not self._NOT_COUNSEL.match(p.text) and not self._PLACE_LINE.match(p.text)]
@@ -2213,6 +2230,12 @@ class _Reader:
                         # the back sheet prints the surname only ("CAMPBELL J."); the signature has the full name
                         s = sigs[0]
                         self.add("author", s.value, s.start, s.end, "signature:quoted-name", key=s.attrs["key"], role=f.attrs.get("role", ""), type="majority")
+                        continue
+                    panel = self.all_facts("panel_judge")
+                    if f.attrs["type"] == "majority" and len(panel) == 1 and f.attrs.get("key") and panel[0].attrs.get("key") == f.attrs["key"] and len(panel[0].value) > len(f.value):
+                        # the cover names the one judge in full ("PRESENT: ... DOLORES M. HANSEN"); the back sheet has the surname
+                        p = panel[0]
+                        self.add("author", p.value, p.start, p.end, p.rule + ">single-judge", key=f.attrs["key"], role=f.attrs.get("role") or p.attrs.get("role", ""), type="majority")
                         continue
                     self.add("author", f.value, f.start, f.end, f.rule, key=f.attrs.get("key", ""), role=f.attrs.get("role", ""), type=f.attrs["type"])
         if not any(f.name == "author" and f.attrs.get("type") == "majority" for f in self.facts):
@@ -2478,6 +2501,8 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
             flags.append(f"{field}:name-holds-a-role-word")  # "Intervener The Attorney General ...": not cut cleanly
     if any(_CITATION_IN_NAME.search(f.value) for f in result.all("party")):
         flags.append("party:name-holds-a-citation")  # "Nelson v. C.T.C. Mortgage Corp., [1986] 1 S.C.R. 749 Robert ...": a title line
+    if any(re.match(r"(?:Of|By|Par)\s|(?i:re|in re)\b", f.value) or re.search(r"\s\.(?:\s|$)|(?i:\blordship\b|\bint[ée]rim\b|\border|\bjudgment\b|\bjugement\b|\bdate\b)", f.value) for f in result.all("author") + result.all("panel_judge")):
+        flags.append("author:name-holds-a-stray-word")  # "Of . Martineau": a label word read as part of the name
     if result.court == "SCC" and any(re.match(r"(?:[IVXLC]{2,}\.|[IVX]\.|\d|Per\s)", f.value) for f in result.all("author")):
         flags.append("author:name-has-a-number-in-front")  # "II. Le Dain": a paragraph number read as part of the name
     neutral = result.first("neutral_citation")
@@ -2555,6 +2580,8 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
             flags.append("decision-date:differs-from-report-date-line")
     if result.court in {"FC", "FCA"}:
         headings = len(re.findall(r"(?im)^[ \t]*(?:APPEARANCES(?: BY)?|COMPARUTIONS|ONT COMPARU)[ \t]*:", text))
+        if not headings and re.search(r"(?m)^[ \t]*(?:APPEARANCES(?: BY)?|COMPARUTIONS|ONT COMPARU)[ \t]*$", text):
+            headings = 1  # the heading printed with no colon
         if headings > 1 and result.first("counsel"):
             flags.append("counsel:more-than-one-back-sheet")  # joined files: names from different sheets may be mixed
         elif headings and not result.first("counsel"):

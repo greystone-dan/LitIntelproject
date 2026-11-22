@@ -92,7 +92,9 @@ RPD_FORM = (
     "Designated Representative(s)\nXXXX XXXX\nReprésentant(e)(s) désigné(e)(s)\nCounsel for the Minister\nN/A\n"
     "Conseil du ministre\nREASONS FOR DECISION\n"
     "[1] XXXX XXXX, a citizen of Sri Lanka, claims refugee protection with her minor son.\n"
-    "[2] The panel quotes a case: the appellant there was a Convention refugee.\n"
+    "DETERMINATION\n[1.1] The panel determines that the claimants are not Convention refugees.\n[1.2] "
+    + "The claimant described the events in her narrative and at the hearing. The panel reviewed the documents filed, the country conditions evidence and the submissions of counsel. " * 3
+    + "\n[2] The panel quotes a case: the appellant there was a Convention refugee.\n"
     "CONCLUSION\n[3] The panel finds that the claimants are not Convention refugees. The claims are rejected.\n"
     "(signed)\n\"A. B. Panelist\"\nJuly 20, 2012\nDate\n"
 )
@@ -106,7 +108,9 @@ RAD_FORM = (
     "Designated representative\nN/A\nReprésentant(e) désigné(e)\nCounsel for the Minister\nAnne Crown\n"
     "Conseil du ministre\nREASONS FOR DECISION\nOVERVIEW\n"
     "[1] XXXX XXXX is a citizen of Georgia. The Refugee Protection Division rejected his claim.\n"
-    "[2] The appeal is allowed. I set aside the determination of the RPD and substitute my own determination "
+    "[1.1] For the reasons below, the appeal is allowed.\n[1.2] "
+    + "The claimant described the events in her narrative and at the hearing. The panel reviewed the documents filed, the country conditions evidence and the submissions of counsel. " * 3
+    + "\n[2] The appeal is allowed. I set aside the determination of the RPD and substitute my own determination "
     "that the Appellant is a Convention refugee.\n(signed)\nMary Panelist\n"
 )
 
@@ -583,3 +587,30 @@ def test_scc_judgment_rendered_by():
     text, r = _scc_with("The judgment of the Court was rendered by\nEstey J.—The appellant is a member of the force.\n")
     assert [(f.value, f.attrs["type"]) for f in r.all("author")] == [("Estey", "majority")]
     assert "author:list-may-be-incomplete" not in check_metadata(text, r)[1]
+
+
+def test_result_stated_in_one_place_is_in_doubt_and_neither_of_the_claimants_is_negative():
+    once = RAD_FORM.replace("[1.1] For the reasons below, the appeal is allowed.\n", "")
+    r = read_metadata(once, "RAD")
+    flags = check_metadata(once, r)[1]
+    assert r.value("outcome") == "allowed" and "outcome:stated-in-one-place" in flags and "outcome" in doubtful_fields(flags)
+    assert read_metadata(RAD_FORM, "RAD").first("outcome").attrs["places"] == "2"
+    # found on unseen decisions: stored positive
+    text = RPD_FORM.replace("[1.1] The panel determines that the claimants are not Convention refugees.\n", "").replace(
+        "[3] The panel finds that the claimants are not Convention refugees. The claims are rejected.\n",
+        "[3] I conclude that neither of the claimants is a Convention refugee. Therefore I am rejecting the claims.\n")
+    assert read_metadata(text, "RPD").value("outcome") == "negative"
+
+
+def test_no_counsel_identified_is_not_a_name():
+    text = RPD_FORM.replace("Jane Counsel\nBarrister and Solicitor\n", "No Counsel Identified\n")
+    r = read_metadata(text, "RPD")
+    assert not r.all("counsel") and r.value("claimant_represented") == "no"
+
+
+def test_party_who_appears_for_himself_is_not_counsel_and_a_role_word_inside_a_name_is_kept():
+    _text, r = _back_sheet("John Smith for the applicant\nMs. Dora Four for the respondent\n")
+    assert [f.value for f in r.all("counsel")] == ["Ms. Dora Four"] and r.value("self_represented") == "applicant"
+    text = FC_EN.replace("JOHN SMITH\nApplicant\n", "JOHN SMITH and all persons unknown to the Plaintiffs\nwho occupy the land\nApplicant\n", 1)
+    parties = [(f.value, f.attrs["role"]) for f in read_metadata(text, "FC").all("party")]
+    assert parties[0] == ("JOHN SMITH and all persons unknown to the Plaintiffs who occupy the land", "applicant")

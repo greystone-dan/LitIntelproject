@@ -548,6 +548,9 @@ _TRIB_NATIONALITY = re.compile(
 )
 
 
+_OTHER_NATIONALITY = re.compile(r"\b(?:" + "|".join(k.title().replace(" ", r"\s") for k in sorted(_NATIONALITY, key=len, reverse=True)) + r")\b")
+
+
 def known_country(value: str) -> str | None:
     """The longest leading part of `value` that is a country's name ('the Republic of Senegal', 'Sri Lanka'), or
     None. 'Sri Lanka of Tamil' gives 'Sri Lanka'; 'Tibet' gives None."""
@@ -997,8 +1000,20 @@ class _Reader:
             if len(countries) == 1:  # "The Appellants, both Chinese nationals, ..."
                 a = adjectives[0]
                 self.add("claimant_country", countries.pop(), start + a.start("n"), start + a.end("n"), "tribunal:nationality-adjective", as_printed=a.group("n"))
-                if re.search(r"(?i)\b(?:but|also|dual|both \w+ and)\b", re.split(r"\.\s", self.text[start + a.end() : start + a.end() + 250])[0]):
-                    self.flags.append("country:second-citizenship-unread")  # "... all Nigerian citizens, but the youngest is both Nigerian and American"
+                country = self.facts[-1].value
+                rest = self.text[start + a.end() : start + a.end() + 2500]
+                others = {_NATIONALITY[o.group(0).lower()] for o in _OTHER_NATIONALITY.finditer(rest)} - {country}
+                if others or re.search(r"(?i)\bcitizenship\b|\bcitizens? of\b|\bnationals? of\b|\bnationalit(?:y|ies)\b|\bdual\b|\bstateless\b|\balso\b[^.]{0,80}\bcitizens?\b|\bAmerican\b|\b(?:United States|American|Canadian|Jordanian|British|French|Italian|Israeli|Saudi|Kuwaiti|South African) (?:citizens?|nationals?|passport)", rest):
+                    # "a Syrian citizen who acquired Jordanian citizenship": another citizenship is named and not read
+                    self.flags.append("country:second-citizenship-unread")
+                key = _country_key(country)
+                for place in re.finditer(r"\b(?:return(?:ing|ed|s)? to|removal to|removed to|go(?:ing)? back to|persecution in|risk in) ((?:the )?[A-Z][A-Za-z'’\-]+(?: [A-Z][A-Za-z'’\-]+){0,3})", rest):
+                    named = known_country(place.group(1))
+                    if named and _country_key(named) != key:
+                        self.flags.append("country:not-the-country-of-the-claim")  # the fear is of another country
+                        break
+                if re.search(r"(?i)\b(?:not|never|no) (?:made|making|make|advanced|asserted|filed)?\s?(?:a |any )?(?:refugee )?claim[^.,]{0,40}\bagainst\b|\bagainst which \w+ (?:has|have|had|did) not\b", self.text[start : start + 5000]):
+                    self.flags.append("country:not-the-country-of-the-claim")
         sample = " " + _fold(self.text[start : start + 6000]) + " "
         en = sum(sample.count(w) for w in (" the ", " and ", " of ", " that "))
         fr = sum(sample.count(w) for w in (" le ", " la ", " les ", " des ", " que ", " et "))
@@ -1908,7 +1923,7 @@ class _Reader:
         after_label = False
         wrapped = False  # the side label above ran on to this line
         connective = re.compile(r"(?i)(?:\b(?:of|and|the|et|de|du|des|for)|[,&])$")
-        for line in body[:80]:
+        for index, line in enumerate(body[:80]):
             if wrapped or re.match(r"^(?:of|the|de|du|des)\s", line.text):
                 if wrapped and name == "back_appearances" and re.match(r"^(?:Mr\.|Ms\.|Mrs\.|Me|Dr\.)?\s*[A-ZÀ-Ý][a-zà-ÿ.]+\s+[A-ZÀ-Ý]", line.text) and "counsel:unreadable-line" not in self.flags:
                     self.flags.append("counsel:unreadable-line")  # may be a name printed beside the rest of the label
@@ -1922,7 +1937,8 @@ class _Reader:
             if folded in party_names or any(len(folded) > 8 and folded in pn for pn in party_names):
                 if name == "back_appearances" and not after_label and folded in party_names and not self.has("self_represented") and self._LOOKS_LIKE_A_PERSON.match(line.text.strip()) and not re.search(r"attorney general|procureur|minister|ministre|majesty|majeste|canada|commission|agency|agence|\b(?:inc|ltd|ltee|corp|llp|limited)\b", folded):
                     # "Clotilde Bérubé / FOR THE APPELLANT" where she is the appellant: a party appearing in person
-                    self.add("self_represented", "yes", line.start, line.end, "back:party-appears-in-person")
+                    label = _SIDE.match(body[index + 1].text) if index + 1 < len(body) else None
+                    self.add("self_represented", (_side_role(label.group("side")) if label else "") or "yes", line.start, line.end, "back:party-appears-in-person")
                 continue  # the party's name printed under "For the Applicant"
             tokens = set(re.findall(r"[a-z]{3,}", folded)) - {"and", "the", "for"}
             if after_label and line.text.upper() == line.text and len(tokens) >= 2 and any(len(tokens & pt) * 3 >= len(tokens) * 2 for pt in party_tokens):

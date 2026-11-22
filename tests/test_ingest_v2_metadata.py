@@ -688,7 +688,7 @@ def test_a_role_word_inside_a_stored_name_is_cleaned_or_flagged_and_three_omissi
     assert [f.value for f in r.all("counsel")] == ["Mr. Ian Brown", "Ms. Dora Four"]
     # the party's own name under APPEARANCES, before its side label: appears in person
     _text, r = _back_sheet("John Smith\nFOR THE APPLICANT\nMs. Dora Four\nFOR THE RESPONDENT\n")
-    assert [f.value for f in r.all("counsel")] == ["Ms. Dora Four"] and r.value("self_represented") == "yes"
+    assert [f.value for f in r.all("counsel")] == ["Ms. Dora Four"] and r.value("self_represented") == "applicant"
     # "Reasons Concurring in Part:" is a reasons label
     text = SCC_MODERN.replace("Reasons Concurring in the Result:", "Reasons Concurring in Part:")
     assert [(f.value, f.attrs["type"]) for f in read_metadata(text, "SCC").all("author")] == [("Beta", "majority"), ("Delta", "concurring")]
@@ -696,3 +696,12 @@ def test_a_role_word_inside_a_stored_name_is_cleaned_or_flagged_and_three_omissi
     text = RAD_FORM.replace("[1] XXXX XXXX is a citizen of Georgia. The", "[1] The Appellants, both Chinese nationals, are a married couple. The")
     china = read_metadata(text, "RAD").first("claimant_country")
     assert china.value == "China" and china.rule == "tribunal:nationality-adjective" and text[china.start : china.end] == "Chinese"
+    # found by the Reviewer (RAD TB8-16196, TC0-00629): another citizenship or another country of the claim puts it in doubt
+    syria = text.replace("both Chinese nationals, are a married couple.", "is a Syrian citizen who acquired Jordanian citizenship. The Appellants allege a fear of returning to Jordan.")
+    r = read_metadata(syria, "RAD")
+    flags = check_metadata(syria, r)[1]
+    assert {"country:second-citizenship-unread", "country:not-the-country-of-the-claim"} <= set(flags) and "claimant_country" in doubtful_fields(flags)
+    minor = text.replace("both Chinese nationals, are a married couple.", "are Nigerian citizens. They fear a chief. The Minor American Appellant is also a United States (US) citizen.")
+    r = read_metadata(minor, "RAD")
+    assert r.value("claimant_country") == "Nigeria" and "country:second-citizenship-unread" in check_metadata(minor, r)[1]
+    assert not any(f.startswith("country:") for f in check_metadata(text, read_metadata(text, "RAD"))[1])

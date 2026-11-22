@@ -705,3 +705,32 @@ def test_a_role_word_inside_a_stored_name_is_cleaned_or_flagged_and_three_omissi
     r = read_metadata(minor, "RAD")
     assert r.value("claimant_country") == "Nigeria" and "country:second-citizenship-unread" in check_metadata(minor, r)[1]
     assert not any(f.startswith("country:") for f in check_metadata(text, read_metadata(text, "RAD"))[1])
+
+
+def test_split_results_short_file_numbers_third_party_and_heading_text_among_party_names():
+    # found on unseen decisions (fresh8). RAD MC0-09242 and TB7-04588: two results for different people
+    split = RAD_FORM.replace("[1.1] For the reasons below, the appeal is allowed.\n", "[1.1] The appeal of the Minor Appellants is dismissed.\n").replace(
+        "[2] The appeal is allowed. I set aside the determination of the RPD and substitute my own determination that the Appellant is a Convention refugee.",
+        "[2] I confirm the decision of the RPD for the Minor Appellants. The appeal of the Principal and Associate Appellants is granted.")
+    r = read_metadata(split, "RAD")
+    flags = check_metadata(split, r)[1]
+    assert any(f.startswith("outcome:") for f in flags) and "outcome" in doubtful_fields(flags)
+    minister = RAD_FORM.replace("[1.1] For the reasons below, the appeal is allowed.\n", "[1.1] The RAD dismisses the appeal of the mother.\n").replace(
+        "[2] The appeal is allowed. I set aside the determination of the RPD and substitute my own determination that the Appellant is a Convention refugee.",
+        "[2] The RAD confirms the decision of the RPD and dismisses the appeal of the mother, thereby allowing the appeal of the Minister.")
+    r = read_metadata(minister, "RAD")
+    assert "outcome" in doubtful_fields(check_metadata(minister, r)[1])
+    # "VB3-01841/2/3/4/5": one-digit short forms
+    family = RAD_FORM_FAMILY.replace("TB7- 04203/04/05", "VB3-01841/2/3/4/5")
+    r = read_metadata(family, "RAD")
+    assert r.values("docket") == ["VB3-01841", "VB3-01842", "VB3-01843", "VB3-01844", "VB3-01845"] and r.value("claimant_count") == "5"
+    # SCC [1973] SCR 281: a third party on the cover
+    text = SCC_REPORT.replace("The Attorney General of Canada Intervener\n", "The Assessment Commissioner of the City of Example Third Party.\n")
+    assert [(f.value, f.attrs["role"]) for f in read_metadata(text, "SCC").all("party")][-1] == ("The Assessment Commissioner of the City of Example", "third party")
+    # SCC [1981] 1 SCR 753: "IN THE MATTER" headings among the names put the party field in doubt
+    text = SCC_REPORT.replace("Jerry Sample Appellant (Applicant)\n", "IN THE MATTER of an Act for expediting decisions\nAND IN THE MATTER of a Reference concerning the\nConstitution as set out in an Order\nJerry Sample Appellant (Applicant)\n")
+    flags = check_metadata(text, read_metadata(text, "SCC"))[1]
+    assert "party:in-the-matter-cover" in flags and "party" in doubtful_fields(flags)
+    # FC 2014 FC 646: a bracket line that holds a role word is not the start of the next party's name
+    text = FC_EN.replace("JOHN SMITH\nApplicant\nand\n", "JOHN SMITH\nApplicant\n(former employees / respondents before the referee)\nand\n", 1)
+    assert [f.value for f in read_metadata(text, "FC").all("party")] == ["JOHN SMITH", "THE MINISTER OF CITIZENSHIP AND IMMIGRATION"]

@@ -614,3 +614,23 @@ def test_party_who_appears_for_himself_is_not_counsel_and_a_role_word_inside_a_n
     text = FC_EN.replace("JOHN SMITH\nApplicant\n", "JOHN SMITH and all persons unknown to the Plaintiffs\nwho occupy the land\nApplicant\n", 1)
     parties = [(f.value, f.attrs["role"]) for f in read_metadata(text, "FC").all("party")]
     assert parties[0] == ("JOHN SMITH and all persons unknown to the Plaintiffs who occupy the land", "applicant")
+
+
+def test_a_request_or_a_quoted_rule_is_not_the_result_and_an_opposite_statement_puts_it_in_doubt():
+    # found on unseen decisions: a quoted court passage after the real result was stored as "allowed"
+    dismissed = RAD_FORM.replace("[1.1] For the reasons below, the appeal is allowed.\n", "[1.1] The RAD confirms the determination of the RPD and dismisses the appeal.\n").replace(
+        "[2] The appeal is allowed. I set aside the determination of the RPD and substitute my own determination that the Appellant is a Convention refugee.\n",
+        "[2] The Appellant asks the RAD to set aside the determination of the RPD. Where its assessment departs from that of the RPD, "
+        "the RAD must substitute its own decision.\n[3] Accordingly, the Appellant's appeal fails.\n")
+    r = read_metadata(dismissed, "RAD")
+    assert r.value("outcome") == "dismissed" and r.first("outcome").attrs["opposite"] == "0"
+    assert not [f for f in check_metadata(dismissed, r)[1] if f.startswith("outcome")]
+    # a plain statement of the other result anywhere in the reasons: kept, and in doubt
+    both = RAD_FORM.replace("[1.1] For the reasons below, the appeal is allowed.\n", "[1.1] For the reasons below, the appeal is allowed.\n[1.15] With respect to the minor appellant, the appeal is dismissed.\n")
+    r = read_metadata(both, "RAD")
+    flags = check_metadata(both, r)[1]
+    assert r.value("outcome") == "allowed" and "outcome:other-result-also-stated" in flags and "outcome" in doubtful_fields(flags)
+    # an allegation is not a result
+    alleged = RPD_FORM.replace("[1.1] The panel", "[1.05] She alleges that she is a Convention refugee because of her political opinion.\n[1.1] The panel")
+    r = read_metadata(alleged, "RPD")
+    assert r.value("outcome") == "negative" and not [f for f in check_metadata(alleged, r)[1] if f.startswith("outcome")]

@@ -219,3 +219,28 @@ def test_two_parenthesised_groups_before_a_name_are_held():
     t = "[1] See N.O. v. Canada, 2016 FCA 1 (QL/Lexis) (N.O.) and Abel c. Canada (Citoyenneté et Immigration), 2021 CAF 131 (Abel).\n"
     rows = [r for r in read_citations(t, "FCA", own_citation="2022 FCA 33", decision_year=2022).rows if "Abel c." in r.text]
     assert rows and all(r.status == "flagged" for r in rows)
+
+
+def test_bracket_start_name_provincial_cite_act_and_regulations_and_page_pinpoint_are_held():
+    t = (
+        "[1] See Athabasca Environmental Assn. (Friends of) v. Alberta (Public Health Advisory and Appeal Board), (1993), 24 Admin. L.R. (2d) 156 (QL).\n\n"
+        "[2] Under the Immigration and Refugee Protection Act and Regulations a referral is possible.\n\n"
+        "[3] Under the Interpretation Act, R.S.O. 1980, c. 219, s. 10 the word is read broadly.\n\n"
+        "[4] Sketchley v Canada (Attorney General), 2005 FCA 404 at 120-121 is cited.\n"
+    )
+    rows = read_citations(t, "SCC", own_citation="2002 SCC 71", decision_year=2002).rows
+    for r in rows:
+        if r.kind == "case" and r.text.startswith("(Friends of)"):
+            assert r.status == "flagged" and "name_starts_mid_name" in r.flags
+        if r.kind == "statute" and "and Regulations" in r.text:
+            assert r.status == "flagged" and "two_instruments_in_span" in r.flags
+        if r.kind == "statute" and "R.S.O." in r.text:
+            assert r.status == "flagged" and "instrument_provincial_citation" in r.flags
+        if r.kind == "case" and r.text.startswith("Sketchley"):
+            assert r.status == "flagged" and "pinpoint_not_read" in r.flags
+
+
+def test_enacting_section_in_the_acts_own_citation_is_not_taken_as_the_provision():
+    t = "[13] Under sections 2 and 6 of the Canada Emergency Response Benefit Act, SC 2020, c 5, s 8 [CERB Act], to be eligible.\n"
+    rows = [r for r in read_citations(t, "FC", own_citation="2022 FC 1", decision_year=2022).rows if r.kind == "statute" and "sections 2 and 6" in r.text]
+    assert rows and all(r.status == "flagged" and "provision_not_read" in r.flags for r in rows)

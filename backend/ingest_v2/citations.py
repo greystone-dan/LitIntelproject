@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.8.2"
+CITATIONS_VERSION = "0.8.3"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -50,7 +50,7 @@ TITLE_AFTER_RE = re.compile(r"^\s+(?:Annotated|Digest|Commentary|Handbook|Guide)
 # previous pinpoint, and a pinpoint written "at page 337" right after the stored words that was not read.
 DIGITS_BEFORE_RE = re.compile(r"\d{5,}\s+$")
 DIGITS_AT_END_RE = re.compile(r";\s*\d{5,}\s*$")
-PINPOINT_AFTER_RE = re.compile(r"^[\s,]*(?:at\s+)?(?:pages?|pp?\.?|paras?\.?|paragraphs?)\s*\d", re.IGNORECASE)
+PINPOINT_AFTER_RE = re.compile(r"^[\s,]*(?:(?:at\s+)?(?:pages?|pp?\.?|paras?\.?|paragraphs?)\s*\d|at\s+\d)", re.IGNORECASE)
 # "[the Immigration Act]": the decision's own short name, which may be a different Act than the words suggest.
 DEFINED_TERM_RE = re.compile(r"[\[(]\s*(?:the\s+)?[\"“”]?([A-Z][\w ,’'.-]{5,60}?(?:Act|Code|Regulations?|Rules))[\"“”]?\s*[\])]")
 TRAILING_LETTERS_RE = re.compile(r"^\s*,\s*\([a-z0-9]{1,4}\)(?:\s*(?:,|or|and|et|ou)\s*\([a-z0-9]{1,4}\))*")
@@ -204,6 +204,7 @@ def _name_may_start_earlier(text: str, start: int) -> bool:
 
 # "Committee for Justice and Liberty v ...", "Buttes Gas & Oil Co. v ...": a name stored from after an "and" or "&" that was part of the party name.
 _AND_BEFORE_RE = re.compile(r"(?:[A-Z][\w.’'\-]*\s+(?:and|et)\s+|&\s*|&amp;\s*)$")
+_BRACKET_ONLY_NAME_RE = re.compile(r"^\((?!Re\b|\d{4}\))[^)]{1,40}\)\s+(?:v\.?|c\.)\s")  # "(Friends of) v. Alberta": the first party was cut
 _PAREN_NAME_RE = re.compile(r"^\((?!Re\b|\d{4}\))[^)]{1,40}\)\s*(?:\([^)]{1,40}\)\s*)*(?:and|et|&)?\s*[A-Z][^,]{1,80}?\s(?:v\.?|c\.)\s")
 
 
@@ -238,8 +239,23 @@ _PROVINCIAL_CHARTER_RE = re.compile(
 )
 
 
-def _instrument_flags(words: str, normalized: str) -> list[str]:
+_ACT_AND_REGS_RE = re.compile(r"\b(?:Act|Code|Loi)\s+(?:and|et)\s+(?:the\s+|les?\s+)?(?:Regulations?|Rules|Règlements?)\b")
+_PROVINCIAL_CITE_RE = re.compile(
+    r"\b(?:R\.?\s?S\.?\s?O\.?|S\.?\s?O\.?|R\.?\s?S\.?\s?Q\.?|L\.?\s?R\.?\s?Q\.?|R\.?\s?S\.?\s?B\.?\s?C\.?|S\.?\s?B\.?\s?C\.?|R\.?\s?S\.?\s?A\.?|S\.?\s?A\.?|"
+    r"R\.?\s?S\.?\s?S\.?|S\.?\s?S\.?|C\.?\s?C\.?\s?S\.?\s?M\.?|R\.?\s?S\.?\s?N\.?\s?S\.?|S\.?\s?N\.?\s?S\.?|R\.?\s?S\.?\s?N\.?\s?B\.?|S\.?\s?N\.?\s?B\.?|"
+    r"R\.?\s?S\.?\s?P\.?\s?E\.?\s?I\.?|S\.?\s?N\.?\s?L\.?|R\.?\s?S\.?\s?N\.?\s?L\.?|S\.?\s?Y\.?)\s*,?\s*(?:19|20)\d{2}\s*,?\s*c\.?\s*[\w-]"
+)
+
+
+def _instrument_flags(words: str, normalized: str, after: str = "") -> list[str]:
     out = []
+    if _PROVINCIAL_CITE_RE.search(((words or "") + " " + (after or "")).strip()) and re.search(r"R\.S\.C\.|S\.C\.|SOR/|C\.R\.C\.", normalized or ""):
+        out.append("instrument_provincial_citation")  # "Interpretation Act, R.S.O. 1980, c. 219" stored as the federal Act
+    m = re.search(r",\s*s\.\s*([\w.()]+)\s+s\.\s*\1\s*$", normalized or "")
+    if m and not re.search(r"(?<![\w.])" + re.escape(m.group(1)) + r"(?![\w])", words or ""):
+        out.append("provision_not_read")  # the Act's own enacting section ("c 5, s 8") was stored as the provision cited
+    if _ACT_AND_REGS_RE.search(words or ""):
+        out.append("two_instruments_in_span")  # "the Act and Regulations" stored as the Act
     title = (normalized or "").split(",")[0]
     if _REGS_AFTER_NAME_RE.search(words or "") and not re.search(r"Regulations|Rules", title):
         out.append("instrument_regulation_named")
@@ -347,7 +363,7 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None) -> Citati
             flags.append("pinpoint_not_read")  # "RJR-Macdonald, supra at page 337"
         if kind in ("case", "neutral") and (r.citation_text or "")[:1].isupper() and _name_may_start_earlier(text, r.offset_start):
             flags.append("name_starts_mid_name")  # capitalised words and a comma sit right before the stored name
-        if kind in ("case", "neutral") and (_name_after_and(text, r.offset_start, r.citation_text or "") or _PAREN_NAME_RE.match(r.citation_text or "")):
+        if kind in ("case", "neutral") and (_name_after_and(text, r.offset_start, r.citation_text or "") or _PAREN_NAME_RE.match(r.citation_text or "") or _BRACKET_ONLY_NAME_RE.match(r.citation_text or "")):
             flags.append("name_starts_mid_name")  # stored from after an "and"/"&" in the party name, or from a "(Court)" bracket
         if kind in ("case", "neutral") and _name_cut_by_connector(text, r.offset_start, r.citation_text or ""):
             flags.append("name_starts_mid_name")  # "Canada in R v Mohan", or a name cut after "du", "of the", "&"
@@ -396,7 +412,7 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None) -> Citati
             flags.append("instrument_version_after_decision")  # the stored Act or consolidation did not exist when the decision was written
         if _title_has_extra_leading_word(r.citation_text or "", r.normalized_citation or ""):
             flags.append("instrument_title_differs")  # a word of the Act's title sits outside the stored title
-        flags.extend(_instrument_flags(r.citation_text or "", r.normalized_citation or ""))
+        flags.extend(_instrument_flags(r.citation_text or "", r.normalized_citation or "", text[r.offset_end : r.offset_end + 40].split("\n")[0]))
         if (r.normalized_citation or "").startswith("Canadian Charter") and "canadian" not in (r.citation_text or "").lower():
             m_sec = re.match(r"\s*(?:ss?\.?|sections?|subsections?|paragraphs?)?\s*(\d+)", getattr(r, "provision", None) or "")
             if _PROVINCIAL_CHARTER_RE.search(text) or (m_sec and int(m_sec.group(1)) > 34 and int(m_sec.group(1)) != 52):

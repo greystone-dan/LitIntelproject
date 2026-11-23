@@ -101,3 +101,30 @@ def test_a_bare_citation_has_no_name_as_written_and_no_link():
     for x in _rows(text):
         if x.kind in ("case", "neutral"):
             assert x.name_as_written is None and "name_as_written" not in x.flags and x.link_status == "none"
+
+
+def test_spelling_slips_link_only_when_no_neighbouring_number_would_pass():
+    from backend.ingest_v2.title_check import near_name, neighbour_would_pass
+
+    assert near_name("Adbelrazik v. Canada", "Abdelrazik v. Canada")
+    assert near_name("Consentino v. Canada (Attorney General)", "Cosentino v. Canada (Attorney General)")
+    assert not near_name("Zang v. Canada", "Hassan v. Canada")
+    assert not near_name("Nixon v. Canada (National Revenue)", "Price v. Canada (National Revenue)")
+    titles = {"2019 FC 100": ["Abdelrazik v. Canada"], "2019 FC 101": ["Abdelrazik v. Canada"]}
+    assert neighbour_would_pass("Adbelrazik v. Canada", "2019 FC 100", titles)
+    assert not neighbour_would_pass("Adbelrazik v. Canada", "2019 FC 100", {"2019 FC 100": ["Abdelrazik v. Canada"], "2019 FC 101": ["Smith v. Canada"]})
+    text = "[1] See Adbelrazik v Canada, 2019 FC 100 at para 5.\n"
+    links = {"2019 FC 100": ["7"]}
+    row = [r for r in read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020, titles={"2019 FC 100": ["Abdelrazik v. Canada"]}, links=links).rows if r.kind == "case"][0]
+    assert row.link_status == "linked" and row.link_id == "7" and "name_near_title" in row.flags and row.citation_status == "sure"
+    t2 = {"2019 FC 100": ["Abdelrazik v. Canada"], "2019 FC 101": ["Abdelrazik v. Canada"]}
+    row = [r for r in read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020, titles=t2, links={"2019 FC 100": ["7"], "2019 FC 101": ["8"]}).rows if r.kind == "case"][0]
+    assert row.link_status == "held" and row.citation_status == "flagged"
+
+
+def test_a_parallel_citation_that_names_another_decision_gives_no_link():
+    text = "[1] See Smith v Canada, 2019 FC 100, [1978] 1 SCR 369 at para 5.\n"
+    titles = {"2019 FC 100": ["Smith v. Canada"], "[1978] 1 SCR 369": ["Smith v. Canada"]}
+    links = {"2019 FC 100": ["7"], "[1978] 1 SCR 369": ["9"]}
+    row = [r for r in read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020, titles=titles, links=links).rows if r.kind == "case"][0]
+    assert row.link_status == "none" and "citation_keys_disagree" in row.flags and row.citation_status == "flagged"

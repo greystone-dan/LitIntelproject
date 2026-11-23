@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.9.2"
+CITATIONS_VERSION = "0.9.3"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -394,6 +394,10 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None, links=Non
             from backend.ingest_v2.title_check import check_row
 
             verdict = check_row(name_for_title, f"{r.normalized_citation or ''} {r.citation_text or ''}", titles, text[max(0, r.offset_start - 60) : r.offset_start])
+            if verdict == "differs":
+                verdict = _near_verdict(name_for_title, f"{r.normalized_citation or ''} {r.citation_text or ''}", titles)
+                if verdict == "near":
+                    flags.append("name_near_title")  # 0.9.3: spelling slips only, and no neighbouring number would pass the same test
             if verdict in ("cut", "differs"):
                 flags.append("name_differs_from_library_title")  # the citation is in the library and its title does not agree with this name
             elif verdict == "shorter":
@@ -456,6 +460,12 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None, links=Non
         flags.append("number_cut")  # "section 3501" read as "section 350": the span stops inside a number
     if family != "case" and _AMENDING_CITE_BEFORE_RE.search(text[max(0, r.offset_start - 40) : r.offset_start]):
         flags.append("provision_of_other_act")  # "S.C. 2001, c. 41, s. 48": a section of the amending Act
+    if links and family == "case" and kind in ("case", "neutral"):
+        from backend.ingest_v2.title_check import citation_keys
+
+        found = [set(links[k]) for k in citation_keys(f"{r.normalized_citation or ''} {r.citation_text or ''}") if links.get(k)]
+        if len(found) >= 2 and not set.intersection(*found):
+            flags.append("citation_keys_disagree")  # 0.9.3: the neutral citation and a parallel citation in the same words name different library decisions
     flags = list(dict.fromkeys(flags))
     link_id, link_status = _resolve_link(r, kind, family, flags, verdict, links, name_for_title, titles)
     row = CitationRow(
@@ -496,12 +506,25 @@ def _is_a_name(value) -> bool:
     return bool(v and not re.match(r"^[\[\d]", v) and NAME_MARKER_RE.search(" " + v + " "))
 
 
+def _near_verdict(name, citation_text, titles):
+    """"near" when the name is the library title's name with spelling slips and no decision a number-slip away would pass the name test; else "differs"."""
+    from backend.ingest_v2.title_check import citation_keys, near_name, neighbour_would_pass
+
+    for key in citation_keys(citation_text):
+        found = titles.get(key)
+        if found:
+            if len(found) == 1 and near_name(name, found[0]) and not neighbour_would_pass(name, key, titles):
+                return "near"
+            return "differs"
+    return "differs"
+
+
 def _resolve_link(r, kind, family, flags, verdict, links, name_for_title, titles):
     """Link a full case row to the library decision its citation names. The written name gates the link: it must match the library
     title or be a shorter or cut form of it. "differs" holds the link; no name, no title or no single decision leaves it empty."""
     if family != "case" or kind not in ("case", "neutral") or not links or not _is_a_name(name_for_title):
         return None, "none"
-    if "number_cut" in flags or "implausible_neutral_citation" in flags or "name_only_no_identifier" in flags:
+    if "number_cut" in flags or "implausible_neutral_citation" in flags or "name_only_no_identifier" in flags or "citation_keys_disagree" in flags:
         return None, "none"
     from backend.ingest_v2.title_check import citation_keys, shares_distinctive_word
 
@@ -513,7 +536,7 @@ def _resolve_link(r, kind, family, flags, verdict, links, name_for_title, titles
             return None, "none"
         if verdict in ("match", "shorter", "cut") and not any(shares_distinctive_word(name_for_title, t) for t in (titles or {}).get(key, ())):
             return None, "none"  # initials only, or no word in common with the library title: the name cannot vouch for the link (round 13, E.L.D. v. Canada linked to "Djosta v. Canada")
-        if verdict in ("match", "shorter", "cut"):
+        if verdict in ("match", "shorter", "cut", "near"):
             return next(iter(ids)), "linked"
         if verdict == "differs":
             return next(iter(ids)), "held"
@@ -563,7 +586,7 @@ def _blocking(flags: list[str]) -> bool:
 _ALIAS_CUT = re.compile(r"[,\s]*(?:\(|at\s|supra|above|ci-dessus|précité).*$", re.IGNORECASE | re.DOTALL)
 
 
-_NAME_FLAGS = {"name_starts_mid_name", "name_differs_from_library_title", "name_not_checked"}
+_NAME_FLAGS = {"name_starts_mid_name", "name_differs_from_library_title", "name_not_checked", "name_near_title"}
 # 0.9.0: flags about the written name only. citation_status ignores them; target_name_disagrees (short form against its full row) is NOT in this set.
 _NAME_ONLY_FLAGS = _NAME_FLAGS | {"name_differs_from_text", "name_shorter_than_title", "name_as_written", "target_name_held"}
 

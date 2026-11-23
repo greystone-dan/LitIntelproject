@@ -108,6 +108,68 @@ def shares_distinctive_word(extracted: str, title: str) -> bool:
     return bool(_tokens(extracted) & _tokens(title))
 
 
+def _damerau(a: str, b: str) -> int:
+    """Edit distance counting one swap of two neighbouring letters as one edit; 9 when the lengths are far apart."""
+    if abs(len(a) - len(b)) > 2:
+        return 9
+    d = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(len(a) + 1):
+        d[i][0] = i
+    for j in range(len(b) + 1):
+        d[0][j] = j
+    for i in range(1, len(a) + 1):
+        for j in range(1, len(b) + 1):
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] != b[j - 1]))
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+    return d[-1][-1]
+
+
+def _near_word(w: str, words: set[str]) -> bool:
+    limit = 1 if len(w) <= 8 else 2
+    return any(w == u or _damerau(w, u) <= limit for u in words)
+
+
+def near_name(extracted: str, title: str) -> bool:
+    """True when the name is the title's name with spelling slips: every distinctive word of the name is a word of the title or within one
+    letter of one (two for words of nine letters or more), and a name of two or more words has at least one word spelled exactly."""
+    e, t = _tokens(extracted), _tokens(title)
+    if not e or not t:
+        return False
+    if not all(_near_word(w, t) for w in e):
+        return False
+    return len(e) == 1 or bool(e & t)
+
+
+_NEIGHBOUR_KEY_RE = re.compile(r"^(\d{4}) (FC|FCA|SCC) (\d+)$")
+
+
+def _neighbour_numbers(n: int) -> set[int]:
+    """Numbers a slip of the pen or a mis-keyed digit could turn n into: one digit changed, two neighbouring digits swapped, or n within 5."""
+    s = str(n)
+    out = {n + d for d in range(-5, 6)}
+    for i in range(len(s)):
+        out |= {int(s[:i] + c + s[i + 1 :]) for c in "0123456789"}
+    for i in range(len(s) - 1):
+        out.add(int(s[:i] + s[i + 1] + s[i] + s[i + 2 :]))
+    out.discard(n)
+    return {o for o in out if o > 0}
+
+
+def neighbour_would_pass(name: str, key: str, titles) -> bool:
+    """True when another decision whose number is a likely slip for this key has a title the name would pass against (exactly or with spelling
+    slips). Then a mis-typed number could pass the name check too, so a link that rests on spelling slips is not offered."""
+    m = _NEIGHBOUR_KEY_RE.match(key)
+    if not m:
+        return False  # report keys: no neighbour test, the caller does not use the near rule for them
+    year, court, n = m.group(1), m.group(2), int(m.group(3))
+    for o in _neighbour_numbers(n):
+        for t in titles.get(f"{year} {court} {o}", ()):
+            if (compare_name(name, t) in ("match", "shorter", "cut") and shares_distinctive_word(name, t)) or near_name(name, t):
+                return True
+    return False
+
+
 def names_match(extracted: str, title: str) -> bool:
     return compare_name(extracted, title) == "match"
 

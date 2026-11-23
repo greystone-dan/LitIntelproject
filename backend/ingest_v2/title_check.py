@@ -54,6 +54,32 @@ def _tokens(name: str) -> set[str]:
     return out
 
 
+def _ordered_tokens(name: str) -> list[str]:
+    out = []
+    for t in _plain(name).split():
+        t = _ABBREV.get(t, t)
+        if t in _STOP or t in _GENERIC or len(t) < 2 or t.isdigit():
+            continue
+        out.append(t)
+    return out
+
+
+def _extra_leading_words(extracted: str, title: str) -> bool:
+    """The extracted first party starts with words the library title's first party does not have ("Malenfant Royal Bank of Canada v ...",
+    library "Royal Bank of Canada v ..."): a neighbouring word was taken into the name."""
+    pe, pt = _plain(extracted), _plain(title)
+    if " v " not in pe or " v " not in pt:
+        return False
+    left_t = set(_ordered_tokens(pt.split(" v ", 1)[0]))
+    left_e = _ordered_tokens(pe.split(" v ", 1)[0])
+    if not left_t or not left_e:
+        return False
+    for i, tok in enumerate(left_e):
+        if tok in left_t:
+            return i > 0
+    return False
+
+
 def compare_name(extracted: str, title: str, text_before: str = "") -> str:
     """Compare the extracted name with the library title for the same citation.
 
@@ -66,7 +92,7 @@ def compare_name(extracted: str, title: str, text_before: str = "") -> str:
     """
     t, e = _tokens(title), _tokens(extracted)
     if not t or t <= e:
-        return "match"
+        return "cut" if _extra_leading_words(extracted, title) else "match"
     missing = t - e
     before = set(_plain(text_before).replace("-", " ").split()) | {w for w in re.split(r"\W+", _plain(text_before)) if w}
     if missing & before:

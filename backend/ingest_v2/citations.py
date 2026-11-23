@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.8.3"
+CITATIONS_VERSION = "0.8.4"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -204,6 +204,10 @@ def _name_may_start_earlier(text: str, start: int) -> bool:
 
 # "Committee for Justice and Liberty v ...", "Buttes Gas & Oil Co. v ...": a name stored from after an "and" or "&" that was part of the party name.
 _AND_BEFORE_RE = re.compile(r"(?:[A-Z][\w.’'\-]*\s+(?:and|et)\s+|&\s*|&amp;\s*)$")
+_SENTENCE_START_RE = re.compile(
+    r"^(?:Before|After|Pursuant\s+to|Relying\s+on|Relied\s+on|Following|Citing|Applying|Referring\s+to|See|See\s+also|Under|Per|Considering|Compare|Contra|Accord|Whereas|Since|Where|When|At\s+paragraph)\b"
+)
+_SECTION_START_NAME_RE = re.compile(r"^\(\s*\d{1,3}[a-z]?\s*\)\s*(?:\([a-z0-9]{1,3}\)\s*)?(?:of|et|and|de|du)\b")  # "(4) of IRPA and Canada v. Singh": a section reference glued to the name
 _BRACKET_ONLY_NAME_RE = re.compile(r"^\((?!Re\b|\d{4}\))[^)]{1,40}\)\s+(?:v\.?|c\.)\s")  # "(Friends of) v. Alberta": the first party was cut
 _PAREN_NAME_RE = re.compile(r"^\((?!Re\b|\d{4}\))[^)]{1,40}\)\s*(?:\([^)]{1,40}\)\s*)*(?:and|et|&)?\s*[A-Z][^,]{1,80}?\s(?:v\.?|c\.)\s")
 
@@ -232,6 +236,7 @@ _REGS_AFTER_NAME_RE = re.compile(r"\b(?:IRPA|Act|Code)\s+(?:Regulations|Rules)\b
 _TWO_INSTRUMENTS_RE = re.compile(r"\b(?:Act|Code|IRPA|IRPR|CHRA|Charter)\b[^;:]{0,60}?\b(?:and|et|or)\b\s+(?:the\s+|la\s+|le\s+)?[A-Z][^;:]{0,60}?\b(?:Act|Code|Regulations?|Rules|Loi)\b")
 
 
+_AMEND_TITLE_BEFORE_RE = re.compile(r"(?:\bAn\s+Act|\bLoi)\s+(?:to\s+amend|modifiant)\s+(?:the\s+|certain\s+|la\s+|le\s+)?(?:\w+\s+){0,3}$|\bamending\s+the\s+$", re.IGNORECASE)
 _PROVINCIAL_CHARTER_RE = re.compile(
     r"Charter of Human Rights and Freedoms|Charte des droits et libertés de la personne|R\.S\.Q\.,?\s*c\.\s*C-?12|Quebec Charter|Charte québécoise|"
     r"Human Rights Code|Alberta Bill of Rights|Saskatchewan Human Rights Code",
@@ -252,7 +257,10 @@ def _instrument_flags(words: str, normalized: str, after: str = "") -> list[str]
     if _PROVINCIAL_CITE_RE.search(((words or "") + " " + (after or "")).strip()) and re.search(r"R\.S\.C\.|S\.C\.|SOR/|C\.R\.C\.", normalized or ""):
         out.append("instrument_provincial_citation")  # "Interpretation Act, R.S.O. 1980, c. 219" stored as the federal Act
     m = re.search(r",\s*s\.\s*([\w.()]+)\s+s\.\s*\1\s*$", normalized or "")
-    if m and not re.search(r"(?<![\w.])" + re.escape(m.group(1)) + r"(?![\w])", words or ""):
+    if m and (
+        not re.search(r"(?<![\w.])" + re.escape(m.group(1)) + r"(?![\w])", words or "")
+        or re.search(r"\bc\.?\s*[\w.-]+,?\s*s\.?\s*" + re.escape(m.group(1)) + r"(?![\w])", words or "")
+    ):
         out.append("provision_not_read")  # the Act's own enacting section ("c 5, s 8") was stored as the provision cited
     if _ACT_AND_REGS_RE.search(words or ""):
         out.append("two_instruments_in_span")  # "the Act and Regulations" stored as the Act
@@ -363,14 +371,15 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None) -> Citati
             flags.append("pinpoint_not_read")  # "RJR-Macdonald, supra at page 337"
         if kind in ("case", "neutral") and (r.citation_text or "")[:1].isupper() and _name_may_start_earlier(text, r.offset_start):
             flags.append("name_starts_mid_name")  # capitalised words and a comma sit right before the stored name
-        if kind in ("case", "neutral") and (_name_after_and(text, r.offset_start, r.citation_text or "") or _PAREN_NAME_RE.match(r.citation_text or "") or _BRACKET_ONLY_NAME_RE.match(r.citation_text or "")):
+        if kind in ("case", "neutral") and (_name_after_and(text, r.offset_start, r.citation_text or "") or _PAREN_NAME_RE.match(r.citation_text or "") or _BRACKET_ONLY_NAME_RE.match(r.citation_text or "") or _SENTENCE_START_RE.match(r.citation_text or "") or _SECTION_START_NAME_RE.match(r.citation_text or "")):
             flags.append("name_starts_mid_name")  # stored from after an "and"/"&" in the party name, or from a "(Court)" bracket
         if kind in ("case", "neutral") and _name_cut_by_connector(text, r.offset_start, r.citation_text or ""):
             flags.append("name_starts_mid_name")  # "Canada in R v Mohan", or a name cut after "du", "of the", "&"
-        if titles and kind == "case" and getattr(r, "case_name", None):
+        name_for_title = getattr(r, "case_name", None) or re.split(r",\s*(?:\[|\(?\d{4}\b)", r.normalized_citation or "")[0]
+        if titles and kind == "case" and name_for_title:
             from backend.ingest_v2.title_check import check_row
 
-            verdict = check_row(r.case_name, f"{r.normalized_citation or ''} {r.citation_text or ''}", titles, text[max(0, r.offset_start - 60) : r.offset_start])
+            verdict = check_row(name_for_title, f"{r.normalized_citation or ''} {r.citation_text or ''}", titles, text[max(0, r.offset_start - 60) : r.offset_start])
             if verdict in ("cut", "differs"):
                 flags.append("name_differs_from_library_title")  # the citation is in the library and its title does not agree with this name
             elif verdict == "shorter":
@@ -410,6 +419,8 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None) -> Citati
             flags.append("decision_before_revision")  # today's Acts do not match the law in force before the 1985 revision
         if decision_year and sy and (sy > decision_year or (sy == 1985 and decision_year < 1986)):
             flags.append("instrument_version_after_decision")  # the stored Act or consolidation did not exist when the decision was written
+        if _AMEND_TITLE_BEFORE_RE.search(text[max(0, r.offset_start - 45) : r.offset_start]):
+            flags.append("instrument_in_title")  # "An Act to amend the Parliament of Canada Act (...)": the title of another Act
         if _title_has_extra_leading_word(r.citation_text or "", r.normalized_citation or ""):
             flags.append("instrument_title_differs")  # a word of the Act's title sits outside the stored title
         flags.extend(_instrument_flags(r.citation_text or "", r.normalized_citation or "", text[r.offset_end : r.offset_end + 40].split("\n")[0]))
@@ -500,6 +511,29 @@ _ALIAS_CUT = re.compile(r"[,\s]*(?:\(|at\s|supra|above|ci-dessus|précité).*$",
 _NAME_FLAGS = {"name_starts_mid_name", "name_differs_from_library_title", "name_not_checked"}
 
 
+def _name_only(normalized: str) -> str:
+    part = re.split(r",\s*(?:\[|\(?\d{4}\b)", normalized or "")[0]
+    return re.sub(r"[^a-z0-9]", "", part.lower())
+
+
+def _target_name_agrees(r: CitationRow, rows: list[CitationRow]) -> bool:
+    """True when no full citation of this decision shares the short form's identifiers, or one of them carries the same name."""
+    mine = _name_only(r.normalized_base or r.normalized or "")
+    fulls = [x for x in rows if x.kind in ("case", "neutral") and set(x.identifiers) & set(r.identifiers)]
+    names = {_name_only(x.normalized_base or x.normalized or "") for x in fulls}
+    if not fulls or not mine or not any(names):
+        return True
+    for x in fulls:
+        own = re.sub(r"[^a-z0-9]", "", (getattr(x, "case_name", None) or "").lower())
+        stored = _name_only(x.normalized_base or x.normalized or "")
+        if own and stored and stored != own and (own.endswith(stored) or stored.endswith(own)):
+            return False  # the full row's extracted name is not the name stored for it ("Merck & Co Inc v Apotex" stored as "Co Inc v Apotex")
+    if mine in names:
+        return True
+    # a different name is held only when it is the same name with words added in front or cut from the front
+    return not any(n != mine and (mine.endswith(n) or n.endswith(mine)) for n in names if n)
+
+
 def _short_form_checks(rows: list[CitationRow]) -> None:
     """A short form is "sure" only when it carries a pinpoint (or supra/above) AND its short name points at one
     case only in this decision. A bare party name ("Apotex") is a mention, not a reference: flagged."""
@@ -522,6 +556,8 @@ def _short_form_checks(rows: list[CitationRow]) -> None:
             set(x.identifiers) & set(r.identifiers) and set(x.flags) & _NAME_FLAGS for x in rows if x.kind in ("case", "neutral")
         ):
             r.flags.append("target_name_held")  # the full citation this short form points at has a name that is held
+        if r.identifiers and not _target_name_agrees(r, rows):
+            r.flags.append("target_name_held")  # the short form's stored name is not the name its full citation was read with
         first_full = min(
             (x.start for x in rows if x.kind in ("case", "neutral") and set(x.identifiers) & set(r.identifiers)),
             default=None,

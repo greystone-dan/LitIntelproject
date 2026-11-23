@@ -244,3 +244,26 @@ def test_enacting_section_in_the_acts_own_citation_is_not_taken_as_the_provision
     t = "[13] Under sections 2 and 6 of the Canada Emergency Response Benefit Act, SC 2020, c 5, s 8 [CERB Act], to be eligible.\n"
     rows = [r for r in read_citations(t, "FC", own_citation="2022 FC 1", decision_year=2022).rows if r.kind == "statute" and "sections 2 and 6" in r.text]
     assert rows and all(r.status == "flagged" and "provision_not_read" in r.flags for r in rows)
+
+
+def test_neighbouring_words_taken_into_a_name_are_held():
+    t = (
+        "[1] Pursuant to Sketchley v. Canada (Attorney General), 2005 FCA 404 at para. 37, the Commission acts.\n\n"
+        "[2] The tests are in section 110(4) of IRPA and Canada (Citizenship and Immigration) v. Singh, 2016 FCA 96 [Singh].\n\n"
+        "[3] Before Dunsmuir v. New Brunswick, 2008 SCC 9, [2008] 1 S.C.R. 190, the standard varied; (Dunsmuir at paragraph 47).\n"
+    )
+    res = read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020)
+    for r in res.rows:
+        if r.kind == "case" and r.text.startswith(("Pursuant", "(4) of IRPA", "Before")):
+            assert r.status == "flagged" and "name_starts_mid_name" in r.flags, (r.text, r.flags)
+        if r.kind == "case_short" and "Dunsmuir at" in r.text:
+            assert r.status == "flagged" and "target_name_held" in r.flags, (r.text, r.flags)
+
+
+def test_enacting_section_in_the_words_and_amending_act_title_are_held():
+    t = (
+        "[1] The Federal Public Sector Labour Relations Act, SC 2003, c 22, s 2 applies here.\n\n"
+        "[2] These were made in An Act to amend the Citizenship Act and to make a consequential amendment.\n"
+    )
+    rows = [r for r in read_citations(t, "FC", own_citation="2021 FC 704", decision_year=2021).rows if r.kind == "statute"]
+    assert rows and all(r.status == "flagged" for r in rows)

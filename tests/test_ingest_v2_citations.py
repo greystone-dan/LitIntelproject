@@ -291,3 +291,32 @@ def test_a_pinpoint_after_a_garbled_reporter_cite_is_held():
     rows = read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020).rows
     cases = [r for r in rows if r.kind == "case" and "Atonabee" in r.text]
     assert all(r.citation_status == "flagged" for r in cases), [(r.text, r.flags) for r in cases]
+
+
+def test_a_bare_rule_number_in_a_federal_court_decision_is_a_held_candidate():
+    text = "[1] The applicant seeks a stay, pursuant to Rule 390, and costs under Rules 400 and 401(1).\n"
+    rows = [r for r in read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert [r.normalized for r in rows] == ["Federal Courts Rules, SOR/98-106 s. 390", "Federal Courts Rules, SOR/98-106 s. 400", "Federal Courts Rules, SOR/98-106 s. 401(1)"]
+    assert all(r.citation_status == "flagged" and "rule_instrument_guessed" in r.flags for r in rows)
+    scc = [r for r in read_citations(text, "SCC", own_citation="2020 SCC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert not scc
+
+
+def test_two_citations_side_by_side_are_both_read():
+    text = "[31] See Hinzman v. Canada (Minister of Citizenship and Immigration), 2006 FC 420, at para. 199; 2007 FCA 171, at para. 38.\n[32] Next.\n"
+    rows = read_citations(text, "FC", own_citation="2009 FC 1194", decision_year=2009).rows
+    texts = [r.text for r in rows if r.kind in ("case", "neutral")]
+    assert any("2006 FC 420" in t for t in texts) and any("2007 FCA 171" in t for t in texts), texts
+
+
+def test_an_acronym_and_a_second_instrument_in_one_span_are_held():
+    text = "[1] The provisions of the CCRA and the Criminal Code on the supervision of long-term offenders fall under federal jurisdiction.\n"
+    rows = [r for r in read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert rows and all("two_instruments_in_span" in r.flags and r.citation_status == "flagged" for r in rows), [(r.text, r.flags) for r in rows]
+
+
+def test_a_bare_rule_followed_by_another_courts_rules_is_marked():
+    text = "[1] In accordance with Rule 5 of the Pension Appeals Board Rules of Procedure, the applicant provided grounds.\n"
+    rows = [r for r in read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert rows and all(r.citation_status == "flagged" for r in rows)
+    assert any("other_rules_named_near" in r.flags for r in rows if "Federal Courts" in r.normalized), [(r.normalized, r.flags) for r in rows]

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.9.3"
+CITATIONS_VERSION = "0.9.4"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -125,6 +125,78 @@ def _plausible_neutral(year: int, court: str, number: int) -> bool:
     )
 
 
+# 0.9.4: a bare "Rule 390" in a Federal Court or Federal Court of Appeal decision. The upstream reader reads it only when the Rules are named nearby.
+# The row is a candidate: the instrument is guessed (Federal Courts Rules), so it is always flagged and never sure.
+BARE_RULE_RE = re.compile(
+    r"\bRules?\s+(\d{1,3}(?:\.\d{1,2})?(?:\(\d{1,2}\))*(?:\([a-z]{1,2}\))*)((?:\s*(?:,|and|or|to|et|ou)\s+\d{1,3}(?:\.\d{1,2})?(?:\(\d{1,2}\))*(?:\([a-z]{1,2}\))*)*)"
+)
+_RULE_NUMBER_RE = re.compile(r"\d{1,3}(?:\.\d{1,2})?(?:\(\d{1,2}\))*(?:\([a-z]{1,2}\))*")
+_OTHER_RULES_NEAR_RE = re.compile(r"\b(?:Refugee Protection Division|Refugee Appeal Division|Immigration Division|Immigration Appeal Division|RPD|RAD|ID|IAD)\s+Rules\b|Rules of (?:Civil Procedure|Court)|Tax Court|Federal Courts? Citizenship|Federal Courts? Immigration", re.IGNORECASE)
+
+
+_OTHER_RULES_AFTER_RE = re.compile(r"^\s*(?:of|under|in)\s+(?:the\s+)?(?!Federal Courts?\b)[A-Z][\w ,\-]{0,60}?\bRules\b")  # "Rule 5 of the Pension Appeals Board Rules of Procedure"
+
+
+def _bare_rule_rows(text: str, court: str, language: str | None, covered: list[tuple[int, int]]):
+    if court not in ("FC", "FCA"):
+        return []
+    from backend.citation_refine.instruments import REGISTRY
+    from backend.citation_refine.laws import _build_row
+    from backend.citation_refine.models import ACTION_ADDED
+
+    instrument = REGISTRY.get("canada.federal_courts_rules")
+    if instrument is None:
+        return []
+    out = []
+    for m in BARE_RULE_RE.finditer(text):
+        if any(a < m.end(1) and m.start() < b for a, b in covered):
+            continue
+        provisions = [m.group(1)] + _RULE_NUMBER_RE.findall(m.group(2) or "")
+        end = m.end()
+        out.extend(
+            _build_row(
+                text=text, start=m.start(), end=end, instrument=instrument, fallback_name=None, raw_label=None, provisions=provisions,
+                step="rule_bare", action=ACTION_ADDED, confidence=0.5, language=language or "en",
+            )
+        )
+    return out
+
+
+def _reread_missed(text: str, own_citation, decision_year, gaps) -> list:
+    """0.9.4: a citation the upstream reader dropped when two cases sat side by side ("..., 2006 FC 420, at para. 199; 2007 FCA 171, at para. 38"
+    was read as the second only). Each uncovered neutral citation is read again on its own window: from the case name before it to the next
+    ';' or ')' or line end. Rows come back with their offsets moved into the decision."""
+    from dataclasses import replace
+
+    from backend.citation_refine import refine_document
+
+    out = []
+    seen = set()
+    for g in gaps:
+        if g[3] != "neutral_not_read":
+            continue
+        gs, ge = g[0], g[1]
+        w0 = max(0, gs - 170)
+        for sep in (": ", ". ", "\n", "; "):
+            k = text.rfind(sep, w0, gs)
+            if k != -1:
+                w0 = max(w0, k + len(sep))
+        tail = text[ge : ge + 90]
+        cut = min([i for i in (tail.find(";"), tail.find("\n")) if i != -1] or [len(tail)])
+        w1 = ge + cut
+        window = text[w0:w1]
+        res = refine_document(window, source_citations=[own_citation], current_year=decision_year)
+        for r in res.cases.rows:
+            if r.kind == "docket":
+                continue
+            a, b = r.offset_start + w0, r.offset_end + w0
+            if not (a <= gs and ge <= b) or (a, b) in seen:
+                continue  # only a row that covers the missed citation
+            seen.add((a, b))
+            out.append(replace(r, offset_start=a, offset_end=b))
+    return out
+
+
 def read_citations(
     text: str,
     court: str,
@@ -159,6 +231,12 @@ def read_citations(
         rows.append(_build(r, text, find, own_ids, decision_year, "case", titles, links))
     for r in refined.laws.rows:
         rows.append(_build(r, text, find, own_ids, decision_year, "statute", titles, links))
+    covered = [(r.start, r.end) for r in rows if r.kind == "statute"]
+    for r in _bare_rule_rows(text, court, language, covered):
+        rows.append(_build(r, text, find, own_ids, decision_year, "statute", titles, links))
+    rows.sort(key=lambda x: (x.start, x.end))
+    for r in _reread_missed(text, own_citation, decision_year, _gaps(text, rows, find, own_citation)):
+        rows.append(_build(r, text, find, own_ids, decision_year, "case", titles, links))
     rows.sort(key=lambda x: (x.start, x.end))
     _short_form_checks(rows)
     gaps = _gaps(text, rows, find, own_citation)
@@ -241,7 +319,7 @@ def _name_after_and(text: str, start: int, words: str) -> bool:
 
 # "IRPA Regulations" stored as the Act; one span naming two instruments ("Competition Act and Trademarks Act") stored as one.
 _REGS_AFTER_NAME_RE = re.compile(r"\b(?:IRPA|Act|Code)\s+(?:Regulations|Rules)\b")
-_TWO_INSTRUMENTS_RE = re.compile(r"\b(?:Act|Code|IRPA|IRPR|CHRA|Charter)\b[^;:]{0,60}?\b(?:and|et|or)\b\s+(?:the\s+|la\s+|le\s+)?[A-Z][^;:]{0,60}?\b(?:Act|Code|Regulations?|Rules|Loi)\b")
+_TWO_INSTRUMENTS_RE = re.compile(r"\b(?:Act|Code|IRPA|IRPR|CHRA|Charter|[A-Z]{3,6})\b[^;:]{0,60}?\b(?:and|et|or)\b\s+(?:the\s+|la\s+|le\s+)?[A-Z][^;:]{0,60}?\b(?:Act|Code|Regulations?|Rules|Loi)\b")
 
 
 _AMEND_TITLE_BEFORE_RE = re.compile(r"(?:\bAn\s+Act|\bLoi)\s+(?:to\s+amend|modifiant)\s+(?:the\s+|certain\s+|la\s+|le\s+)?(?:\w+\s+){0,3}$|\bamending\s+the\s+$", re.IGNORECASE)
@@ -454,6 +532,10 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None, links=Non
             flags.append("instrument_old_year")  # "Immigration Act, 1910": an older Act, not the one in the library of statutes
         if TITLE_AFTER_RE.match(after):
             flags.append("instrument_in_title")  # "Canadian Patent Act Annotated": a book title, not the Act
+        if getattr(r, "step", "") == "rule_bare":
+            flags.append("rule_instrument_guessed")  # 0.9.4: "Rule 390" with no instrument named: the Federal Courts Rules are a guess, held
+            if _OTHER_RULES_NEAR_RE.search(text[max(0, r.offset_start - 400) : r.offset_start + 120]) or _OTHER_RULES_AFTER_RE.match(text[r.offset_end : r.offset_end + 90]):
+                flags.append("other_rules_named_near")  # the decision names a tribunal's or another court's rules close by
         if not getattr(r, "instrument_key", None):
             flags.append("instrument_unresolved")  # left to the DOJ legislation step
     if (r.citation_text or "")[-1:].isdigit() and text[r.offset_end : r.offset_end + 1].isdigit():

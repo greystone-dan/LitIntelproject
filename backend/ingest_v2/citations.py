@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.9.0"
+CITATIONS_VERSION = "0.9.1"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -33,7 +33,7 @@ CASE_NAME_AFTER_RE = re.compile(r"^[\s,]*(?:and\s+)?(?:in\s+re\b|re\b|v\.?\s)", 
 # A mixed-case "Name v. Name" in the body that no row covers (cited by name only, or with a footnote number).
 NAME_V_RE = re.compile(r"\b[A-Z][a-z][\w’'.\-]*(?:\s+[\w’'.\-()&]+){0,5}?\s+v\.?\s+[A-Z][a-z][\w’'.\-]+")
 PROVISION_BEFORE_RE = re.compile(
-    r"(?:\b(?:sections?|subsections?|paragraphs?|articles?|rules?|ss?\b\.?|arts?\.)\s*\d[\w().,\s–-]{0,70}?,?\s*(?:respectively,?\s*)?(?:of|de|du)\s+(?:the\s+|la\s+|l[’'])?)$",
+    r"(?:\b(?:sections?|subsections?|paragraphs?|articles?|rules?|ss?\b\.?|arts?\.)\s*\d[\w().,&\s–-]{0,70}?,?\s*(?:respectively,?\s*)?(?:of|de|du)\s+(?:the\s+|la\s+|l[’'])?)$",
     re.IGNORECASE,
 )
 # "s 81(1) the Parliament of Canada Act": the word "of" was left out of the text, the number sits right before "the".

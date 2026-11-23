@@ -267,3 +267,11 @@ def test_enacting_section_in_the_words_and_amending_act_title_are_held():
     )
     rows = [r for r in read_citations(t, "FC", own_citation="2021 FC 704", decision_year=2021).rows if r.kind == "statute"]
     assert rows and all(r.status == "flagged" for r in rows)
+
+
+def test_a_section_list_with_an_ampersand_before_the_act_name_is_held():
+    from backend.ingest_v2.citations import read_citations
+
+    text = "[1] The Officer applied section 5.1(1)(b) & (c) of the Citizenship Act, and nothing else.\n"
+    rows = [r for r in read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert rows and all("provision_not_read" in r.flags or r.provision for r in rows)

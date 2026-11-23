@@ -171,3 +171,12 @@ def test_name_preceded_by_capitalised_words_and_comma_is_held():
     ok = "[1] However, Vavilov v. Canada, 2019 SCC 65 at para 10 applies.\n"
     rows = [r for r in read_citations(ok, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "case"]
     assert rows and "name_starts_mid_name" not in rows[0].flags
+
+
+def test_version_after_decision_and_title_difference_are_held():
+    old = "[1] Familiar as the provisions of the Bank Act respecting warehouse receipts may be, section 53 applies.\n"
+    rows = [r for r in read_citations(old, "SCC", own_citation="(1893) 23 SCR 530", decision_year=1893).rows if r.kind == "statute"]
+    assert rows and all(r.status == "flagged" for r in rows)
+    t = "[1] Under the International Transfer of Offenders Act, SC 2004, c 21 the transfer is made.\n"
+    rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert rows and all(r.status == "flagged" for r in rows)

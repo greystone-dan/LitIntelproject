@@ -125,3 +125,40 @@ def test_old_year_and_book_title_are_flagged():
     assert rows and all(r.status == "flagged" and "instrument_old_year" in r.flags for r in rows)
     rows = _statutes("[1] See R.H. Barrigar, Canadian Patent Act Annotated, 2nd ed.\n")
     assert rows and all(r.status == "flagged" for r in rows)
+
+
+def test_round5_faults_are_flagged():
+    t = ("[1] See Colistro v BMO Bank of Montreal, 2008 FCA 154 at para 8; 6245820 Canada Inc. v Perrella, 2011 FC 728 at para 55.\n"
+         "[2] RJR-MacDonald v. Canada (Attorney General), [1994] 1 S.C.R. 311, 111 D.L.R. (4th) 385. [3] The test is low: RJR-Macdonald, supra at page 337; later.\n")
+    rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind in ("case", "case_short")]
+    perrella = [r for r in rows if "Perrella" in r.text]
+    assert perrella and all(r.status == "flagged" for r in perrella)
+    colistro = [r for r in rows if "Colistro" in r.text]
+    assert colistro and all(r.status == "flagged" or "6245820" not in r.text for r in colistro)
+    supra = [r for r in rows if r.text.startswith("RJR-Macdonald")]
+    assert not any(r.status == "sure" for r in supra if not r.pinpoint)
+
+
+def test_defined_short_name_for_an_act_is_flagged():
+    t = ("[1] Under the Immigration and Refugee Protection Act (SC 2001, c 27) [the Immigration Act], the claim fails.\n"
+         "[2] Exclusion under section 98 of the Immigration Act applies.\n")
+    rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute" and "Immigration Act" in r.text and "Protection" not in r.text]
+    assert rows and all(r.status == "flagged" and "instrument_defined_term" in r.flags for r in rows)
+
+
+def test_version_word_and_citation_conflict_are_flagged():
+    t = ("[1] The Indian Act, SC 1951, c 29 [Pre-1985 Indian Act] applied. [2] Under the Pre-1985 Indian Act the status was lost.\n"
+         "[3] The Patent Rules, SOR/96-423 apply, contrary to s 84 of the Patent Rules.\n")
+    rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert rows and all(r.status == "flagged" for r in rows if "Indian" in r.text or "Patent Rules" in r.text)
+
+
+def test_positive_checks_hold_unnamed_instrument_and_bad_names():
+    from backend.ingest_v2.citations import _instrument_named, _name_passes
+
+    assert _instrument_named("section 96 of the IRPA", "Immigration and Refugee Protection Act, S.C. 2001, c. 27 s. 96")
+    assert _instrument_named("section 348 of the Criminal Code of Canada", "Criminal Code, R.S.C. 1985, c. C-46 s. 348")
+    assert not _instrument_named("section 7 of this section", "Federal Courts Act, R.S.C. 1985, c. F-7 s. 7")
+    assert _name_passes("Vavilov v. Canada, 2019 SCC 65", "")
+    assert _name_passes("(1999), 166 F.T.R. 245", "")
+    assert not _name_passes("and the Minister, 2019 SCC 65", "")

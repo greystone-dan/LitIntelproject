@@ -1049,3 +1049,47 @@ def test_faults_found_in_the_seventeenth_round():
     r = read_metadata(text, "FC")
     assert not any(f.attrs.get("self_represented") for f in r.all("counsel"))
     assert {"Jane Counsel", "Paul Lawyer", "Mary Other"} <= set(r.values("counsel"))
+
+
+def test_faults_found_in_the_eighteenth_round():
+    # 2005 FC 1485: "First Respondent", "Second Respondent": the ordinal belongs to the role, not the name
+    text = (
+        "Date: 20051102\nDocket: T-1-05\nCitation: 2005 FC 1485\nBETWEEN:\nJOHN SMITH\nApplicant\nand\n"
+        "THE MINISTER OF TRANSPORT CANADA\nFirst Respondent\nand\nPORT HARMON AUTHORITY LIMITED Second Respondent\n"
+        "REASONS FOR ORDER AND ORDER\nBLAIS J.\n[1] This is an application.\n"
+    )
+    r = read_metadata(text, "FC")
+    assert [(f.value, f.attrs["role"]) for f in r.all("party")] == [
+        ("JOHN SMITH", "applicant"),
+        ("THE MINISTER OF TRANSPORT CANADA", "respondent"),
+        ("PORT HARMON AUTHORITY LIMITED", "respondent"),
+    ]
+    assert not [f for f in check_metadata(text, r)[1] if f.startswith("party:")]
+    # 2001 FCT 323: the Minister printed with no "Respondent" under it: one side only is stored, so parties are held
+    text = (
+        "Date: 20010412\nDocket: IMM-1596-01\nNeutral citation: 2001 FCT 323\nBETWEEN:\nISTVAN GYUKER\nApplicant\n- and -\n"
+        "THE MINISTER OF\nCITIZENSHIP AND IMMIGRATION\nREASONS FOR ORDER AND ORDER\nBLANCHARD J.\n[1] The Applicant has brought a motion.\n"
+    )
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r)[1]
+    assert "party:one-side-missing" in flags and "party" in doubtful_fields(flags)
+    # 2010 FC 1198: "Complainant" and "Commission" are role lines the reader does not know
+    text = (
+        "Date: 20101129\nDocket: T-293-07\nCitation: 2010 FC 1198\nBETWEEN:\nRICHARD WARMAN\nComplainant\nand\n"
+        "CANADIAN HUMAN RIGHTS COMMISSION\nCommission\nand\nTERRY TREMAINE\nRespondent\nREASONS FOR ORDER AND ORDER\n[1] The Commission has proven.\n"
+    )
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r)[1]
+    assert "party:unknown-role-line" in flags and "party" in doubtful_fields(flags)
+
+
+def test_a_block_of_several_parties_is_marked():
+    # a side printed as several people, one per line, is stored as one entry: the entry says so
+    text = (
+        "Date: 20010412\nDocket: IMM-1-01\nNeutral citation: 2001 FCT 1\nBETWEEN:\nISTVAN GYUKER\nJULIANNA GYUKER\nApplicants\n- and -\n"
+        "JOHN DOE\nRespondent\nREASONS FOR ORDER\nBLANCHARD J.\n[1] The Applicants have brought a motion.\n"
+    )
+    r = read_metadata(text, "FC")
+    first, second = r.all("party")
+    assert first.value == "ISTVAN GYUKER JULIANNA GYUKER" and first.attrs["may_hold_several_parties"] == "yes" and first.attrs["printed_lines"] == "2"
+    assert "may_hold_several_parties" not in second.attrs

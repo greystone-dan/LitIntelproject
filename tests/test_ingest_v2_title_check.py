@@ -40,3 +40,33 @@ def test_instrument_words_naming_regulations_or_two_instruments_are_held():
     t = "[1] Under section 232 of the IRPA Regulations, a person may apply. The Competition Act and Trademarks Act apply.\n"
     rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
     assert rows and all(r.status == "flagged" for r in rows), [(r.text, r.flags) for r in rows]
+
+
+LINKS = {"[1978] 1 SCR 369": ["11"], "2019 SCC 65": ["22"], "2019 FC 1": ["33", "34"]}
+
+
+def _rows(text, **kw):
+    return read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020, titles=TITLES, links=LINKS, **kw).rows
+
+
+def test_link_is_set_only_when_the_written_name_agrees_with_the_library_title():
+    ok = _rows("[1] See Canada (Minister of Citizenship and Immigration) v Vavilov, 2019 SCC 65 at para 85.\n")
+    r = next(x for x in ok if x.kind == "case")
+    assert (r.link_id, r.link_status) == ("22", "linked")
+    assert r.name_as_written and "name_as_written" in r.flags
+    bad = _rows("[1] See Nixon v Canada (National Revenue), 2019 SCC 65 at para 85.\n")
+    r = next(x for x in bad if x.kind == "case")
+    assert (r.link_id, r.link_status) == ("22", "held")
+
+
+def test_no_link_when_the_key_matches_two_decisions_or_the_library_has_no_title():
+    r = next(x for x in _rows("[1] See Zepeda Flores v Canada, 2019 FC 1 at para 3.\n") if x.kind == "case")
+    assert r.link_status == "none" and r.link_id is None
+    r = next(x for x in _rows("[1] See Smith v Jones, 2015 FC 999 at para 3.\n") if x.kind == "case")
+    assert r.link_status == "none"
+
+
+def test_name_only_flags_do_not_change_citation_status_but_old_status_is_unchanged():
+    text = "[1] Pursuant to Sketchley v Canada (Attorney General), 2005 FCA 404 at para 12.\n"
+    r = next(x for x in _rows(text) if x.kind == "case")
+    assert r.status == "flagged" and r.citation_status == "sure"

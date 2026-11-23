@@ -31,10 +31,14 @@ def main() -> int:
     args = ap.parse_args()
     csv.field_size_limit(10**9)
     titles = None
+    links = None
     if args.titles:
         from backend.ingest_v2.title_check import load_titles
 
         titles = load_titles(args.titles)
+        from backend.ingest_v2.title_check import load_links
+
+        links = load_links(args.titles)
     stat: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
     t0 = time.time()
     gfh = open(args.gaps, "w", newline="", encoding="utf-8") if args.gaps else None
@@ -45,7 +49,7 @@ def main() -> int:
         w = csv.writer(out)
         w.writerow(["id", "citation", "court", "kind", "status", "flags", "para_index", "para_number", "start",
                     "end", "words", "normalized", "identifiers", "pinpoint", "case_name", "confidence", "rule",
-                    "group_index", "group_size", "context"])
+                    "group_index", "group_size", "context", "citation_status", "link_id", "link_status", "name_as_written"])
         for row in csv.DictReader(fh):
             court = (row.get("court") or "").upper()
             if args.court and court != args.court:
@@ -56,7 +60,7 @@ def main() -> int:
                 year = int(row["date"][:4])
             stat[court]["decisions"] += 1
             try:
-                res = read_citations(text, court, row.get("language"), row.get("citation"), year, titles=titles)
+                res = read_citations(text, court, row.get("language"), row.get("citation"), year, titles=titles, links=links)
             except Exception as exc:  # one bad decision must not stop a run
                 stat[court]["exception"] += 1
                 w.writerow([row.get("id"), row.get("citation"), court, "EXCEPTION", "failed", repr(exc)])
@@ -69,7 +73,7 @@ def main() -> int:
                 ctx = text[max(0, r.start - 80) : r.end + 80].replace("\n", " ")
                 w.writerow([row.get("id"), row.get("citation"), court, r.kind, r.status, "|".join(r.flags),
                             r.paragraph_index, r.paragraph_number, r.start, r.end, r.text[:300], r.normalized,
-                            "|".join(r.identifiers), r.pinpoint, r.case_name, r.confidence, r.rule, r.group_index, r.group_size, ctx])
+                            "|".join(r.identifiers), r.pinpoint, r.case_name, r.confidence, r.rule, r.group_index, r.group_size, ctx, r.citation_status, r.link_id or "", r.link_status, r.name_as_written or ""])
             for s, e, words, reason in res.gaps:
                 stat[court]["gaps"] += 1
                 if gw:

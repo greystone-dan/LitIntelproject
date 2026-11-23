@@ -124,6 +124,24 @@ def load_titles(csv_path) -> dict[str, list[str]]:
     return out
 
 
+def load_links(csv_path) -> dict[str, list[str]]:
+    """Read the same export (columns id, citation, secondary_citation) into {citation key: [library decision ids]}. The file stays out of git."""
+    import csv
+
+    csv.field_size_limit(10**9)
+    out: dict[str, list[str]] = {}
+    with open(csv_path, encoding="utf-8-sig", newline="") as fh:
+        for row in csv.DictReader(fh):
+            did = (row.get("id") or "").strip()
+            if not did:
+                continue
+            for field in ("citation", "secondary_citation"):
+                for key in citation_keys(row.get(field) or ""):
+                    if did not in out.setdefault(key, []):
+                        out[key].append(did)
+    return out
+
+
 def check_row(case_name: str, citations_text: str, titles, text_before: str = ""):
     """None when the citation is not in the library (the other rules decide); otherwise 'match', 'shorter', 'cut' or 'differs'."""
     for key in citation_keys(citations_text):

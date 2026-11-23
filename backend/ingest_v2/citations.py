@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.8.4"
+CITATIONS_VERSION = "0.9.0"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -80,6 +80,11 @@ class CitationRow:
     normalized_base: str | None = None
     group_index: int | None = None   # position inside a list such as "ss. 13, 15" (one row per provision)
     group_size: int | None = None
+    # 0.9.0: the case name is not a key. citation_status looks at the citation fields only; the name stays as a flagged candidate.
+    citation_status: str = "flagged"    # sure | flagged, name-only flags left out
+    link_id: str | None = None          # library decision id when the citation resolves and the name check does not disagree
+    link_status: str = "none"           # linked | held (the name check says "differs") | none (not in the library, ambiguous, no name or no title)
+    name_as_written: str | None = None  # the extracted name, a candidate only; always carries the flag name_as_written
 
 
 @dataclass
@@ -127,6 +132,7 @@ def read_citations(
     chunks: ChunkResult | None = None,
     own_dockets: tuple[str, ...] = (),
     titles=None,
+    links=None,
 ) -> CitationResult:
     from backend.citation_refine import refine_document
 
@@ -148,9 +154,9 @@ def read_citations(
     for r in refined.cases.rows:
         if r.kind == "docket":
             continue  # dockets are metadata, not authorities
-        rows.append(_build(r, text, find, own_ids, decision_year, "case", titles))
+        rows.append(_build(r, text, find, own_ids, decision_year, "case", titles, links))
     for r in refined.laws.rows:
-        rows.append(_build(r, text, find, own_ids, decision_year, "statute", titles))
+        rows.append(_build(r, text, find, own_ids, decision_year, "statute", titles, links))
     rows.sort(key=lambda x: (x.start, x.end))
     _short_form_checks(rows)
     gaps = _gaps(text, rows, find, own_citation)
@@ -335,8 +341,10 @@ def _renamed_acts(text: str) -> set[str]:
     return out
 
 
-def _build(r, text, find, own_ids, decision_year, family, titles=None) -> CitationRow:
+def _build(r, text, find, own_ids, decision_year, family, titles=None, links=None) -> CitationRow:
     flags: list[str] = []
+    verdict = None
+    name_for_title = None
     idx, num, ps, pe = find(r.offset_start)
     if idx is None:
         flags.append("outside_paragraphs")  # front matter, headings, back matter
@@ -376,6 +384,8 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None) -> Citati
         if kind in ("case", "neutral") and _name_cut_by_connector(text, r.offset_start, r.citation_text or ""):
             flags.append("name_starts_mid_name")  # "Canada in R v Mohan", or a name cut after "du", "of the", "&"
         name_for_title = getattr(r, "case_name", None) or re.split(r",\s*(?:\[|\(?\d{4}\b)", r.normalized_citation or "")[0]
+        if name_for_title and kind in ("case", "neutral"):
+            flags.append("name_as_written")  # 0.9.0: the name is a candidate, never a sure value
         if titles and kind == "case" and name_for_title:
             from backend.ingest_v2.title_check import check_row
 
@@ -443,7 +453,8 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None) -> Citati
     if family != "case" and _AMENDING_CITE_BEFORE_RE.search(text[max(0, r.offset_start - 40) : r.offset_start]):
         flags.append("provision_of_other_act")  # "S.C. 2001, c. 41, s. 48": a section of the amending Act
     flags = list(dict.fromkeys(flags))
-    return CitationRow(
+    link_id, link_status = _resolve_link(r, kind, family, flags, verdict, links, name_for_title)
+    row = CitationRow(
         kind=kind if family == "case" else "statute",
         text=r.citation_text,
         start=r.offset_start,
@@ -463,7 +474,37 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None) -> Citati
         group_index=getattr(r, "group_index", None),
         group_size=getattr(r, "group_size", None),
         normalized_base=re.sub(r",?\s*at\s+(?:paras?\.|pp?\.).*$", "", r.normalized_citation or ""),
+        link_id=link_id,
+        link_status=link_status,
+        name_as_written=(name_for_title or None) if "name_as_written" in flags else None,
     )
+    row.citation_status = "flagged" if _blocking([f for f in flags if f not in _NAME_ONLY_FLAGS]) else "sure"
+    if row.citation_status != "sure":
+        row.link_id, row.link_status = None, "none"  # a link is offered only for a row whose citation fields are sure
+    return row
+
+
+def _resolve_link(r, kind, family, flags, verdict, links, name_for_title):
+    """Link a full case row to the library decision its citation names. The written name gates the link: it must match the library
+    title or be a shorter or cut form of it. "differs" holds the link; no name, no title or no single decision leaves it empty."""
+    if family != "case" or kind not in ("case", "neutral") or not links or not name_for_title:
+        return None, "none"
+    if "number_cut" in flags or "implausible_neutral_citation" in flags or "name_only_no_identifier" in flags:
+        return None, "none"
+    from backend.ingest_v2.title_check import citation_keys
+
+    for key in citation_keys(f"{r.normalized_citation or ''} {r.citation_text or ''}"):
+        ids = set(links.get(key) or ())
+        if not ids:
+            continue
+        if len(ids) != 1:
+            return None, "none"
+        if verdict in ("match", "shorter", "cut"):
+            return next(iter(ids)), "linked"
+        if verdict == "differs":
+            return next(iter(ids)), "held"
+        return None, "none"
+    return None, "none"
 
 
 _NAME_END = re.compile(r",?\s*(?:\(?\d|\[)")
@@ -498,7 +539,7 @@ def _starts_mid_name(words: str) -> bool:
 
 
 # "instrument_unresolved" and "instrument-only" flags are informational for statutes: they do not make a row unsure.
-_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member", "name_shorter_than_title"}
+_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member", "name_shorter_than_title", "name_as_written"}
 
 
 def _blocking(flags: list[str]) -> bool:
@@ -509,6 +550,8 @@ _ALIAS_CUT = re.compile(r"[,\s]*(?:\(|at\s|supra|above|ci-dessus|précité).*$",
 
 
 _NAME_FLAGS = {"name_starts_mid_name", "name_differs_from_library_title", "name_not_checked"}
+# 0.9.0: flags about the written name only. citation_status ignores them; target_name_disagrees (short form against its full row) is NOT in this set.
+_NAME_ONLY_FLAGS = _NAME_FLAGS | {"name_differs_from_text", "name_shorter_than_title", "name_as_written", "target_name_held"}
 
 
 def _name_only(normalized: str) -> str:
@@ -558,6 +601,7 @@ def _short_form_checks(rows: list[CitationRow]) -> None:
             r.flags.append("target_name_held")  # the full citation this short form points at has a name that is held
         if r.identifiers and not _target_name_agrees(r, rows):
             r.flags.append("target_name_held")  # the short form's stored name is not the name its full citation was read with
+            r.flags.append("target_name_disagrees")
         first_full = min(
             (x.start for x in rows if x.kind in ("case", "neutral") and set(x.identifiers) & set(r.identifiers)),
             default=None,
@@ -565,11 +609,27 @@ def _short_form_checks(rows: list[CitationRow]) -> None:
         if r.identifiers and (first_full is None or first_full > r.start):
             r.flags.append("short_form_before_full_cite")
         _refresh(r)
+        _short_form_link(r, rows)
+
+
+def _short_form_link(r: CitationRow, rows: list[CitationRow]) -> None:
+    """A short form takes the link of the full row it points at, only when the two written names agree (Reviewer, 2026-11-23).
+    A name that differs from the library title does not hold it by itself. Pronoun forms and ambiguous names stay unlinked."""
+    r.link_id, r.link_status = None, "none"
+    if r.citation_status != "sure" or not r.identifiers or {"short_form_unresolved", "ambiguous_short_name", "several_names", "target_name_disagrees"} & set(r.flags):
+        return
+    fulls = [x for x in rows if x.kind in ("case", "neutral") and set(x.identifiers) & set(r.identifiers) and x.link_status != "none"]
+    ids = {x.link_id for x in fulls}
+    if len(ids) != 1:
+        return
+    r.link_id = next(iter(ids))
+    r.link_status = "linked" if all(x.link_status == "linked" for x in fulls) else "held"
 
 
 def _refresh(r: CitationRow) -> None:
     r.flags = list(dict.fromkeys(r.flags))
     r.status = "flagged" if _blocking(r.flags) else "sure"
+    r.citation_status = "flagged" if _blocking([f for f in r.flags if f not in _NAME_ONLY_FLAGS]) else "sure"
 
 
 def _gaps(text: str, rows: list[CitationRow], find, own_citation: str | None = None) -> list[tuple[int, int, str, str]]:

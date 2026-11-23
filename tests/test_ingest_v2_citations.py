@@ -1,0 +1,42 @@
+from backend.ingest_v2.citations import read_citations
+
+TEXT = (
+    "REASONS\n\n"
+    "[1] The test is in Canada (Minister of Citizenship and Immigration) v Vavilov, 2019 SCC 65 at para 85 [Vavilov].\n\n"
+    "[2] See Vavilov at para 10 and Dunsmuir v New Brunswick, 2008 SCC 9 at para 47. Apotex said so.\n\n"
+    "[3] Vavilov at para 99 applies. Smith, supra, is not a case of this kind. The 2012 FC 99 decision is real.\n"
+)
+
+
+def _rows(text=TEXT, own="2020 FC 1"):
+    return read_citations(text, "FC", own_citation=own, decision_year=2020)
+
+
+def test_paragraph_anchor_and_text_match():
+    res = _rows()
+    for r in res.rows:
+        assert TEXT[r.start : r.end] == r.text
+    full = [r for r in res.rows if "2019 SCC 65" in r.text][0]
+    assert full.paragraph_number == 1 and full.status == "sure"
+
+
+def test_short_form_after_definition_is_sure():
+    res = _rows()
+    short = [r for r in res.rows if r.kind == "case_short" and r.text.startswith("Vavilov at para 10")]
+    assert short and short[0].status == "sure", [r.flags for r in short]
+
+
+def test_bare_party_name_is_flagged_not_reference():
+    res = _rows()
+    bare = [r for r in res.rows if r.text == "Apotex"]
+    assert all(r.status == "flagged" for r in bare)
+
+
+def test_later_year_flagged():
+    res = read_citations("[1] See Foo v Bar, 2025 FC 5 at para 3.\n", "FC", own_citation="2020 FC 1", decision_year=2020)
+    assert any("cites_later_year" in r.flags for r in res.rows)
+
+
+def test_uncovered_neutral_reported_as_gap_not_header():
+    res = read_citations("Citation: 2020 FC 1\n\n[1] Hello.\n", "FC", own_citation="2020 FC 1", decision_year=2020)
+    assert res.gaps == []

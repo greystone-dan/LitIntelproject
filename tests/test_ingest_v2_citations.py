@@ -62,3 +62,9 @@ def test_joint_short_form_flagged():
     res = read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020)
     joint = [r for r in res.rows if r.text.startswith("Argueles and")]
     assert all(r.status == "flagged" for r in joint)
+
+
+def test_provision_left_out_is_flagged():
+    t = "[1] ... sections 96 and 97, respectively, of the Immigration and Refugee Protection Act, S.C. 2001, c. 27.\n"
+    rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert rows and all(r.status == "flagged" and "provision_not_read" in r.flags for r in rows)

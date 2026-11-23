@@ -47,3 +47,18 @@ def test_statute_words_inside_case_name_flagged():
     res = read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020)
     st = [r for r in res.rows if r.kind == "statute"]
     assert all(r.status == "flagged" for r in st), [(r.text, r.flags) for r in st]
+
+
+def test_dropped_words_in_name_flagged():
+    from backend.ingest_v2.citations import _name_differs
+
+    assert _name_differs("Merck & Co. v. Apotex Inc., 2003 FCA 488", "Co. v. Apotex Inc., 2003 FCA 488")
+    assert not _name_differs("Re Lai, [1998] FCJ no 503", "Lai (Re), [1998] F.C.J. No. 503")
+
+
+def test_joint_short_form_flagged():
+    t = ("[1] See Argueles v Canada, 2001 FC 1, and Kalombo v Canada, 2002 FC 2.\n\n"
+         "[2] Argueles and Kalombo, above, are clear.\n")
+    res = read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020)
+    joint = [r for r in res.rows if r.text.startswith("Argueles and")]
+    assert all(r.status == "flagged" for r in joint)

@@ -30,6 +30,8 @@ NEUTRAL_RE = re.compile(r"\b((?:19|20)\d{2})\s+(FCA|FCT|FC|SCC|CSC|CAF|CF)\s+(\d
 REPORTER_RE = re.compile(r"\[((?:18|19|20)\d{2})\]\s+(\d{1,3})\s+(S\.?C\.?R\.?|F\.?C\.?|R\.?C\.?S\.?)\s+(\d{1,4})")
 CASE_NAME_BEFORE_RE = re.compile(r"(?:\b(?:in\s+re|re|reference\s+re|renvoi)\s*:?\s*|\bv\.?\s+)$", re.IGNORECASE)
 CASE_NAME_AFTER_RE = re.compile(r"^[\s,]*(?:and\s+)?(?:in\s+re\b|re\b|v\.?\s)", re.IGNORECASE)
+# A mixed-case "Name v. Name" in the body that no row covers (cited by name only, or with a footnote number).
+NAME_V_RE = re.compile(r"\b[A-Z][a-z][\w’'.\-]*(?:\s+[\w’'.\-()&]+){0,5}?\s+v\.?\s+[A-Z][a-z][\w’'.\-]+")
 YEAR_FIRST = 1875
 COURT_START = {"FC": 2003, "FCT": 1971, "FCA": 1971, "SCC": 1876, "CSC": 1876, "CAF": 1971, "CF": 2003}
 MAX_NUMBER = {"FC": 2200, "FCA": 700, "SCC": 140, "CSC": 140, "CAF": 700, "CF": 2200, "FCT": 1500}
@@ -129,6 +131,8 @@ def read_citations(
     gaps = _gaps(text, rows, find, own_citation)
     if gaps:
         decision_flags.append("uncovered_citation_shapes")
+    if sum(1 for g in gaps if g[3] == "case_name_not_read") >= 3:
+        decision_flags.append("many_names_without_citation")  # e.g. old decisions citing by name and footnote number
     if not chunks.paragraphs:
         decision_flags.append("no_paragraphs")
     return CitationResult(CITATIONS_VERSION, rows, gaps, decision_flags)
@@ -160,6 +164,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
                 flags.append("implausible_neutral_citation")
             if decision_year and year > decision_year:
                 flags.append("cites_later_year")
+        if kind == "case" and _name_differs(r.citation_text, r.normalized_citation or ""):
+            flags.append("name_differs_from_text")
         pin = getattr(r, "pinpoints", ())
         for p in pin:
             if getattr(p, "truncated", False):
@@ -197,6 +203,20 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
     )
 
 
+_NAME_END = re.compile(r",?\s*(?:\(?\d|\[)")
+
+
+def _name_tokens(value: str) -> list[str]:
+    head = _NAME_END.split(value, maxsplit=1)[0]
+    return [t for t in re.findall(r"[^\W_]+", head.casefold()) if t not in ("v", "c", "re")]
+
+
+def _name_differs(words: str, normalized: str) -> bool:
+    """The normalized form must keep every word of the name as printed (a dropped "St. Mary's" is a wrong name)."""
+    a, b = _name_tokens(words), _name_tokens(normalized)
+    return bool(a) and a != b
+
+
 # "instrument_unresolved" and "instrument-only" flags are informational for statutes: they do not make a row unsure.
 _INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended"}
 
@@ -220,6 +240,8 @@ def _short_form_checks(rows: list[CitationRow]) -> None:
         if r.kind != "case_short":
             continue
         alias = _ALIAS_CUT.sub("", r.text.strip("() ")).strip().lower()
+        if re.search(r"\b(?:and|et|&)\b", alias):
+            r.flags.append("several_names")  # "Argueles and Kalombo, above": one row cannot stand for two cases
         if not r.pinpoint and not re.search(r"supra|above|ci-dessus|précité", r.text, re.IGNORECASE):
             r.flags.append("bare_name_mention")
         if len(targets.get(alias, ())) > 1:
@@ -242,6 +264,8 @@ def _gaps(text: str, rows: list[CitationRow], find, own_citation: str | None = N
     covered = sorted((r.start, r.end) for r in rows)
 
     def is_covered(s: int, e: int) -> bool:
+        if s < 3000 and find(s)[0] is None:
+            return True  # the decision's own header (its own citation and style of cause), not an authority
         return any(cs < e and s < ce for cs, ce in covered)
 
     out: list[tuple[int, int, str, str]] = []
@@ -254,5 +278,9 @@ def _gaps(text: str, rows: list[CitationRow], find, own_citation: str | None = N
     for m in REPORTER_RE.finditer(text):
         if not is_covered(m.start(), m.end()):
             out.append((m.start(), m.end(), m.group(0), "reporter_not_read"))
+    for m in NAME_V_RE.finditer(text):
+        if is_covered(m.start(), m.end()) or find(m.start())[0] is None:
+            continue
+        out.append((m.start(), m.end(), m.group(0), "case_name_not_read"))
     out.sort()
     return out

@@ -83,7 +83,7 @@ class CitationRow:
     # 0.9.0: the case name is not a key. citation_status looks at the citation fields only; the name stays as a flagged candidate.
     citation_status: str = "flagged"    # sure | flagged, name-only flags left out
     link_id: str | None = None          # library decision id when the citation resolves and the name check does not disagree
-    link_status: str = "none"           # linked | held (the name check says "differs") | none (not in the library, ambiguous, no name or no title)
+    link_status: str = "none"           # linked | held (the name differs from the title of the decision the citation resolves to: citation_status is then flagged) | none (not in the library, ambiguous, no name or no title)
     name_as_written: str | None = None  # the extracted name, a candidate only; always carries the flag name_as_written
 
 
@@ -479,7 +479,9 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None, links=Non
         name_as_written=(name_for_title or None) if "name_as_written" in flags else None,
     )
     row.citation_status = "flagged" if _blocking([f for f in flags if f not in _NAME_ONLY_FLAGS]) else "sure"
-    if row.citation_status != "sure":
+    if row.link_status == "held":
+        row.citation_status = "flagged"  # the name disagrees with the decision the citation resolves to: the number or the name is wrong, so the citation is not sure
+    elif row.citation_status != "sure":
         row.link_id, row.link_status = None, "none"  # a link is offered only for a row whose citation fields are sure
     return row
 
@@ -624,6 +626,8 @@ def _short_form_link(r: CitationRow, rows: list[CitationRow]) -> None:
         return
     r.link_id = next(iter(ids))
     r.link_status = "linked" if all(x.link_status == "linked" for x in fulls) else "held"
+    if r.link_status == "held":
+        r.citation_status = "flagged"  # same rule as a full row: a held link is not a sure citation
 
 
 def _refresh(r: CitationRow) -> None:

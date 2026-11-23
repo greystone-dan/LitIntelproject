@@ -56,7 +56,7 @@ def test_link_is_set_only_when_the_written_name_agrees_with_the_library_title():
     assert r.name_as_written and "name_as_written" in r.flags
     bad = _rows("[1] See Nixon v Canada (National Revenue), 2019 SCC 65 at para 85.\n")
     r = next(x for x in bad if x.kind == "case")
-    assert (r.link_id, r.link_status) == ("22", "held")
+    assert (r.link_id, r.link_status, r.citation_status) == ("22", "held", "flagged")
 
 
 def test_no_link_when_the_key_matches_two_decisions_or_the_library_has_no_title():
@@ -70,3 +70,16 @@ def test_name_only_flags_do_not_change_citation_status_but_old_status_is_unchang
     text = "[1] Pursuant to Sketchley v Canada (Attorney General), 2005 FCA 404 at para 12.\n"
     r = next(x for x in _rows(text) if x.kind == "case")
     assert r.status == "flagged" and r.citation_status == "sure"
+
+
+def test_short_form_of_a_held_full_row_is_held_and_not_a_sure_citation():
+    text = (
+        "[1] See Nixon v Canada (National Revenue), 2019 SCC 65 at para 85.\n\n"
+        "[2] In Nixon at para 90, the Court said more.\n"
+    )
+    rows = _rows(text)
+    full = next(x for x in rows if x.kind == "case")
+    assert full.link_status == "held" and full.citation_status == "flagged"
+    for x in rows:
+        if x.kind == "case_short" and x.link_status != "none":
+            assert x.link_status == "held" and x.citation_status == "flagged"

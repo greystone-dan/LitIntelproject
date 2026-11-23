@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.5.0"
+CITATIONS_VERSION = "0.6.0"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -46,6 +46,13 @@ INSTRUMENT_WORD_RE = re.compile(
 )
 OLD_YEAR_AFTER_RE = re.compile(r"^,?\s*(?:18\d\d|19(?:[0-7]\d|8[0-4]))\b(?!,?\s*c\.)")
 TITLE_AFTER_RE = re.compile(r"^\s+(?:Annotated|Digest|Commentary|Handbook|Guide)\b", re.IGNORECASE)
+# Round 5 faults: a numbered company ("6245820 Canada Inc. v Perrella") cut after its number, the number stuck on the
+# previous pinpoint, and a pinpoint written "at page 337" right after the stored words that was not read.
+DIGITS_BEFORE_RE = re.compile(r"\d{6,}\s+$")
+DIGITS_AT_END_RE = re.compile(r";\s*\d{5,}\s*$")
+PINPOINT_AFTER_RE = re.compile(r"^[\s,]*(?:at\s+)?(?:pages?|pp?\.?|paras?\.?|paragraphs?)\s*\d", re.IGNORECASE)
+# "[the Immigration Act]": the decision's own short name, which may be a different Act than the words suggest.
+DEFINED_TERM_RE = re.compile(r"[\[(]\s*(?:the\s+)?[\"“”]?([A-Z][\w ,’'.-]{5,60}?(?:Act|Code|Regulations?|Rules))[\"“”]?\s*[\])]")
 TRAILING_LETTERS_RE = re.compile(r"^\s*,\s*\([a-z0-9]{1,4}\)(?:\s*(?:,|or|and|et|ou)\s*\([a-z0-9]{1,4}\))*")
 YEAR_FIRST = 1875
 COURT_START = {"FC": 2003, "FCT": 1971, "FCA": 1971, "SCC": 1876, "CSC": 1876, "CAF": 1971, "CF": 2003}
@@ -155,6 +162,27 @@ def read_citations(
     return CitationResult(CITATIONS_VERSION, rows, gaps, decision_flags)
 
 
+_TITLE_BEFORE_RE = re.compile(r"([A-Z][\w ,’'.-]{4,70}?(?:Act|Code|Regulations?))\b[^\]\[]{0,80}$")
+
+
+def _renamed_acts(text: str) -> set[str]:
+    """Short names the decision itself defines for an Act with a different title ("... Protection Act (SC 2001, c 27) [the Immigration Act]")."""
+    out: set[str] = set()
+    for m in DEFINED_TERM_RE.finditer(text):
+        alias = m.group(1).strip()
+        if len(alias) <= 8:
+            continue
+        title = _TITLE_BEFORE_RE.search(text[max(0, m.start() - 160) : m.start()])
+        if not title:
+            continue
+        t = title.group(1).strip().lower()
+        a = alias.lower()
+        if a in t or t in a:
+            continue  # same name repeated, or a shortening of the title: not a different Act
+        out.add(a)
+    return out
+
+
 def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
     flags: list[str] = []
     idx, num, ps, pe = find(r.offset_start)
@@ -183,6 +211,12 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
                 flags.append("cites_later_year")
         if kind in ("case", "neutral") and _starts_mid_name(r.citation_text):
             flags.append("name_starts_mid_name")  # "Company v Integrity ..." for "3M Company v Integrity ..."
+        if kind in ("case", "neutral") and DIGITS_BEFORE_RE.search(text[max(0, r.offset_start - 14) : r.offset_start]):
+            flags.append("name_starts_mid_name")  # "6245820 Canada Inc. v Perrella" cut after the number
+        if DIGITS_AT_END_RE.search(r.citation_text or ""):
+            flags.append("pinpoint_truncated")  # the start of the next case name is stuck on the pinpoint
+        if kind in ("case", "case_short") and not getattr(r, "pinpoints", ()) and PINPOINT_AFTER_RE.match(text[r.offset_end : r.offset_end + 30]):
+            flags.append("pinpoint_not_read")  # "RJR-Macdonald, supra at page 337"
         if kind == "case" and _name_differs(r.citation_text, r.normalized_citation or ""):
             flags.append("name_differs_from_text")
         pin = getattr(r, "pinpoints", ())
@@ -207,6 +241,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("provision_not_read")  # "sections 96 and 97, respectively, of the Act": the numbers were left out
         if getattr(r, "provision", None) and TRAILING_LETTERS_RE.match(text[r.offset_end : r.offset_end + 60]):
             flags.append("provision_not_read")  # "paragraph 18.1(4)(a), (b) or (e)": only the first letter was read
+        if any(a in (r.citation_text or "").lower() for a in _renamed_acts(text)):
+            flags.append("instrument_defined_term")  # the decision gives this name to a differently named Act: "[the Immigration Act]"
         if not INSTRUMENT_WORD_RE.search(r.citation_text or ""):
             flags.append("instrument_inferred")  # the words name no instrument: it was guessed from nearby text
         if OLD_YEAR_AFTER_RE.match(after) and "Act" in (r.citation_text or ""):

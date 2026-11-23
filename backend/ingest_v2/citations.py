@@ -60,6 +60,8 @@ class CitationRow:
     instrument_key: str | None = None
     provision: str | None = None
     normalized_base: str | None = None
+    group_index: int | None = None   # position inside a list such as "ss. 13, 15" (one row per provision)
+    group_size: int | None = None
 
 
 @dataclass
@@ -185,6 +187,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
         after = text[r.offset_end : r.offset_end + 40]
         if CASE_NAME_BEFORE_RE.search(before) or CASE_NAME_AFTER_RE.match(after):
             flags.append("inside_case_name")  # "In re Citizenship Act and ...": words of a case name, not a statute
+        if (getattr(r, "group_size", None) or 1) > 1:
+            flags.append("list_member")  # one of several rows made from "ss. 13, 15": the other members are separate rows
         if not getattr(r, "provision", None) and PROVISION_BEFORE_RE.search(text[max(0, r.offset_start - 120) : r.offset_start]):
             flags.append("provision_not_read")  # "sections 96 and 97, respectively, of the Act": the numbers were left out
         if not getattr(r, "instrument_key", None):
@@ -207,6 +211,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
         flags=flags,
         instrument_key=getattr(r, "instrument_key", None),
         provision=getattr(r, "provision", None),
+        group_index=getattr(r, "group_index", None),
+        group_size=getattr(r, "group_size", None),
         normalized_base=re.sub(r",?\s*at\s+(?:paras?\.|pp?\.).*$", "", r.normalized_citation or ""),
     )
 
@@ -243,7 +249,7 @@ def _starts_mid_name(words: str) -> bool:
 
 
 # "instrument_unresolved" and "instrument-only" flags are informational for statutes: they do not make a row unsure.
-_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended"}
+_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member"}
 
 
 def _blocking(flags: list[str]) -> bool:

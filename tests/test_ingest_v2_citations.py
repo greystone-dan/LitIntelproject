@@ -83,3 +83,9 @@ def test_junk_start_is_flagged():
     assert _starts_mid_name("(QL) and Sarker v. Canada (MCI), [2005] F.C.J. No. 435")
     assert _starts_mid_name("and the earlier decision in Foo v. Bar, 2001 FC 5")
     assert not _starts_mid_name("Sarker v. Canada (MCI), [2005] F.C.J. No. 435")
+
+
+def test_list_of_provisions_gives_marked_sibling_rows():
+    t = "[1] See the Access to Information Act, R.S.C., 1985, c. A-1, ss.13, 15.\n"
+    rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert len(rows) >= 2 and all(r.group_size == len(rows) for r in rows) and "list_member" in rows[0].flags

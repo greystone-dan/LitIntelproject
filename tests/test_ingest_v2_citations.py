@@ -213,3 +213,9 @@ def test_connector_cut_name_and_provincial_charter_are_held():
     q = "[1] Section 1 of the Charter guarantees inviolability. The Charter of human rights and freedoms applies. Section 4 of the Charter too.\n"
     rows = [r for r in read_citations(q, "SCC", own_citation="[1996] 3 SCR 211", decision_year=1996).rows if r.kind == "statute"]
     assert rows and all(r.status == "flagged" for r in rows)
+
+
+def test_two_parenthesised_groups_before_a_name_are_held():
+    t = "[1] See N.O. v. Canada, 2016 FCA 1 (QL/Lexis) (N.O.) and Abel c. Canada (Citoyenneté et Immigration), 2021 CAF 131 (Abel).\n"
+    rows = [r for r in read_citations(t, "FCA", own_citation="2022 FCA 33", decision_year=2022).rows if "Abel c." in r.text]
+    assert rows and all(r.status == "flagged" for r in rows)

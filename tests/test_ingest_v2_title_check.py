@@ -83,3 +83,14 @@ def test_short_form_of_a_held_full_row_is_held_and_not_a_sure_citation():
     for x in rows:
         if x.kind == "case_short" and x.link_status != "none":
             assert x.link_status == "held" and x.citation_status == "flagged"
+
+
+def test_link_needs_a_distinctive_word_in_common_with_the_library_title():
+    titles = dict(TITLES, **{"2005 FC 1475": ["Djosta v. Canada (Citizenship and Immigration)"]})
+    links = dict(LINKS, **{"2005 FC 1475": ["30913"]})
+    text = "[1] See E.L.D. v. Canada (Minister of Citizenship and Immigration), 2005 FC 1475 at para 50.\n"
+    r = next(x for x in read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020, titles=titles, links=links).rows if x.kind == "case")
+    assert (r.link_id, r.link_status) == (None, "none")
+    text2 = "[1] See Djosta v. Canada (Citizenship and Immigration), 2005 FC 1475 at para 50.\n"
+    r2 = next(x for x in read_citations(text2, "FC", own_citation="2020 FC 1", decision_year=2020, titles=titles, links=links).rows if x.kind == "case")
+    assert (r2.link_id, r2.link_status) == ("30913", "linked")

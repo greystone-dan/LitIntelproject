@@ -102,6 +102,12 @@ def compare_name(extracted: str, title: str, text_before: str = "") -> str:
     return "shorter"
 
 
+def shares_distinctive_word(extracted: str, title: str) -> bool:
+    """True when the name and the title have at least one distinctive word in common. Initials ("E.L.D.") are not words: a name made of
+    them cannot confirm a link."""
+    return bool(_tokens(extracted) & _tokens(title))
+
+
 def names_match(extracted: str, title: str) -> bool:
     return compare_name(extracted, title) == "match"
 

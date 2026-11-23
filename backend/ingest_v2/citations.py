@@ -453,7 +453,7 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None, links=Non
     if family != "case" and _AMENDING_CITE_BEFORE_RE.search(text[max(0, r.offset_start - 40) : r.offset_start]):
         flags.append("provision_of_other_act")  # "S.C. 2001, c. 41, s. 48": a section of the amending Act
     flags = list(dict.fromkeys(flags))
-    link_id, link_status = _resolve_link(r, kind, family, flags, verdict, links, name_for_title)
+    link_id, link_status = _resolve_link(r, kind, family, flags, verdict, links, name_for_title, titles)
     row = CitationRow(
         kind=kind if family == "case" else "statute",
         text=r.citation_text,
@@ -486,14 +486,14 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None, links=Non
     return row
 
 
-def _resolve_link(r, kind, family, flags, verdict, links, name_for_title):
+def _resolve_link(r, kind, family, flags, verdict, links, name_for_title, titles):
     """Link a full case row to the library decision its citation names. The written name gates the link: it must match the library
     title or be a shorter or cut form of it. "differs" holds the link; no name, no title or no single decision leaves it empty."""
     if family != "case" or kind not in ("case", "neutral") or not links or not name_for_title:
         return None, "none"
     if "number_cut" in flags or "implausible_neutral_citation" in flags or "name_only_no_identifier" in flags:
         return None, "none"
-    from backend.ingest_v2.title_check import citation_keys
+    from backend.ingest_v2.title_check import citation_keys, shares_distinctive_word
 
     for key in citation_keys(f"{r.normalized_citation or ''} {r.citation_text or ''}"):
         ids = set(links.get(key) or ())
@@ -501,6 +501,8 @@ def _resolve_link(r, kind, family, flags, verdict, links, name_for_title):
             continue
         if len(ids) != 1:
             return None, "none"
+        if verdict in ("match", "shorter", "cut") and not any(shares_distinctive_word(name_for_title, t) for t in (titles or {}).get(key, ())):
+            return None, "none"  # initials only, or no word in common with the library title: the name cannot vouch for the link (round 13, E.L.D. v. Canada linked to "Djosta v. Canada")
         if verdict in ("match", "shorter", "cut"):
             return next(iter(ids)), "linked"
         if verdict == "differs":

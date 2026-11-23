@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.7.0"
+CITATIONS_VERSION = "0.7.1"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -184,6 +184,44 @@ def _name_passes(words: str, normalized: str) -> bool:
     return bool(NAME_START_RE.match(head.strip()) and NAME_MARKER_RE.search(" " + head.strip() + " "))
 
 
+# "Société Guy Laroche, Société Anonyme v Boutique ...": capitalised words and a comma right before the name mean the name may start earlier.
+_NAME_BEFORE_COMMA_RE = re.compile(r"((?:[A-ZÉÈÀ][\w’'\-]*\.?\s+){0,4}[A-ZÉÈÀ][\w’'\-]*),\s*$")
+_SENTENCE_WORDS = set(
+    "However Indeed Thus Further Moreover Also Finally First Second Third Similarly Accordingly Therefore See Contra Compare Cf Here Again "
+    "Instead Additionally Notably Specifically Conversely Rather Yet Hence Likewise Nevertheless Furthermore Otherwise Now Then Today Recently "
+    "Previously Consequently Importantly Alternatively Generally Typically Overall Ultimately Of Course Thereafter Lastly Namely".split()
+)
+
+
+def _name_may_start_earlier(text: str, start: int) -> bool:
+    m = _NAME_BEFORE_COMMA_RE.search(text[max(0, start - 60) : start])
+    if not m:
+        return False
+    words = [w.strip(".") for w in m.group(1).split()]
+    return not (words[0] in _SENTENCE_WORDS or all(w in _SENTENCE_WORDS for w in words))
+
+
+def _stored_year(normalized: str):
+    """Year of the stored statute citation: S.C. 1991, R.S.C. 1985, SOR/2002-227."""
+    import re as _re
+
+    m = _re.search(r"(?:S\.C\.|R\.S\.C\.|C\.R\.C\.)\s*(\d{4})", normalized or "") or _re.search(r"SOR/(\d{2,4})-", normalized or "")
+    if not m:
+        return None
+    y = int(m.group(1))
+    return y if y > 100 else (1900 + y if y >= 50 else 2000 + y)
+
+
+def _title_has_extra_leading_word(words: str, normalized: str) -> bool:
+    """"International Transfer of Offenders Act" stored as "Transfer of Offenders Act": a capitalised word sits before the stored title."""
+    title = (normalized or "").split(",")[0].strip()
+    if len(title) < 6:
+        return False
+    m = re.search(r"([A-Z][A-Za-zÉé’'-]+)\s+" + re.escape(title), words or "")
+    return bool(m and m.group(1) not in ("The", "An", "Rule", "Section", "Article", "Rules", "Subsection", "Paragraph", "Part"))
+
+
+_AMENDING_CITE_BEFORE_RE = re.compile(r"(?:S\.?\s?C\.?|R\.?\s?S\.?\s?C\.?)\s*(?:18|19|20)\d{2},?\s*c\.?\s*[\w-]+,?\s*$", re.IGNORECASE)
 _VERSION_WORD_RE = re.compile(r"\b(?:pre-?\d{4}|former|old|previous|repealed|prior|historic\w*)\s+(?:the\s+)?$", re.IGNORECASE)
 _EXPLICIT_CITE_RE = r",?\s*\(?((?:R\.?\s?S\.?\s?C\.?|S\.?\s?C\.?|SOR/|C\.?\s?R\.?\s?C\.?)[^;)\]\n]{0,25})"
 
@@ -260,6 +298,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("pinpoint_truncated")  # the start of the next case name is stuck on the pinpoint
         if kind in ("case", "case_short") and not getattr(r, "pinpoints", ()) and PINPOINT_AFTER_RE.match(text[r.offset_end : r.offset_end + 30]):
             flags.append("pinpoint_not_read")  # "RJR-Macdonald, supra at page 337"
+        if kind in ("case", "neutral") and (r.citation_text or "")[:1].isupper() and _name_may_start_earlier(text, r.offset_start):
+            flags.append("name_starts_mid_name")  # capitalised words and a comma sit right before the stored name
         if kind == "case" and not _name_passes(r.citation_text or "", r.normalized_citation or ""):
             flags.append("name_not_checked")  # the printed name does not start like a name or has no party marker
         if kind == "case" and _name_differs(r.citation_text, r.normalized_citation or ""):
@@ -290,6 +330,13 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("instrument_defined_term")  # the decision gives this name to a differently named Act: "[the Immigration Act]"
         if _VERSION_WORD_RE.search(text[max(0, r.offset_start - 16) : r.offset_start]) or _citation_conflict(text, r.normalized_citation or ""):
             flags.append("instrument_version_conflict")  # "Pre-1985 Indian Act", or the decision cites another statute citation for this Act
+        sy = _stored_year(r.normalized_citation or "")
+        if decision_year and decision_year < 1986:
+            flags.append("decision_before_revision")  # today's Acts do not match the law in force before the 1985 revision
+        if decision_year and sy and (sy > decision_year or (sy == 1985 and decision_year < 1986)):
+            flags.append("instrument_version_after_decision")  # the stored Act or consolidation did not exist when the decision was written
+        if _title_has_extra_leading_word(r.citation_text or "", r.normalized_citation or ""):
+            flags.append("instrument_title_differs")  # a word of the Act's title sits outside the stored title
         if not _instrument_named(r.citation_text or "", r.normalized_citation or ""):
             flags.append("instrument_not_named")  # 0.7.0: sure only when the row's own words name the instrument
         if not INSTRUMENT_WORD_RE.search(r.citation_text or ""):
@@ -300,6 +347,10 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("instrument_in_title")  # "Canadian Patent Act Annotated": a book title, not the Act
         if not getattr(r, "instrument_key", None):
             flags.append("instrument_unresolved")  # left to the DOJ legislation step
+    if (r.citation_text or "")[-1:].isdigit() and text[r.offset_end : r.offset_end + 1].isdigit():
+        flags.append("number_cut")  # "section 3501" read as "section 350": the span stops inside a number
+    if family != "case" and _AMENDING_CITE_BEFORE_RE.search(text[max(0, r.offset_start - 40) : r.offset_start]):
+        flags.append("provision_of_other_act")  # "S.C. 2001, c. 41, s. 48": a section of the amending Act
     flags = list(dict.fromkeys(flags))
     return CitationRow(
         kind=kind if family == "case" else "statute",

@@ -162,3 +162,33 @@ def test_positive_checks_hold_unnamed_instrument_and_bad_names():
     assert _name_passes("Vavilov v. Canada, 2019 SCC 65", "")
     assert _name_passes("(1999), 166 F.T.R. 245", "")
     assert not _name_passes("and the Minister, 2019 SCC 65", "")
+
+
+def test_name_preceded_by_capitalised_words_and_comma_is_held():
+    t = "[1] The decision in Société Guy Laroche, Société Anonyme v Boutique L’Ensemblier Inc. (1993), 53 CPR(3d) 86 at pp 94-95 is apposite.\n"
+    rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "case"]
+    assert rows and all(r.status == "flagged" for r in rows)
+    ok = "[1] However, Vavilov v. Canada, 2019 SCC 65 at para 10 applies.\n"
+    rows = [r for r in read_citations(ok, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "case"]
+    assert rows and "name_starts_mid_name" not in rows[0].flags
+
+
+def test_version_after_decision_and_title_difference_are_held():
+    old = "[1] Familiar as the provisions of the Bank Act respecting warehouse receipts may be, section 53 applies.\n"
+    rows = [r for r in read_citations(old, "SCC", own_citation="(1893) 23 SCR 530", decision_year=1893).rows if r.kind == "statute"]
+    assert rows and all(r.status == "flagged" for r in rows)
+    t = "[1] Under the International Transfer of Offenders Act, SC 2004, c 21 the transfer is made.\n"
+    rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert rows and all(r.status == "flagged" for r in rows)
+
+
+def test_old_decision_number_cut_and_amending_act_are_held():
+    t = "[1] Section 15 of the Criminal Code applies.\n"
+    rows = [r for r in read_citations(t, "SCC", own_citation="[1980] 1 SCR 1", decision_year=1980).rows if r.kind == "statute"]
+    assert rows and all(r.status == "flagged" for r in rows)
+    t2 = "[1] See section 3501 of the Income Tax Regulations.\n"
+    rows2 = [r for r in read_citations(t2, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert rows2 and not any(r.status == "sure" and "350" in r.text and "3501" not in r.text for r in rows2)
+    t3 = "[1] As amended by S.C. 2001, c. 41, s. 48 of the Proceeds of Crime (Money Laundering) and Terrorist Financing Act.\n"
+    rows3 = [r for r in read_citations(t3, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert rows3 and all(r.status == "flagged" for r in rows3)

@@ -1294,7 +1294,7 @@ class _Reader:
             if role:
                 if names:
                     name_text = _clean(" ".join(n.text for n in names)).strip(" ,")
-                    self.add("party", name_text, names[0].start, names[-1].end, "cover:between", role=role, role_as_printed=_clean(line.text))
+                    self.add("party", name_text, names[0].start, names[-1].end, "cover:between", role=role, role_as_printed=_clean(line.text), **_block_attrs(names, name_text, line.text))
                     names = []
                 end_idx = j
                 continue
@@ -1315,7 +1315,7 @@ class _Reader:
                 if not names:
                     continue
                 name_text = _clean(" ".join(n.text for n in names)).strip(" ,")
-                self.add("party", name_text, names[0].start, names[-1].end, "cover:between-inline-role", role=_ROLE_WORDS[_fold(tail.group(1))], role_as_printed=tail.group(1))
+                self.add("party", name_text, names[0].start, names[-1].end, "cover:between-inline-role", role=_ROLE_WORDS[_fold(tail.group(1))], role_as_printed=tail.group(1), **_block_attrs(names, name_text, tail.group(1)))
                 names = []
                 end_idx = j
                 continue
@@ -2419,6 +2419,31 @@ _ROLE_WORD_IN_NAME = re.compile(
 _ORDINAL_ROLE = re.compile(r"^(?:first|second|third|fourth|fifth|sixth|premier|premiere|deuxieme|troisieme|quatrieme)\s+(?=\S)")
 _ORDINAL_TAIL = re.compile(r"(?i)\s+(?:first|second|third|fourth|fifth|sixth)$")
 _UNKNOWN_ROLE_LINE = re.compile(r"[A-Z][a-z]{3,}(?: [A-Za-z][a-z]+){0,2}")
+
+
+_TITLE_AND = re.compile(r"(?i)\b(minist(?:er|re|ry|[èe]re)s? (?:of|for|de la|de l['’]|du|des|de) [\w'’ ,-]+?|newfoundland|terre-neuve) (?:and|et) (?!the\b|le\b|la\b|les\b|l['’]|her\b|his\b|attorney\b|procureur\b|minist|canada\b|[\w.'’-]+ (?:inc|ltd|corp|limited|lt[ée]e)\b)")
+_LIST_IN_NAME = re.compile(
+    r"(?i)\s(?:and|et)\s|[,;]\s+(?!(?:inc|ltd|llc|l\.?l?\.?p|n\.?v|s\.?a|a\.?g|corp|co|limited|lt[ée]e|jr|sr|a (?:company|corporation|body|municipality|minor|division|partnership)|an? \w+ (?:company|corporation)|by (?:his|her|their|its)|through (?:his|her|their|its)|as represented|in (?:his|her|their|its) capacit\w+|(?:also known|a\.?k\.?a))\b)"
+)
+_CONTINUATION_LINE = re.compile(r"(?i)\(|a\.?k\.?a\b|also known\b|(?:by|through) (?:his|her|their|its)\b|as represented\b|represented by\b|in (?:his|her|their|its) capacit|on (?:his|her|their|its) own behalf|of the\b")
+
+
+def _block_attrs(names: list, name_text: str, role_printed: str = "") -> dict:
+    """Information, not a flag: a side's entry is the whole printed block, which may name several parties.
+    Marked when the role is printed in the plural ("Applicants"); when the block holds a list (a comma, "and",
+    "et" that is not inside a minister's title or a company's ending); when it was printed on more than one line
+    and is not one government party's name run over two lines; when two government offices are named; or when a
+    name with no company or government word runs to seven words or more."""
+    plain = _TITLE_AND.sub(lambda m: m.group(1) + " & ", name_text)
+    listed = bool(_LIST_IN_NAME.search(plain))
+    own_lines = [n for n in names if not _CONTINUATION_LINE.match(n.text.strip()) and not re.match(r"[a-z]", n.text.strip())]
+    government = bool(_GOVERNMENT.search(name_text))
+    plural = bool(re.search(r"(?i)(?:ants|ents|iffs|ers|ors|eurs|eresses|[ée]e?s|parties)\b", role_printed.split("/")[0].split("(")[0]))
+    offices = len(re.findall(r"(?i)\bminist(?:er|re)\b|attorney\s+general|procureure?\s+g[ée]n[ée]rale?|solicitor\s+general|(?:her|his)\s+majesty|sa\s+majest[ée]", name_text))
+    long_personal = not government and len(name_text.split()) >= 7 and not re.search(r"(?i)\b(?:inc|ltd|llc|corp|corporation|limited|lt[ée]e|company|compagnie|association|society|soci[ée]t[ée]|union|syndicat|band|nation|council|conseil|board|commission|authority|university|a\.?k\.?a|guardian|tuteur|tutrice)\b", name_text)
+    if plural or listed or (len(own_lines) > 1 and not government) or (offices >= 2 and "represent" not in name_text.lower()) or long_personal:
+        return {"printed_lines": str(len(names)), "may_hold_several_parties": "yes"}
+    return {}
 
 
 def _role_of_line(folded: str) -> str | None:

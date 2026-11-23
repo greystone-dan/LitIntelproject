@@ -1081,3 +1081,15 @@ def test_faults_found_in_the_eighteenth_round():
     r = read_metadata(text, "FC")
     flags = check_metadata(text, r)[1]
     assert "party:unknown-role-line" in flags and "party" in doubtful_fields(flags)
+
+
+def test_a_block_of_several_parties_is_marked():
+    # a side printed as several people, one per line, is stored as one entry: the entry says so
+    text = (
+        "Date: 20010412\nDocket: IMM-1-01\nNeutral citation: 2001 FCT 1\nBETWEEN:\nISTVAN GYUKER\nJULIANNA GYUKER\nApplicants\n- and -\n"
+        "JOHN DOE\nRespondent\nREASONS FOR ORDER\nBLANCHARD J.\n[1] The Applicants have brought a motion.\n"
+    )
+    r = read_metadata(text, "FC")
+    first, second = r.all("party")
+    assert first.value == "ISTVAN GYUKER JULIANNA GYUKER" and first.attrs["may_hold_several_parties"] == "yes" and first.attrs["printed_lines"] == "2"
+    assert "may_hold_several_parties" not in second.attrs

@@ -106,3 +106,22 @@ def test_provision_typo_and_trailing_letters_are_flagged():
     t2 = "[1] See the Federal Courts Act on the grounds in paragraph 18.1(4)(a), (b) or (e) of that Act.\n"
     rows2 = [r for r in read_citations(t2, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute" and r.provision]
     assert rows2 and all(r.status == "flagged" for r in rows2)
+
+
+def _statutes(t):
+    return [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+
+
+def test_bare_provision_instrument_is_flagged():
+    rows = _statutes("[1] Under the Federal Courts Act the Court may act. [2] Subsection 7 of this section gives the rule.\n")
+    bare = [r for r in rows if "instrument_inferred" in r.flags]
+    assert bare and all(r.status == "flagged" for r in bare)
+    named = _statutes("[1] See section 18.1 of the Federal Courts Act.\n")
+    assert named and all("instrument_inferred" not in r.flags for r in named)
+
+
+def test_old_year_and_book_title_are_flagged():
+    rows = _statutes("[1] Permits under section 4 of the Immigration Act, 1910, were issued.\n")
+    assert rows and all(r.status == "flagged" and "instrument_old_year" in r.flags for r in rows)
+    rows = _statutes("[1] See R.H. Barrigar, Canadian Patent Act Annotated, 2nd ed.\n")
+    assert rows and all(r.status == "flagged" for r in rows)

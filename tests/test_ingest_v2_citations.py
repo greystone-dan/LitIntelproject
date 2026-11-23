@@ -204,3 +204,12 @@ def test_name_stored_from_after_and_ampersand_or_court_bracket_is_held():
     for r in res.rows:
         if r.kind in ("case", "neutral") and r.text.startswith(("Liberty v", "Oil Co.", "(Ont. C.A.)", "Shtitz")):
             assert r.status == "flagged" and "name_starts_mid_name" in r.flags, (r.text, r.flags)
+
+
+def test_connector_cut_name_and_provincial_charter_are_held():
+    t = "[1] As the Supreme Court of Canada in R v Mohan, [1994] 2 SCR 9 (page 20), held, expert evidence is limited.\n"
+    rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind in ("case", "neutral")]
+    assert rows and all(r.status == "flagged" for r in rows)
+    q = "[1] Section 1 of the Charter guarantees inviolability. The Charter of human rights and freedoms applies. Section 4 of the Charter too.\n"
+    rows = [r for r in read_citations(q, "SCC", own_citation="[1996] 3 SCR 211", decision_year=1996).rows if r.kind == "statute"]
+    assert rows and all(r.status == "flagged" for r in rows)

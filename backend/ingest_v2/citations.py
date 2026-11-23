@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.8.0"
+CITATIONS_VERSION = "0.8.1"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -207,6 +207,19 @@ _AND_BEFORE_RE = re.compile(r"(?:[A-Z][\w.’'\-]*\s+(?:and|et)\s+|&\s*|&amp;\s*
 _PAREN_NAME_RE = re.compile(r"^\((?!Re\b|\d{4}\))[^)]{1,40}\)\s*(?:and|et|&)?\s*[A-Z][^,]{1,80}?\s(?:v\.?|c\.)\s")
 
 
+# "Supreme Court of Canada in R v Mohan": the name starts with the court and "in"; "Cie d'assurance de l'Amérique du Nord v ...": a cut after "du".
+_COURT_IN_RE = re.compile(r"^[A-Z][\w’'\-]*\s+in\s+(?:R\.?\s|Re\b|[A-Z])")
+_CONNECTOR_BEFORE_RE = re.compile(
+    r"[A-ZÉÈÀ][\w’'\-.]*\s+(?:du|de|des|de\s+la|de\s+l[’']|d[’']|of|for|the|and|et|&|au|aux)\s+$"
+)
+
+
+def _name_cut_by_connector(text: str, start: int, words: str) -> bool:
+    if not NAME_MARKER_RE.search(" " + words[:90] + " "):
+        return False
+    return bool(_COURT_IN_RE.match(words) or _CONNECTOR_BEFORE_RE.search(text[max(0, start - 50) : start]))
+
+
 def _name_after_and(text: str, start: int, words: str) -> bool:
     if not words[:1].isupper() and not words[:1] == "(":
         return False
@@ -215,7 +228,14 @@ def _name_after_and(text: str, start: int, words: str) -> bool:
 
 # "IRPA Regulations" stored as the Act; one span naming two instruments ("Competition Act and Trademarks Act") stored as one.
 _REGS_AFTER_NAME_RE = re.compile(r"\b(?:IRPA|Act|Code)\s+(?:Regulations|Rules)\b")
-_TWO_INSTRUMENTS_RE = re.compile(r"\b(?:Act|Code|IRPA|IRPR|CHRA)\b[^;:]{0,60}?\b(?:and|et|or)\b\s+(?:the\s+|la\s+|le\s+)?[A-Z][^;:]{0,60}?\b(?:Act|Code|Regulations?|Rules|Loi)\b")
+_TWO_INSTRUMENTS_RE = re.compile(r"\b(?:Act|Code|IRPA|IRPR|CHRA|Charter)\b[^;:]{0,60}?\b(?:and|et|or)\b\s+(?:the\s+|la\s+|le\s+)?[A-Z][^;:]{0,60}?\b(?:Act|Code|Regulations?|Rules|Loi)\b")
+
+
+_PROVINCIAL_CHARTER_RE = re.compile(
+    r"Charter of Human Rights and Freedoms|Charte des droits et libertés de la personne|R\.S\.Q\.,?\s*c\.\s*C-?12|Quebec Charter|Charte québécoise|"
+    r"Human Rights Code|Alberta Bill of Rights|Saskatchewan Human Rights Code",
+    re.IGNORECASE,
+)
 
 
 def _instrument_flags(words: str, normalized: str) -> list[str]:
@@ -329,6 +349,8 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None) -> Citati
             flags.append("name_starts_mid_name")  # capitalised words and a comma sit right before the stored name
         if kind in ("case", "neutral") and (_name_after_and(text, r.offset_start, r.citation_text or "") or _PAREN_NAME_RE.match(r.citation_text or "")):
             flags.append("name_starts_mid_name")  # stored from after an "and"/"&" in the party name, or from a "(Court)" bracket
+        if kind in ("case", "neutral") and _name_cut_by_connector(text, r.offset_start, r.citation_text or ""):
+            flags.append("name_starts_mid_name")  # "Canada in R v Mohan", or a name cut after "du", "of the", "&"
         if titles and kind == "case" and getattr(r, "case_name", None):
             from backend.ingest_v2.title_check import check_row
 
@@ -375,6 +397,10 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None) -> Citati
         if _title_has_extra_leading_word(r.citation_text or "", r.normalized_citation or ""):
             flags.append("instrument_title_differs")  # a word of the Act's title sits outside the stored title
         flags.extend(_instrument_flags(r.citation_text or "", r.normalized_citation or ""))
+        if (r.normalized_citation or "").startswith("Canadian Charter") and "canadian" not in (r.citation_text or "").lower():
+            m_sec = re.match(r"\s*(?:ss?\.?|sections?|subsections?|paragraphs?)?\s*(\d+)", getattr(r, "provision", None) or "")
+            if _PROVINCIAL_CHARTER_RE.search(text) or (m_sec and int(m_sec.group(1)) > 34 and int(m_sec.group(1)) != 52):
+                flags.append("instrument_may_be_provincial")  # "ss. 1, 4 and 49 of the Charter" in a decision about the Quebec Charter
         if not _instrument_named(r.citation_text or "", r.normalized_citation or ""):
             flags.append("instrument_not_named")  # 0.7.0: sure only when the row's own words name the instrument
         if not INSTRUMENT_WORD_RE.search(r.citation_text or ""):
@@ -455,6 +481,9 @@ def _blocking(flags: list[str]) -> bool:
 _ALIAS_CUT = re.compile(r"[,\s]*(?:\(|at\s|supra|above|ci-dessus|précité).*$", re.IGNORECASE | re.DOTALL)
 
 
+_NAME_FLAGS = {"name_starts_mid_name", "name_differs_from_library_title", "name_not_checked"}
+
+
 def _short_form_checks(rows: list[CitationRow]) -> None:
     """A short form is "sure" only when it carries a pinpoint (or supra/above) AND its short name points at one
     case only in this decision. A bare party name ("Apotex") is a mention, not a reference: flagged."""
@@ -473,6 +502,10 @@ def _short_form_checks(rows: list[CitationRow]) -> None:
             r.flags.append("bare_name_mention")
         if len(targets.get(alias, ())) > 1:
             r.flags.append("ambiguous_short_name")
+        if r.identifiers and any(
+            set(x.identifiers) & set(r.identifiers) and set(x.flags) & _NAME_FLAGS for x in rows if x.kind in ("case", "neutral")
+        ):
+            r.flags.append("target_name_held")  # the full citation this short form points at has a name that is held
         first_full = min(
             (x.start for x in rows if x.kind in ("case", "neutral") and set(x.identifiers) & set(r.identifiers)),
             default=None,

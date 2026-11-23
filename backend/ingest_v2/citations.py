@@ -162,6 +162,27 @@ def read_citations(
     return CitationResult(CITATIONS_VERSION, rows, gaps, decision_flags)
 
 
+_VERSION_WORD_RE = re.compile(r"\b(?:pre-?\d{4}|former|old|previous|repealed|prior|historic\w*)\s+(?:the\s+)?$", re.IGNORECASE)
+_EXPLICIT_CITE_RE = r",?\s*\(?((?:R\.?\s?S\.?\s?C\.?|S\.?\s?C\.?|SOR/|C\.?\s?R\.?\s?C\.?)[^;)\]\n]{0,25})"
+
+
+def _alnum(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def _citation_conflict(text: str, normalized: str) -> bool:
+    """The decision cites this Act with a statute citation that differs from the one stored (SOR/96-423 vs SOR/2019-251)."""
+    title = (normalized or "").split(",")[0].strip()
+    if len(title) < 6 or "," not in (normalized or ""):
+        return False
+    stored = _alnum(normalized.split(",", 1)[1])
+    for m in re.finditer(re.escape(title) + _EXPLICIT_CITE_RE, text):
+        explicit = _alnum(re.split(r"\bs\.?\s*\d|\bss\.", m.group(1))[0])
+        if len(explicit) >= 6 and explicit[:8] not in stored and stored[:8] not in explicit:
+            return True
+    return False
+
+
 _TITLE_BEFORE_RE = re.compile(r"([A-Z][\w ,’'.-]{4,70}?(?:Act|Code|Regulations?))\b[^\]\[]{0,80}$")
 
 
@@ -243,6 +264,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("provision_not_read")  # "paragraph 18.1(4)(a), (b) or (e)": only the first letter was read
         if any(a in (r.citation_text or "").lower() for a in _renamed_acts(text)):
             flags.append("instrument_defined_term")  # the decision gives this name to a differently named Act: "[the Immigration Act]"
+        if _VERSION_WORD_RE.search(text[max(0, r.offset_start - 16) : r.offset_start]) or _citation_conflict(text, r.normalized_citation or ""):
+            flags.append("instrument_version_conflict")  # "Pre-1985 Indian Act", or the decision cites another statute citation for this Act
         if not INSTRUMENT_WORD_RE.search(r.citation_text or ""):
             flags.append("instrument_inferred")  # the words name no instrument: it was guessed from nearby text
         if OLD_YEAR_AFTER_RE.match(after) and "Act" in (r.citation_text or ""):

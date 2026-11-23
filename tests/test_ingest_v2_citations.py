@@ -144,3 +144,10 @@ def test_defined_short_name_for_an_act_is_flagged():
          "[2] Exclusion under section 98 of the Immigration Act applies.\n")
     rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute" and "Immigration Act" in r.text and "Protection" not in r.text]
     assert rows and all(r.status == "flagged" and "instrument_defined_term" in r.flags for r in rows)
+
+
+def test_version_word_and_citation_conflict_are_flagged():
+    t = ("[1] The Indian Act, SC 1951, c 29 [Pre-1985 Indian Act] applied. [2] Under the Pre-1985 Indian Act the status was lost.\n"
+         "[3] The Patent Rules, SOR/96-423 apply, contrary to s 84 of the Patent Rules.\n")
+    rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert rows and all(r.status == "flagged" for r in rows if "Indian" in r.text or "Patent Rules" in r.text)

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.3.0"
+CITATIONS_VERSION = "0.4.0"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -168,6 +168,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
                 flags.append("implausible_neutral_citation")
             if decision_year and year > decision_year:
                 flags.append("cites_later_year")
+        if kind in ("case", "neutral") and _starts_mid_name(r.citation_text):
+            flags.append("name_starts_mid_name")  # "Company v Integrity ..." for "3M Company v Integrity ..."
         if kind == "case" and _name_differs(r.citation_text, r.normalized_citation or ""):
             flags.append("name_differs_from_text")
         pin = getattr(r, "pinpoints", ())
@@ -221,6 +223,23 @@ def _name_differs(words: str, normalized: str) -> bool:
     """The normalized form must keep every word of the name as printed (a dropped "St. Mary's" is a wrong name)."""
     a, b = _name_tokens(words), _name_tokens(normalized)
     return bool(a) and a != b
+
+
+_SUFFIX_FIRST = {
+    "inc", "ltd", "limited", "company", "co", "corp", "corporation", "llc", "llp", "sa", "s.a", "ag", "gmbh",
+    "cie", "ulc", "lp", "plc", "bv", "nv", "pty", "incorporated", "ltée", "ltee", "inc.", "ltd.",
+}
+
+
+_JUNK_START = re.compile(r"^(?:\(QL\)|\)|[a-z]|and\b|or\b|see\b)")
+
+
+def _starts_mid_name(words: str) -> bool:
+    """A case row whose words begin with a company suffix ("Inc v Mattel"), a closing bracket, "(QL) and ..." or a
+    lowercase word has lost the start of the name or picked up words that are not part of it."""
+    w = words.strip()
+    first = re.split(r"[\s,]+", w, maxsplit=1)[0].strip(".,;").lower()
+    return first in _SUFFIX_FIRST or bool(_JUNK_START.match(w))
 
 
 # "instrument_unresolved" and "instrument-only" flags are informational for statutes: they do not make a row unsure.

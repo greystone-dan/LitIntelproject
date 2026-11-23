@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.18.0"
+METADATA_VERSION = "1.19.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -2318,6 +2318,12 @@ class _Reader:
             for f in self.facts:
                 if f.name in {"author", "panel_judge"} and f.attrs.get("key") == sig.attrs.get("key") and len(sig.value) > len(f.value):
                     f.attrs["full_name"] = sig.value
+        # FC: one judge sat and one author is stored with no kind read ("HENEGHAN, J." under a note in brackets):
+        # these are that judge's reasons
+        if self.court == "FC":
+            lone = self.all_facts("author")
+            if len(lone) == 1 and lone[0].attrs.get("type") == "other" and len({q.attrs.get("key") for q in self.all_facts("panel_judge")} - {lone[0].attrs.get("key")}) == 0:
+                lone[0].attrs["type"] = "majority"
         # one judge printed in capitals in one place ("LEBLANC J." gives "Leblanc") and in mixed case in another
         # ("Mr. Justice LeBlanc"): the mixed-case print is the name
         if self.court in ("FC", "FCA"):
@@ -2600,6 +2606,29 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
             flags.append("panel:chief-justice-not-named")  # "Present: The Chief Justice and Taschereau, ... JJ."
     if any(re.search(r"(?i)\bappearing\b|\bacting\b|\bagent\b|\bon behalf\b|\bau nom d", f.value) for f in result.all("counsel")):
         flags.append("counsel:name-holds-a-stray-word")  # "Mr. Kirk Charette APPEARING", "Micheal Crane, acting as an agent"
+    for field, prefix in (("author", "author"), ("panel_judge", "panel")):
+        if any(re.search(r"[a-zà-ÿ]j$", f.value) for f in result.all(field)):
+            flags.append(f"{prefix}:title-letter-in-name")  # "DAWSONJ." read as the name "Dawsonj"
+    counsel = result.all("counsel")
+    for i, f in enumerate(counsel[:-1]):
+        if f.attrs.get("kind") == "person" and re.search(r"(?i)\bdeputy attorney general\b|\bsous-procureure? g[ée]n[ée]rale?\b", counsel[i + 1].value):
+            # "Myles J. Kirvan / Deputy Attorney General of Canada" under APPEARANCES: the office holder, not counsel who appeared
+            flags.append("counsel:office-holder-named")
+            break
+    own_names = [" ".join(re.sub(r"[^\w]+", " ", p.value).lower().split()) for p in result.all("party") if not p.attrs.get("government")]
+    for f in counsel:
+        if f.attrs.get("kind") == "person" and not f.attrs.get("self_represented"):
+            name = " " + " ".join(re.sub(r"[^\w]+", " ", f.value).lower().split()) + " "
+            if any(len(own.split()) >= 2 and f" {own} " in name and own != name.strip() for own in own_names):
+                flags.append("counsel:name-holds-a-party-name")  # "Jing You Lihui Ma": the applicant's own name joined to another
+                break
+    if result.court in ("FC", "FCA") and result.first("party"):
+        if re.search(r"(?im)^\s*(?:plaintiffs?|defendants?|demande(?:ur|resse)s?|d[ée]fende(?:ur|resse)s?) (?:by counterclaim|reconventionnel(?:le)?s?)\s*$", text[:8000]) and re.search(r"(?im)^\s*(?:AND BETWEEN|ET ENTRE)\b", text[:8000]) and not any(
+            re.search(r"(?i)counterclaim|reconventionnel", p.attrs.get("role_as_printed") or "") for p in result.all("party")
+        ):
+            flags.append("party:counterclaim-block-not-stored")  # "AND BETWEEN: ... Plaintiff by Counterclaim": a second set of parties
+    if result.court == "FC" and result.first("author") and not any(f.attrs.get("type") == "majority" for f in result.all("author")):
+        flags.append("author:no-author-of-the-reasons")  # authors stored, none as the judge who gave the reasons
     by_judge: dict[str, set[str]] = {}
     for f in result.all("author"):
         by_judge.setdefault(f.attrs.get("key") or f.value, set()).add(f.attrs.get("type") or "")

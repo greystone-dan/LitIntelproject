@@ -40,7 +40,7 @@ _NOT_IN_INDEX = {
     "winding up act": "repealed Winding-up Act",
 }
 # Constitutional texts are not in the DOJ consolidation XML. Only the range of section numbers is checked,
-# from a short fixed list written by hand (not from DOJ data): the Charter is ss. 1-34 of the Constitution Act, 1982,
+# from a short fixed list written by hand (not from DOJ data): the Charter is ss. 1-34 of the Constitution Act, 1982 (s. 52 is also allowed because it is often cited as the Charter),
 # that Act runs to s. 61, and the Constitution Act, 1867 to s. 147. Subsections are not checked.
 _FIXED_RANGES = {
     "canadian charter of rights and freedoms": ("Canadian Charter of Rights and Freedoms", 34),
@@ -167,7 +167,8 @@ def check_provision(
             if name in _FIXED_RANGES:
                 title, top = _FIXED_RANGES[name]
                 pm = _PROVISION.search(provision_text or "")
-                ok = None if not pm else 1 <= int(pm.group(1).split(".")[0]) <= top
+                n = None if not pm else int(pm.group(1).split(".")[0])
+                ok = None if n is None else (1 <= n <= top or (top == 34 and n == 52))
                 if ok is False:
                     flags.append("section_not_in_fixed_list")
                 return StatuteCheck("flagged" if flags else "checkable_ok", instrument_file="fixed:" + name.replace(" ", "_"),

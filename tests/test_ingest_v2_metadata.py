@@ -968,3 +968,34 @@ def test_fault_found_in_the_fourteenth_round():
             f.value = "de Montigny Between"
     flags = check_metadata(FC_EN, r)[1]
     assert {"author", "panel_judge"} <= doubtful_fields(flags)
+
+
+def test_faults_found_in_the_fifteenth_round():
+    # 2010 FC 982: a solicitors block printed under APPEARANCES names the Deputy Attorney General
+    text = FC_EN.split("APPEARANCES:")[0] + "APPEARANCES:\nJane Counsel\nToronto, Ontario\nFOR THE APPLICANT\nMyles J. Kirvan\nDeputy Attorney General of Canada\nToronto, Ontario\nFOR THE RESPONDENT\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r)[1]
+    assert "Myles J. Kirvan" not in r.values("counsel") or "counsel" in doubtful_fields(flags)
+    # 2023 FC 1433: the applicant's own name joined to another on the counsel line
+    text = FC_EN.replace("Jane Counsel\nFor The Applicant", "John Smith Lihui Ma\nFor The Applicant", 1)
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r)[1]
+    assert "counsel" in doubtful_fields(flags)
+    # 2020 FC 1049: a second set of parties under "AND BETWEEN", by counterclaim
+    text = FC_EN.replace("Respondent\nJUDGMENT AND REASONS", "Respondent\nAND BETWEEN:\nACME INC.\nPlaintiff by Counterclaim\nand\nJOHN SMITH AND PAUL JONES\nDefendants by Counterclaim\nJUDGMENT AND REASONS", 1)
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r)[1]
+    stored = " ".join(r.values("party"))
+    assert "PAUL JONES" in stored or "party" in doubtful_fields(flags)
+    # 2005 FC 233: one judge, one author: the author is the judge who gave the reasons
+    r = read_metadata(FC_EN, "FC")
+    for f in r.all("author"):
+        f.attrs["type"] = "other"
+    flags = check_metadata(FC_EN, r)[1]
+    assert "author:no-author-of-the-reasons" in flags and "author" in doubtful_fields(flags)
+    # "DAWSONJ." printed with no space reads as the name "Dawsonj": held
+    r = read_metadata(FC_EN, "FC")
+    for f in r.facts:
+        if f.name in {"author", "panel_judge"}:
+            f.value = "Dawsonj"
+    assert {"author", "panel_judge"} <= doubtful_fields(check_metadata(FC_EN, r)[1])

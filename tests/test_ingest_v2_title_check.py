@@ -128,3 +128,12 @@ def test_a_parallel_citation_that_names_another_decision_gives_no_link():
     links = {"2019 FC 100": ["7"], "[1978] 1 SCR 369": ["9"]}
     row = [r for r in read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020, titles=titles, links=links).rows if r.kind == "case"][0]
     assert row.link_status == "none" and "citation_keys_disagree" in row.flags and row.citation_status == "flagged"
+
+
+def test_short_words_must_match_exactly_and_crown_side_words_do_not_excuse_a_slip():
+    from backend.ingest_v2.title_check import near_name
+
+    for a, b in (("Li v. Canada", "Lu v. Canada"), ("Wang v. Canada", "Yang v. Canada"), ("Kaur v. Canada", "Kaul v. Canada"), ("Singh v. Canada", "Sing v. Canada")):
+        assert not near_name(a, b), (a, b)
+    assert not near_name("Ruman v. Canada", "Smith v. Canada (Minister of Human Resources Development)")
+    assert near_name("Adbelrazik v. Canada", "Abdelrazik v. Canada")

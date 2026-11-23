@@ -126,18 +126,34 @@ def _damerau(a: str, b: str) -> int:
 
 
 def _near_word(w: str, words: set[str]) -> bool:
+    """A word matches exactly, or, when both it and the title word have 5 letters or more, within one letter (two when it has 9 or more); a plural "s" is allowed. Short words must match
+    exactly: "Li"~"Lu", "Wang"~"Yang", "Kaur"~"Kaul" are different people."""
+    if w in words:
+        return True
+    if len(w) < 5:
+        return False
     limit = 1 if len(w) <= 8 else 2
-    return any(w == u or _damerau(w, u) <= limit for u in words)
+    return any(w == u + "s" or u == w + "s" or (len(u) >= 5 and _damerau(w, u) <= limit) for u in words)  # both words 5 letters or more: "Singh"~"Sing" is not a slip
+
+
+def _party_words(title: str) -> set[str]:
+    """Distinctive words of the title outside brackets: the Crown side ("(Minister of Human Resources Development)") is not used to excuse a slip."""
+    return _tokens(re.sub(r"\([^)]*\)", " ", title))
 
 
 def near_name(extracted: str, title: str) -> bool:
-    """True when the name is the title's name with spelling slips: every distinctive word of the name is a word of the title or within one
-    letter of one (two for words of nine letters or more), and a name of two or more words has at least one word spelled exactly."""
+    """True when the name is the title's name with spelling slips: every distinctive word of the name is a word of the title, or, for words of
+    5 letters or more, within one letter of a word of the title outside brackets (two letters for words of 9 or more), and a name of two or
+    more words has at least one word spelled exactly. Words of 4 letters or fewer must match exactly."""
     e, t = _tokens(extracted), _tokens(title)
     if not e or not t:
         return False
-    if not all(_near_word(w, t) for w in e):
-        return False
+    parties = _party_words(title)
+    for w in e:
+        if w in t:
+            continue
+        if not _near_word(w, parties):
+            return False
     return len(e) == 1 or bool(e & t)
 
 

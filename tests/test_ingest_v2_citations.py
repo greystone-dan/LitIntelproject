@@ -40,3 +40,10 @@ def test_later_year_flagged():
 def test_uncovered_neutral_reported_as_gap_not_header():
     res = read_citations("Citation: 2020 FC 1\n\n[1] Hello.\n", "FC", own_citation="2020 FC 1", decision_year=2020)
     assert res.gaps == []
+
+
+def test_statute_words_inside_case_name_flagged():
+    t = "[1] In re Citizenship Act and in re Papadogiorgakis, [1978] 2 F.C. 208, applies.\n"
+    res = read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020)
+    st = [r for r in res.rows if r.kind == "statute"]
+    assert all(r.status == "flagged" for r in st), [(r.text, r.flags) for r in st]

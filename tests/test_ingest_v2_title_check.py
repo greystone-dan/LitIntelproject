@@ -94,3 +94,10 @@ def test_link_needs_a_distinctive_word_in_common_with_the_library_title():
     text2 = "[1] See Djosta v. Canada (Citizenship and Immigration), 2005 FC 1475 at para 50.\n"
     r2 = next(x for x in read_citations(text2, "FC", own_citation="2020 FC 1", decision_year=2020, titles=titles, links=links).rows if x.kind == "case")
     assert (r2.link_id, r2.link_status) == ("30913", "linked")
+
+
+def test_a_bare_citation_has_no_name_as_written_and_no_link():
+    text = "[1] See 2019 SCC 65 at para 85.\n"
+    for x in _rows(text):
+        if x.kind in ("case", "neutral"):
+            assert x.name_as_written is None and "name_as_written" not in x.flags and x.link_status == "none"

@@ -384,7 +384,7 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None, links=Non
         if kind in ("case", "neutral") and _name_cut_by_connector(text, r.offset_start, r.citation_text or ""):
             flags.append("name_starts_mid_name")  # "Canada in R v Mohan", or a name cut after "du", "of the", "&"
         name_for_title = getattr(r, "case_name", None) or re.split(r",\s*(?:\[|\(?\d{4}\b)", r.normalized_citation or "")[0]
-        if name_for_title and kind in ("case", "neutral"):
+        if _is_a_name(name_for_title) and kind in ("case", "neutral"):
             flags.append("name_as_written")  # 0.9.0: the name is a candidate, never a sure value
         if titles and kind == "case" and name_for_title:
             from backend.ingest_v2.title_check import check_row
@@ -486,10 +486,16 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None, links=Non
     return row
 
 
+def _is_a_name(value) -> bool:
+    """A written case name has a party marker and does not start like a citation: a bare "2020 FC 701" or "[1978] 1 S.C.R. 369" has no name."""
+    v = (value or "").strip()
+    return bool(v and not re.match(r"^[\[\d]", v) and NAME_MARKER_RE.search(" " + v + " "))
+
+
 def _resolve_link(r, kind, family, flags, verdict, links, name_for_title, titles):
     """Link a full case row to the library decision its citation names. The written name gates the link: it must match the library
     title or be a shorter or cut form of it. "differs" holds the link; no name, no title or no single decision leaves it empty."""
-    if family != "case" or kind not in ("case", "neutral") or not links or not name_for_title:
+    if family != "case" or kind not in ("case", "neutral") or not links or not _is_a_name(name_for_title):
         return None, "none"
     if "number_cut" in flags or "implausible_neutral_citation" in flags or "name_only_no_identifier" in flags:
         return None, "none"

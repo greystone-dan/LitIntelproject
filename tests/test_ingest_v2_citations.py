@@ -180,3 +180,15 @@ def test_version_after_decision_and_title_difference_are_held():
     t = "[1] Under the International Transfer of Offenders Act, SC 2004, c 21 the transfer is made.\n"
     rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
     assert rows and all(r.status == "flagged" for r in rows)
+
+
+def test_old_decision_number_cut_and_amending_act_are_held():
+    t = "[1] Section 15 of the Criminal Code applies.\n"
+    rows = [r for r in read_citations(t, "SCC", own_citation="[1980] 1 SCR 1", decision_year=1980).rows if r.kind == "statute"]
+    assert rows and all(r.status == "flagged" for r in rows)
+    t2 = "[1] See section 3501 of the Income Tax Regulations.\n"
+    rows2 = [r for r in read_citations(t2, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert rows2 and not any(r.status == "sure" and "350" in r.text and "3501" not in r.text for r in rows2)
+    t3 = "[1] As amended by S.C. 2001, c. 41, s. 48 of the Proceeds of Crime (Money Laundering) and Terrorist Financing Act.\n"
+    rows3 = [r for r in read_citations(t3, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert rows3 and all(r.status == "flagged" for r in rows3)

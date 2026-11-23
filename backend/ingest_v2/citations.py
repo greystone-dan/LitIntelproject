@@ -221,6 +221,7 @@ def _title_has_extra_leading_word(words: str, normalized: str) -> bool:
     return bool(m and m.group(1) not in ("The", "An", "Rule", "Section", "Article", "Rules", "Subsection", "Paragraph", "Part"))
 
 
+_AMENDING_CITE_BEFORE_RE = re.compile(r"(?:S\.?\s?C\.?|R\.?\s?S\.?\s?C\.?)\s*(?:18|19|20)\d{2},?\s*c\.?\s*[\w-]+,?\s*$", re.IGNORECASE)
 _VERSION_WORD_RE = re.compile(r"\b(?:pre-?\d{4}|former|old|previous|repealed|prior|historic\w*)\s+(?:the\s+)?$", re.IGNORECASE)
 _EXPLICIT_CITE_RE = r",?\s*\(?((?:R\.?\s?S\.?\s?C\.?|S\.?\s?C\.?|SOR/|C\.?\s?R\.?\s?C\.?)[^;)\]\n]{0,25})"
 
@@ -330,6 +331,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
         if _VERSION_WORD_RE.search(text[max(0, r.offset_start - 16) : r.offset_start]) or _citation_conflict(text, r.normalized_citation or ""):
             flags.append("instrument_version_conflict")  # "Pre-1985 Indian Act", or the decision cites another statute citation for this Act
         sy = _stored_year(r.normalized_citation or "")
+        if decision_year and decision_year < 1986:
+            flags.append("decision_before_revision")  # today's Acts do not match the law in force before the 1985 revision
         if decision_year and sy and (sy > decision_year or (sy == 1985 and decision_year < 1986)):
             flags.append("instrument_version_after_decision")  # the stored Act or consolidation did not exist when the decision was written
         if _title_has_extra_leading_word(r.citation_text or "", r.normalized_citation or ""):
@@ -344,6 +347,10 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("instrument_in_title")  # "Canadian Patent Act Annotated": a book title, not the Act
         if not getattr(r, "instrument_key", None):
             flags.append("instrument_unresolved")  # left to the DOJ legislation step
+    if (r.citation_text or "")[-1:].isdigit() and text[r.offset_end : r.offset_end + 1].isdigit():
+        flags.append("number_cut")  # "section 3501" read as "section 350": the span stops inside a number
+    if family != "case" and _AMENDING_CITE_BEFORE_RE.search(text[max(0, r.offset_start - 40) : r.offset_start]):
+        flags.append("provision_of_other_act")  # "S.C. 2001, c. 41, s. 48": a section of the amending Act
     flags = list(dict.fromkeys(flags))
     return CitationRow(
         kind=kind if family == "case" else "statute",

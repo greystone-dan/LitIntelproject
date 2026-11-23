@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.6.0"
+CITATIONS_VERSION = "0.7.0"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -162,6 +162,28 @@ def read_citations(
     return CitationResult(CITATIONS_VERSION, rows, gaps, decision_flags)
 
 
+# Positive checks (0.7.0): a row is "sure" only when it passes them; anything else is held.
+ACRONYM_OK = ("irpa", "irpr", "charter", "ccra", "cca")
+NAME_MARKER_RE = re.compile(r"\s(?:v\.?|c\.|vs\.?|\(Re\)|Re:?|Reference re|Renvoi)\s|\b(?:In re|Re|R\.|Reference re)\b", re.IGNORECASE)
+NAME_START_RE = re.compile(r"^[A-Z0-9À-ÝÉ«“\"\[(]")
+
+
+def _instrument_named(words: str, normalized: str) -> bool:
+    title = (normalized or "").split(",")[0].strip().lower()
+    w = (words or "").lower()
+    if title and title in w:
+        return True
+    return any(re.search(r"\b" + a + r"\b", w) for a in ACRONYM_OK)
+
+
+def _name_passes(words: str, normalized: str) -> bool:
+    """A case row with a printed name is sure only if the name starts like a name and carries a party marker."""
+    head = re.split(r"\s*(?:\[\d{4}\]|\(\d{4}\)|\d{4}\s+[A-Z]{2,5}\s+\d+|,\s*\d)", words, maxsplit=1)[0]
+    if not head.strip():
+        return True  # name-less citation (year or reporter first)
+    return bool(NAME_START_RE.match(head.strip()) and NAME_MARKER_RE.search(" " + head.strip() + " "))
+
+
 _VERSION_WORD_RE = re.compile(r"\b(?:pre-?\d{4}|former|old|previous|repealed|prior|historic\w*)\s+(?:the\s+)?$", re.IGNORECASE)
 _EXPLICIT_CITE_RE = r",?\s*\(?((?:R\.?\s?S\.?\s?C\.?|S\.?\s?C\.?|SOR/|C\.?\s?R\.?\s?C\.?)[^;)\]\n]{0,25})"
 
@@ -238,6 +260,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("pinpoint_truncated")  # the start of the next case name is stuck on the pinpoint
         if kind in ("case", "case_short") and not getattr(r, "pinpoints", ()) and PINPOINT_AFTER_RE.match(text[r.offset_end : r.offset_end + 30]):
             flags.append("pinpoint_not_read")  # "RJR-Macdonald, supra at page 337"
+        if kind == "case" and not _name_passes(r.citation_text or "", r.normalized_citation or ""):
+            flags.append("name_not_checked")  # the printed name does not start like a name or has no party marker
         if kind == "case" and _name_differs(r.citation_text, r.normalized_citation or ""):
             flags.append("name_differs_from_text")
         pin = getattr(r, "pinpoints", ())
@@ -266,6 +290,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("instrument_defined_term")  # the decision gives this name to a differently named Act: "[the Immigration Act]"
         if _VERSION_WORD_RE.search(text[max(0, r.offset_start - 16) : r.offset_start]) or _citation_conflict(text, r.normalized_citation or ""):
             flags.append("instrument_version_conflict")  # "Pre-1985 Indian Act", or the decision cites another statute citation for this Act
+        if not _instrument_named(r.citation_text or "", r.normalized_citation or ""):
+            flags.append("instrument_not_named")  # 0.7.0: sure only when the row's own words name the instrument
         if not INSTRUMENT_WORD_RE.search(r.citation_text or ""):
             flags.append("instrument_inferred")  # the words name no instrument: it was guessed from nearby text
         if OLD_YEAR_AFTER_RE.match(after) and "Act" in (r.citation_text or ""):

@@ -151,3 +151,14 @@ def test_version_word_and_citation_conflict_are_flagged():
          "[3] The Patent Rules, SOR/96-423 apply, contrary to s 84 of the Patent Rules.\n")
     rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
     assert rows and all(r.status == "flagged" for r in rows if "Indian" in r.text or "Patent Rules" in r.text)
+
+
+def test_positive_checks_hold_unnamed_instrument_and_bad_names():
+    from backend.ingest_v2.citations import _instrument_named, _name_passes
+
+    assert _instrument_named("section 96 of the IRPA", "Immigration and Refugee Protection Act, S.C. 2001, c. 27 s. 96")
+    assert _instrument_named("section 348 of the Criminal Code of Canada", "Criminal Code, R.S.C. 1985, c. C-46 s. 348")
+    assert not _instrument_named("section 7 of this section", "Federal Courts Act, R.S.C. 1985, c. F-7 s. 7")
+    assert _name_passes("Vavilov v. Canada, 2019 SCC 65", "")
+    assert _name_passes("(1999), 166 F.T.R. 245", "")
+    assert not _name_passes("and the Minister, 2019 SCC 65", "")

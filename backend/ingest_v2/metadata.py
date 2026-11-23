@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.21.0"
+METADATA_VERSION = "1.22.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -1303,6 +1303,12 @@ class _Reader:
             if tail and re.search(r"(?i)\b(?:the|to|of|said|and|les|des|aux)$", line.text[: tail.start()].rstrip()):
                 tail = None  # "... entities unknown to the Plaintiffs": the word is part of the name
             if tail and len(line.text) < 160:
+                head = line.text[: tail.start()]
+                cut = _ORDINAL_TAIL.search(head)  # "PORT AUTHORITY INC. Third Respondent": the ordinal is role, not name
+                if cut:
+                    line = _Line(line.start, line.end, head[: cut.start()] + line.text[tail.start() :])
+                    tail = re.search(r"\s(Applicants?|Respondents?|Appellants?|Plaintiffs?|Defendants?|Interveners?)$", line.text)
+            if tail and len(line.text) < 160:
                 if not re.fullmatch(r"(?i)third party (?:plaintiffs?|defendants?)\s*/?", line.text[: tail.start()].strip()):
                     # ("Third Party Plaintiffs / Appellants" is all role: no part of it is a name)
                     names.append(_Line(line.start, line.start + tail.start(), line.text[: tail.start()]))
@@ -1315,6 +1321,8 @@ class _Reader:
                 continue
             if len(line.text) > 8000:
                 break
+            if names and _UNKNOWN_ROLE_LINE.fullmatch(line.text.strip(" .,;:")) and not any(re.search(r"[a-z]", n.text) for n in names) and "party:unknown-role-line" not in self.flags:
+                self.flags.append("party:unknown-role-line")  # "RICHARD WARMAN / Complainant": a role word the reader does not know, read into the name
             names.append(line)
             if len(names) > 60:
                 break
@@ -2408,6 +2416,11 @@ _ROLE_WORD_IN_NAME = re.compile(
 )
 
 
+_ORDINAL_ROLE = re.compile(r"^(?:first|second|third|fourth|fifth|sixth|premier|premiere|deuxieme|troisieme|quatrieme)\s+(?=\S)")
+_ORDINAL_TAIL = re.compile(r"(?i)\s+(?:first|second|third|fourth|fifth|sixth)$")
+_UNKNOWN_ROLE_LINE = re.compile(r"[A-Z][a-z]{3,}(?: [A-Za-z][a-z]+){0,2}")
+
+
 def _role_of_line(folded: str) -> str | None:
     """'respondents', '(defendant)', 'appellant (plaintiff)', 'applicant / respondent on cross-appeal' -> role."""
     bare = re.sub(r"\([^()]*\)", " ", folded).strip(" .;,:")
@@ -2415,6 +2428,9 @@ def _role_of_line(folded: str) -> str | None:
     if not bare:
         inner = re.fullmatch(r"\(([a-z ]+)\)", folded.strip(" .;,:"))
         bare = inner.group(1) if inner else ""
+    if bare in _ROLE_WORDS:
+        return _ROLE_WORDS[bare]
+    bare = _ORDINAL_ROLE.sub("", bare)  # "first respondent", "second respondent": the role, numbered
     if bare in _ROLE_WORDS:
         return _ROLE_WORDS[bare]
     first = re.split(r"\s*/\s*|\s+and\s+|\s+et\s+", bare)[0].strip()
@@ -2651,6 +2667,15 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
                 flags.append("counsel:name-holds-a-party-name")  # "Jing You Lihui Ma": the applicant's own name joined to another
                 break
     if result.court in ("FC", "FCA") and result.first("party"):
+        if any(_ORDINAL_TAIL.search(p.value) for p in result.all("party")):
+            flags.append("party:name-ends-in-an-ordinal")  # "PORT HARMON AUTHORITY LIMITED Second": part of "Second Respondent"
+        cover = [p for p in result.all("party") if (p.rule or "").startswith("cover:between")]
+        if cover:
+            roles = {(p.attrs.get("role") or "") for p in cover}
+            movers = bool(roles & {"applicant", "appellant", "plaintiff"})
+            answers = bool(roles & {"respondent", "defendant"})
+            if movers != answers:
+                flags.append("party:one-side-missing")  # "- and - THE MINISTER ..." with no role printed under it: one side not stored
         if re.search(r"(?im)^\s*(?:plaintiffs?|defendants?|demande(?:ur|resse)s?|d[ée]fende(?:ur|resse)s?) (?:by counterclaim|reconventionnel(?:le)?s?)\s*$", text[:8000]) and re.search(r"(?im)^\s*(?:AND BETWEEN|ET ENTRE)\b", text[:8000]) and not any(
             re.search(r"(?i)counterclaim|reconventionnel", p.attrs.get("role_as_printed") or "") for p in result.all("party")
         ):

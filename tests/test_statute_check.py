@@ -61,9 +61,14 @@ def test_repealed_act_is_flagged_not_resolved(tiny):
     assert r.status == "flagged" and r.instrument_file is None and "old_name_repealed_act" in r.flags
 
 
-def test_charter_is_not_called_repealed(tiny):
-    r = sc.check_provision("Canadian Charter of Rights and Freedoms", "7", decision_year=2021, index=tiny)
-    assert r.status == "flagged" and "old_name_repealed_act" not in r.flags and "not_in_index_current_instrument" in r.flags
+def test_charter_checked_against_fixed_section_range(tiny):
+    ok = sc.check_provision("Canadian Charter of Rights and Freedoms", "7", decision_year=2021, index=tiny)
+    assert ok.status == "checkable_ok" and ok.instrument_file == "fixed:canadian_charter_of_rights_and_freedoms"
+    bad = sc.check_provision("Canadian Charter of Rights and Freedoms, Part I of the Constitution Act, 1982", "s. 52", index=tiny)
+    assert bad.status == "flagged" and "section_not_in_fixed_list" in bad.flags and "old_name_repealed_act" not in bad.flags
+    c = sc.check_provision("Constitution Act, 1867", "s. 91(3)", index=tiny)
+    assert c.status == "checkable_ok"
+    assert sc.check_provision("Constitution Act, 1867", "s. 200", index=tiny).status == "flagged"
 
 
 def test_unknown_or_provincial_act_is_unresolved(tiny):

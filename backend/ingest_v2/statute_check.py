@@ -38,8 +38,15 @@ _NOT_IN_INDEX = {
     "immigration act": "repealed Immigration Act (replaced by IRPA in 2002)",
     "tobacco products control act": "repealed Tobacco Products Control Act",
     "winding up act": "repealed Winding-up Act",
-    "canadian charter of rights and freedoms": "Charter (Constitution Act, 1982, not in the index)",
-    "charter": "Charter (Constitution Act, 1982, not in the index)",
+}
+# Constitutional texts are not in the DOJ consolidation XML. Only the range of section numbers is checked,
+# from a short fixed list written by hand (not from DOJ data): the Charter is ss. 1-34 of the Constitution Act, 1982,
+# that Act runs to s. 61, and the Constitution Act, 1867 to s. 147. Subsections are not checked.
+_FIXED_RANGES = {
+    "canadian charter of rights and freedoms": ("Canadian Charter of Rights and Freedoms", 34),
+    "charter": ("Canadian Charter of Rights and Freedoms", 34),
+    "constitution act 1982": ("Constitution Act, 1982", 61),
+    "constitution act 1867": ("Constitution Act, 1867", 147),
 }
 _AMENDING = re.compile(r"^\s*(an act to amend|act to amend|amend the|to amend the)\b", re.I)
 _PROVISION = re.compile(r"(\d+(?:\.\d+)*)\s*((?:\(\w+\))*)")
@@ -79,7 +86,7 @@ class StatuteIndex:
                 self.by_title[alias] = self.by_title[_norm(full)]
         # titles that are ambiguous between several files are never used
         self.by_title = {k: v for k, v in self.by_title.items() if len(set(v)) == 1}
-        names = sorted([k for k in set(self.by_title) | set(_NOT_IN_INDEX) if len(k) >= 6 or k in ("irpa", "irpr", "ita")], key=len, reverse=True)
+        names = sorted([k for k in set(self.by_title) | set(_NOT_IN_INDEX) | set(_FIXED_RANGES) if len(k) >= 6 or k in ("irpa", "irpr", "ita")], key=len, reverse=True)
         self._pat = re.compile(r"(?<![a-z0-9])(" + "|".join(re.escape(n) for n in names) + r")(?![a-z0-9])")
 
     def find_all(self, text: str) -> list[tuple[int, int, str]]:
@@ -157,6 +164,14 @@ def check_provision(
         hits = ix.find_all(re.sub(r"^the\s+", "", instrument_text, flags=re.I))
         if hits:
             name = hits[0][2]
+            if name in _FIXED_RANGES:
+                title, top = _FIXED_RANGES[name]
+                pm = _PROVISION.search(provision_text or "")
+                ok = None if not pm else 1 <= int(pm.group(1).split(".")[0]) <= top
+                if ok is False:
+                    flags.append("section_not_in_fixed_list")
+                return StatuteCheck("flagged" if flags else "checkable_ok", instrument_file="fixed:" + name.replace(" ", "_"),
+                                    instrument_title=title, section_in_current_text=ok, flags=flags)
             if name in _NOT_IN_INDEX:
                 not_in_index = _NOT_IN_INDEX[name]
             else:

@@ -1,0 +1,129 @@
+"""Tests for the offline statute checker (backend/ingest_v2/statute_check.py). No database, no network."""
+
+import gzip
+import json
+
+import pytest
+
+from backend.ingest_v2 import statute_check as sc
+
+PINNED_COMMIT = "855cdfc65207a6906c414e09a77d7f93267c5356"
+
+
+def _law(title, sections, year="2000", kind="act"):
+    return {"t": title, "k": kind, "y": year, "s": sections}
+
+
+@pytest.fixture()
+def tiny():
+    laws = {
+        "acts/I-2.5": _law("Immigration and Refugee Protection Act", {"34": ["(1)", "(2)"], "96": [], "97": []}, "2018"),
+        "regulations/SOR-2002-227": _law("Immigration and Refugee Protection Regulations", {"10": [], "176": []}, "2020", "reg"),
+        "acts/I-5": _law("Indian Act", {"28": ["(1)", "(2)"], "37": []}, "2019"),
+        "acts/C-46": _law("Criminal Code", {"679": ["(1)", "(3)"], "686": []}, "2023"),
+        "regulations/SOR-2019-251": _law("Patent Rules", {"84": []}, "2019", "reg"),
+    }
+    numbers = {"I-2.5": "acts/I-2.5", "SOR/2002-227": "regulations/SOR-2002-227", "I-5": "acts/I-5", "SOR/2019-251": "regulations/SOR-2019-251"}
+    return sc.StatuteIndex({"laws": laws, "numbers": numbers, "meta": {}})
+
+
+def test_named_act_and_section_present_is_checkable_ok(tiny):
+    r = sc.check_provision("Immigration and Refugee Protection Act", "s. 34(1)", decision_year=2022, index=tiny)
+    assert r.status == "checkable_ok" and r.instrument_file == "acts/I-2.5" and r.section_in_current_text is True
+
+
+def test_acronym_resolves(tiny):
+    assert sc.check_provision("IRPA", "96", decision_year=2022, index=tiny).instrument_file == "acts/I-2.5"
+
+
+def test_missing_section_is_flagged_not_ok(tiny):
+    r = sc.check_provision("Indian Act", "s. 999", decision_year=2022, index=tiny)
+    assert r.status == "flagged" and "section_not_in_current_text" in r.flags
+
+
+def test_missing_subsection_is_flagged(tiny):
+    r = sc.check_provision("Indian Act", "28(7)", decision_year=2022, index=tiny)
+    assert r.section_in_current_text is False
+
+
+def test_old_decision_is_flagged_never_ok(tiny):
+    r = sc.check_provision("Criminal Code", "679(3)", decision_year=1948, index=tiny)
+    assert r.status == "flagged" and "pre_1985_decision" in r.flags
+
+
+def test_current_text_newer_than_decision_is_flagged(tiny):
+    r = sc.check_provision("Indian Act", "37", decision_year=2010, index=tiny)
+    assert r.status == "flagged" and "current_text_newer_than_decision" in r.flags
+
+
+def test_repealed_act_is_flagged_not_resolved(tiny):
+    r = sc.check_provision("Immigration Act", "82.1(10)", decision_year=2001, index=tiny)
+    assert r.status == "flagged" and r.instrument_file is None and "old_name_repealed_act" in r.flags
+
+
+def test_charter_is_not_called_repealed(tiny):
+    r = sc.check_provision("Canadian Charter of Rights and Freedoms", "7", decision_year=2021, index=tiny)
+    assert r.status == "flagged" and "old_name_repealed_act" not in r.flags and "not_in_index_current_instrument" in r.flags
+
+
+def test_unknown_or_provincial_act_is_unresolved(tiny):
+    r = sc.check_provision("Police Act", "74(1)", decision_year=1990, index=tiny)
+    assert r.status == "unresolved" and r.instrument_file is None and "not_in_federal_list" in r.flags
+
+
+def test_amending_act_title_is_flagged(tiny):
+    r = sc.check_provision("Act to amend the Indian Act", "1", decision_year=1920, index=tiny)
+    assert "title_of_amending_act" in r.flags and r.status != "checkable_ok"
+
+
+def test_sor_number_wins_and_four_digit_year_is_read(tiny):
+    r = sc.check_provision("Patent Rules, SOR/2019-251", "84", decision_year=2022, index=tiny)
+    assert r.instrument_file == "regulations/SOR-2019-251"
+    assert sc.check_provision("Rules, SOR/1996-423", "84", index=tiny).status == "flagged"
+
+
+def test_bare_provision_carries_forward_only_as_flagged_candidate(tiny):
+    r = sc.check_provision("", "28(2)", context="the permit was issued under the Indian Act", decision_year=2022, index=tiny)
+    assert r.status == "flagged" and r.instrument_file == "acts/I-5" and "carried_forward_candidate" in r.flags
+
+
+def test_bare_provision_with_two_candidate_acts_is_ambiguous(tiny):
+    tiny.laws["acts/I-5"]["s"]["37"] = []
+    tiny.laws["acts/C-46"]["s"]["37"] = []
+    r = sc.check_provision("", "37", context="under the Indian Act and the Criminal Code", index=tiny)
+    assert r.status == "ambiguous" and sorted(r.candidates) == ["acts/C-46", "acts/I-5"]
+
+
+def test_bare_provision_naming_nothing_is_unresolved(tiny):
+    assert sc.check_provision("", "37", context="no act named", index=tiny).status == "unresolved"
+
+
+@pytest.mark.parametrize(
+    "before, word, num, after, expected",
+    [
+        ("Perez v Canada, 2009 FC 1029 at ", "paragraph", "24", "", True),
+        ("see the reasons in ", "paragraph", "11", " above", True),
+        ("Solorio v. United States (1987), 483 U.S. ", "S.", "435", "", True),
+        ("the Minister relied on ", "paragraph", "35", "(1)(a) of IRPA", False),
+    ],
+)
+def test_decision_pinpoint_rule(before, word, num, after, expected):
+    assert sc.looks_like_decision_pinpoint(before, word, num, after) is expected
+
+
+def test_pinned_index_is_the_expected_laws_version():
+    ix = sc.load_index()
+    assert ix.meta["commit"] == PINNED_COMMIT
+    irpa = ix.laws["acts/I-2.5"]
+    assert irpa["t"] == "Immigration and Refugee Protection Act" and "34" in irpa["s"] and "(1)" in irpa["s"]["34"]
+    assert sc.check_provision("IRPA", "s. 34(1)", decision_year=2023, index=ix).section_in_current_text is True
+    assert sc.check_provision("Immigration and Refugee Protection Act", "s. 34(99)", index=ix).section_in_current_text is False
+
+
+def test_index_file_matches_meta_hash():
+    import hashlib
+
+    meta = json.loads(sc.INDEX_PATH.with_name("doj_laws_index.meta.json").read_text(encoding="utf-8"))
+    assert hashlib.sha256(sc.INDEX_PATH.read_bytes()).hexdigest() == meta["sha256"]
+    with gzip.open(sc.INDEX_PATH, "rt", encoding="utf-8") as fh:
+        assert json.load(fh)["meta"]["commit"] == meta["commit"]

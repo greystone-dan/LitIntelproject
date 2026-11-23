@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.9.1"
+CITATIONS_VERSION = "0.9.2"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -50,7 +50,9 @@ TITLE_AFTER_RE = re.compile(r"^\s+(?:Annotated|Digest|Commentary|Handbook|Guide)
 # previous pinpoint, and a pinpoint written "at page 337" right after the stored words that was not read.
 DIGITS_BEFORE_RE = re.compile(r"\d{5,}\s+$")
 DIGITS_AT_END_RE = re.compile(r";\s*\d{5,}\s*$")
-PINPOINT_AFTER_RE = re.compile(r"^[\s,]*(?:(?:at\s+)?(?:pages?|pp?\.?|paras?\.?|paragraphs?)\s*\d|at\s+\d)", re.IGNORECASE)
+PINPOINT_AFTER_RE = re.compile(r"^[\s,]*(?:(?:at\s+)?(?:pages?|pp?\.?|paras?\.?|paragraphs?)\s*\d|at\s+\d|\d{1,4}\s+at\s+(?:pages?|pp?\.?|paras?\.?|paragraphs?)\s*\d)", re.IGNORECASE)  # 0.9.2: the last form is a garbled cite, "180 453 at paras 43-45"
+# 0.9.2: broken accents (UTF-8 read as Latin-1), replacement characters, control characters and a "?" inside a word, near a row
+GARBLED_RE = re.compile(r"\ufffd|Ã[\u0080-\u00ff]|â€|Â[\u00a0-\u00bf]|ï¿½|[\x00-\x08\x0b\x0c\x0e-\x1f\x80-\x9f]|(?<=[A-Za-zÀ-ÿ])\?(?=[a-zà-ÿ])")
 # "[the Immigration Act]": the decision's own short name, which may be a different Act than the words suggest.
 DEFINED_TERM_RE = re.compile(r"[\[(]\s*(?:the\s+)?[\"“”]?([A-Z][\w ,’'.-]{5,60}?(?:Act|Code|Regulations?|Rules))[\"“”]?\s*[\])]")
 TRAILING_LETTERS_RE = re.compile(r"^\s*,\s*\([a-z0-9]{1,4}\)(?:\s*(?:,|or|and|et|ou)\s*\([a-z0-9]{1,4}\))*")
@@ -352,6 +354,8 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None, links=Non
         flags.append("spans_paragraphs")
     if text[r.offset_start : r.offset_end] != r.citation_text:
         flags.append("span_text_mismatch")
+    if GARBLED_RE.search(text[max(0, r.offset_start - 30) : r.offset_end + 60]):
+        flags.append("garbled_text_near")  # 0.9.2: a pinpoint or a name next to broken characters cannot be trusted
     kind = r.kind
     if r.confidence < (SHORT_MIN_CONFIDENCE if kind == "case_short" else SURE_MIN_CONFIDENCE):
         flags.append("low_confidence")

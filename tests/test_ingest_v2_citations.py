@@ -275,3 +275,19 @@ def test_a_section_list_with_an_ampersand_before_the_act_name_is_held():
     text = "[1] The Officer applied section 5.1(1)(b) & (c) of the Citizenship Act, and nothing else.\n"
     rows = [r for r in read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
     assert rows and all("provision_not_read" in r.flags or r.provision for r in rows)
+
+
+def test_a_citation_next_to_broken_characters_is_held():
+    text = "REASONS\n\n[1] See Dunsmuir v New Brunswick, 2008 SCC 9 at para 47 and Qu�bec v Smith.\n"
+    row = [r for r in read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020).rows if "2008 SCC 9" in r.text][0]
+    assert "garbled_text_near" in row.flags and row.citation_status == "flagged"
+    clean = text.replace("�", "e")
+    row = [r for r in read_citations(clean, "FC", own_citation="2020 FC 1", decision_year=2020).rows if "2008 SCC 9" in r.text][0]
+    assert "garbled_text_near" not in row.flags
+
+
+def test_a_pinpoint_after_a_garbled_reporter_cite_is_held():
+    text = "REASONS\n\n[1] See Air Atonabee Ltd v Canada (Minister of Transport), 27 CPR (3d) 180 453 at paras 43-45, 27 FTR 194, 2008 FC 2.\n"
+    rows = read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020).rows
+    cases = [r for r in rows if r.kind == "case" and "Atonabee" in r.text]
+    assert all(r.citation_status == "flagged" for r in cases), [(r.text, r.flags) for r in cases]

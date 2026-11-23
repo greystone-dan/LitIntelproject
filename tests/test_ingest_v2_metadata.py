@@ -904,3 +904,42 @@ def test_faults_found_in_the_twelfth_round_and_the_second_scc_draw():
     body = "REASONS FOR DECISION\n[1] The appellants are citizens of India.\n[2] The associate appellant alleges he cannot return to his country of citizenship, Pakistan.\n[3] The appeal is dismissed.\n"
     r = read_metadata(RAD_FORM.split("REASONS FOR DECISION")[0] + body, "RAD")
     assert "country:two-countries-of-citizenship" in r.flags
+
+
+def test_faults_found_in_the_thirteenth_round():
+    # FC 2008 FC 962: the cover prints "Docket: IMM- 4430-07" with a space, then a second file number below
+    text = FC_EN.replace("Docket: IMM-1234-21\n", "Docket: IMM- 1234-21\nIMM-1235-21\n", 1)
+    r = read_metadata(text, "FC")
+    assert r.values("docket") == ["IMM-1234-21", "IMM-1235-21"]
+    # the page header or back sheet names a file number the cover list lacks: the docket is put in doubt
+    r = read_metadata(FC_EN, "FC")
+    first = r.first("docket")
+    r.facts.append(metadata_module.Fact("back_docket", first.value, first.start, first.end, "back:docket", attrs={}))
+    r.facts.append(metadata_module.Fact("back_docket", "IMM-9999-21", first.start, first.end, "back:docket", attrs={}))
+    flags = check_metadata(FC_EN, r)[1]
+    assert "docket:cover-list-may-be-incomplete" in flags and "docket" in doubtful_fields(flags)
+    # RAD TB7-14242: "fears returning to Ukraine, his country of nationality"
+    start = RAD_FORM.split("REASONS FOR DECISION")[0]
+    body = "REASONS FOR DECISION\n[1] The Appellant fears returning to Ukraine, his country of nationality.\n[2] The appeal is dismissed.\n"
+    r = read_metadata(start + body, "RAD")
+    assert r.value("claimant_country") == "Ukraine"
+    # two different countries worded this way: none is stored
+    body = "REASONS FOR DECISION\n[1] He fears returning to Ukraine, his country of nationality. She fears Poland, her country of citizenship.\n[2] The appeal is dismissed.\n"
+    assert read_metadata(start + body, "RAD").value("claimant_country") is None
+    # RAD MB8-24895: a parent of one country and a child of another: the child's country is not stored for the file
+    body = "REASONS FOR DECISION\n[1] XXXX is a Haitian citizen. Her minor child is an American citizen.\n[2] No risk was shown in the United States, his country of nationality.\n[3] The appeal is dismissed.\n"
+    assert read_metadata(start + body, "RAD").value("claimant_country") is None
+    # an appeal's back sheet names the file of the court below: that is not a gap in the cover list
+    r = read_metadata(FCA_EN, "FCA")
+    first = r.first("docket")
+    r.facts.append(metadata_module.Fact("back_docket", "IMM-9999-17", first.start, first.end, "back:docket", attrs={}))
+    assert "docket:cover-list-may-be-incomplete" not in check_metadata(FCA_EN, r)[1]
+    # RAD VB9-08590: allowed for some appellants and denied for another is not one plain result
+    body = (
+        "REASONS FOR DECISION\n[1] The appellants are citizens of Zimbabwe.\n[2] I allow the appeal with respect to the Appellants and substitute a "
+        "determination that they are Convention refugees. I deny the appeal with respect to the minor Appellant.\n"
+    )
+    text = start + body
+    r = read_metadata(text, "RAD")
+    flags = check_metadata(text, r)[1]
+    assert r.first("outcome").attrs["partial"] == "1" and "outcome" in doubtful_fields(flags)

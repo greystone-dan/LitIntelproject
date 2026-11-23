@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.16.0"
+METADATA_VERSION = "1.17.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -149,6 +149,8 @@ _REPORT_RE = re.compile(
     r"|\((\d{4})\)[, ]\s*(\d{1,3})\s+(S\.?\s?C\.?\s?R\.?)\s+(\d{1,4})\b"
 )
 _DOCKET_RE = re.compile(r"\b(?:[A-Z]{1,4}-\d{1,6}-\d{2}(?:-[A-Z]{1,3})?|\d{2}-[A-Z]{1,4}-\d{1,5})\b")
+# the cover sometimes prints a space after the prefix's hyphen: "Docket: IMM- 4430-07"
+_DOCKET_SPACED_RE = re.compile(r"\b(?:[A-Z]{1,4}- ?\d{1,6}-\d{2}(?:-[A-Z]{1,3})?|\d{2}-[A-Z]{1,4}-\d{1,5})\b")
 _SCC_DOCKET_RE = re.compile(r"(?<![\d-])(\d{4,6})(?![\d-])")
 
 
@@ -505,7 +507,11 @@ _RPD_OUTCOME = [
 _TRIB_MODAL_BEFORE = re.compile(r"(?:\b(?:must|should|may|might|can|could|would|shall|to|either|doit|peut|devrait)(?: \w+){0,2} ?|\([a-d]\) ?| or |, )$")
 _TRIB_DECIDED_TO = re.compile(r"\b(?:decid\w+|conclud\w+|determin\w+|ha(?:s|ve)|going|choos\w+|chose|discretion[^.]{0,60}) to(?: \w+){0,2} ?$")
 _TRIB_REQUEST_IN_SENTENCE = re.compile(r"\b(?:asks?|asking|asked|requests?|requesting|requested|seeks?|seeking|sought|submits?|submitted|argues?|argued|wants?|urges?|may|must|should|could|whether|provides that|alleg\w+|contend\w*|claiming|claim(?:s|ed)? (?:that|to be)|stat(?:es|ed|ing) that|maintain\w*|basis for|establish(?:ed|es|ing)? that|to show|unlikely|unable|everyone|anyone|any person|ground that|allows the rad|first decision|previous decision|earlier decision|demandent?|soutien\w+)\b[^.;]*$")
-_TRIB_PARTIAL = re.compile(r"(?:allow\w*|dismiss\w*|sets? aside|accueill\w+|rejet\w+)[^.\n]{0,80}?\b(?:in part|en partie)\b|\bsplit decision\b|appeals? (?:is|are) (?:allowed|dismissed) (?:regarding|with respect to|for|as regards) the")
+_TRIB_PARTIAL = re.compile(r"(?:allow\w*|dismiss\w*|sets? aside|accueill\w+|rejet\w+)[^.\n]{0,80}?\b(?:in part|en partie)\b|\bsplit decision\b|appeals? (?:is|are) (?:allowed|dismissed) (?:regarding|with respect to|for|as regards) the"
+    # "I allow the appeal with respect to the Appellants ... I deny the appeal with respect to ..."
+    r"|\b(?:allow(?:s|ed)?|den(?:y|ies|ied)|dismiss(?:es|ed)?|reject(?:s|ed)?) the appeals? (?:with respect to|regarding|as regards|in respect of)\b"
+    r"|\bappeals? (?:is|are) (?:allowed|dismissed|denied|rejected) (?:with respect to|regarding|as regards|in respect of)\b"
+)
 _TRIB_APPLICATION_RESULT = re.compile(
     r"applications?(?: to re-?open[^.\n]{0,80}?| for re-?opening[^.\n]{0,80}?)? (?:is|are|must be) (?:therefore |hereby |accordingly )?(?:(?P<neg>denied|dismissed|rejected|refused)|(?P<pos>allowed|granted))"
     r"|(?:(?P<neg2>den(?:y|ies)|dismiss(?:es)?|rejects?|refuses?)|(?P<pos2>allows?|grants?)) (?:the|this|their|his|her) application"
@@ -1018,6 +1024,20 @@ class _Reader:
                     if named and _country_key(named) != _country_key(name) and not _country_parts(named) <= _country_parts(name) and "country:two-countries-of-citizenship" not in self.flags:
                         self.flags.append("country:two-countries-of-citizenship")
         self._country_from_keyword_line(start)
+        if not self.has("claimant_country") and not any(f.startswith("country:") for f in self.flags) and not re.search(r"(?i)\bcitizens?\b|\bnationals?\b|\bstateless\b|\bdual\b|\bother country of\b", opening):
+            # "fears returning to Ukraine, his country of nationality". Not where the opening also speaks of a citizen
+            # or national ("a Haitian citizen. Her minor child ... the United States, his country of nationality").
+            named: dict[str, tuple[int, int]] = {}
+            for o in re.finditer(r"((?:[A-Z][A-Za-z'’\-]+)(?: (?:of|and|the|[A-Z][A-Za-z'’\-]+)){0,4}), (?:his|her|their) country of (?:nationality|citizenship)\b", opening):
+                words = o.group(1).split()
+                for n in range(len(words)):
+                    tail = " ".join(words[n:])
+                    if _is_country(tail):
+                        named.setdefault(tail, (o.end(1) - len(tail), o.end(1)))
+                        break
+            if len(named) == 1:
+                (country, (a, b)), = named.items()
+                self.add("claimant_country", country, start + a, start + b, "tribunal:country-of-nationality", stated_as="")
         if not self.has("claimant_country") and "country:not-a-known-country" not in self.flags:
             adjectives = list(_TRIB_NATIONALITY.finditer(self.text[start : start + 2500]))
             countries = {_NATIONALITY[a.group("n").lower()] for a in adjectives}
@@ -1168,7 +1188,7 @@ class _Reader:
                 # further dockets on the following lines ("A-12-20", "and A-13-20")
                 for nxt in lines[i + 1 : i + 12]:
                     norm = nxt.text.upper().replace("‑", "-").replace("–", "-").replace("\u00ad", "-")
-                    if _DOCKET_RE.search(norm) and len(re.sub(r"(?i)\(lead file\)|and|et", "", _DOCKET_RE.sub("", norm)).strip(" ,;()")) < 4:
+                    if _DOCKET_SPACED_RE.search(norm) and len(re.sub(r"(?i)\(lead file\)|and|et", "", _DOCKET_SPACED_RE.sub("", norm)).strip(" ,;()")) < 4:
                         self._dockets(nxt.text, nxt.start, "cover:docket-following-line")
                     else:
                         break
@@ -1187,9 +1207,9 @@ class _Reader:
     def _dockets(self, value: str, at: int, rule: str) -> None:
         upper = value.upper().replace("‑", "-").replace("–", "-").replace("\u00ad", "-")
         found = False
-        for m in _DOCKET_RE.finditer(upper):
+        for m in _DOCKET_SPACED_RE.finditer(upper):
             found = True
-            docket = m.group(0)
+            docket = re.sub(r"\s+", "", m.group(0))  # "IMM- 4430-07" is IMM-4430-07
             if docket not in self.values_of("docket"):
                 self.add("docket", docket, at + m.start(), at + m.end(), rule)
         if not found and self.court == "SCC":
@@ -2627,6 +2647,14 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
     dockets = set(result.values("docket"))
     if back_dockets and dockets and not (back_dockets & dockets):
         flags.append("docket:cover-differs-from-back-sheet")
+    elif result.court in ("FC", "FCA") and dockets:
+        # the page header or the back sheet names a file number the cover list lacks: the list may be short.
+        # An appeal's back sheet also names the file of the court below (IMM-, T-): only A- files count there.
+        extra = {d for d in (back_dockets | header_dockets) if _DOCKET_RE.fullmatch(d)} - dockets
+        if result.court == "FCA":
+            extra = {d for d in extra if d.startswith("A-")}
+        if extra:
+            flags.append("docket:cover-list-may-be-incomplete")
     panel_keys = {f.attrs.get("key") for f in result.all("panel_judge")}
     if panel_keys:
         for f in result.all("author") + result.all("concurring_judge"):

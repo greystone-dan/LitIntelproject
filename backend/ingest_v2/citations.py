@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.4.1"
+CITATIONS_VERSION = "0.5.0"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -38,6 +38,14 @@ PROVISION_BEFORE_RE = re.compile(
 )
 # "s 81(1) the Parliament of Canada Act": the word "of" was left out of the text, the number sits right before "the".
 PROVISION_TYPO_RE = re.compile(r"\bss?\b\.?\s*\d[\w()]{0,12}\s+the\s+$", re.IGNORECASE)
+# Words that name an instrument. A statute row whose own words carry none ("sections 27 to 31", "subsection 7") got its
+# instrument from the nearest mention in the text, which round 4 showed is often wrong.
+INSTRUMENT_WORD_RE = re.compile(
+    r"\b(?:Acts?|Codes?|Regulations?|Rules|Charter|IRPA|IRPR|Convention|Constitution|Bill of Rights|Loi|Lois|Règlements?|Charte|Code)\b",
+    re.IGNORECASE,
+)
+OLD_YEAR_AFTER_RE = re.compile(r"^,?\s*(?:18\d\d|19(?:[0-7]\d|8[0-4]))\b(?!,?\s*c\.)")
+TITLE_AFTER_RE = re.compile(r"^\s+(?:Annotated|Digest|Commentary|Handbook|Guide)\b", re.IGNORECASE)
 TRAILING_LETTERS_RE = re.compile(r"^\s*,\s*\([a-z0-9]{1,4}\)(?:\s*(?:,|or|and|et|ou)\s*\([a-z0-9]{1,4}\))*")
 YEAR_FIRST = 1875
 COURT_START = {"FC": 2003, "FCT": 1971, "FCA": 1971, "SCC": 1876, "CSC": 1876, "CAF": 1971, "CF": 2003}
@@ -199,6 +207,12 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("provision_not_read")  # "sections 96 and 97, respectively, of the Act": the numbers were left out
         if getattr(r, "provision", None) and TRAILING_LETTERS_RE.match(text[r.offset_end : r.offset_end + 60]):
             flags.append("provision_not_read")  # "paragraph 18.1(4)(a), (b) or (e)": only the first letter was read
+        if not INSTRUMENT_WORD_RE.search(r.citation_text or ""):
+            flags.append("instrument_inferred")  # the words name no instrument: it was guessed from nearby text
+        if OLD_YEAR_AFTER_RE.match(after) and "Act" in (r.citation_text or ""):
+            flags.append("instrument_old_year")  # "Immigration Act, 1910": an older Act, not the one in the library of statutes
+        if TITLE_AFTER_RE.match(after):
+            flags.append("instrument_in_title")  # "Canadian Patent Act Annotated": a book title, not the Act
         if not getattr(r, "instrument_key", None):
             flags.append("instrument_unresolved")  # left to the DOJ legislation step
     flags = list(dict.fromkeys(flags))

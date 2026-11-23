@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.7.0"
+CITATIONS_VERSION = "0.7.1"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -184,6 +184,23 @@ def _name_passes(words: str, normalized: str) -> bool:
     return bool(NAME_START_RE.match(head.strip()) and NAME_MARKER_RE.search(" " + head.strip() + " "))
 
 
+# "Société Guy Laroche, Société Anonyme v Boutique ...": capitalised words and a comma right before the name mean the name may start earlier.
+_NAME_BEFORE_COMMA_RE = re.compile(r"((?:[A-ZÉÈÀ][\w’'\-]*\.?\s+){0,4}[A-ZÉÈÀ][\w’'\-]*),\s*$")
+_SENTENCE_WORDS = set(
+    "However Indeed Thus Further Moreover Also Finally First Second Third Similarly Accordingly Therefore See Contra Compare Cf Here Again "
+    "Instead Additionally Notably Specifically Conversely Rather Yet Hence Likewise Nevertheless Furthermore Otherwise Now Then Today Recently "
+    "Previously Consequently Importantly Alternatively Generally Typically Overall Ultimately Of Course Thereafter Lastly Namely".split()
+)
+
+
+def _name_may_start_earlier(text: str, start: int) -> bool:
+    m = _NAME_BEFORE_COMMA_RE.search(text[max(0, start - 60) : start])
+    if not m:
+        return False
+    words = [w.strip(".") for w in m.group(1).split()]
+    return not (words[0] in _SENTENCE_WORDS or all(w in _SENTENCE_WORDS for w in words))
+
+
 _VERSION_WORD_RE = re.compile(r"\b(?:pre-?\d{4}|former|old|previous|repealed|prior|historic\w*)\s+(?:the\s+)?$", re.IGNORECASE)
 _EXPLICIT_CITE_RE = r",?\s*\(?((?:R\.?\s?S\.?\s?C\.?|S\.?\s?C\.?|SOR/|C\.?\s?R\.?\s?C\.?)[^;)\]\n]{0,25})"
 
@@ -260,6 +277,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("pinpoint_truncated")  # the start of the next case name is stuck on the pinpoint
         if kind in ("case", "case_short") and not getattr(r, "pinpoints", ()) and PINPOINT_AFTER_RE.match(text[r.offset_end : r.offset_end + 30]):
             flags.append("pinpoint_not_read")  # "RJR-Macdonald, supra at page 337"
+        if kind in ("case", "neutral") and (r.citation_text or "")[:1].isupper() and _name_may_start_earlier(text, r.offset_start):
+            flags.append("name_starts_mid_name")  # capitalised words and a comma sit right before the stored name
         if kind == "case" and not _name_passes(r.citation_text or "", r.normalized_citation or ""):
             flags.append("name_not_checked")  # the printed name does not start like a name or has no party marker
         if kind == "case" and _name_differs(r.citation_text, r.normalized_citation or ""):

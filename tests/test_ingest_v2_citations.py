@@ -162,3 +162,12 @@ def test_positive_checks_hold_unnamed_instrument_and_bad_names():
     assert _name_passes("Vavilov v. Canada, 2019 SCC 65", "")
     assert _name_passes("(1999), 166 F.T.R. 245", "")
     assert not _name_passes("and the Minister, 2019 SCC 65", "")
+
+
+def test_name_preceded_by_capitalised_words_and_comma_is_held():
+    t = "[1] The decision in Société Guy Laroche, Société Anonyme v Boutique L’Ensemblier Inc. (1993), 53 CPR(3d) 86 at pp 94-95 is apposite.\n"
+    rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "case"]
+    assert rows and all(r.status == "flagged" for r in rows)
+    ok = "[1] However, Vavilov v. Canada, 2019 SCC 65 at para 10 applies.\n"
+    rows = [r for r in read_citations(ok, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "case"]
+    assert rows and "name_starts_mid_name" not in rows[0].flags

@@ -872,3 +872,35 @@ def test_scc_faults_found_in_the_unread_by_hand_check():
     r = read_metadata(text, "FC")
     if any("APPEARING" in f.value.upper() for f in r.all("counsel")):
         assert "counsel:name-holds-a-stray-word" in check_metadata(text, r)[1]
+
+
+def test_faults_found_in_the_twelfth_round_and_the_second_scc_draw():
+    # SCC [1949] SCR 89: "Present: Rinfret C.J. in Chambers." is Rinfret, one author
+    assert split_judges("Rinfret C.J. in Chambers") == ["Rinfret C.J."]
+    # SCC 2020 SCC 23: the same judge stored under two kinds puts the author in doubt
+    text, r = _scc_with("The judgment of the Court was delivered by\nEstey J.—The appeal fails.\n")
+    first = next(f for f in r.facts if f.name == "author")
+    r.facts.append(metadata_module.Fact("author", first.value, first.start, first.end, first.rule, attrs={"key": first.attrs["key"], "type": "dissenting"}))
+    flags = check_metadata(text, r)[1]
+    assert "author:same-judge-two-kinds" in flags and "author" in doubtful_fields(flags)
+    # FC 2010 FC 1170: "Micheal Crane, acting as an agent for Lisa Rosenblatt"
+    text = FC_EN.split("APPEARANCES:")[0] + "APPEARANCES:\nJohn Roe, acting as an agent for Jane Doe\nFOR THE APPLICANT\nPaul Crown\nFOR THE RESPONDENT\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r)[1]
+    assert any(f.startswith("counsel:") for f in flags) and "counsel" in doubtful_fields(flags)
+    # FC 2004 FC 1303: two different side labels one under the other
+    text = FC_EN.split("APPEARANCES:")[0] + "APPEARANCES:\nJohn Roe\nJane Doe\nFOR PLAINTIFFS\nFOR DEFENDANTS\nSOLICITORS OF RECORD:\nRoe and Company\nFOR PLAINTIFFS\n"
+    r = read_metadata(text, "FC")
+    assert "counsel:side-uncertain" in check_metadata(text, r)[1]
+    # RAD MB6-01672 and TB9-14415: the Minister is the appellant
+    form = RAD_FORM.replace("Person who is the subject of the appeal", "Appellant\nThe Minister of Public Safety\nRespondent", 1)
+    body = "REASONS FOR DECISION\n[1] The Minister of Public Safety is appealing against the decision of the Refugee Protection Division.\n[2] The appeal is dismissed.\n"
+    text = form.split("REASONS FOR DECISION")[0] + body
+    r = read_metadata(text, "RAD")
+    flags = check_metadata(text, r)[1]
+    if r.first("outcome"):
+        assert "outcome:appeal-by-the-minister" in flags and "outcome" in doubtful_fields(flags)
+    # RAD VC0-02450: one appellant's "country of citizenship, Pakistan" beside citizens of another country
+    body = "REASONS FOR DECISION\n[1] The appellants are citizens of India.\n[2] The associate appellant alleges he cannot return to his country of citizenship, Pakistan.\n[3] The appeal is dismissed.\n"
+    r = read_metadata(RAD_FORM.split("REASONS FOR DECISION")[0] + body, "RAD")
+    assert "country:two-countries-of-citizenship" in r.flags

@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.15.0"
+METADATA_VERSION = "1.16.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -254,6 +254,7 @@ def split_judges(raw: str) -> list[str]:
     value = re.sub(r"[*†‡]", "", value)  # footnote marks: "Lamer C.J.*", "Cory,* McLachlin"
     value = re.sub(r"(?i),?\s*\b(?:Knight|Knt\.?|Kt\.?)(?=[\s,]|$)", " ", value)  # "Sir W. J. Ritchie, Knt., C.J."
     value = re.sub(r"(?i)\s+ad\s+hoc\b", " ", value)
+    value = re.sub(r"(?i),?\s+in\s+chambers\b|,?\s+en\s+chambre\b", " ", value)  # "Rinfret C.J. in Chambers"
     value = re.sub(r"\((?:[^()]*)\)", " ", value)
     value = re.sub(r"(?i)(?<=\S)\s+(?=(?:LE|LA)\s+JUGE\b)", " ; ", value)  # "LE JUGE X LA JUGE Y"
     value = re.sub(r"(?<=J\.A\.)\s+(?=[A-ZÀ-Ý])", " ; ", value)  # "WOODS J.A. MACTAVISH J.A."
@@ -1011,6 +1012,11 @@ class _Reader:
                         # "the Minor Appellants, who are citizens of the United States ... are citizens of Zimbabwe"
                         self.flags.append("country:two-countries-of-citizenship")
                         break
+                for other in re.finditer(r"\bcountr(?:y|ies) of (?:citizenship|nationality),? (?:is |are |being |namely )?((?:the )?[A-Z][A-Za-z'’\-]+(?: [A-Z][A-Za-z'’\-]+){0,3})", opening):
+                    # "The associate appellant alleges he cannot return to his country of citizenship, Pakistan"
+                    named = known_country(_clean(other.group(1)))
+                    if named and _country_key(named) != _country_key(name) and not _country_parts(named) <= _country_parts(name) and "country:two-countries-of-citizenship" not in self.flags:
+                        self.flags.append("country:two-countries-of-citizenship")
         self._country_from_keyword_line(start)
         if not self.has("claimant_country") and "country:not-a-known-country" not in self.flags:
             adjectives = list(_TRIB_NATIONALITY.finditer(self.text[start : start + 2500]))
@@ -2524,6 +2530,8 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
             flags.append("party:one-side-missing")  # an appellant with no respondent stored, or the reverse
         elif _SCC_COVER_SIDE_ROLE.search(text[:3000]) and not any(r.startswith(("mis", "third")) for r in roles):
             flags.append("party:role-on-cover-not-stored")  # a mise-en-cause party printed on the cover
+        elif re.search(r"(?m)\b(?:Interven(?:e|o)rs?|Intervenante?s?)[.;:]?[ \t]*$", text[:6000]) and not any(r.startswith("interven") for r in roles):
+            flags.append("party:role-on-cover-not-stored")  # interveners printed on the cover and not stored
     if result.court == "SCC" and result.first("party") and re.search(r"(?m)^(?:AND )?IN THE MATTER\b", text[:4000]):
         flags.append("party:in-the-matter-cover")  # a reference or a statutory matter: heading text sits among the names
     for field in ("party", "counsel"):
@@ -2531,7 +2539,7 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
             flags.append(f"{field}:name-holds-a-role-word")  # "Intervener The Attorney General ...": not cut cleanly
     if any(_CITATION_IN_NAME.search(f.value) for f in result.all("party")):
         flags.append("party:name-holds-a-citation")  # "Nelson v. C.T.C. Mortgage Corp., [1986] 1 S.C.R. 749 Robert ...": a title line
-    if any(re.match(r"(?:Of|By|Par)\s|(?i:re|in re)\b", f.value) or re.search(r"\s\.(?:\s|$)|(?i:\blordship\b|\bint[ée]rim\b|\border|\bjudgment\b|\bjugement\b|\bdate\b)", f.value) for f in result.all("author") + result.all("panel_judge")):
+    if any(re.match(r"(?:Of|By|Par)\s|(?i:re|in re)\b", f.value) or re.search(r"\s\.(?:\s|$)|(?i:\blordship\b|\bint[ée]rim\b|\border|\bjudgment\b|\bjugement\b|\bdate\b|\bcontra\b|\b[KQ]\.\s?C\b|\bchambers?\b)", f.value) for f in result.all("author") + result.all("panel_judge")):
         flags.append("author:name-holds-a-stray-word")  # "Of . Martineau": a label word read as part of the name
     if result.court == "SCC" and any(re.match(r"(?:[IVXLC]{2,}\.|[IVX]\.|\d|Per\s)", f.value) for f in result.all("author")):
         flags.append("author:name-has-a-number-in-front")  # "II. Le Dain": a paragraph number read as part of the name
@@ -2545,8 +2553,27 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
                 flags.append(("author" if f.name == "author" else "concurring") + ":letter-case-differs-from-panel")  # "la Forest", "TasChereau"
         if _SCC_PRESENT_UNNAMED_CHIEF.search(text[:6000]) and not any(f.attrs.get("role") == "chief justice" for f in result.all("panel_judge")):
             flags.append("panel:chief-justice-not-named")  # "Present: The Chief Justice and Taschereau, ... JJ."
-    if any(re.search(r"(?i)\bappearing\b", f.value) for f in result.all("counsel")):
-        flags.append("counsel:name-holds-a-stray-word")  # "Mr. Kirk Charette APPEARING"
+    if any(re.search(r"(?i)\bappearing\b|\bacting\b|\bagent\b|\bon behalf\b|\bau nom d", f.value) for f in result.all("counsel")):
+        flags.append("counsel:name-holds-a-stray-word")  # "Mr. Kirk Charette APPEARING", "Micheal Crane, acting as an agent"
+    by_judge: dict[str, set[str]] = {}
+    for f in result.all("author"):
+        by_judge.setdefault(f.attrs.get("key") or f.value, set()).add(f.attrs.get("type") or "")
+    if any(len(kinds) > 1 for kinds in by_judge.values()):
+        flags.append("author:same-judge-two-kinds")  # "Côté" stored as majority and as dissenting
+    if result.court in {"FC", "FCA"}:
+        if any(f.attrs.get("kind") == "person" and not f.attrs.get("side") and not f.attrs.get("self_represented") for f in result.all("counsel")):
+            flags.append("counsel:side-uncertain")  # a counsel name with no side
+        sheet = re.search(r"(?ims)^[ \t]*(?:APPEARANCES(?: BY)?|COMPARUTIONS|ONT COMPARU)\b(.*?)(?=^[ \t]*(?:SOLICITORS|AVOCATS|PROCUREURS)\b|\Z)", text)
+        if sheet and result.first("counsel"):
+            labels = re.findall(r"(?im)^[ \t]*((?:FOR|POUR)\b[^\n]{0,60})\n[ \t]*((?:FOR|POUR)\b[^\n]{0,60})$", sheet.group(1)[:3000])
+            if any(_fold(a).split() != _fold(b).split() for a, b in labels):
+                flags.append("counsel:side-uncertain")  # "FOR PLAINTIFFS / FOR DEFENDANTS" printed one under the other
+    if result.court in TRIBUNALS:
+        form = text[:2500]
+        if re.search(r"(?i)\bAppell?ant(?:\(s\))?\s+(?:The\s+)?Minister\b|\bAppell?ant[^\n]{0,5}\n\s*(?:The\s+)?Minister\b", form) and result.first("counsel"):
+            flags.append("counsel:minister-is-appellant")  # "Counsel for the appellant" is then the Minister's counsel
+        if result.first("outcome") and re.search(r"(?i)\bappeal (?:of|by|from) the Minister\b|\bMinister(?: of [A-Z][\w ,]{3,70}?)? (?:\([^)]{0,40}\) )?(?:is appealing|appeals|has appealed|appealed)\b|\bMinister['’]s appeal\b|\bappel du ministre\b|\ble ministre[^.]{0,80} interjette appel\b", text[:6000]):
+            flags.append("outcome:appeal-by-the-minister")  # the result is the Minister's appeal, not the claimant's
     neutral = result.first("neutral_citation")
     decision = result.value("decision_date")
     if result.court in TRIBUNALS:

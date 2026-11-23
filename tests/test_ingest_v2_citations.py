@@ -192,3 +192,15 @@ def test_old_decision_number_cut_and_amending_act_are_held():
     t3 = "[1] As amended by S.C. 2001, c. 41, s. 48 of the Proceeds of Crime (Money Laundering) and Terrorist Financing Act.\n"
     rows3 = [r for r in read_citations(t3, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
     assert rows3 and all(r.status == "flagged" for r in rows3)
+
+
+def test_name_stored_from_after_and_ampersand_or_court_bracket_is_held():
+    text = (
+        "[1] The test is in Committee for Justice and Liberty v Canada (National Energy Board), [1978] 1 SCR 369 at para 40.\n\n"
+        "[2] It was described in Buttes Gas & Oil Co. v. Hammer (No. 3), [1980] 3 All E.R. 475, at p. 483.\n\n"
+        "[3] See Mitchell v. City of Toronto (1921), 64 D.L.R. 569 (Ont. C.A.) and Shtitz v. C.N.R., [1927] 1 D.L.R. 951 (Sask. C.A.).\n"
+    )
+    res = read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020)
+    for r in res.rows:
+        if r.kind in ("case", "neutral") and r.text.startswith(("Liberty v", "Oil Co.", "(Ont. C.A.)", "Shtitz")):
+            assert r.status == "flagged" and "name_starts_mid_name" in r.flags, (r.text, r.flags)

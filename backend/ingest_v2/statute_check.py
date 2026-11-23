@@ -10,6 +10,11 @@ Honest limits, which the statuses are built around:
   It does not mean the stored value is right.
 * An Act guessed from nearby text ("carried forward") is never checkable_ok; it comes back as flagged with the
   flag carried_forward_candidate. On hand-graded rounds that guess was wrong 25-50% of the time.
+* Pass the row's own words (the Act as written, e.g. "the IRPA Regulations") as instrument_text, not only the
+  normalized title: once a title is normalized, "IRPA Regulations" has already become the Act and the check
+  cannot see the difference. A span naming two instruments comes back flagged (two_instruments_in_span).
+* decision_year is optional. When given, current_text_newer_than_decision fires for most decisions before about
+  2018, so few rows stay checkable_ok; counts must say whether decision_year was used.
 """
 
 from __future__ import annotations
@@ -48,6 +53,7 @@ _FIXED_RANGES = {
     "constitution act 1982": ("Constitution Act, 1982", 61),
     "constitution act 1867": ("Constitution Act, 1867", 147),
 }
+_SUBORDINATE = re.compile(r"\s*(regulations?|regs|rules|règlements?)\b")
 _AMENDING = re.compile(r"^\s*(an act to amend|act to amend|amend the|to amend the)\b", re.I)
 _PROVISION = re.compile(r"(\d+(?:\.\d+)*)\s*((?:\(\w+\))*)")
 _SOR = re.compile(r"SOR/(\d{2,4})-(\d+)")
@@ -163,7 +169,22 @@ def check_provision(
     if law_id is None and not_in_index is None and instrument_text:
         hits = ix.find_all(re.sub(r"^the\s+", "", instrument_text, flags=re.I))
         if hits:
+            norm_text = _norm(re.sub(r"^the\s+", "", instrument_text, flags=re.I))
             name = hits[0][2]
+            # "IRPA Regulations", "the Act Rules": the Act's name followed by regulations/rules names another instrument
+            if _SUBORDINATE.match(norm_text[hits[0][1]:]) and name not in _FIXED_RANGES:
+                return StatuteCheck(
+                    "flagged",
+                    candidates=[ix.laws[ix.law_for_name(name)]["t"] + " (regulations or rules made under it)"] if ix.law_for_name(name) else [],
+                    flags=["regulations_or_rules_named_not_the_act"],
+                )
+            groups = {("constitution" if h[2] in _FIXED_RANGES else h[2]) for h in hits}
+            if len(groups) > 1:
+                return StatuteCheck(
+                    "flagged",
+                    candidates=sorted({h[2] for h in hits}),
+                    flags=["two_instruments_in_span"],
+                )
             if name in _FIXED_RANGES:
                 title, top = _FIXED_RANGES[name]
                 pm = _PROVISION.search(provision_text or "")

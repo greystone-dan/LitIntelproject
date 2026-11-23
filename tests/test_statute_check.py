@@ -134,3 +134,16 @@ def test_index_file_matches_meta_hash():
     assert hashlib.sha256(sc.INDEX_PATH.read_bytes()).hexdigest() == meta["sha256"]
     with gzip.open(sc.INDEX_PATH, "rt", encoding="utf-8") as fh:
         assert json.load(fh)["meta"]["commit"] == meta["commit"]
+
+
+def test_act_name_followed_by_regulations_is_not_the_act(tiny):
+    for text in ("IRPA Regulations", "the IRPA Regulations", "IRPA Rules"):
+        r = sc.check_provision(text, "s. 3", index=tiny)
+        assert r.status == "flagged" and "regulations_or_rules_named_not_the_act" in r.flags and r.instrument_file is None
+
+
+def test_span_naming_two_instruments_is_flagged(tiny):
+    r = sc.check_provision("IRPA and the Immigration and Refugee Protection Regulations", "", index=tiny)
+    assert r.status == "flagged" and "two_instruments_in_span" in r.flags and r.status != "checkable_ok"
+    one = sc.check_provision("Canadian Charter of Rights and Freedoms, Part I of the Constitution Act, 1982", "s. 7", index=tiny)
+    assert one.status == "checkable_ok"

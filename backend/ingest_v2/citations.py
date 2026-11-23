@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.2.0"
+CITATIONS_VERSION = "0.3.0"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -32,6 +32,10 @@ CASE_NAME_BEFORE_RE = re.compile(r"(?:\b(?:in\s+re|re|reference\s+re|renvoi)\s*:
 CASE_NAME_AFTER_RE = re.compile(r"^[\s,]*(?:and\s+)?(?:in\s+re\b|re\b|v\.?\s)", re.IGNORECASE)
 # A mixed-case "Name v. Name" in the body that no row covers (cited by name only, or with a footnote number).
 NAME_V_RE = re.compile(r"\b[A-Z][a-z][\w’'.\-]*(?:\s+[\w’'.\-()&]+){0,5}?\s+v\.?\s+[A-Z][a-z][\w’'.\-]+")
+PROVISION_BEFORE_RE = re.compile(
+    r"(?:\b(?:sections?|subsections?|paragraphs?|articles?|rules?|ss?\.|arts?\.)\s*\d[\w().,\s–-]{0,70}?,?\s*(?:respectively,?\s*)?(?:of|de|du)\s+(?:the\s+|la\s+|l[’'])?)$",
+    re.IGNORECASE,
+)
 YEAR_FIRST = 1875
 COURT_START = {"FC": 2003, "FCT": 1971, "FCA": 1971, "SCC": 1876, "CSC": 1876, "CAF": 1971, "CF": 2003}
 MAX_NUMBER = {"FC": 2200, "FCA": 700, "SCC": 140, "CSC": 140, "CAF": 700, "CF": 2200, "FCT": 1500}
@@ -179,6 +183,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
         after = text[r.offset_end : r.offset_end + 40]
         if CASE_NAME_BEFORE_RE.search(before) or CASE_NAME_AFTER_RE.match(after):
             flags.append("inside_case_name")  # "In re Citizenship Act and ...": words of a case name, not a statute
+        if not getattr(r, "provision", None) and PROVISION_BEFORE_RE.search(text[max(0, r.offset_start - 120) : r.offset_start]):
+            flags.append("provision_not_read")  # "sections 96 and 97, respectively, of the Act": the numbers were left out
         if not getattr(r, "instrument_key", None):
             flags.append("instrument_unresolved")  # left to the DOJ legislation step
     flags = list(dict.fromkeys(flags))

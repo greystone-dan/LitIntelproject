@@ -320,3 +320,41 @@ def test_a_bare_rule_followed_by_another_courts_rules_is_marked():
     rows = [r for r in read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
     assert rows and all(r.citation_status == "flagged" for r in rows)
     assert any("other_rules_named_near" in r.flags for r in rows if "Federal Courts" in r.normalized), [(r.normalized, r.flags) for r in rows]
+
+
+def _statute_rows(text, court="FC"):
+    return [r for r in read_citations(text, court, own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+
+
+def test_a_section_named_before_the_act_but_not_stored_is_held():
+    for text in (
+        "[1] Under sections 78.1 and 78.2 of the current Patent Act the validity of these patents is judged.\n",
+        "[2] Section B.02.016 of the Food and Drug Regulations, C.R.C., c. 870, also states the rule.\n",
+        "[3] The Indian Act at paragraph 2(3)(b), provides: Unless the context otherwise requires.\n",
+    ):
+        rows = _statute_rows(text)
+        assert rows, text
+        for r in rows:
+            if " s. " not in (r.normalized or ""):
+                assert r.citation_status == "flagged" and "section_named_outside_span" in r.flags, (text, r.normalized, r.flags)
+
+
+def test_an_amending_instrument_and_a_foreign_state_are_held():
+    t1 = "[1] Published in the Canada Gazette (Rules Amending the Federal Courts Rules and the Federal Courts Citizenship, Immigration and Refugee Protection Rules).\n"
+    assert all(r.citation_status == "flagged" for r in _statute_rows(t1)), [(r.normalized, r.flags) for r in _statute_rows(t1)]
+    t2 = "[2] The laws of the Federation of Nigeria and Lagos, Chapter 42 of the Criminal Code, section 214, states the offence.\n"
+    rows = _statute_rows(t2)
+    assert rows and all("foreign_state_named_near" in r.flags and r.citation_status == "flagged" for r in rows), [(r.normalized, r.flags) for r in rows]
+
+
+def test_a_patent_rule_is_not_taken_for_a_federal_courts_rule_sure():
+    text = "[1] The Patent Rule 58(3) is very clear about the fee.\n"
+    rows = _statute_rows(text)
+    assert all(r.citation_status == "flagged" for r in rows)
+    assert any("other_rules_named_near" in r.flags for r in rows if "Federal Courts" in (r.normalized or "")), [(r.normalized, r.flags) for r in rows]
+
+
+def test_a_sentence_ending_in_s_before_an_act_does_not_hold_it():
+    text = "[1] There are differences between the two rules. In the case of the Federal Courts Rules, a party may ask the Court for a hearing.\n"
+    rows = [r for r in _statute_rows(text) if "Federal Courts Rules" in (r.normalized or "")]
+    assert rows and not any("section_named_outside_span" in r.flags for r in rows), [(r.normalized, r.flags) for r in rows]

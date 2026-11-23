@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.9.4"
+CITATIONS_VERSION = "0.9.5"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -131,7 +131,7 @@ BARE_RULE_RE = re.compile(
     r"\bRules?\s+(\d{1,3}(?:\.\d{1,2})?(?:\(\d{1,2}\))*(?:\([a-z]{1,2}\))*)((?:\s*(?:,|and|or|to|et|ou)\s+\d{1,3}(?:\.\d{1,2})?(?:\(\d{1,2}\))*(?:\([a-z]{1,2}\))*)*)"
 )
 _RULE_NUMBER_RE = re.compile(r"\d{1,3}(?:\.\d{1,2})?(?:\(\d{1,2}\))*(?:\([a-z]{1,2}\))*")
-_OTHER_RULES_NEAR_RE = re.compile(r"\b(?:Refugee Protection Division|Refugee Appeal Division|Immigration Division|Immigration Appeal Division|RPD|RAD|ID|IAD)\s+Rules\b|Rules of (?:Civil Procedure|Court)|Tax Court|Federal Courts? Citizenship|Federal Courts? Immigration", re.IGNORECASE)
+_OTHER_RULES_NEAR_RE = re.compile(r"\b(?:Refugee Protection Division|Refugee Appeal Division|Immigration Division|Immigration Appeal Division|RPD|RAD|ID|IAD)\s+Rules\b|Rules of (?:Civil Procedure|Court)|Tax Court|Federal Courts? Citizenship|Federal Courts? Immigration|\bPatent Rules?\b|\bTrade-?marks? (?:Regulations|Rules)\b", re.IGNORECASE)
 
 
 _OTHER_RULES_AFTER_RE = re.compile(r"^\s*(?:of|under|in)\s+(?:the\s+)?(?!Federal Courts?\b)[A-Z][\w ,\-]{0,60}?\bRules\b")  # "Rule 5 of the Pension Appeals Board Rules of Procedure"
@@ -421,6 +421,46 @@ def _renamed_acts(text: str) -> set[str]:
     return out
 
 
+# 0.9.5 (hold-only): a statute row is held when (a) the row stores no section but a section is named just before or after the instrument
+# ("sections 78.1 and 78.2 of the current Patent Act", "The Indian Act at paragraph 2(3)(b)", "Act, ss. 7, 11"); (b) the words name more sections than the
+# row stores and the row is not a list member; (c) the instrument is an amending instrument ("Rules Amending the Federal Courts Rules"); (d) a foreign
+# state sits just before ("the laws of the Federation of Nigeria ... the Criminal Code"). These are known shapes, not a closed list.
+_SECTION_BEFORE_RE = re.compile(r"(?<![A-Za-z])(?:sections?|paragraphs?|subsections?|subparagraphs?|ss?\.|articles?)\s+[\w.()\-\u2013, ]{1,50}?\s+(?:of|de)\s+(?:the\s+|la\s+|l[\u2019']\s*)?(?:current\s+|former\s+|old\s+)?$", re.IGNORECASE)
+_SECTION_AFTER_RE = re.compile(r"^\s*,?\s*(?:at\s+)?(?:sections?|paragraphs?|subsections?|ss?\.)\s*\d", re.IGNORECASE)
+_SECTION_WORD_NUMBERS_RE = re.compile(r"(?:\bsections?|\bsubsections?|\bparagraphs?|\bss?\.)\s*((?:\d+(?:\.\d+)?(?:\(\d+\))?(?:\([a-z]\))?(?:\s*(?:,|and|or|to|et|ou|\u2013|-)\s*)?)+)", re.IGNORECASE)
+_AMENDING_INSTRUMENT_RE = re.compile(r"\b(?:Rules|Regulations|Act|Loi|R\u00e8gles|R\u00e8glements)\s+(?:Amending|to\s+Amend|modifiant)\b|\bAmending\s+the\b", re.IGNORECASE)
+_FOREIGN_STATE_BEFORE_RE = re.compile(
+    r"(?:laws?|statutes?|legislation|Criminal Code|Penal Code|Constitution)\s+of\s+(?:the\s+)?(?:Federation\s+of\s+|Republic\s+of\s+|Islamic\s+Republic\s+of\s+|State\s+of\s+)?"
+    r"(?:Nigeria|Lagos|India|Pakistan|Sri Lanka|Bangladesh|Iran|China|Ghana|Kenya|Uganda|Jamaica|Mexico|Colombia|Haiti|Philippines|Egypt|Syria|Nepal|Zimbabwe|Hungary|Israel|England|Australia|Turkey|Ukraine|Russia|Somalia|Ethiopia|Eritrea|Trinidad|Guyana|Zambia|Tanzania|Cameroon|Lebanon|Jordan|Iraq|Afghanistan|Saudi Arabia|United States|U\.S\.A?\.?|United Kingdom|France|Germany|Italy|Brazil|Peru|Argentina|Chile|Venezuela|Cuba|Honduras|Guatemala|El Salvador|Albania|Romania|Bulgaria|Poland|Serbia|Croatia|Bosnia)\b",
+    re.IGNORECASE,
+)
+_NIGERIA_ETC_NEAR_RE = re.compile(r"Federation of Nigeria", re.IGNORECASE)
+
+
+def _statute_hold_flags(text: str, r, normalized: str) -> list[str]:
+    out = []
+    words = r.citation_text or ""
+    start, end = r.offset_start, r.offset_end
+    before = text[max(0, start - 70) : start]
+    after = text[end : end + 40]
+    provision = (getattr(r, "provision", None) or "").strip()
+    has_section = bool(provision) or bool(re.search(r"\bs\.\s*[\w.()]+\s*$", normalized or ""))
+    if not has_section and (_SECTION_BEFORE_RE.search(before) or _SECTION_AFTER_RE.match(after)):
+        out.append("section_named_outside_span")
+    elif has_section:
+        stored = set(re.findall(r"\d+(?:\.\d+)?", provision or normalized or ""))
+        named = set()
+        for m in _SECTION_WORD_NUMBERS_RE.finditer(words):
+            named |= set(re.findall(r"\d+(?:\.\d+)?", m.group(1)))
+        if named - stored and (getattr(r, "group_size", None) or 1) <= 1:
+            out.append("more_sections_named_than_stored")
+    if _AMENDING_INSTRUMENT_RE.search(words) or _AMENDING_INSTRUMENT_RE.search(text[max(0, start - 25) : start + len(words)]):
+        out.append("amending_instrument_named")
+    if _FOREIGN_STATE_BEFORE_RE.search(text[max(0, start - 90) : start + 5]) or _NIGERIA_ETC_NEAR_RE.search(text[max(0, start - 120) : start]):
+        out.append("foreign_state_named_near")
+    return out
+
+
 def _build(r, text, find, own_ids, decision_year, family, titles=None, links=None) -> CitationRow:
     flags: list[str] = []
     verdict = None
@@ -538,6 +578,8 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None, links=Non
                 flags.append("other_rules_named_near")  # the decision names a tribunal's or another court's rules close by
         if not getattr(r, "instrument_key", None):
             flags.append("instrument_unresolved")  # left to the DOJ legislation step
+        if getattr(r, "step", "") != "rule_bare":
+            flags.extend(_statute_hold_flags(text, r, r.normalized_citation or ""))  # 0.9.5, hold-only
     if (r.citation_text or "")[-1:].isdigit() and text[r.offset_end : r.offset_end + 1].isdigit():
         flags.append("number_cut")  # "section 3501" read as "section 350": the span stops inside a number
     if family != "case" and _AMENDING_CITE_BEFORE_RE.search(text[max(0, r.offset_start - 40) : r.offset_start]):

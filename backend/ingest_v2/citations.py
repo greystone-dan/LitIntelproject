@@ -1,0 +1,286 @@
+"""Citation reader for ingest_v2: finds the cases, statutes and other authorities a decision cites, and anchors each
+one to the paragraph it sits in. Pure function: no database, no network, no model.
+
+Standard (Daniel, 2026-11-23): every value is right or flagged. A value that is not read with confidence is left
+empty or flagged, never guessed. The key number is "wrong with no flag".
+
+The finding itself is done by backend.citation_refine (hand-checked in earlier rounds). This module adds:
+  * the paragraph anchor (paragraph_index and printed number, from the ingest_v2 chunker's offsets),
+  * a clear status per row: "sure" or "flagged", with the reasons,
+  * a gap check: citation-shaped text that no row covers is reported (a miss is never silent).
+Statute rows are passed through as raw spans (instrument text and provision text); resolving them against
+legislation is the DOJ statute thread's job.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from backend.ingest_v2.chunker import ChunkResult, chunk_decision
+
+CITATIONS_VERSION = "0.2.0"
+
+# A row below this confidence is never "sure".
+SURE_MIN_CONFIDENCE = 0.85
+# A short form ("Vavilov at para 85") is scored 0.8 by the engine; it is made sure only by the checks below.
+SHORT_MIN_CONFIDENCE = 0.8
+
+NEUTRAL_RE = re.compile(r"\b((?:19|20)\d{2})\s+(FCA|FCT|FC|SCC|CSC|CAF|CF)\s+(\d{1,5})\b")
+REPORTER_RE = re.compile(r"\[((?:18|19|20)\d{2})\]\s+(\d{1,3})\s+(S\.?C\.?R\.?|F\.?C\.?|R\.?C\.?S\.?)\s+(\d{1,4})")
+CASE_NAME_BEFORE_RE = re.compile(r"(?:\b(?:in\s+re|re|reference\s+re|renvoi)\s*:?\s*|\bv\.?\s+)$", re.IGNORECASE)
+CASE_NAME_AFTER_RE = re.compile(r"^[\s,]*(?:and\s+)?(?:in\s+re\b|re\b|v\.?\s)", re.IGNORECASE)
+# A mixed-case "Name v. Name" in the body that no row covers (cited by name only, or with a footnote number).
+NAME_V_RE = re.compile(r"\b[A-Z][a-z][\w’'.\-]*(?:\s+[\w’'.\-()&]+){0,5}?\s+v\.?\s+[A-Z][a-z][\w’'.\-]+")
+YEAR_FIRST = 1875
+COURT_START = {"FC": 2003, "FCT": 1971, "FCA": 1971, "SCC": 1876, "CSC": 1876, "CAF": 1971, "CF": 2003}
+MAX_NUMBER = {"FC": 2200, "FCA": 700, "SCC": 140, "CSC": 140, "CAF": 700, "CF": 2200, "FCT": 1500}
+
+
+@dataclass
+class CitationRow:
+    kind: str                       # case | case_short | statute | instrument | other
+    text: str                       # the words as in the decision
+    start: int
+    end: int
+    paragraph_index: int | None
+    paragraph_number: int | None
+    normalized: str | None
+    identifiers: tuple[str, ...]
+    pinpoint: str | None
+    case_name: str | None
+    confidence: float
+    rule: str
+    status: str                     # sure | flagged
+    flags: list[str] = field(default_factory=list)
+    instrument_key: str | None = None
+    provision: str | None = None
+    normalized_base: str | None = None
+
+
+@dataclass
+class CitationResult:
+    version: str
+    rows: list[CitationRow]
+    gaps: list[tuple[int, int, str, str]]   # (start, end, words, reason): citation-shaped text no row covers
+    flags: list[str]                        # decision-level flags
+
+
+def _paragraph_lookup(chunks: ChunkResult):
+    spans = sorted((p.start, p.end, p.index, p.number) for p in chunks.paragraphs)
+
+    def find(pos: int):
+        lo, hi = 0, len(spans)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if spans[mid][0] <= pos:
+                lo = mid + 1
+            else:
+                hi = mid
+        if lo:
+            s, e, idx, num = spans[lo - 1]
+            if pos < e:
+                return idx, num, s, e
+        return None, None, None, None
+
+    return find
+
+
+def _plausible_neutral(year: int, court: str, number: int) -> bool:
+    return (
+        YEAR_FIRST <= year <= 2030
+        and year >= COURT_START.get(court, 1800)
+        and number <= MAX_NUMBER.get(court, 99999)
+    )
+
+
+def read_citations(
+    text: str,
+    court: str,
+    language: str | None = None,
+    own_citation: str | None = None,
+    decision_year: int | None = None,
+    chunks: ChunkResult | None = None,
+    own_dockets: tuple[str, ...] = (),
+) -> CitationResult:
+    from backend.citation_refine import refine_document
+
+    chunks = chunks or chunk_decision(text, court, language)
+    find = _paragraph_lookup(chunks)
+    refined = refine_document(
+        text,
+        source_citations=[own_citation],
+        current_year=decision_year,
+        source_dockets=own_dockets or None,
+    )
+    own_ids: set[str] = set()
+    if own_citation:
+        from backend.citation_refine import identifier_keys
+
+        own_ids = set(identifier_keys(own_citation))
+    rows: list[CitationRow] = []
+    decision_flags: list[str] = []
+    for r in refined.cases.rows:
+        if r.kind == "docket":
+            continue  # dockets are metadata, not authorities
+        rows.append(_build(r, text, find, own_ids, decision_year, "case"))
+    for r in refined.laws.rows:
+        rows.append(_build(r, text, find, own_ids, decision_year, "statute"))
+    rows.sort(key=lambda x: (x.start, x.end))
+    _short_form_checks(rows)
+    gaps = _gaps(text, rows, find, own_citation)
+    if gaps:
+        decision_flags.append("uncovered_citation_shapes")
+    if sum(1 for g in gaps if g[3] == "case_name_not_read") >= 3:
+        decision_flags.append("many_names_without_citation")  # e.g. old decisions citing by name and footnote number
+    if not chunks.paragraphs:
+        decision_flags.append("no_paragraphs")
+    return CitationResult(CITATIONS_VERSION, rows, gaps, decision_flags)
+
+
+def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
+    flags: list[str] = []
+    idx, num, ps, pe = find(r.offset_start)
+    if idx is None:
+        flags.append("outside_paragraphs")  # front matter, headings, back matter
+    elif r.offset_end > pe + 1:
+        flags.append("spans_paragraphs")
+    if text[r.offset_start : r.offset_end] != r.citation_text:
+        flags.append("span_text_mismatch")
+    kind = r.kind
+    if r.confidence < (SHORT_MIN_CONFIDENCE if kind == "case_short" else SURE_MIN_CONFIDENCE):
+        flags.append("low_confidence")
+    ids = tuple(getattr(r, "identifiers", ()) or ())
+    if family == "case":
+        if kind == "case_name" or (not ids and kind != "case_short"):
+            flags.append("name_only_no_identifier")
+        if kind == "case_short" and not ids:
+            flags.append("short_form_unresolved")
+        if own_ids and ids and set(ids) & own_ids:
+            flags.append("self_citation")
+        for m in NEUTRAL_RE.finditer(r.normalized_citation or r.citation_text):
+            year, ct, number = int(m.group(1)), m.group(2), int(m.group(3))
+            if not _plausible_neutral(year, ct, number):
+                flags.append("implausible_neutral_citation")
+            if decision_year and year > decision_year:
+                flags.append("cites_later_year")
+        if kind == "case" and _name_differs(r.citation_text, r.normalized_citation or ""):
+            flags.append("name_differs_from_text")
+        pin = getattr(r, "pinpoints", ())
+        for p in pin:
+            if getattr(p, "truncated", False):
+                flags.append("pinpoint_truncated")
+            if getattr(p, "open_ended", False):
+                flags.append("pinpoint_open_ended")
+            if not p.values:
+                flags.append("pinpoint_empty")
+    else:
+        before = text[max(0, r.offset_start - 25) : r.offset_start]
+        after = text[r.offset_end : r.offset_end + 40]
+        if CASE_NAME_BEFORE_RE.search(before) or CASE_NAME_AFTER_RE.match(after):
+            flags.append("inside_case_name")  # "In re Citizenship Act and ...": words of a case name, not a statute
+        if not getattr(r, "instrument_key", None):
+            flags.append("instrument_unresolved")  # left to the DOJ legislation step
+    flags = list(dict.fromkeys(flags))
+    return CitationRow(
+        kind=kind if family == "case" else "statute",
+        text=r.citation_text,
+        start=r.offset_start,
+        end=r.offset_end,
+        paragraph_index=idx,
+        paragraph_number=num,
+        normalized=r.normalized_citation,
+        identifiers=ids,
+        pinpoint=getattr(r, "pinpoint", None),
+        case_name=getattr(r, "case_name", None),
+        confidence=r.confidence,
+        rule=getattr(r, "step", ""),
+        status="flagged" if _blocking(flags) else "sure",
+        flags=flags,
+        instrument_key=getattr(r, "instrument_key", None),
+        provision=getattr(r, "provision", None),
+        normalized_base=re.sub(r",?\s*at\s+(?:paras?\.|pp?\.).*$", "", r.normalized_citation or ""),
+    )
+
+
+_NAME_END = re.compile(r",?\s*(?:\(?\d|\[)")
+
+
+def _name_tokens(value: str) -> list[str]:
+    head = _NAME_END.split(value, maxsplit=1)[0]
+    return [t for t in re.findall(r"[^\W_]+", head.casefold()) if t not in ("v", "c", "re")]
+
+
+def _name_differs(words: str, normalized: str) -> bool:
+    """The normalized form must keep every word of the name as printed (a dropped "St. Mary's" is a wrong name)."""
+    a, b = _name_tokens(words), _name_tokens(normalized)
+    return bool(a) and a != b
+
+
+# "instrument_unresolved" and "instrument-only" flags are informational for statutes: they do not make a row unsure.
+_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended"}
+
+
+def _blocking(flags: list[str]) -> bool:
+    return any(f not in _INFO_ONLY for f in flags)
+
+
+_ALIAS_CUT = re.compile(r"[,\s]*(?:\(|at\s|supra|above|ci-dessus|précité).*$", re.IGNORECASE | re.DOTALL)
+
+
+def _short_form_checks(rows: list[CitationRow]) -> None:
+    """A short form is "sure" only when it carries a pinpoint (or supra/above) AND its short name points at one
+    case only in this decision. A bare party name ("Apotex") is a mention, not a reference: flagged."""
+    targets: dict[str, set[str]] = {}
+    for r in rows:
+        if r.kind == "case_short":
+            alias = _ALIAS_CUT.sub("", r.text.strip("() ")).strip().lower()
+            targets.setdefault(alias, set()).add(r.normalized_base or r.normalized or "")
+    for r in rows:
+        if r.kind != "case_short":
+            continue
+        alias = _ALIAS_CUT.sub("", r.text.strip("() ")).strip().lower()
+        if re.search(r"\b(?:and|et|&)\b", alias):
+            r.flags.append("several_names")  # "Argueles and Kalombo, above": one row cannot stand for two cases
+        if not r.pinpoint and not re.search(r"supra|above|ci-dessus|précité", r.text, re.IGNORECASE):
+            r.flags.append("bare_name_mention")
+        if len(targets.get(alias, ())) > 1:
+            r.flags.append("ambiguous_short_name")
+        first_full = min(
+            (x.start for x in rows if x.kind in ("case", "neutral") and set(x.identifiers) & set(r.identifiers)),
+            default=None,
+        )
+        if r.identifiers and (first_full is None or first_full > r.start):
+            r.flags.append("short_form_before_full_cite")
+        _refresh(r)
+
+
+def _refresh(r: CitationRow) -> None:
+    r.flags = list(dict.fromkeys(r.flags))
+    r.status = "flagged" if _blocking(r.flags) else "sure"
+
+
+def _gaps(text: str, rows: list[CitationRow], find, own_citation: str | None = None) -> list[tuple[int, int, str, str]]:
+    covered = sorted((r.start, r.end) for r in rows)
+
+    def is_covered(s: int, e: int) -> bool:
+        if s < 3000 and find(s)[0] is None:
+            return True  # the decision's own header (its own citation and style of cause), not an authority
+        return any(cs < e and s < ce for cs, ce in covered)
+
+    out: list[tuple[int, int, str, str]] = []
+    own = re.sub(r"\s+", " ", own_citation or "").strip()
+    for m in NEUTRAL_RE.finditer(text):
+        if not is_covered(m.start(), m.end()):
+            if own and m.group(0) == own and find(m.start())[0] is None:
+                continue  # the decision's own citation in its header is not an authority it cites
+            out.append((m.start(), m.end(), m.group(0), "neutral_not_read"))
+    for m in REPORTER_RE.finditer(text):
+        if not is_covered(m.start(), m.end()):
+            out.append((m.start(), m.end(), m.group(0), "reporter_not_read"))
+    for m in NAME_V_RE.finditer(text):
+        if is_covered(m.start(), m.end()) or find(m.start())[0] is None:
+            continue
+        out.append((m.start(), m.end(), m.group(0), "case_name_not_read"))
+    out.sort()
+    return out

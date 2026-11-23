@@ -68,3 +68,24 @@ def test_provision_left_out_is_flagged():
     t = "[1] ... sections 96 and 97, respectively, of the Immigration and Refugee Protection Act, S.C. 2001, c. 27.\n"
     rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
     assert rows and all(r.status == "flagged" and "provision_not_read" in r.flags for r in rows)
+
+
+def test_name_that_lost_its_start_is_flagged():
+    t = "[1] Kingsford relies on Monster, Inc v Mattel, Inc, 2014 TMOB 197 [Monster] and 3M Company v Integrity Supply, 2015 TMOB 136.\n"
+    rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind in ("case", "neutral")]
+    bad = [r for r in rows if r.text.split()[0].strip(",.") in ("Inc", "Company")]
+    assert bad and all(r.status == "flagged" for r in bad)
+
+
+def test_junk_start_is_flagged():
+    from backend.ingest_v2.citations import _starts_mid_name
+
+    assert _starts_mid_name("(QL) and Sarker v. Canada (MCI), [2005] F.C.J. No. 435")
+    assert _starts_mid_name("and the earlier decision in Foo v. Bar, 2001 FC 5")
+    assert not _starts_mid_name("Sarker v. Canada (MCI), [2005] F.C.J. No. 435")
+
+
+def test_list_of_provisions_gives_marked_sibling_rows():
+    t = "[1] See the Access to Information Act, R.S.C., 1985, c. A-1, ss.13, 15.\n"
+    rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert len(rows) >= 2 and all(r.group_size == len(rows) for r in rows) and "list_member" in rows[0].flags

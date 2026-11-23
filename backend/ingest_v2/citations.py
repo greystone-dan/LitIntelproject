@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.3.0"
+CITATIONS_VERSION = "0.4.0"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -60,6 +60,8 @@ class CitationRow:
     instrument_key: str | None = None
     provision: str | None = None
     normalized_base: str | None = None
+    group_index: int | None = None   # position inside a list such as "ss. 13, 15" (one row per provision)
+    group_size: int | None = None
 
 
 @dataclass
@@ -168,6 +170,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
                 flags.append("implausible_neutral_citation")
             if decision_year and year > decision_year:
                 flags.append("cites_later_year")
+        if kind in ("case", "neutral") and _starts_mid_name(r.citation_text):
+            flags.append("name_starts_mid_name")  # "Company v Integrity ..." for "3M Company v Integrity ..."
         if kind == "case" and _name_differs(r.citation_text, r.normalized_citation or ""):
             flags.append("name_differs_from_text")
         pin = getattr(r, "pinpoints", ())
@@ -183,6 +187,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
         after = text[r.offset_end : r.offset_end + 40]
         if CASE_NAME_BEFORE_RE.search(before) or CASE_NAME_AFTER_RE.match(after):
             flags.append("inside_case_name")  # "In re Citizenship Act and ...": words of a case name, not a statute
+        if (getattr(r, "group_size", None) or 1) > 1:
+            flags.append("list_member")  # one of several rows made from "ss. 13, 15": the other members are separate rows
         if not getattr(r, "provision", None) and PROVISION_BEFORE_RE.search(text[max(0, r.offset_start - 120) : r.offset_start]):
             flags.append("provision_not_read")  # "sections 96 and 97, respectively, of the Act": the numbers were left out
         if not getattr(r, "instrument_key", None):
@@ -205,6 +211,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
         flags=flags,
         instrument_key=getattr(r, "instrument_key", None),
         provision=getattr(r, "provision", None),
+        group_index=getattr(r, "group_index", None),
+        group_size=getattr(r, "group_size", None),
         normalized_base=re.sub(r",?\s*at\s+(?:paras?\.|pp?\.).*$", "", r.normalized_citation or ""),
     )
 
@@ -223,8 +231,25 @@ def _name_differs(words: str, normalized: str) -> bool:
     return bool(a) and a != b
 
 
+_SUFFIX_FIRST = {
+    "inc", "ltd", "limited", "company", "co", "corp", "corporation", "llc", "llp", "sa", "s.a", "ag", "gmbh",
+    "cie", "ulc", "lp", "plc", "bv", "nv", "pty", "incorporated", "ltée", "ltee", "inc.", "ltd.",
+}
+
+
+_JUNK_START = re.compile(r"^(?:\(QL\)|\)|[a-z]|and\b|or\b|see\b)")
+
+
+def _starts_mid_name(words: str) -> bool:
+    """A case row whose words begin with a company suffix ("Inc v Mattel"), a closing bracket, "(QL) and ..." or a
+    lowercase word has lost the start of the name or picked up words that are not part of it."""
+    w = words.strip()
+    first = re.split(r"[\s,]+", w, maxsplit=1)[0].strip(".,;").lower()
+    return first in _SUFFIX_FIRST or bool(_JUNK_START.match(w))
+
+
 # "instrument_unresolved" and "instrument-only" flags are informational for statutes: they do not make a row unsure.
-_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended"}
+_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member"}
 
 
 def _blocking(flags: list[str]) -> bool:

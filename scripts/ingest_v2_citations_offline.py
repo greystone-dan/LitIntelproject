@@ -39,7 +39,7 @@ def main() -> int:
         w = csv.writer(out)
         w.writerow(["id", "citation", "court", "kind", "status", "flags", "para_index", "para_number", "start",
                     "end", "words", "normalized", "identifiers", "pinpoint", "case_name", "confidence", "rule",
-                    "context"])
+                    "group_index", "group_size", "context"])
         for row in csv.DictReader(fh):
             court = (row.get("court") or "").upper()
             if args.court and court != args.court:
@@ -63,7 +63,7 @@ def main() -> int:
                 ctx = text[max(0, r.start - 80) : r.end + 80].replace("\n", " ")
                 w.writerow([row.get("id"), row.get("citation"), court, r.kind, r.status, "|".join(r.flags),
                             r.paragraph_index, r.paragraph_number, r.start, r.end, r.text[:300], r.normalized,
-                            "|".join(r.identifiers), r.pinpoint, r.case_name, r.confidence, r.rule, ctx])
+                            "|".join(r.identifiers), r.pinpoint, r.case_name, r.confidence, r.rule, r.group_index, r.group_size, ctx])
             for s, e, words, reason in res.gaps:
                 stat[court]["gaps"] += 1
                 if gw:

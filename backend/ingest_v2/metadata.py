@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.20.0"
+METADATA_VERSION = "1.21.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -446,7 +446,7 @@ _SIDE_OWN = re.compile(
     r"\s*\((?:self[-‑ ]represented|on\s+(?:his|her|their)\s+own\s+behalf|for\s+(?:himself|herself|themselves)|non\s+repr[ée]sent[ée]e?s?|pour\s+(?:son|leur)\s+propre\s+compte)\)\s*$"
 )
 _SELF_REP = re.compile(
-    r"(?i)\bon\s+(?:his|her|their|its)\s+own\s+behalf\b|\bself[-‑ ]represented\b|\brepresenting\s+(?:himself|herself|themselves)\b|\bfor\s+(?:himself|herself|themselves)\b|\bin\s+person\b(?!\s+hearing)|"
+    r"(?i)\bon\s+(?:his|her|their|its)\s+own\s+behalf\b(?!,?\s+and\s+on\s+behalf\b)|\bself[-‑ ]represented\b|\brepresenting\s+(?:himself|herself|themselves)\b|\bfor\s+(?:himself|herself|themselves)\b|\bin\s+person\b(?!\s+hearing)|"
     r"\bpour\s+son\s+propre\s+compte\b|\bse\s+repr[ée]sent(?:e|ant)\s+(?:lui|elle|eux)[- ]m[êe]mes?\b|\bnon\s+repr[ée]sent[ée]e?s?\b|"
     r"\bunrepresented\b|\bagissant\s+pour\s+(?:son|leur)\s+propre\s+compte\b|\ben\s+son\s+propre\s+nom\b"
 )
@@ -2071,7 +2071,7 @@ class _Reader:
             if m or own or alone:
                 side = _side_role(m.group("side") if m else own.group("side") if own else alone.group("side"))
                 self_rep = bool(_SELF_REP.search(line.text)) or bool(alone and alone.group("own"))
-                if fact == "counsel" and m and line.text.rstrip().endswith(",") and index + 1 < len(body) and re.search(r"(?i)\b(?:on|own)\s+(?:his|her|their|its)\s+own\s+behalf\b", body[index + 1].text):
+                if fact == "counsel" and m and line.text.rstrip().endswith(",") and index + 1 < len(body) and re.search(r"(?i)\b(?:on|own)\s+(?:his|her|their|its)\s+own\s+behalf\b(?!,?\s+and\s+on\s+behalf\b)", body[index + 1].text):
                     self_rep = True  # "For The Plaintiff, / OWN HIS OWN BEHALF": the label runs on and says the party appears alone
                 for item in pending:
                     self._emit_counsel(fact, item, side, _clean(line.text), self_rep)
@@ -2560,6 +2560,10 @@ def doubtful_fields(flags: list[str]) -> set[str]:
     return fields
 
 
+_DOCKET_LABEL_LINE = re.compile(
+    r"(?im)^[ \t]*(?:court\s+)?(?:docket|dossier|file|court file)s?(?:\s+(?:no|nos|numbers?|num[ée]ros?))?\.?[ \t]*:?[ \t]*("
+    r"(?:[A-Z]{1,4}- ?\d{1,6}-\d{2}(?:-[A-Z]{1,3})?|\d{2}-[A-Z]{1,4}-\d{1,5})(?:[ \t]*(?:,|/|;|and|et|&)[ \t]*(?:[A-Z]{1,4}- ?\d{1,6}-\d{2}(?:-[A-Z]{1,3})?|\d{2}-[A-Z]{1,4}-\d{1,5}))*)[ \t]*$"
+)
 _APPEARANCES_BLOCK = re.compile(
     r"(?ims)^[ \t]*(?:APPEARANCES|COMPARUTIONS|ONT COMPARU)\b[^\n]*\n(.{0,3000}?)(?=^[ \t]*(?:SOLICITORS? OF RECORD|AVOCATS? INSCRITS?|PROCUREURS? INSCRITS?|AVOCATS? AU DOSSIER|PROCUREURS? AU DOSSIER)\b|\Z)"
 )
@@ -2731,6 +2735,11 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
         extra = {d for d in (back_dockets | header_dockets) if _DOCKET_RE.fullmatch(d)} - dockets
         if result.court == "FCA":
             extra = {d for d in extra if d.startswith("A-")}
+        if not extra:
+            # "Docket T-2291-98" above a second set of parties, or "FILE: T-2291-98" on the back sheet: a labelled
+            # file number anywhere on the cover or the back sheet that is not among the stored ones
+            labelled = {d.replace("- ", "-") for m in _DOCKET_LABEL_LINE.finditer(text[:8000] + "\n" + text[-8000:]) for d in _DOCKET_SPACED_RE.findall(m.group(1))} - dockets
+            extra = {d for d in labelled if d.startswith("A-")} if result.court == "FCA" else labelled
         if extra:
             flags.append("docket:cover-list-may-be-incomplete")
     panel_keys = {f.attrs.get("key") for f in result.all("panel_judge")}

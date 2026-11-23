@@ -1033,3 +1033,19 @@ def test_faults_found_in_the_sixteenth_round():
     text = head + "APPEARANCES:\nJane Counsel\nFOR THE APPLICANT\nScott Beeser\nfpr the respondent,\nTEVA CANADA LIMITED\nPaul Lawyer\nFOR THE RESPONDENT\n"
     r = read_metadata(text, "FC")
     assert "fpr the respondent" not in r.values("counsel") or "counsel" in doubtful_fields(check_metadata(text, r)[1])
+
+
+def test_faults_found_in_the_seventeenth_round():
+    # 2002 FCT 587: "Docket T-2291-98" printed with no colon above a second set of parties
+    text = FC_EN.replace("Respondent\nJUDGMENT AND REASONS", "Respondent\nDocket T-2291-98\nACME INC.\nApplicant\nand\nTHE MINISTER OF HEALTH\nRespondent\nJUDGMENT AND REASONS", 1)
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r)[1]
+    assert "T-2291-98" in r.values("docket") or "docket" in doubtful_fields(flags)
+    # the sample itself is not held for its docket
+    assert "docket" not in doubtful_fields(check_metadata(FC_EN, read_metadata(FC_EN, "FC"))[1])
+    # 2018 FCA 155: "CHIEF X on his own behalf and on behalf of all members" is a party's label, not a person appearing alone
+    head = FC_EN.split("APPEARANCES:")[0]
+    text = head + "APPEARANCES:\nJane Counsel\nPaul Lawyer\nFOR THE APPLICANTS,\nCHIEF IAN SMITH on his own behalf and on behalf of all members of the Band\nMary Other\nFOR THE RESPONDENT\n"
+    r = read_metadata(text, "FC")
+    assert not any(f.attrs.get("self_represented") for f in r.all("counsel"))
+    assert {"Jane Counsel", "Paul Lawyer", "Mary Other"} <= set(r.values("counsel"))

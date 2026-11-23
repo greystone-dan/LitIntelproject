@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.9.5"
+CITATIONS_VERSION = "0.9.6"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -426,7 +426,8 @@ def _renamed_acts(text: str) -> set[str]:
 # row stores and the row is not a list member; (c) the instrument is an amending instrument ("Rules Amending the Federal Courts Rules"); (d) a foreign
 # state sits just before ("the laws of the Federation of Nigeria ... the Criminal Code"). These are known shapes, not a closed list.
 _SECTION_BEFORE_RE = re.compile(r"(?<![A-Za-z])(?:sections?|paragraphs?|subsections?|subparagraphs?|ss?\.|articles?)\s+[\w.()\-\u2013, ]{1,50}?\s+(?:of|de)\s+(?:the\s+|la\s+|l[\u2019']\s*)?(?:current\s+|former\s+|old\s+)?$", re.IGNORECASE)
-_SECTION_AFTER_RE = re.compile(r"^\s*,?\s*(?:at\s+)?(?:sections?|paragraphs?|subsections?|ss?\.)\s*\d", re.IGNORECASE)
+_SECTION_AFTER_RE = re.compile(r"^(?:\s*,?\s*\[(?!\d{1,3}\])[^\]]{0,70}\])?\s*,?\s*(?:at\s+)?(?:sections?|paragraphs?|subsections?|ss?\.)\s*\d", re.IGNORECASE)  # 0.9.6: a bracketed citation may stand between the Act and its section
+_SECTION_TOKEN_BEFORE_RE = re.compile(r"(?<!Part )(?<!Parts )(?<![\w.])[A-Z]?\.?\d[\d.]*(?:\([\w.]+\))*\s+(?:of|de)\s+(?:the\s+|la\s+)?(?:(?:19|20)\d{2}\s+|current\s+|former\s+|old\s+)?$")  # 0.9.6: "C.08.002.1(1) of the", "7(3.76) of the 1997"
 _SECTION_WORD_NUMBERS_RE = re.compile(r"(?:\bsections?|\bsubsections?|\bparagraphs?|\bss?\.)\s*((?:\d+(?:\.\d+)?(?:\(\d+\))?(?:\([a-z]\))?(?:\s*(?:,|and|or|to|et|ou|\u2013|-)\s*)?)+)", re.IGNORECASE)
 _AMENDING_INSTRUMENT_RE = re.compile(r"\b(?:Rules|Regulations|Act|Loi|R\u00e8gles|R\u00e8glements)\s+(?:Amending|to\s+Amend|modifiant)\b|\bAmending\s+the\b", re.IGNORECASE)
 _FOREIGN_STATE_BEFORE_RE = re.compile(
@@ -442,10 +443,10 @@ def _statute_hold_flags(text: str, r, normalized: str) -> list[str]:
     words = r.citation_text or ""
     start, end = r.offset_start, r.offset_end
     before = text[max(0, start - 70) : start]
-    after = text[end : end + 40]
+    after = text[end : end + 110]
     provision = (getattr(r, "provision", None) or "").strip()
     has_section = bool(provision) or bool(re.search(r"\bs\.\s*[\w.()]+\s*$", normalized or ""))
-    if not has_section and (_SECTION_BEFORE_RE.search(before) or _SECTION_AFTER_RE.match(after)):
+    if not has_section and (_SECTION_BEFORE_RE.search(before) or _SECTION_TOKEN_BEFORE_RE.search(before[-40:]) or _SECTION_AFTER_RE.match(after)):
         out.append("section_named_outside_span")
     elif has_section:
         stored = set(re.findall(r"\d+(?:\.\d+)?", provision or normalized or ""))
@@ -763,6 +764,11 @@ def _short_form_checks(rows: list[CitationRow]) -> None:
         if r.identifiers and not _target_name_agrees(r, rows):
             r.flags.append("target_name_held")  # the short form's stored name is not the name its full citation was read with
             r.flags.append("target_name_disagrees")
+        if r.identifiers:
+            overlapping = [x for x in rows if x.kind in ("case", "neutral") and set(x.identifiers) & set(r.identifiers)]
+            names = {n for n in (_name_only(x.normalized_base or x.normalized or "") for x in overlapping) if n and not re.match(r"^(?:19|20)?\d", n)}
+            if len(overlapping) > 1 and len(names) > 1 and not any(set(r.identifiers) <= set(x.identifiers) for x in overlapping):
+                r.flags.append("short_form_two_targets")  # 0.9.6: identifiers taken from two full citations with different names ("Bone" got Bertrand's 2021 FC 287)
         first_full = min(
             (x.start for x in rows if x.kind in ("case", "neutral") and set(x.identifiers) & set(r.identifiers)),
             default=None,
@@ -777,7 +783,7 @@ def _short_form_link(r: CitationRow, rows: list[CitationRow]) -> None:
     """A short form takes the link of the full row it points at, only when the two written names agree (Reviewer, 2026-11-23).
     A name that differs from the library title does not hold it by itself. Pronoun forms and ambiguous names stay unlinked."""
     r.link_id, r.link_status = None, "none"
-    if r.citation_status != "sure" or not r.identifiers or {"short_form_unresolved", "ambiguous_short_name", "several_names", "target_name_disagrees"} & set(r.flags):
+    if r.citation_status != "sure" or not r.identifiers or {"short_form_unresolved", "ambiguous_short_name", "several_names", "target_name_disagrees", "short_form_two_targets"} & set(r.flags):
         return
     fulls = [x for x in rows if x.kind in ("case", "neutral") and set(x.identifiers) & set(r.identifiers) and x.link_status != "none"]
     ids = {x.link_id for x in fulls}

@@ -358,3 +358,33 @@ def test_a_sentence_ending_in_s_before_an_act_does_not_hold_it():
     text = "[1] There are differences between the two rules. In the case of the Federal Courts Rules, a party may ask the Court for a hearing.\n"
     rows = [r for r in _statute_rows(text) if "Federal Courts Rules" in (r.normalized or "")]
     assert rows and not any("section_named_outside_span" in r.flags for r in rows), [(r.normalized, r.flags) for r in rows]
+
+
+def test_a_short_form_whose_identifiers_come_from_two_full_citations_is_held():
+    text = (
+        "[1] See Bone v Sioux Valley Indian Band No 290 (1996), 107 FTR 133, [1996] 3 CNLR 54; Bertrand v Acho Dene Koe First Nation, 2021 FC 287 [Bertrand] at paras 37, 50.\n"
+        "[2] The burden is on the applicant (see Bone at para 105).\n"
+    )
+    rows = read_citations(text, "FC", own_citation="2024 FC 1", decision_year=2024).rows
+    short = [r for r in rows if r.kind == "case_short" and "Bone" in (r.text or "")]
+    assert short and all(r.citation_status == "flagged" and r.link_id is None for r in short), [(r.normalized, r.flags, r.link_id) for r in short]
+
+
+def test_a_bare_section_token_before_the_act_and_a_bracketed_cite_before_the_section_are_held():
+    for text in (
+        "[1] The Minister, pursuant to C.08.002.1(1) of the Food and Drug Regulations, C.R.C., c. 870, considered it necessary.\n",
+        "[2] See paragraph 7(3.76) of the 1997 Criminal Code, RSC, 1985, c C-46 [Criminal Code].\n",
+        "[3] The court acts quickly: Federal Courts Act, [R.S.C. 1985, c. F-7], subsection 18.1(2) and section 18.4.\n",
+    ):
+        rows = _statute_rows(text)
+        assert rows, text
+        assert any("section_named_outside_span" in r.flags and r.citation_status == "flagged" for r in rows), [(r.normalized, r.flags) for r in rows]
+
+
+def test_a_paragraph_number_or_a_part_is_not_taken_for_a_section_of_the_act():
+    text = "[19] See the Federal Courts Act, RSC 1985, c F-7.\n[20] Subsection 152(8) of the Income Tax Act provides a rule.\n"
+    fca = [r for r in _statute_rows(text) if "Federal Courts Act" in (r.normalized or "")]
+    assert fca and not any("section_named_outside_span" in r.flags for r in fca), [(r.normalized, r.flags) for r in fca]
+    text2 = "[1] He had to meet the requirements under Part 11 of the Immigration and Refugee Protection Regulations, SOR/2002-227.\n"
+    irpr = _statute_rows(text2)
+    assert irpr and not any("section_named_outside_span" in r.flags for r in irpr), [(r.normalized, r.flags) for r in irpr]

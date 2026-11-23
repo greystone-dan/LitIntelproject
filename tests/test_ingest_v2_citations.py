@@ -89,3 +89,20 @@ def test_list_of_provisions_gives_marked_sibling_rows():
     t = "[1] See the Access to Information Act, R.S.C., 1985, c. A-1, ss.13, 15.\n"
     rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
     assert len(rows) >= 2 and all(r.group_size == len(rows) for r in rows) and "list_member" in rows[0].flags
+
+
+def test_court_bracket_start_is_flagged():
+    from backend.ingest_v2.citations import _starts_mid_name
+
+    assert _starts_mid_name("(F.C.A.) and SmithKline Beecham Pharma Inc. v. Apotex Inc., [2001] 4 F.C. 518")
+    assert _starts_mid_name("(Q.L.) (T.D.) and Louis v. Canada (M.C.I.), [1999] F.C.J. No. 1101")
+    assert not _starts_mid_name("(2004), 42 Imm. L.R. (3d) 280, 2004 FC 770")
+
+
+def test_provision_typo_and_trailing_letters_are_flagged():
+    t = "[1] As required by s 81(1) the Parliament of Canada Act, the GIC acts.\n"
+    rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
+    assert rows and all(r.status == "flagged" and "provision_not_read" in r.flags for r in rows if not r.provision)
+    t2 = "[1] See the Federal Courts Act on the grounds in paragraph 18.1(4)(a), (b) or (e) of that Act.\n"
+    rows2 = [r for r in read_citations(t2, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute" and r.provision]
+    assert rows2 and all(r.status == "flagged" for r in rows2)

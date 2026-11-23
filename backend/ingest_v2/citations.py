@@ -48,7 +48,7 @@ OLD_YEAR_AFTER_RE = re.compile(r"^,?\s*(?:18\d\d|19(?:[0-7]\d|8[0-4]))\b(?!,?\s*
 TITLE_AFTER_RE = re.compile(r"^\s+(?:Annotated|Digest|Commentary|Handbook|Guide)\b", re.IGNORECASE)
 # Round 5 faults: a numbered company ("6245820 Canada Inc. v Perrella") cut after its number, the number stuck on the
 # previous pinpoint, and a pinpoint written "at page 337" right after the stored words that was not read.
-DIGITS_BEFORE_RE = re.compile(r"\d{6,}\s+$")
+DIGITS_BEFORE_RE = re.compile(r"\d{5,}\s+$")
 DIGITS_AT_END_RE = re.compile(r";\s*\d{5,}\s*$")
 PINPOINT_AFTER_RE = re.compile(r"^[\s,]*(?:at\s+)?(?:pages?|pp?\.?|paras?\.?|paragraphs?)\s*\d", re.IGNORECASE)
 # "[the Immigration Act]": the decision's own short name, which may be a different Act than the words suggest.

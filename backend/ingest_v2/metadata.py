@@ -2623,7 +2623,7 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
                 flags.append("counsel:name-holds-a-party-name")  # "Jing You Lihui Ma": the applicant's own name joined to another
                 break
     if result.court in ("FC", "FCA") and result.first("party"):
-        if re.search(r"(?im)^\s*(?:plaintiffs?|defendants?|demande(?:ur|resse)s?|d[ée]fende(?:ur|resse)s?) (?:by counterclaim|reconventionnel(?:le)?s?)\s*$", text[:8000]) and not any(
+        if re.search(r"(?im)^\s*(?:plaintiffs?|defendants?|demande(?:ur|resse)s?|d[ée]fende(?:ur|resse)s?) (?:by counterclaim|reconventionnel(?:le)?s?)\s*$", text[:8000]) and re.search(r"(?im)^\s*(?:AND BETWEEN|ET ENTRE)\b", text[:8000]) and not any(
             re.search(r"(?i)counterclaim|reconventionnel", p.attrs.get("role_as_printed") or "") for p in result.all("party")
         ):
             flags.append("party:counterclaim-block-not-stored")  # "AND BETWEEN: ... Plaintiff by Counterclaim": a second set of parties

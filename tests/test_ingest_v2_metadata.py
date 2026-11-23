@@ -999,3 +999,6 @@ def test_faults_found_in_the_fifteenth_round():
         if f.name in {"author", "panel_judge"}:
             f.value = "Dawsonj"
     assert {"author", "panel_judge"} <= doubtful_fields(check_metadata(FC_EN, r)[1])
+    # "Plaintiff/ / Defendant by Counterclaim" split over two lines is one set of parties: not held for that
+    text = FC_EN.replace("Applicant\nand", "Plaintiff/\nDefendant by Counterclaim\nand", 1).replace("Respondent\nJUDGMENT AND REASONS", "Defendant/\nPlaintiff by Counterclaim\nJUDGMENT AND REASONS", 1)
+    assert "party:counterclaim-block-not-stored" not in check_metadata(text, read_metadata(text, "FC"))[1]

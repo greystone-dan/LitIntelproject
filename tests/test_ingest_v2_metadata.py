@@ -1002,3 +1002,34 @@ def test_faults_found_in_the_fifteenth_round():
     # "Plaintiff/ / Defendant by Counterclaim" split over two lines is one set of parties: not held for that
     text = FC_EN.replace("Applicant\nand", "Plaintiff/\nDefendant by Counterclaim\nand", 1).replace("Respondent\nJUDGMENT AND REASONS", "Defendant/\nPlaintiff by Counterclaim\nJUDGMENT AND REASONS", 1)
     assert "party:counterclaim-block-not-stored" not in check_metadata(text, read_metadata(text, "FC"))[1]
+
+
+def test_faults_found_in_the_sixteenth_round():
+    head = FC_EN.split("APPEARANCES:")[0]
+    # 2004 FC 1594: each lawyer printed with the firm and its street address; "Scotia Plaza" read as a person
+    text = head + "APPEARANCES BY:\nJane Counsel\nBORDEN LADNER GERVAIS LLP\nBarristers and Solicitors\nScotia Plaza\n40 King Street West\nToronto, Ontario M5H 3Y4 FOR THE APPLICANT\nPaul Lawyer\nDEPARTMENT OF JUSTICE\n130 King Street West\nToronto, Ontario M5X 1K6 FOR THE RESPONDENT\nSOLICITORS OF RECORD:\nJane Counsel\nFOR THE APPLICANT\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r)[1]
+    assert "counsel:appearances-block-holds-addresses" in flags and "counsel" in doubtful_fields(flags)
+    # a building line stored as a person is held even where no street address is printed
+    text = head + "APPEARANCES:\nJane Counsel\nScotia Plaza\nFOR THE APPLICANT\nPaul Lawyer\nFOR THE RESPONDENT\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r)[1]
+    assert "Scotia Plaza" not in r.values("counsel") or "counsel:address-line-in-names" in flags
+    # 2006 FC 1354: "FOR THE RESPONDENT, / ATTORNEY GENERAL OF CANADA" names the party, not another counsel
+    text = head + "APPEARANCES:\nJane Counsel\nFOR THE APPLICANT\nMr. Kirk Lawyer, Q.C.\nFOR THE RESPONDENT,\nATTORNEY GENERAL OF CANADA\nMs. Mary Other\nFOR THE RESPONDENT, IMPERIAL\nOIL RESOURCES VENTURES LIMITED\n"
+    r = read_metadata(text, "FC")
+    assert "ATTORNEY GENERAL OF CANADA" not in r.values("counsel")
+    assert {"Jane Counsel", "Mr. Kirk Lawyer, Q.C.", "Ms. Mary Other"} <= set(r.values("counsel"))
+    # an ordinary block is not held by the new flags
+    flags = check_metadata(FC_EN, read_metadata(FC_EN, "FC"))[1]
+    assert not {"counsel:appearances-block-holds-addresses", "counsel:address-line-in-names"} & set(flags)
+    # 2017 FC 619: "For The Applicant, / OWN HIS OWN BEHALF": the party appears alone and is not counsel
+    text = head + "APPEARANCES:\nWael Badawy\nFor The APPLICANT,\nOWN HIS OWN BEHALF\nPaul Lawyer\nFor The RESPONDENT\n"
+    r = read_metadata(text, "FC")
+    assert all(f.attrs.get("self_represented") for f in r.all("counsel") if f.value == "Wael Badawy")
+    assert "Paul Lawyer" in r.values("counsel")
+    # 2019 FC 884: a mistyped side line ("fpr the defendant,") stored as a name is held
+    text = head + "APPEARANCES:\nJane Counsel\nFOR THE APPLICANT\nScott Beeser\nfpr the respondent,\nTEVA CANADA LIMITED\nPaul Lawyer\nFOR THE RESPONDENT\n"
+    r = read_metadata(text, "FC")
+    assert "fpr the respondent" not in r.values("counsel") or "counsel" in doubtful_fields(check_metadata(text, r)[1])

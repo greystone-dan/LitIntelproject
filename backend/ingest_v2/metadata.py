@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.19.0"
+METADATA_VERSION = "1.20.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -2071,12 +2071,16 @@ class _Reader:
             if m or own or alone:
                 side = _side_role(m.group("side") if m else own.group("side") if own else alone.group("side"))
                 self_rep = bool(_SELF_REP.search(line.text)) or bool(alone and alone.group("own"))
+                if fact == "counsel" and m and line.text.rstrip().endswith(",") and index + 1 < len(body) and re.search(r"(?i)\b(?:on|own)\s+(?:his|her|their|its)\s+own\s+behalf\b", body[index + 1].text):
+                    self_rep = True  # "For The Plaintiff, / OWN HIS OWN BEHALF": the label runs on and says the party appears alone
                 for item in pending:
                     self._emit_counsel(fact, item, side, _clean(line.text), self_rep)
                 pending = []
                 last_side = None
                 carried = []
                 after_label = True
+                # "FOR THE RESPONDENT, / ATTORNEY GENERAL OF CANADA": the label runs on to the next line
+                wrapped = fact == "counsel" and bool(m) and line.text.rstrip().endswith(",")
                 continue
             after_label = False
             inline = re.search(r"(?i)\s+((?:counsel\s+)?FOR\s+(?:THE\s+)?[A-Za-zÀ-ÿ ,/'’\-()]+|POUR\s+(?:LA\s+|LE\s+|LES\s+|L['’])[A-Za-zÀ-ÿ ,/'’\-()]+|ON\s+(?:HIS|HER|THEIR|ITS)\s+OWN\s+BEHALF)$", line.text)
@@ -2556,6 +2560,15 @@ def doubtful_fields(flags: list[str]) -> set[str]:
     return fields
 
 
+_APPEARANCES_BLOCK = re.compile(
+    r"(?ims)^[ \t]*(?:APPEARANCES|COMPARUTIONS|ONT COMPARU)\b[^\n]*\n(.{0,3000}?)(?=^[ \t]*(?:SOLICITORS? OF RECORD|AVOCATS? INSCRITS?|PROCUREURS? INSCRITS?|AVOCATS? AU DOSSIER|PROCUREURS? AU DOSSIER)\b|\Z)"
+)
+_ADDRESS_LINE = re.compile(r"(?im)\b[A-Z]\d[A-Z] ?\d[A-Z]\d\b|^[ \t]*\d{1,5},? [A-Za-zÀ-ÿ]|\b(?:suite|bureau|pi[èe]ce|[ée]tage|floor) \d|\bP\.? ?O\.? Box\b|\bC\.? ?P\.? \d")
+_ADDRESS_WORD = re.compile(
+    r"(?i)\b(?:plaza|tower|tour|towers|centre|center|place|square|building|[ée]difice|complexe?|floor|[ée]tage|suite|street|rue|avenue|boulevard|blvd|road|chemin|drive|box|station|succursale)\b"
+)
+
+
 def check_metadata(text: str, result: MetadataResult, *, citation: str | None = None, dataset_date: str | None = None) -> tuple[str, list[str]]:
     """Automatic checks. Returns (status, flags): 'passed' or 'flagged'. A flagged decision is listed, not hidden."""
     flags = list(result.flags)
@@ -2609,7 +2622,18 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
     for field, prefix in (("author", "author"), ("panel_judge", "panel")):
         if any(re.search(r"[a-zà-ÿ]j$", f.value) for f in result.all(field)):
             flags.append(f"{prefix}:title-letter-in-name")  # "DAWSONJ." read as the name "Dawsonj"
+    if "counsel:name-holds-a-role-word" not in flags and any(
+        f.attrs.get("kind") == "person" and (f.value == f.value.lower() or re.search(r"(?i)\bthe (?:defendant|plaintiff|applicant|respondent|appellant|intervener|intervenor)s?\b", f.value)) for f in result.all("counsel")
+    ):
+        flags.append("counsel:name-holds-a-role-word")  # "fpr the defendant": a mistyped side line read as a name
     counsel = result.all("counsel")
+    if any(f.attrs.get("kind") == "person" and _ADDRESS_WORD.search(f.value) for f in counsel):
+        flags.append("counsel:address-line-in-names")  # "Scotia Plaza": a line of the firm's address read as a person
+    if counsel and result.court in ("FC", "FCA"):
+        block = _APPEARANCES_BLOCK.search(text)
+        if block and _ADDRESS_LINE.search(block.group(1)):
+            # each lawyer printed with the firm and its street address: lines of the address can be read as names
+            flags.append("counsel:appearances-block-holds-addresses")
     for i, f in enumerate(counsel[:-1]):
         if f.attrs.get("kind") == "person" and re.search(r"(?i)\bdeputy attorney general\b|\bsous-procureure? g[ée]n[ée]rale?\b", counsel[i + 1].value):
             # "Myles J. Kirvan / Deputy Attorney General of Canada" under APPEARANCES: the office holder, not counsel who appeared

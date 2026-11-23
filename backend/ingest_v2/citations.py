@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.4.0"
+CITATIONS_VERSION = "0.4.1"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -33,9 +33,12 @@ CASE_NAME_AFTER_RE = re.compile(r"^[\s,]*(?:and\s+)?(?:in\s+re\b|re\b|v\.?\s)", 
 # A mixed-case "Name v. Name" in the body that no row covers (cited by name only, or with a footnote number).
 NAME_V_RE = re.compile(r"\b[A-Z][a-z][\w’'.\-]*(?:\s+[\w’'.\-()&]+){0,5}?\s+v\.?\s+[A-Z][a-z][\w’'.\-]+")
 PROVISION_BEFORE_RE = re.compile(
-    r"(?:\b(?:sections?|subsections?|paragraphs?|articles?|rules?|ss?\.|arts?\.)\s*\d[\w().,\s–-]{0,70}?,?\s*(?:respectively,?\s*)?(?:of|de|du)\s+(?:the\s+|la\s+|l[’'])?)$",
+    r"(?:\b(?:sections?|subsections?|paragraphs?|articles?|rules?|ss?\b\.?|arts?\.)\s*\d[\w().,\s–-]{0,70}?,?\s*(?:respectively,?\s*)?(?:of|de|du)\s+(?:the\s+|la\s+|l[’'])?)$",
     re.IGNORECASE,
 )
+# "s 81(1) the Parliament of Canada Act": the word "of" was left out of the text, the number sits right before "the".
+PROVISION_TYPO_RE = re.compile(r"\bss?\b\.?\s*\d[\w()]{0,12}\s+the\s+$", re.IGNORECASE)
+TRAILING_LETTERS_RE = re.compile(r"^\s*,\s*\([a-z0-9]{1,4}\)(?:\s*(?:,|or|and|et|ou)\s*\([a-z0-9]{1,4}\))*")
 YEAR_FIRST = 1875
 COURT_START = {"FC": 2003, "FCT": 1971, "FCA": 1971, "SCC": 1876, "CSC": 1876, "CAF": 1971, "CF": 2003}
 MAX_NUMBER = {"FC": 2200, "FCA": 700, "SCC": 140, "CSC": 140, "CAF": 700, "CF": 2200, "FCT": 1500}
@@ -189,8 +192,13 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("inside_case_name")  # "In re Citizenship Act and ...": words of a case name, not a statute
         if (getattr(r, "group_size", None) or 1) > 1:
             flags.append("list_member")  # one of several rows made from "ss. 13, 15": the other members are separate rows
-        if not getattr(r, "provision", None) and PROVISION_BEFORE_RE.search(text[max(0, r.offset_start - 120) : r.offset_start]):
+        if not getattr(r, "provision", None) and (
+            PROVISION_BEFORE_RE.search(text[max(0, r.offset_start - 120) : r.offset_start])
+            or PROVISION_TYPO_RE.search(text[max(0, r.offset_start - 40) : r.offset_start])
+        ):
             flags.append("provision_not_read")  # "sections 96 and 97, respectively, of the Act": the numbers were left out
+        if getattr(r, "provision", None) and TRAILING_LETTERS_RE.match(text[r.offset_end : r.offset_end + 60]):
+            flags.append("provision_not_read")  # "paragraph 18.1(4)(a), (b) or (e)": only the first letter was read
         if not getattr(r, "instrument_key", None):
             flags.append("instrument_unresolved")  # left to the DOJ legislation step
     flags = list(dict.fromkeys(flags))
@@ -237,7 +245,7 @@ _SUFFIX_FIRST = {
 }
 
 
-_JUNK_START = re.compile(r"^(?:\(QL\)|\)|[a-z]|and\b|or\b|see\b)")
+_JUNK_START = re.compile(r"^(?:\((?:[A-Za-z]\.?){1,6}\)|\)|[a-z]|and\b|or\b|see\b)")
 
 
 def _starts_mid_name(words: str) -> bool:

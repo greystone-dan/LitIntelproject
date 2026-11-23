@@ -1,4 +1,4 @@
-"""Run the citation reader over a CSV of decisions. Reads files only: no database, no network, no model calls.
+"""Run the citation reader over a CSV of decisions. Reads and writes local files only.
 
 Usage:
     python scripts/ingest_v2_citations_offline.py CASES.csv --out rows.csv [--gaps gaps.csv] [--court FC]

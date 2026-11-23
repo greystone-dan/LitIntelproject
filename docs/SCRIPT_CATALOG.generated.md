@@ -1959,7 +1959,7 @@ Active scripts documented: 210
 
 ## `scripts/ingest_v2_citations_offline.py`
 
-**Purpose:** Run the citation reader over a CSV of decisions. Reads files only: no database, no network, no model calls. Usage: python scripts/ingest_v2_citations_offline.py CASES.csv --out rows.csv [--gaps gaps.csv] [--court FC] CASES.csv needs id, court, citation, full_text (date optional). Writes one row per citation found (with paragraph, status and flags), optionally the uncovered citation-shaped text, and prints counts per court.
+**Purpose:** Run the citation reader over a CSV of decisions. Reads and writes local files only. Usage: python scripts/ingest_v2_citations_offline.py CASES.csv --out rows.csv [--gaps gaps.csv] [--court FC] CASES.csv needs id, court, citation, full_text (date optional). Writes one row per citation found (with paragraph, status and flags), optionally the uncovered citation-shaped text, and prints counts per court.
 
 **Operational class:** Source acquisition or canonical import
 

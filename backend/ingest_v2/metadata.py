@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.17.0"
+METADATA_VERSION = "1.18.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -2318,6 +2318,18 @@ class _Reader:
             for f in self.facts:
                 if f.name in {"author", "panel_judge"} and f.attrs.get("key") == sig.attrs.get("key") and len(sig.value) > len(f.value):
                     f.attrs["full_name"] = sig.value
+        # one judge printed in capitals in one place ("LEBLANC J." gives "Leblanc") and in mixed case in another
+        # ("Mr. Justice LeBlanc"): the mixed-case print is the name
+        if self.court in ("FC", "FCA"):
+            for f in [x for x in self.facts if x.name in {"author", "concurring_judge"}]:
+                for q in self.all_facts("panel_judge"):
+                    if q.attrs.get("key") and q.attrs.get("key") == f.attrs.get("key") and q.value != f.value and q.value.lower() == f.value.lower():
+                        # printed in capitals: a run of three capitals somewhere ("LEBLANC J.", "von FINCKENSTEIN")
+                        f_caps, q_caps = (bool(re.search(r"[A-ZÀ-Ý]{3}", self.text[x.start : x.end])) for x in (f, q))
+                        if f_caps and not q_caps:
+                            f.value = q.value
+                        elif q_caps and not f_caps:
+                            q.value = f.value
         # a "counsel" who is the party: "Mr. Wayne Karl Babcock / FOR THE APPLICANT" where he is the applicant
         own = {}
         for party in self.all_facts("party"):
@@ -2400,12 +2412,23 @@ def _role_of_line(folded: str) -> str | None:
 
 
 def display_name(name: str) -> str:
-    """'MCHAFFIE' -> 'McHaffie', 'DE MONTIGNY' -> 'de Montigny', "O'KEEFE" -> "O'Keefe"; mixed case is left alone."""
-    if not name.isupper():
+    """'MCHAFFIE' -> 'McHaffie', 'DE MONTIGNY' -> 'de Montigny', "O'KEEFE" -> "O'Keefe", 'MacKAY' -> 'MacKay',
+    'von FINCKENSTEIN' -> 'von Finckenstein'; a name with no run of three capitals is left alone."""
+    whole = name.isupper()
+    if not whole and not re.search(r"[A-ZÀ-Ý]{3}", name):
         return name
     words = []
     for word in name.split():
         low = word.lower()
+        if not whole:
+            # "von FINCKENSTEIN", "MacKAY", "McKEOWN", "Martine ST-LOUIS": only the words printed in capitals change
+            mac = re.fullmatch(r"(Ma?c)([A-ZÀ-Ý]{2,})", word)
+            if mac:
+                words.append(mac.group(1) + mac.group(2).capitalize())
+                continue
+            if not re.search(r"[A-ZÀ-Ý]{3}", word):
+                words.append(word)
+                continue
         if low in {"de", "du", "la", "le", "van", "von", "des"} and len(name.split()) > 1:
             words.append(low)
             continue
@@ -2559,18 +2582,20 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
             flags.append(f"{field}:name-holds-a-role-word")  # "Intervener The Attorney General ...": not cut cleanly
     if any(_CITATION_IN_NAME.search(f.value) for f in result.all("party")):
         flags.append("party:name-holds-a-citation")  # "Nelson v. C.T.C. Mortgage Corp., [1986] 1 S.C.R. 749 Robert ...": a title line
-    if any(re.match(r"(?:Of|By|Par)\s|(?i:re|in re)\b", f.value) or re.search(r"\s\.(?:\s|$)|(?i:\blordship\b|\bint[ée]rim\b|\border|\bjudgment\b|\bjugement\b|\bdate\b|\bcontra\b|\b[KQ]\.\s?C\b|\bchambers?\b)", f.value) for f in result.all("author") + result.all("panel_judge")):
+    if any(re.match(r"(?:Of|By|Par)\s|(?i:re|in re)\b", f.value) or re.search(r"\s\.(?:\s|$)|(?i:\blordship\b|\bint[ée]rim\b|\border|\bjudgment\b|\bjugement\b|\bdate\b|\bcontra\b|\b[KQ]\.\s?C\b|\bchambers?\b|\bbetween\b|\bentre\b|\bproth?onotar\w+|\bdismiss\w*|\bappeal\b|\brespondent\b|\bappellant\b|\bR\. v\.|\breasons\b|\band\b|\bet\b|\bJJJ\b)", f.value) for f in result.all("author") + result.all("panel_judge")):
         flags.append("author:name-holds-a-stray-word")  # "Of . Martineau": a label word read as part of the name
+        if any(re.search(r"(?i)\bbetween\b|\bentre\b|\bJJJ\b|\bproth?onotar\w+", f.value) for f in result.all("panel_judge")):
+            flags.append("panel:name-holds-a-stray-word")  # "de Montigny BETWEEN": the next cover line read into the name
     if result.court == "SCC" and any(re.match(r"(?:[IVXLC]{2,}\.|[IVX]\.|\d|Per\s)", f.value) for f in result.all("author")):
         flags.append("author:name-has-a-number-in-front")  # "II. Le Dain": a paragraph number read as part of the name
+    by_key = {f.attrs.get("key"): f.value for f in result.all("panel_judge")}
+    for f in result.all("author") + result.all("concurring_judge"):
+        other = by_key.get(f.attrs.get("key"))
+        if other and other != f.value and other.lower() == f.value.lower():
+            flags.append(("author" if f.name == "author" else "concurring") + ":letter-case-differs-from-panel")  # "la Forest", "TasChereau"
     if result.court == "SCC":
         if result.first("author") and _SCC_HANDED_OVER.search(text):
             flags.append("author:judgment-handed-to-another-judge")  # "The judgment will be pronounced by Mr. Justice Sopinka"
-        by_key = {f.attrs.get("key"): f.value for f in result.all("panel_judge")}
-        for f in result.all("author") + result.all("concurring_judge"):
-            other = by_key.get(f.attrs.get("key"))
-            if other and other != f.value and other.lower() == f.value.lower():
-                flags.append(("author" if f.name == "author" else "concurring") + ":letter-case-differs-from-panel")  # "la Forest", "TasChereau"
         if _SCC_PRESENT_UNNAMED_CHIEF.search(text[:6000]) and not any(f.attrs.get("role") == "chief justice" for f in result.all("panel_judge")):
             flags.append("panel:chief-justice-not-named")  # "Present: The Chief Justice and Taschereau, ... JJ."
     if any(re.search(r"(?i)\bappearing\b|\bacting\b|\bagent\b|\bon behalf\b|\bau nom d", f.value) for f in result.all("counsel")):

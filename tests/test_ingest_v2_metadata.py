@@ -943,3 +943,28 @@ def test_faults_found_in_the_thirteenth_round():
     r = read_metadata(text, "RAD")
     flags = check_metadata(text, r)[1]
     assert r.first("outcome").attrs["partial"] == "1" and "outcome" in doubtful_fields(flags)
+
+
+def test_fault_found_in_the_fourteenth_round():
+    # 2014 FC 770: "PRESENT: The Honourable Mr. Justice LeBlanc" on the cover, "LEBLANC J." on the back sheet
+    text = FC_EN.replace("Madam Justice Example", "Mr. Justice LeRoe").replace("EXAMPLE J.", "LEROE J.").replace("“Anne B. Example”\nJudge\n", "")
+    r = read_metadata(text, "FC")
+    assert r.values("author") == ["LeRoe"] and r.values("panel_judge") == ["LeRoe"]
+    assert not any("letter-case" in f for f in check_metadata(text, r)[1])
+    # "THE HONOURABLE JUSTICE von FINCKENSTEIN" beside a mixed-case print: the capitals never replace the mixed case
+    text = FC_EN.replace("Madam Justice Example", "JUSTICE von ROEMER").replace("EXAMPLE J.", "von Roemer J.").replace("“Anne B. Example”\nJudge\n", "")
+    r = read_metadata(text, "FC")
+    assert "von ROEMER" not in r.values("author") + r.values("panel_judge")
+    # judge names printed partly in capitals
+    from backend.ingest_v2.metadata import display_name
+
+    assert [display_name(n) for n in ("MacKAY", "McKEOWN", "von FINCKENSTEIN", "de MONTIGNY", "Martine ST-LOUIS", "A.J. STONE", "LeBlanc", "O'KEEFE")] == [
+        "MacKay", "McKeown", "von Finckenstein", "de Montigny", "Martine St-Louis", "A.J. Stone", "LeBlanc", "O'Keefe",
+    ]  # fmt: skip
+    # 2006 FC 1080: "de Montigny BETWEEN" stored as the judge: the next cover line was read into the name
+    r = read_metadata(FC_EN, "FC")
+    for f in r.facts:
+        if f.name in {"author", "panel_judge"}:
+            f.value = "de Montigny Between"
+    flags = check_metadata(FC_EN, r)[1]
+    assert {"author", "panel_judge"} <= doubtful_fields(flags)

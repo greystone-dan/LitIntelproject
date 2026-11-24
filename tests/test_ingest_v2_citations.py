@@ -192,3 +192,23 @@ def test_old_decision_number_cut_and_amending_act_are_held():
     t3 = "[1] As amended by S.C. 2001, c. 41, s. 48 of the Proceeds of Crime (Money Laundering) and Terrorist Financing Act.\n"
     rows3 = [r for r in read_citations(t3, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
     assert rows3 and all(r.status == "flagged" for r in rows3)
+
+
+def _statute_rows(text, year=2020):
+    return [r for r in read_citations(text, "FC", own_citation="2020 FC 1", decision_year=year).rows if r.kind == "statute"]
+
+
+def test_act_named_in_words_gets_justice_laws_id():
+    rows = _statute_rows("[1] Section 22 of the Official Languages Act applies to patents.\n")
+    assert rows and rows[0].law_id == "acts/O-3.01"
+    assert "instrument_unresolved" not in rows[0].flags
+
+
+def test_span_naming_two_instruments_is_held_without_law_id():
+    rows = _statute_rows("[1] Under section 5 of the Patent Act and the Official Languages Act the claim fails.\n")
+    assert rows and all("two_instruments_in_span" in r.flags and r.law_id is None and r.status == "flagged" for r in rows)
+
+
+def test_act_cut_inside_a_word_is_held():
+    rows = _statute_rows("[1] See Brown and Evans, Judicial Review of Administrative Action in Canada, at 5.\n")
+    assert not any(r.status == "sure" for r in rows)

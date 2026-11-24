@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.7.1"
+CITATIONS_VERSION = "0.7.2"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -80,6 +80,7 @@ class CitationRow:
     normalized_base: str | None = None
     group_index: int | None = None   # position inside a list such as "ss. 13, 15" (one row per provision)
     group_size: int | None = None
+    law_id: str | None = None        # Justice Laws id of the Act or regulation the row's own words name ("acts/I-2.5"); None if none or several
 
 
 @dataclass
@@ -266,6 +267,7 @@ def _renamed_acts(text: str) -> set[str]:
 
 def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
     flags: list[str] = []
+    law_id: str | None = None
     idx, num, ps, pe = find(r.offset_start)
     if idx is None:
         flags.append("outside_paragraphs")  # front matter, headings, back matter
@@ -345,8 +347,17 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("instrument_old_year")  # "Immigration Act, 1910": an older Act, not the one in the library of statutes
         if TITLE_AFTER_RE.match(after):
             flags.append("instrument_in_title")  # "Canadian Patent Act Annotated": a book title, not the Act
+        named_laws = _words_name_laws(r.citation_text or "")
+        if len(named_laws) > 1 or len(re.findall(r"\b(?:Acts?|Codes?|Regulations|Rules)\b", r.citation_text or "")) > 1:
+            named_laws = []  # a second instrument in the words (even one not in the library) means one row cannot name one law
+            flags.append("two_instruments_in_span")  # "s. 5 of the Patent Act and the Official Languages Act": one row holds one Act
+        if text[r.offset_end : r.offset_end + 1].isalpha() and (r.citation_text or "")[-3:] in ("Act", "ode"):
+            flags.append("span_cut_inside_word")  # "Judicial Review of Administrative Act" cut from "Action"
+        law_id = named_laws[0] if len(named_laws) == 1 else None
         if not getattr(r, "instrument_key", None):
-            flags.append("instrument_unresolved")  # left to the DOJ legislation step
+            if not law_id:
+                flags.append("instrument_unresolved")  # not in the registry and not a named federal law
+
     if (r.citation_text or "")[-1:].isdigit() and text[r.offset_end : r.offset_end + 1].isdigit():
         flags.append("number_cut")  # "section 3501" read as "section 350": the span stops inside a number
     if family != "case" and _AMENDING_CITE_BEFORE_RE.search(text[max(0, r.offset_start - 40) : r.offset_start]):
@@ -372,7 +383,23 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
         group_index=getattr(r, "group_index", None),
         group_size=getattr(r, "group_size", None),
         normalized_base=re.sub(r",?\s*at\s+(?:paras?\.|pp?\.).*$", "", r.normalized_citation or ""),
+        law_id=law_id if family != "case" else None,
     )
+
+
+def _words_name_laws(words: str) -> list[str]:
+    """Justice Laws ids of the federal Acts and regulations the row's own words name (matched on title, abbreviation and
+    French title; current consolidation only). Offline: reads the pinned index, never a database."""
+    from .statute_check import load_index
+
+    ix = load_index()
+    plain = re.sub(r"^the\s+", "", (words or "").replace("\n", " "), flags=re.IGNORECASE)
+    ids: list[str] = []
+    for _s, _e, name in ix.find_all(plain):
+        law_id = ix.law_for_name(name)
+        if law_id and law_id not in ids:
+            ids.append(law_id)
+    return ids
 
 
 _NAME_END = re.compile(r",?\s*(?:\(?\d|\[)")

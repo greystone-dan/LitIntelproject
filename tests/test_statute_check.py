@@ -186,3 +186,23 @@ def test_act_not_in_force_on_decision_date_is_a_hard_flag():
 def test_abbreviation_and_full_name_of_one_act_are_not_two_instruments():
     r = sc.check_provision("the Immigration and Refugee Protection Act (IRPA)", "s. 3")
     assert "two_instruments_in_span" not in r.flags
+
+
+def test_section_not_yet_enacted_on_decision_date_is_a_hard_flag():
+    ix = sc.StatuteIndex({
+        "laws": {"acts/X-1": {"t": "Example Act", "k": "act", "y": "2003", "s": {"3": []}, "d": {}, "h": {"3": [2008, 2015]}}},
+        "numbers": {}, "meta": {},
+    })
+    early = sc.check_provision("Example Act", "s. 3", decision_date="2005-01-01", index=ix)
+    assert early.status == "flagged" and "section_enacted_after_decision" in early.flags
+    mid = sc.check_provision("Example Act", "s. 3", decision_date="2010-01-01", index=ix)
+    assert mid.status == "checkable_ok" and "section_reworded_since" in mid.flags
+    late = sc.check_provision("Example Act", "s. 3", decision_date="2020-01-01", index=ix)
+    assert late.status == "checkable_ok" and not late.flags
+
+
+def test_french_title_resolves_to_the_same_act():
+    r = sc.check_provision("la Loi sur l’immigration et la protection des réfugiés", "s. 72", decision_date="2010-01-01")
+    assert r.instrument_title == "Immigration and Refugee Protection Act" and r.status == "checkable_ok"
+    early = sc.check_provision("Immigration and Refugee Protection Act", "s. 72", decision_date="2000-06-01")
+    assert early.status == "flagged"

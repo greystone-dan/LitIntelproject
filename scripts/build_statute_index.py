@@ -46,6 +46,34 @@ def _section_dates(root: ET.Element) -> dict[str, str]:
     return out
 
 
+_ACT_YEAR = re.compile(r"(?:^|;)\s*(?:R\.S\.C?\.?,?\s*|S\.C\.\s*)?(\d{4})(?:-\d{2,4})*,\s*c\.")
+_REG_YEAR = re.compile(r"(?:SOR|SI|DORS|TR)/(\d{2,4})-")
+
+
+def _section_history(root: ET.Element, kind: str) -> dict[str, list[int]]:
+    """Years named in each section's own historical note (Acts: the enacting year first; regulations: amending years)."""
+    out: dict[str, list[int]] = {}
+    for sec in root.iter("Section"):
+        label = (sec.findtext("Label") or "").strip()
+        if not label:
+            continue
+        note = sec.find("HistoricalNote")
+        if note is None:
+            continue
+        years: set[int] = set()
+        for item in note.iter("HistoricalNoteSubItem"):
+            text = "".join(item.itertext())
+            if kind == "act":
+                years.update(int(y) for y in _ACT_YEAR.findall(text))
+            else:
+                for y in _REG_YEAR.findall(text):
+                    n = int(y)
+                    years.add(n if n >= 1000 else (1900 + n if n >= 50 else 2000 + n))
+        if years:
+            out[label] = sorted(set(out.get(label, [])) | years)
+    return out
+
+
 _MONTHS = {m: i for i, m in enumerate(
     ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], 1)}
 
@@ -84,6 +112,7 @@ def build(laws_dir: Path) -> dict:
                 "y": (root.get(LIMS + "inforce-start-date") or "")[:4],
                 "s": _sections(root),
                 "d": _section_dates(root),
+                "h": _section_history(root, kind),
                 **_act_dates(root),
             }
     # Official numbers from the lookup list, so SOR/xx-yy and chapter numbers resolve to a file.
@@ -100,6 +129,18 @@ def build(laws_dir: Path) -> dict:
                 short = (e.findtext("ShortTitle") or e.findtext("Title") or "").strip()
                 if short:
                     laws[law_id]["t"] = short
+    # French short titles, so French decisions ("Loi sur l'immigration et la protection des réfugiés") resolve too.
+    for sub_fr, sub, kind in (("lois", "acts", "act"), ("reglements", "regulations", "reg")):
+        for path in sorted((laws_dir / "fra" / sub_fr).glob("*.xml")):
+            law_id = f"{sub}/{path.stem}"
+            if law_id not in laws:
+                continue
+            try:
+                title = (ET.parse(path).getroot().findtext(".//ShortTitle") or "").strip()
+            except ET.ParseError:
+                continue
+            if title:
+                laws[law_id]["tf"] = title
     return {"laws": laws, "numbers": numbers}
 
 

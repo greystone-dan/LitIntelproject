@@ -113,6 +113,8 @@ class StatuteIndex:
         for law_id, law in self.laws.items():
             if law["t"]:
                 self.by_title.setdefault(_norm(law["t"]), []).append(law_id)
+            if law.get("tf") and _norm(law["tf"]) != _norm(law["t"]):
+                self.by_title.setdefault(_norm(law["tf"]), []).append(law_id)
         for alias, full in _ALIASES.items():
             if _norm(full) in self.by_title:
                 self.by_title[alias] = self.by_title[_norm(full)]
@@ -290,9 +292,17 @@ def check_provision(
         if in_force and decision_date[:10] < in_force:
             flags.append("act_not_in_force_at_decision")
         sm = _PROVISION.search(provision_text or "")
-        sec_date = law.get("d", {}).get(sm.group(1)) if sm else None
-        if sec_date and decision_date[:10] < sec_date and exists is not False:
+        # The section's own historical note lists the years it was enacted and amended (Acts: first year = when the
+        # section first appeared). Hard: the section did not exist yet. Soft: it was amended after the decision.
+        hist = law.get("h", {}).get(sm.group(1)) if sm else None
+        if hist and law["k"] == "act" and exists is not False and decision_year and hist[0] >= 1986 and decision_year < hist[0]:
+            flags.append("section_enacted_after_decision")
+        elif hist and exists is not False and decision_year and any(y > decision_year for y in hist):
             flags.append("section_reworded_since")
+        elif not hist:
+            sec_date = law.get("d", {}).get(sm.group(1)) if sm else None
+            if sec_date and decision_date[:10] < sec_date and exists is not False:
+                flags.append("section_reworded_since")
     elif decision_year and law["y"].isdigit() and decision_year < int(law["y"]):
         flags.append("current_text_newer_than_decision")
     if how == "weak" and "carried_forward_candidate" not in flags:

@@ -212,3 +212,21 @@ def test_span_naming_two_instruments_is_held_without_law_id():
 def test_act_cut_inside_a_word_is_held():
     rows = _statute_rows("[1] See Brown and Evans, Judicial Review of Administrative Action in Canada, at 5.\n")
     assert not any(r.status == "sure" for r in rows)
+
+
+def test_old_act_and_regulations_is_held_as_two_instruments():
+    for words in ("the Immigration Act and Regulations", "the Immigration Act and the Immigration Regulations"):
+        rows = _statute_rows(f"[1] Section 5 of {words} applies.\n", 2001)
+        assert rows and all("two_instruments_in_span" in r.flags and r.law_id is None for r in rows), words
+
+
+def test_longer_printed_title_gets_no_wrong_law_id():
+    rows = _statute_rows("[1] Under the Supreme and Exchequer Court Act, S.C. 1875, c. 11, section 5 applies.\n", 1900)
+    assert rows and all(r.law_id != "acts/E-13.7" for r in rows)
+    rows = _statute_rows("[1] The Canadian Environmental Assessment Act Screening Report, at 5, says so.\n")
+    assert not any(r.law_id for r in rows)
+
+
+def test_printed_year_picks_the_titled_regulations():
+    rows = _statute_rows("[1] Section 3 of the Canadian Aviation Security Regulations, 2012 applies.\n")
+    assert rows and rows[0].law_id == "regulations/SOR-2011-318"

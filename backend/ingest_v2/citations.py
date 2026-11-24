@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.7.3"
+CITATIONS_VERSION = "0.7.4"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -45,7 +45,7 @@ INSTRUMENT_WORD_RE = re.compile(
     re.IGNORECASE,
 )
 OLD_YEAR_AFTER_RE = re.compile(r"^,?\s*(?:18\d\d|19(?:[0-7]\d|8[0-4]))\b(?!,?\s*c\.)")
-TITLE_AFTER_RE = re.compile(r"^\s+(?:Annotated|Digest|Commentary|Handbook|Guide)\b", re.IGNORECASE)
+TITLE_AFTER_RE = re.compile(r"^\s+(?:Annotated|Digest|Commentary|Handbook|Guide|Screening|Reports?|Guidelines?|Manual|Policy|Review)\b", re.IGNORECASE)
 # Round 5 faults: a numbered company ("6245820 Canada Inc. v Perrella") cut after its number, the number stuck on the
 # previous pinpoint, and a pinpoint written "at page 337" right after the stored words that was not read.
 DIGITS_BEFORE_RE = re.compile(r"\d{5,}\s+$")
@@ -347,13 +347,15 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("instrument_old_year")  # "Immigration Act, 1910": an older Act, not the one in the library of statutes
         if TITLE_AFTER_RE.match(after):
             flags.append("instrument_in_title")  # "Canadian Patent Act Annotated": a book title, not the Act
-        named_laws, further_instrument = _words_name_laws(r.citation_text or "")
+        named_laws, further_instrument = _words_name_laws(r.citation_text or "", after)
         if len(named_laws) > 1 or further_instrument:
             named_laws = []  # a second instrument in the words (even one not in the library) means one row cannot name one law
             flags.append("two_instruments_in_span")  # "s. 5 of the Patent Act and the Official Languages Act": one row holds one Act
         if text[r.offset_end : r.offset_end + 1].isalpha() and (r.citation_text or "")[-3:] in ("Act", "ode"):
             flags.append("span_cut_inside_word")  # "Judicial Review of Administrative Act" cut from "Action"
         law_id = named_laws[0] if len(named_laws) == 1 else None
+        if any(f in flags for f in ("instrument_in_title", "span_cut_inside_word", "two_instruments_in_span")):
+            law_id = None  # a book or report title, a cut word or two Acts: no single law is named
         if not getattr(r, "instrument_key", None):
             if not law_id:
                 flags.append("instrument_unresolved")  # not in the registry and not a named federal law
@@ -387,26 +389,50 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
     )
 
 
-def _words_name_laws(words: str) -> tuple[list[str], bool]:
+_NOT_A_NAME_PREFIX = {
+    "under", "see", "in", "pursuant", "section", "sections", "subsection", "subsections", "part", "parts", "rule", "rules",
+    "paragraph", "paragraphs", "para", "article", "articles", "the", "of", "and", "or", "to", "by", "with", "for", "from",
+    "s", "ss", "r", "c", "ch", "sch", "schedule", "division", "also", "per", "pursuant", "within",
+}
+_DEFINED_TERM_BRACKET_RE = re.compile(r"(?<=[\d)])\s*\([^()]*\)|\(\s*(?:the|hereinafter)\b[^()]*\)|\(\s*[\"“][^()]*\)", re.IGNORECASE)
+_YEAR_AFTER_RE = re.compile(r"^,?\s*((?:19|20)\d\d)\b")
+
+
+def _words_name_laws(words: str, after: str = "") -> tuple[list[str], bool]:
     """(Justice Laws ids of the federal Acts and regulations the row's own words name, whether the words name a further
     instrument beyond them). Matched on title, abbreviation and French title; current consolidation only. Offline: reads
-    the pinned index, never a database. Defined terms in brackets ("(the Act)") and "Rules 54 and 343" (a provision
-    label, not an instrument) are not counted; the same Act named twice is one."""
+    the pinned index, never a database. Not counted: defined terms in brackets ("(the Act)"), "Rules 54 and 343" (a
+    provision label), the same Act named twice. Not matched: a title with capitalised words right before it ("Supreme and
+    Exchequer Court Act" is not the Exchequer Court Act). A printed ", 2012" after the words picks the Act whose title
+    carries that year ("Canadian Aviation Security Regulations, 2012")."""
     from .statute_check import _norm, load_index
 
     ix = load_index()
     plain = re.sub(r"^the\s+", "", (words or "").replace("\n", " "), flags=re.IGNORECASE)
-    plain = re.sub(r"\([^()]*\)", " ", plain)
+    plain = _DEFINED_TERM_BRACKET_RE.sub(" ", plain)
     plain = re.sub(r"\bRules?\s+\d", " ", plain, flags=re.IGNORECASE)
     ids: list[str] = []
     rest = _norm(plain)
+    year = _YEAR_AFTER_RE.match(after or "")
+    matched_any = False
     for _s, _e, name in ix.find_all(plain):
+        matched_any = True
         law_id = ix.law_for_name(name)
+        if law_id and year:
+            law_id = ix.law_for_name(f"{name} {year.group(1)}") or law_id
+        if law_id:
+            # capitalised words directly before the title mean the printed title is longer than the one matched
+            m = re.search(re.escape(name).replace(r"\ ", r"[\s,’'.-]*"), _norm(plain))
+            before = plain[: max(0, plain.lower().find(name.split()[0]))].rstrip() if m else ""
+            prev = re.search(r"([A-Z][\w’'-]*)(?:\s+(?:and|of|&))?$", before)
+            if prev and prev.group(1).lower() not in _NOT_A_NAME_PREFIX and before.rstrip()[-1:] not in ",;:.":
+                law_id = None
         if law_id and law_id not in ids:
             ids.append(law_id)
-        rest = rest.replace(name, " ")
+        if law_id:
+            rest = rest.replace(name, " ")
     left = len(re.findall(r"\b(?:acts?|codes?|regulations|rules)\b", rest))
-    return ids, (left > 0 if ids else left > 1)  # "Act and Regulations" with no Act in the library still names two
+    return ids, (left > 0 if ids else left > 1)
 
 
 _NAME_END = re.compile(r",?\s*(?:\(?\d|\[)")

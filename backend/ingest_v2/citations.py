@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.7.2"
+CITATIONS_VERSION = "0.7.3"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -348,7 +348,7 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
         if TITLE_AFTER_RE.match(after):
             flags.append("instrument_in_title")  # "Canadian Patent Act Annotated": a book title, not the Act
         named_laws, further_instrument = _words_name_laws(r.citation_text or "")
-        if len(named_laws) > 1 or (named_laws and further_instrument):
+        if len(named_laws) > 1 or further_instrument:
             named_laws = []  # a second instrument in the words (even one not in the library) means one row cannot name one law
             flags.append("two_instruments_in_span")  # "s. 5 of the Patent Act and the Official Languages Act": one row holds one Act
         if text[r.offset_end : r.offset_end + 1].isalpha() and (r.citation_text or "")[-3:] in ("Act", "ode"):
@@ -405,8 +405,8 @@ def _words_name_laws(words: str) -> tuple[list[str], bool]:
         if law_id and law_id not in ids:
             ids.append(law_id)
         rest = rest.replace(name, " ")
-    further = bool(re.search(r"\b(?:acts?|codes?|regulations|rules)\b", rest))
-    return ids, further
+    left = len(re.findall(r"\b(?:acts?|codes?|regulations|rules)\b", rest))
+    return ids, (left > 0 if ids else left > 1)  # "Act and Regulations" with no Act in the library still names two
 
 
 _NAME_END = re.compile(r",?\s*(?:\(?\d|\[)")

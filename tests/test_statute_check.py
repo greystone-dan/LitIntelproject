@@ -147,3 +147,37 @@ def test_span_naming_two_instruments_is_flagged(tiny):
     assert r.status == "flagged" and "two_instruments_in_span" in r.flags and r.status != "checkable_ok"
     one = sc.check_provision("Canadian Charter of Rights and Freedoms, Part I of the Constitution Act, 1982", "s. 7", index=tiny)
     assert one.status == "checkable_ok"
+
+
+def test_section_beside_the_words_but_not_stored_holds_the_row(tiny):
+    r = sc.check_provision("Criminal Code", "", context="as set out in section 7 of the Criminal Code and", index=tiny)
+    assert r.status == "flagged" or "section_named_nearby_not_stored" in r.flags
+    r2 = sc.check_provision("section 7 of the Criminal Code", "s. 7", context="as set out in section 7 of the Criminal Code and", index=tiny)
+    assert "section_named_nearby_not_stored" not in r2.flags
+
+
+def test_same_title_old_and_new_act_resolved_only_by_date():
+    ix = sc.StatuteIndex({
+        "laws": {
+            "acts/P-33": {"t": "Public Service Employment Act", "k": "act", "y": "1985", "s": {"21": []}, "d": {}},
+            "acts/P-33.01": {"t": "Public Service Employment Act", "k": "act", "y": "2003", "s": {"21": []}, "d": {}, "a": "2003-11-07", "n": "2005-12-31"},
+        },
+        "numbers": {}, "meta": {},
+    })
+    early = sc.check_provision("Public Service Employment Act", "s. 21", decision_date="2004-05-19", index=ix)
+    assert early.status == "flagged" and "same_title_older_act_or_unknown_date" in early.flags
+    undated = sc.check_provision("Public Service Employment Act", "s. 21", index=ix)
+    assert undated.status == "flagged"
+    late = sc.check_provision("Public Service Employment Act", "s. 21", decision_date="2010-01-01", index=ix)
+    assert late.status == "checkable_ok" and late.instrument_file == "acts/P-33.01"
+
+
+def test_act_not_in_force_on_decision_date_is_a_hard_flag():
+    ix = sc.StatuteIndex({
+        "laws": {"acts/X-1": {"t": "Example Act", "k": "act", "y": "2003", "s": {"3": []}, "d": {"3": "2010-01-01"}, "a": "2003-11-07", "n": "2005-12-31"}},
+        "numbers": {}, "meta": {},
+    })
+    before = sc.check_provision("Example Act", "s. 3", decision_date="2004-01-01", index=ix)
+    assert before.status == "flagged" and "act_not_in_force_at_decision" in before.flags
+    later = sc.check_provision("Example Act", "s. 3", decision_date="2008-01-01", index=ix)
+    assert later.status == "checkable_ok" and "section_reworded_since" in later.flags

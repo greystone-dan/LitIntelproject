@@ -11,6 +11,8 @@ The commit of the checkout is recorded in the output so the index is pinned to a
 from __future__ import annotations
 
 import argparse
+import datetime
+import re
 import gzip
 import hashlib
 import json
@@ -33,6 +35,40 @@ def _sections(root: ET.Element) -> dict[str, list[str]]:
     return out
 
 
+def _section_dates(root: ET.Element) -> dict[str, str]:
+    """Current wording of each section: the date it came into force in its present form (max if a label repeats)."""
+    out: dict[str, str] = {}
+    for sec in root.iter("Section"):
+        label = (sec.findtext("Label") or "").strip()
+        d = (sec.get(LIMS + "inforce-start-date") or "")[:10]
+        if label and d and d > out.get(label, ""):
+            out[label] = d
+    return out
+
+
+_MONTHS = {m: i for i, m in enumerate(
+    ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], 1)}
+
+
+def _act_dates(root: ET.Element) -> dict[str, str]:
+    """Assent date (BillHistory) and the "in force <date>" date from the reader's note, when the XML has them."""
+    out: dict[str, str] = {}
+    for st in root.iter("Stages"):
+        if st.get("stage") == "assented-to":
+            dt = st.find("Date")
+            if dt is not None:
+                try:
+                    out["a"] = datetime.date(int(dt.findtext("YYYY")), int(dt.findtext("MM")), int(dt.findtext("DD"))).isoformat()
+                except (TypeError, ValueError):
+                    pass
+    ident = root.find("Identification")
+    note = "".join(ident.find("ReaderNote").itertext()) if ident is not None and ident.find("ReaderNote") is not None else ""
+    m = re.search(r"in force ([A-Z][a-z]+) (\d{1,2}), (\d{4})", note)
+    if m and m.group(1) in _MONTHS:
+        out["n"] = datetime.date(int(m.group(3)), _MONTHS[m.group(1)], int(m.group(2))).isoformat()
+    return out
+
+
 def build(laws_dir: Path) -> dict:
     laws: dict[str, dict] = {}
     for sub, kind in (("acts", "act"), ("regulations", "reg")):
@@ -47,6 +83,8 @@ def build(laws_dir: Path) -> dict:
                 "k": kind,
                 "y": (root.get(LIMS + "inforce-start-date") or "")[:4],
                 "s": _sections(root),
+                "d": _section_dates(root),
+                **_act_dates(root),
             }
     # Official numbers from the lookup list, so SOR/xx-yy and chapter numbers resolve to a file.
     numbers: dict[str, str] = {}

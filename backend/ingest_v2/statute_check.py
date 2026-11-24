@@ -53,6 +53,30 @@ _FIXED_RANGES = {
     "constitution act 1982": ("Constitution Act, 1982", 61),
     "constitution act 1867": ("Constitution Act, 1867", 147),
 }
+# Flags that record a version difference without holding the row. Everything else holds.
+SOFT_FLAGS = frozenset({"section_reworded_since"})
+# In-force dates the DOJ XML does not carry (hand-written, from the Acts' commencement; to be confirmed by the Reviewer).
+_KNOWN_IN_FORCE = {
+    "acts/I-2.5": "2002-06-28",  # Immigration and Refugee Protection Act
+    "regulations/SOR-2002-227": "2002-06-28",  # Immigration and Refugee Protection Regulations
+}
+_NEAR_SECTION = re.compile(r"(?<![A-Za-z]\.)(?<!\.)\b(?:ss?\.|sections?|subsections?|paragraphs?|para\.|rules?)\s*\d{1,3}(?:\.\d+)?(?:\(\w+\))*(?!\d)", re.I)
+
+
+def section_left_out(words: str, context: str, *, window: int = 40) -> str | None:
+    """A section named right beside the instrument words but not inside them (e.g. "s. 14(5) of" before "the Act").
+
+    Returns the nearby section text, or None. A flag for a person to read, never a value."""
+    i = (context or "").find(words or "")
+    if not words or i < 0:
+        return None
+    near = context[max(0, i - window):i] + " | " + context[i + len(words): i + len(words) + window]
+    if _NEAR_SECTION.search(words):
+        return None
+    m = _NEAR_SECTION.search(near)
+    return m.group(0) if m else None
+
+
 _SUBORDINATE = re.compile(r"\s*(regulations?|regs|rules|règlements?)\b")
 _AMENDING = re.compile(r"^\s*(an act to amend|act to amend|amend the|to amend the)\b", re.I)
 _PROVISION = re.compile(r"(\d+(?:\.\d+)*)\s*((?:\(\w+\))*)")
@@ -90,9 +114,14 @@ class StatuteIndex:
         for alias, full in _ALIASES.items():
             if _norm(full) in self.by_title:
                 self.by_title[alias] = self.by_title[_norm(full)]
+        # Acts that share a title (an old Act and its replacement, e.g. the two Public Service Employment Acts):
+        # kept apart, resolved only by decision date (see check_provision)
+        self.act_versions: dict[str, list[str]] = {
+            k: sorted(set(v)) for k, v in self.by_title.items() if len(set(v)) > 1 and all(self.laws[i]["k"] == "act" for i in v)
+        }
         # titles that are ambiguous between several files are never used
         self.by_title = {k: v for k, v in self.by_title.items() if len(set(v)) == 1}
-        names = sorted([k for k in set(self.by_title) | set(_NOT_IN_INDEX) | set(_FIXED_RANGES) if len(k) >= 6 or k in ("irpa", "irpr", "ita")], key=len, reverse=True)
+        names = sorted([k for k in set(self.by_title) | set(self.act_versions) | set(_NOT_IN_INDEX) | set(_FIXED_RANGES) if len(k) >= 6 or k in ("irpa", "irpr", "ita")], key=len, reverse=True)
         self._pat = re.compile(r"(?<![a-z0-9])(" + "|".join(re.escape(n) for n in names) + r")(?![a-z0-9])")
 
     def find_all(self, text: str) -> list[tuple[int, int, str]]:
@@ -142,11 +171,14 @@ def check_provision(
     provision_text: str,
     *,
     decision_year: int | None = None,
+    decision_date: str | None = None,
     context: str = "",
     decision_cites: str = "",
     index: StatuteIndex | None = None,
 ) -> StatuteCheck:
     ix = index or load_index()
+    if decision_date and not decision_year and decision_date[:4].isdigit():
+        decision_year = int(decision_date[:4])
     flags: list[str] = []
     instrument_text = (instrument_text or "").strip()
     how = "named"
@@ -199,6 +231,16 @@ def check_provision(
                                     instrument_title=title, section_in_current_text=ok, candidates=cands, flags=flags)
             if name in _NOT_IN_INDEX:
                 not_in_index = _NOT_IN_INDEX[name]
+            elif name in ix.act_versions:
+                # same title, two Acts: the newer one only from its in-force date on; before that, or with no date, never sure
+                ids = ix.act_versions[name]
+                dates = {i: max(filter(None, [ix.laws[i].get("a"), ix.laws[i].get("n")]), default="") for i in ids}
+                newest = max(ids, key=lambda i: dates[i])
+                if decision_date and dates[newest] and decision_date[:10] >= dates[newest]:
+                    law_id = newest
+                else:
+                    flags.append("same_title_older_act_or_unknown_date")
+                    return StatuteCheck("flagged", instrument_title=name, candidates=ids, flags=flags)
             else:
                 law_id = ix.law_for_name(name)
 
@@ -239,12 +281,26 @@ def check_provision(
         flags.append("section_not_in_current_text")
     if decision_year and decision_year < 1985:
         flags.append("pre_1985_decision")  # the Act may be an older revision than the current text
-    if decision_year and law["y"].isdigit() and decision_year < int(law["y"]):
+    if decision_date:
+        # Dated version checks. Hard: the Act was not yet law or not yet in force on the decision date (so the
+        # decision applied an older Act). Soft: the section reads differently today than on the decision date.
+        in_force = max(filter(None, [law.get("a"), law.get("n"), _KNOWN_IN_FORCE.get(law_id)]), default=None)
+        if in_force and decision_date[:10] < in_force:
+            flags.append("act_not_in_force_at_decision")
+        sm = _PROVISION.search(provision_text or "")
+        sec_date = law.get("d", {}).get(sm.group(1)) if sm else None
+        if sec_date and decision_date[:10] < sec_date and exists is not False:
+            flags.append("section_reworded_since")
+    elif decision_year and law["y"].isdigit() and decision_year < int(law["y"]):
         flags.append("current_text_newer_than_decision")
     if how == "weak" and "carried_forward_candidate" not in flags:
         flags.append("weak_match_from_context")
-    status = "checkable_ok" if not flags and exists is not False else "flagged"
-    return StatuteCheck(status, instrument_file=law_id, instrument_title=law["t"], section_in_current_text=exists, flags=flags)
+    nearby = section_left_out(instrument_text, context) if not (provision_text or "").strip() else None
+    if nearby:
+        flags.append("section_named_nearby_not_stored")
+    hard = [f for f in flags if f not in SOFT_FLAGS]
+    status = "checkable_ok" if not hard and exists is not False else "flagged"
+    return StatuteCheck(status, instrument_file=law_id, instrument_title=law["t"], section_in_current_text=exists, candidates=[nearby] if nearby else [], flags=flags)
 
 
 def check_many(rows: Iterable[dict], *, index: StatuteIndex | None = None) -> list[StatuteCheck]:

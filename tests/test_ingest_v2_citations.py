@@ -388,3 +388,19 @@ def test_a_paragraph_number_or_a_part_is_not_taken_for_a_section_of_the_act():
     text2 = "[1] He had to meet the requirements under Part 11 of the Immigration and Refugee Protection Regulations, SOR/2002-227.\n"
     irpr = _statute_rows(text2)
     assert irpr and not any("section_named_outside_span" in r.flags for r in irpr), [(r.normalized, r.flags) for r in irpr]
+
+
+def test_statute_rows_are_held_pending_checker():
+    from backend.ingest_v2.citations import read_citations
+    res = read_citations("[1] Section 25(1) of the Immigration and Refugee Protection Act, SC 2001, c 27 applies.\n", court="FC")
+    st = [r for r in res.rows if r.kind == "statute"]
+    assert st and all(r.status == "flagged" and "statute_held_pending_checker" in r.flags for r in st)
+
+
+def test_rival_full_cite_blocks_short_form():
+    from backend.ingest_v2.citations import read_citations
+    text = ("[1] See Free World Trust v. Electro Sante Inc., 2000 SCC 66 at para 44. [2] Free World Trust and Whirlpool Corp. v. Camco Inc., 2000 SCC 67 [Whirlpool] applies. "
+            "[3] The bargain is described in Free World Trust, para. 13.\n")
+    res = read_citations(text, court="FC")
+    short = [r for r in res.rows if r.kind == "case_short" and r.text.startswith("Free World Trust, para")]
+    assert not short or all("short_form_rival_target" in r.flags and r.link_status == "none" for r in short)

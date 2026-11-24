@@ -49,7 +49,7 @@ def main() -> int:
         w = csv.writer(out)
         w.writerow(["id", "citation", "court", "kind", "status", "flags", "para_index", "para_number", "start",
                     "end", "words", "normalized", "identifiers", "pinpoint", "case_name", "confidence", "rule",
-                    "group_index", "group_size", "context", "citation_status", "link_id", "link_status", "name_as_written"])
+                    "group_index", "group_size", "context", "citation_status", "link_id", "link_status", "name_as_written", "decision_date"])
         for row in csv.DictReader(fh):
             court = (row.get("court") or "").upper()
             if args.court and court != args.court:
@@ -73,7 +73,7 @@ def main() -> int:
                 ctx = text[max(0, r.start - 80) : r.end + 80].replace("\n", " ")
                 w.writerow([row.get("id"), row.get("citation"), court, r.kind, r.status, "|".join(r.flags),
                             r.paragraph_index, r.paragraph_number, r.start, r.end, r.text[:300], r.normalized,
-                            "|".join(r.identifiers), r.pinpoint, r.case_name, r.confidence, r.rule, r.group_index, r.group_size, ctx, r.citation_status, r.link_id or "", r.link_status, r.name_as_written or ""])
+                            "|".join(r.identifiers), r.pinpoint, r.case_name, r.confidence, r.rule, r.group_index, r.group_size, ctx, r.citation_status, r.link_id or "", r.link_status, r.name_as_written or "", (row.get("date") or "")[:10]])
             for s, e, words, reason in res.gaps:
                 stat[court]["gaps"] += 1
                 if gw:

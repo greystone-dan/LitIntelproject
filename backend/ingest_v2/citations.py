@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.9.6"
+CITATIONS_VERSION = "0.9.7"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -581,6 +581,7 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None, links=Non
             flags.append("instrument_unresolved")  # left to the DOJ legislation step
         if getattr(r, "step", "") != "rule_bare":
             flags.extend(_statute_hold_flags(text, r, r.normalized_citation or ""))  # 0.9.5, hold-only
+        flags.append("statute_held_pending_checker")  # 0.9.7 (coordinator, 2026-11-24): every statute row is a candidate until the DOJ checker confirms instrument and section
     if (r.citation_text or "")[-1:].isdigit() and text[r.offset_end : r.offset_end + 1].isdigit():
         flags.append("number_cut")  # "section 3501" read as "section 350": the span stops inside a number
     if family != "case" and _AMENDING_CITE_BEFORE_RE.search(text[max(0, r.offset_start - 40) : r.offset_start]):
@@ -721,6 +722,27 @@ def _name_only(normalized: str) -> str:
     return re.sub(r"[^a-z0-9]", "", part.lower())
 
 
+def _name_head(normalized: str) -> str:
+    return re.split(r",\s*(?:\[|\(?\d{4}\b)", normalized or "")[0]
+
+
+def _alias_head(alias: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", re.split(r",|\s+at\s|\s+paras?\b|\s+pp?\.", alias.lower())[0])
+
+
+def _rival_full_cite(r: CitationRow, alias: str, rows: list[CitationRow]) -> bool:
+    """0.9.7: another full citation in this decision, with other identifiers, is written with a name that starts with the short name
+    ("Free World Trust, para. 13" took 2000 SCC 67 of "Free World Trust and Whirlpool Corp. v. Camco" while "Free World Trust v. Électro Santé, 2000 SCC 66" is the case meant)."""
+    head = _alias_head(alias)
+    if len(head) < 4 or not r.identifiers:
+        return False
+    return any(
+        x.kind in ("case", "neutral") and x.identifiers and not (set(x.identifiers) & set(r.identifiers))
+        and _name_only(x.normalized_base or x.normalized or "").startswith(head)
+        for x in rows
+    )
+
+
 def _target_name_agrees(r: CitationRow, rows: list[CitationRow]) -> bool:
     """True when no full citation of this decision shares the short form's identifiers, or one of them carries the same name."""
     mine = _name_only(r.normalized_base or r.normalized or "")
@@ -761,6 +783,8 @@ def _short_form_checks(rows: list[CitationRow]) -> None:
             set(x.identifiers) & set(r.identifiers) and set(x.flags) & _NAME_FLAGS for x in rows if x.kind in ("case", "neutral")
         ):
             r.flags.append("target_name_held")  # the full citation this short form points at has a name that is held
+        if r.identifiers and alias and _rival_full_cite(r, alias, rows):
+            r.flags.append("short_form_rival_target")  # 0.9.7: a full citation with other identifiers starts with the same name
         if r.identifiers and not _target_name_agrees(r, rows):
             r.flags.append("target_name_held")  # the short form's stored name is not the name its full citation was read with
             r.flags.append("target_name_disagrees")
@@ -783,7 +807,7 @@ def _short_form_link(r: CitationRow, rows: list[CitationRow]) -> None:
     """A short form takes the link of the full row it points at, only when the two written names agree (Reviewer, 2026-11-23).
     A name that differs from the library title does not hold it by itself. Pronoun forms and ambiguous names stay unlinked."""
     r.link_id, r.link_status = None, "none"
-    if r.citation_status != "sure" or not r.identifiers or {"short_form_unresolved", "ambiguous_short_name", "several_names", "target_name_disagrees", "short_form_two_targets"} & set(r.flags):
+    if r.citation_status != "sure" or not r.identifiers or {"short_form_unresolved", "ambiguous_short_name", "several_names", "target_name_disagrees", "short_form_two_targets", "short_form_rival_target"} & set(r.flags):
         return
     fulls = [x for x in rows if x.kind in ("case", "neutral") and set(x.identifiers) & set(r.identifiers) and x.link_status != "none"]
     ids = {x.link_id for x in fulls}

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.9.7"
+CITATIONS_VERSION = "0.9.8"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -50,6 +50,10 @@ TITLE_AFTER_RE = re.compile(r"^\s+(?:Annotated|Digest|Commentary|Handbook|Guide)
 # previous pinpoint, and a pinpoint written "at page 337" right after the stored words that was not read.
 DIGITS_BEFORE_RE = re.compile(r"\d{5,}\s+$")
 DIGITS_AT_END_RE = re.compile(r";\s*\d{5,}\s*$")
+# 0.9.8: "Canada (A.G). v. Carry, 2005 FCA 367, 344 N.R. 142 at para. 5": a parallel report cite sits between the words and the pinpoint.
+PARALLEL_PINPOINT_AFTER_RE = re.compile(r"^(?:[,\s]*(?:\[\d{4}\]\s*)?\d{1,4}\s*[A-Za-z.()]+(?:\s*\(\w+\))?\s*\d{1,5}(?:\s*\(\w+\))?)+[,\s]*(?:at\s+)?(?:paras?\.?|paragraphs?|pp?\.?)\s*\d", re.IGNORECASE)
+# 0.9.8: a short name that only describes a decision ("Trial Judgment", "the Decision") is not a case name; the bracket that defined it may sit after the wrong cite.
+_GENERIC_ALIAS_RE = re.compile(r"^(?:the\s+)?(?:(?:trial|supplemental|appeal|appellate|previous|prior|earlier|first|second|original|impugned|underlying|costs|motion|interim|final|main|reasons?\s+for|federal\s+court|fca|fc|board|tribunal|panel|lower\s+court|court\s+below|decision\s+below|judge'?s?)\s+)*(?:judg(?:e)?ments?|decisions?|reasons|orders?|rulings?|opinion|award)$", re.IGNORECASE)
 PINPOINT_AFTER_RE = re.compile(r"^[\s,]*(?:(?:at\s+)?(?:pages?|pp?\.?|paras?\.?|paragraphs?)\s*\d|at\s+\d|\d{1,4}\s+at\s+(?:pages?|pp?\.?|paras?\.?|paragraphs?)\s*\d)", re.IGNORECASE)  # 0.9.2: the last form is a garbled cite, "180 453 at paras 43-45"
 # 0.9.2: broken accents (UTF-8 read as Latin-1), replacement characters, control characters and a "?" inside a word, near a row
 GARBLED_RE = re.compile(r"\ufffd|Ã[\u0080-\u00ff]|â€|Â[\u00a0-\u00bf]|ï¿½|[\x00-\x08\x0b\x0c\x0e-\x1f\x80-\x9f]|(?<=[A-Za-zÀ-ÿ])\?(?=[a-zà-ÿ])")
@@ -500,6 +504,8 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None, links=Non
             flags.append("pinpoint_truncated")  # the start of the next case name is stuck on the pinpoint
         if kind in ("case", "case_short") and not getattr(r, "pinpoints", ()) and PINPOINT_AFTER_RE.match(text[r.offset_end : r.offset_end + 30]):
             flags.append("pinpoint_not_read")  # "RJR-Macdonald, supra at page 337"
+        elif kind in ("case", "case_short", "neutral") and not getattr(r, "pinpoints", ()) and PARALLEL_PINPOINT_AFTER_RE.match(text[r.offset_end : r.offset_end + 70]):
+            flags.append("pinpoint_after_parallel_cite")  # 0.9.8: "2005 FCA 367, 344 N.R. 142 at para. 5", hold-only
         if kind in ("case", "neutral") and (r.citation_text or "")[:1].isupper() and _name_may_start_earlier(text, r.offset_start):
             flags.append("name_starts_mid_name")  # capitalised words and a comma sit right before the stored name
         if kind in ("case", "neutral") and (_name_after_and(text, r.offset_start, r.citation_text or "") or _PAREN_NAME_RE.match(r.citation_text or "") or _BRACKET_ONLY_NAME_RE.match(r.citation_text or "") or _SENTENCE_START_RE.match(r.citation_text or "") or _SECTION_START_NAME_RE.match(r.citation_text or "")):
@@ -773,6 +779,8 @@ def _short_form_checks(rows: list[CitationRow]) -> None:
         if r.kind != "case_short":
             continue
         alias = _ALIAS_CUT.sub("", r.text.strip("() ")).strip().lower()
+        if _GENERIC_ALIAS_RE.match(re.sub(r"\s+", " ", re.split(r",|\s+paras?\b|\s+paragraphs?\b|\s+pp?\.", alias)[0]).strip()):
+            r.flags.append("short_name_describes_decision")  # 0.9.8: "Trial Judgment, paragraph 2" took the FCA decision named before the bracket; held
         if re.search(r"\b(?:and|et|&)\b", alias):
             r.flags.append("several_names")  # "Argueles and Kalombo, above": one row cannot stand for two cases
         if not r.pinpoint and not re.search(r"supra|above|ci-dessus|précité", r.text, re.IGNORECASE):
@@ -807,7 +815,7 @@ def _short_form_link(r: CitationRow, rows: list[CitationRow]) -> None:
     """A short form takes the link of the full row it points at, only when the two written names agree (Reviewer, 2026-11-23).
     A name that differs from the library title does not hold it by itself. Pronoun forms and ambiguous names stay unlinked."""
     r.link_id, r.link_status = None, "none"
-    if r.citation_status != "sure" or not r.identifiers or {"short_form_unresolved", "ambiguous_short_name", "several_names", "target_name_disagrees", "short_form_two_targets", "short_form_rival_target"} & set(r.flags):
+    if r.citation_status != "sure" or not r.identifiers or {"short_form_unresolved", "ambiguous_short_name", "several_names", "target_name_disagrees", "short_form_two_targets", "short_form_rival_target", "short_name_describes_decision"} & set(r.flags):
         return
     fulls = [x for x in rows if x.kind in ("case", "neutral") and set(x.identifiers) & set(r.identifiers) and x.link_status != "none"]
     ids = {x.link_id for x in fulls}

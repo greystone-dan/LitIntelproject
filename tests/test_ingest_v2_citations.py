@@ -404,3 +404,17 @@ def test_rival_full_cite_blocks_short_form():
     res = read_citations(text, court="FC")
     short = [r for r in res.rows if r.kind == "case_short" and r.text.startswith("Free World Trust, para")]
     assert not short or all("short_form_rival_target" in r.flags and r.link_status == "none" for r in short)
+
+
+def test_pinpoint_after_parallel_cite_is_held():
+    from backend.ingest_v2.citations import read_citations
+    text = "[1] See Canada (A.G). v. Carry, 2005 FCA 367, 344 N.R. 142 at para. 5 (Carry). It applies.\n"
+    res = read_citations(text, court="FCA")
+    rows = [r for r in res.rows if r.kind in ("case", "neutral") and "2005 FCA 367" in (r.normalized or "")]
+    assert rows and all(r.status == "flagged" and "pinpoint_after_parallel_cite" in r.flags for r in rows if not r.pinpoint)
+
+
+def test_short_name_that_describes_a_decision_is_held():
+    from backend.ingest_v2.citations import _GENERIC_ALIAS_RE
+    assert _GENERIC_ALIAS_RE.match("trial judgment") and _GENERIC_ALIAS_RE.match("the decision")
+    assert not _GENERIC_ALIAS_RE.match("vavilov") and not _GENERIC_ALIAS_RE.match("trial judgment of smith")

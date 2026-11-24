@@ -66,7 +66,9 @@ _NEAR_SECTION = re.compile(r"(?<![A-Za-z]\.)(?<!\.)\b(?:ss?\.|sections?|subsecti
 def section_left_out(words: str, context: str, *, window: int = 40) -> str | None:
     """A section named right beside the instrument words but not inside them (e.g. "s. 14(5) of" before "the Act").
 
-    Returns the nearby section text, or None. A flag for a person to read, never a value."""
+    Returns the nearby section text, or None. A flag for a person to read, never a value. It over-flags on purpose:
+    on a hand-read sample about a quarter of these holds were false alarms (the number belonged to another
+    instrument named beside it), which costs a read, while a missed one is a wrong row with no flag."""
     i = (context or "").find(words or "")
     if not words or i < 0:
         return None
@@ -210,7 +212,7 @@ def check_provision(
                     candidates=[ix.laws[ix.law_for_name(name)]["t"] + " (regulations or rules made under it)"] if ix.law_for_name(name) else [],
                     flags=["regulations_or_rules_named_not_the_act"],
                 )
-            groups = {("constitution" if h[2] in _FIXED_RANGES else h[2]) for h in hits}
+            groups = {("constitution" if h[2] in _FIXED_RANGES else (ix.law_for_name(h[2]) or h[2])) for h in hits}
             if len(groups) > 1:
                 return StatuteCheck(
                     "flagged",

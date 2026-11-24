@@ -181,3 +181,8 @@ def test_act_not_in_force_on_decision_date_is_a_hard_flag():
     assert before.status == "flagged" and "act_not_in_force_at_decision" in before.flags
     later = sc.check_provision("Example Act", "s. 3", decision_date="2008-01-01", index=ix)
     assert later.status == "checkable_ok" and "section_reworded_since" in later.flags
+
+
+def test_abbreviation_and_full_name_of_one_act_are_not_two_instruments():
+    r = sc.check_provision("the Immigration and Refugee Protection Act (IRPA)", "s. 3")
+    assert "two_instruments_in_span" not in r.flags

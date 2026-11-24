@@ -347,8 +347,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("instrument_old_year")  # "Immigration Act, 1910": an older Act, not the one in the library of statutes
         if TITLE_AFTER_RE.match(after):
             flags.append("instrument_in_title")  # "Canadian Patent Act Annotated": a book title, not the Act
-        named_laws = _words_name_laws(r.citation_text or "")
-        if len(named_laws) > 1 or len(re.findall(r"\b(?:Acts?|Codes?|Regulations|Rules)\b", r.citation_text or "")) > 1:
+        named_laws, further_instrument = _words_name_laws(r.citation_text or "")
+        if len(named_laws) > 1 or (named_laws and further_instrument):
             named_laws = []  # a second instrument in the words (even one not in the library) means one row cannot name one law
             flags.append("two_instruments_in_span")  # "s. 5 of the Patent Act and the Official Languages Act": one row holds one Act
         if text[r.offset_end : r.offset_end + 1].isalpha() and (r.citation_text or "")[-3:] in ("Act", "ode"):
@@ -387,19 +387,26 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
     )
 
 
-def _words_name_laws(words: str) -> list[str]:
-    """Justice Laws ids of the federal Acts and regulations the row's own words name (matched on title, abbreviation and
-    French title; current consolidation only). Offline: reads the pinned index, never a database."""
-    from .statute_check import load_index
+def _words_name_laws(words: str) -> tuple[list[str], bool]:
+    """(Justice Laws ids of the federal Acts and regulations the row's own words name, whether the words name a further
+    instrument beyond them). Matched on title, abbreviation and French title; current consolidation only. Offline: reads
+    the pinned index, never a database. Defined terms in brackets ("(the Act)") and "Rules 54 and 343" (a provision
+    label, not an instrument) are not counted; the same Act named twice is one."""
+    from .statute_check import _norm, load_index
 
     ix = load_index()
     plain = re.sub(r"^the\s+", "", (words or "").replace("\n", " "), flags=re.IGNORECASE)
+    plain = re.sub(r"\([^()]*\)", " ", plain)
+    plain = re.sub(r"\bRules?\s+\d", " ", plain, flags=re.IGNORECASE)
     ids: list[str] = []
+    rest = _norm(plain)
     for _s, _e, name in ix.find_all(plain):
         law_id = ix.law_for_name(name)
         if law_id and law_id not in ids:
             ids.append(law_id)
-    return ids
+        rest = rest.replace(name, " ")
+    further = bool(re.search(r"\b(?:acts?|codes?|regulations|rules)\b", rest))
+    return ids, further
 
 
 _NAME_END = re.compile(r",?\s*(?:\(?\d|\[)")

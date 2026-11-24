@@ -79,6 +79,7 @@ def section_left_out(words: str, context: str, *, window: int = 40) -> str | Non
     return m.group(0) if m else None
 
 
+_SECOND_NAMED = re.compile(r"\b(?:and|et)\b.{0,50}?\b(?:act|acts|regulations?|rules|code|loi|reglements?)\b")
 _SUBORDINATE = re.compile(r"\s*(regulations?|regs|rules|règlements?)\b")
 _AMENDING = re.compile(r"^\s*(an act to amend|act to amend|amend the|to amend the)\b", re.I)
 _PROVISION = re.compile(r"(\d+(?:\.\d+)*)\s*((?:\(\w+\))*)")
@@ -214,6 +215,10 @@ def check_provision(
                     candidates=[ix.laws[ix.law_for_name(name)]["t"] + " (regulations or rules made under it)"] if ix.law_for_name(name) else [],
                     flags=["regulations_or_rules_named_not_the_act"],
                 )
+            # "NOC Regulations and the FD Regulations", "IRPA and Regulations": the words go on to name a second
+            # instrument after "and" that the index does not recognise. The row stores one of them, so hold it.
+            if len({("constitution" if h[2] in _FIXED_RANGES else (ix.law_for_name(h[2]) or h[2])) for h in hits}) == 1 and _SECOND_NAMED.search(norm_text[hits[-1][1]:]):
+                return StatuteCheck("flagged", candidates=[ix.laws[ix.law_for_name(name)]["t"]] if ix.law_for_name(name) else [], flags=["second_instrument_named_not_stored"])
             groups = {("constitution" if h[2] in _FIXED_RANGES else (ix.law_for_name(h[2]) or h[2])) for h in hits}
             if len(groups) > 1:
                 return StatuteCheck(

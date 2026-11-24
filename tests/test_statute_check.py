@@ -206,3 +206,11 @@ def test_french_title_resolves_to_the_same_act():
     assert r.instrument_title == "Immigration and Refugee Protection Act" and r.status == "checkable_ok"
     early = sc.check_provision("Immigration and Refugee Protection Act", "s. 72", decision_date="2000-06-01")
     assert early.status == "flagged"
+
+
+def test_second_instrument_named_but_not_recognised_holds(tiny):
+    for text in ("IRPA and Regulations", "Immigration Act and the Immigration Regulations"):
+        r = sc.check_provision(text, "", index=tiny)
+        assert r.status == "flagged" and ("second_instrument_named_not_stored" in r.flags or "two_instruments_in_span" in r.flags or "regulations_or_rules_named_not_the_act" in r.flags), text
+    one = sc.check_provision("Criminal Code", "s. 7", index=tiny)
+    assert "second_instrument_named_not_stored" not in one.flags

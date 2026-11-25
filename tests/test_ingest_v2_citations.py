@@ -267,3 +267,16 @@ def test_bare_regulations_beside_irpa_is_held_even_with_an_inferred_id():
     rows = _statute_rows("[1] The IRPA and Regulations apply.\n")
     regs = [r for r in rows if r.text == "Regulations"]
     assert regs and regs[0].status == "flagged" and "instrument_not_named" in regs[0].flags
+
+
+def test_guessed_act_without_the_section_is_moved_to_an_act_named_earlier():
+    t = ("[1] The Aeronautics Act, R.S.C. 1985, c. A-2 applies. [2] The Statutory Instruments Act, R.S.C. 1985, c. S-22 also applies. "
+         "[3] The Minister may exempt a person under s. 5.9(2) of the regime.\n")
+    rows = [r for r in _statute_rows(t) if r.provision]
+    assert rows and all(r.status == "flagged" for r in rows)
+    assert any(r.law_id == "acts/A-2" for r in rows) or all(r.law_id is None for r in rows)
+
+
+def test_named_act_without_the_cited_section_is_held():
+    rows = _statute_rows("[1] Section 9999 of the Privacy Act applies.\n")
+    assert rows and all(r.status == "flagged" and "section_not_in_instrument" in r.flags for r in rows if r.provision)

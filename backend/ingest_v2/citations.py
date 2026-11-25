@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.8.0"
+CITATIONS_VERSION = "0.9.0"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -153,6 +153,7 @@ def read_citations(
         rows.append(_build(r, text, find, own_ids, decision_year, "statute"))
     rows = _split_two_instrument_rows(rows)
     rows.sort(key=lambda x: (x.start, x.end))
+    _section_fit(rows)
     _short_form_checks(rows)
     gaps = _gaps(text, rows, find, own_citation)
     if gaps:
@@ -436,6 +437,49 @@ def _words_name_laws(words: str, after: str = "") -> tuple[list[str], bool]:
             rest = rest.replace(name, " ")
     left = len(re.findall(r"\b(?:acts?|codes?|regulations|rules)\b", rest))
     return ids, (left > 0 if ids else left > 1)
+
+
+def _law_id_from_normalized(normalized: str) -> str | None:
+    """Justice Laws id for the title at the start of a normalized citation ("Immigration and Refugee Protection Act, S.C. 2001 ... s. 96")."""
+    from .statute_check import _norm, load_index
+
+    ix = load_index()
+    title = re.sub(r"\s+(?:s|ss|para|r)\.\s.*$", "", re.split(r",\s*(?:S\.?C\.?|R\.?S\.?C\.?|SOR|C\.R\.C)", normalized or "")[0])
+    ids = ix.by_title.get(_norm(title))
+    return ids[0] if ids and len(ids) == 1 else None
+
+
+def _section_fit(rows: list[CitationRow]) -> None:
+    """A row with a section is checked against the Act it points at (current text of the Justice Laws index). If that Act
+    has no such section the row is held (section_not_in_instrument); if the Act was only guessed from nearby text and an
+    Act named earlier in the decision does have the section, the guess is moved to it. A moved or dropped guess stays held."""
+    from .statute_check import _section_exists, load_index
+
+    ix = load_index()
+    recent: list[str] = []
+    for r in rows:
+        if r.kind != "statute":
+            continue
+        guessed = "instrument_inferred" in r.flags or "instrument_not_named" in r.flags
+        cand = r.law_id or _law_id_from_normalized(r.normalized or "")
+        if r.provision and cand in ix.laws and "two_instruments_in_span" not in r.flags:
+            probe = "s. " + r.provision
+            if _section_exists(ix.laws[cand], probe) is False:
+                alts = [l for l in reversed(recent) if l != cand and _section_exists(ix.laws[l], probe) is True]
+                if guessed and alts:
+                    r.law_id = alts[0]
+                    r.normalized = f"{ix.laws[alts[0]]['t']} {probe}"
+                    r.flags.append("instrument_reassigned_by_section")
+                else:
+                    r.flags.append("section_not_in_instrument")
+                    if guessed:
+                        r.law_id = None
+                _refresh(r)
+        law_here = r.law_id if (r.law_id and not guessed) else None
+        if law_here:
+            if law_here in recent:
+                recent.remove(law_here)
+            recent.append(law_here)
 
 
 _PAIR_SPLIT_RE = re.compile(r"\s*(?:,|;|\band\b|\bet\b|\bas well as\b)\s*(?:the\s+)?", re.IGNORECASE)

@@ -411,7 +411,8 @@ def test_back_sheet_is_found_when_the_cover_is_printed_again_after_it():
 
 def test_counsel_checks_for_joined_sheets_and_empty_headings():
     text, r = _back_sheet("Amy One\nFor The Applicant\nBert Two\nFor The Respondent\n")
-    assert not [f for f in check_metadata(text, r)[1] if f.startswith("counsel:")]
+    # the helper's solicitors block names no one for the respondent, so counsel is held as not confirmed (1.25.0)
+    assert [f for f in check_metadata(text, r)[1] if f.startswith("counsel:")] == ["counsel:not-confirmed-by-solicitors-of-record"]
     twice = text + "APPEARANCES:\nCara Three\nFor The Applicant\n"
     assert "counsel:more-than-one-back-sheet" in check_metadata(twice, read_metadata(twice, "FC"))[1]
     empty_text, empty = _back_sheet("N/A\nFor The Applicant\nN/A\nFor The Respondent\n")
@@ -1108,3 +1109,421 @@ def test_fault_found_in_the_nineteenth_round():
     r = read_metadata(text, "FC")
     flags = check_metadata(text, r)[1]
     assert "counsel:label-holds-two-roles" in flags and "counsel" in doubtful_fields(flags)
+
+
+def test_faults_found_in_the_twenty_first_round():
+    # 2018 FC 440: the applicant's own name, the side label, then "(ON HIS OWN BEHALF)" on the next line. The
+    # cover prints a middle name the appearance line leaves out, so the name alone does not settle it.
+    head = "Date: 20180424\nDocket: T-1465-17\nCitation: 2018 FC 440\nBETWEEN:\nDIEU DONNE DAMEAUX HACK-POLAY\nApplicant\nand\nTHE MINISTER OF CITIZENSHIP & IMMIGRATION\nRespondent\nJUDGMENT AND REASONS\n[1] This application is brought.\n"
+    back = "FEDERAL COURT\nSOLICITORS OF RECORD\nDOCKET: T-1465-17\nAPPEARANCES:\n{a}\nHeidi Collicutt\nFOR THE RESPONDENT\nSOLICITORS OF RECORD:\nAttorney General of Canada\nHalifax, NS\nFOR THE RESPONDENT\n"
+    for note in ("(ON HIS OWN BEHALF)", "(SELF-REPRESENTED)"):
+        r = read_metadata(head + back.format(a="Dieu Donne Hack-Polay\nFor The Applicant\n" + note), "FC")
+        assert [(f.value, f.attrs.get("side"), f.attrs.get("self_represented")) for f in r.all("counsel")] == [("Dieu Donne Hack-Polay", "applicant", "yes"), ("Heidi Collicutt", "respondent", None)]
+    # 2022 FC 1351 and 2015 FC 963: words about the party, never a lawyer's name
+    for words in ("Failed to appear\nfor the applicant\n(ON HIS OWN BEHALF)", "Self-Representing for the Applicants\nFor The Applicants"):
+        r = read_metadata(head + back.format(a=words), "FC")
+        assert [f.value for f in r.all("counsel")] == ["Heidi Collicutt"]
+    # 2004 FC 818: "&" between two parties under a role printed in brackets is a block of several parties
+    text = "Date: 20040607\nDocket: T-1184-02\nCitation: 2004 FC 818\nBETWEEN:\nFOURNIER PHARMA INC & LABORATOIRES FOURNIERS S.A.\n(Applicants)\nand\nTHE MINISTER OF HEALTH & CIPHER PHARMACEUTICALS LIMITED\n(Respondents)\nREASONS FOR ORDER\n[1] This is an application.\n"
+    assert [f.attrs.get("may_hold_several_parties") for f in read_metadata(text, "FC").all("party")] == ["yes", "yes"]
+    # found when 1.24.0 was compared with 1.23.0 on the seen decisions: a "Self-Represented" line is not a name,
+    # but the mark stays, and a name printed with it on that side is the party, not a lawyer
+    r = read_metadata(head + back.format(a="SELF-REPRESENTED\nFor The Applicant"), "FC")
+    assert [f.value for f in r.all("counsel")] == ["Heidi Collicutt"]
+    assert [f.value for f in r.all("self_represented")] == ["applicant"]
+    r = read_metadata(head + back.format(a="Self-Representing\nMs. Jane Wegener\nFor The Applicant"), "FC")
+    assert [(f.value, f.attrs.get("self_represented")) for f in r.all("counsel")] == [("Ms. Jane Wegener", "yes"), ("Heidi Collicutt", None)]
+    # 2016 FC 1081: one respondent has three lawyers, another is self-represented; the lawyers stay lawyers
+    r = read_metadata(head + back.format(a="Jane Kennedy\nFor The Applicant\nMaxime Faille\nGraham Ragan\nFor The Respondents\nSelf Represented\nFor The Respondent"), "FC")
+    assert [f.attrs.get("self_represented") for f in r.all("counsel") if f.value in ("Maxime Faille", "Graham Ragan")] == [None, None]
+    r = read_metadata(head + back.format(a="No written representations from the Applicant\nFor The Applicant"), "FC")
+    assert [f.value for f in r.all("counsel")] == ["Heidi Collicutt"]
+
+
+def test_names_carried_over_an_and_line_on_supreme_court_covers():
+    tail = "Indexed as: X v. Y\nFile No.: 29544.\nPresent: Iacobucci, Major and Binnie JJ.\non appeal from the court of appeal for quebec\nCivil procedure.\n"
+    # 2004 SCC 35: an amicus curiae line is a status of its own, never one of the interveners that follow
+    text = "X v. Y, [2004] 2 S.C.R. 3, 2004 SCC 35\nMireille Boisvert Appellant\nv.\nRégie de l'assurance maladie du Québec Respondent\nand\nEva Petras Amicus curiae\nand\nAttorney General of Quebec and Barreau du Québec Interveners\n" + tail
+    assert [(f.value, f.attrs["role"]) for f in read_metadata(text, "SCC").all("party")][2:] == [("Attorney General of Quebec and Barreau du Québec", "intervener")]
+    text = text.replace("Eva Petras Amicus curiae", "The Attorney General of Quebec Mis-en-cause")
+    assert [(f.value, f.attrs["role"]) for f in read_metadata(text, "SCC").all("party")][-1] == ("Attorney General of Quebec and Barreau du Québec", "intervener")
+    # [1993] 1 SCR 839: text carried over "and" is dropped before a singular role, the name's own lines are kept
+    text = "Reference re X, [1993] 1 S.C.R. 839\nrelating to the Canadian Charter and ss. 79(3) thereof\nand\nThe Fédération provinciale des comités de\nparents Inc. Appellant\nv.\nThe Attorney General of Manitoba Respondent\n" + tail
+    assert [(f.value, f.attrs["role"]) for f in read_metadata(text, "SCC").all("party")] == [("The Fédération provinciale des comités de parents Inc.", "appellant"), ("The Attorney General of Manitoba", "respondent")]
+
+
+def test_faults_found_in_the_third_never_hand_read_draw():
+    judges = "Coram: McLachlin C.J. and LeBel, Abella, Rothstein, Cromwell, Moldaver and Karakatsanis JJ.\n"
+    tail = "______________________________\nIndexed as: Colucci v. Colucci\nFile No.: 38808.\nPresent: McLachlin C.J. and LeBel, Abella, Rothstein, Cromwell, Moldaver and Karakatsanis JJ.\non appeal from the court of appeal for ontario\nFamily law.\n"
+    # 2021 SCC 24: the dates line and "Between: X Appellant" on one line
+    text = "SUPREME COURT OF CANADA\nCitation: Colucci v. Colucci, 2021 SCC 24\nAppeal Heard: November 4, 2020 Judgment Rendered: June 4, 2021 Docket: 38808\nBetween: Felice Colucci Appellant\nand\nLina Colucci Respondent\n" + judges + "Reasons for Judgment: (paras. 1 to 143)\nLeBel J. (McLachlin C.J. and Abella, Rothstein, Cromwell, Moldaver and Karakatsanis JJ. concurring)\n" + tail
+    r = read_metadata(text, "SCC")
+    assert [(f.value, f.attrs.get("role")) for f in r.all("party")] == [("Felice Colucci", "appellant"), ("Lina Colucci", "respondent")]
+    # 2005 SCC 53: no "Between:" line, the docket line sits above the first name
+    text = "SUPREME COURT OF CANADA\nCitation: Moufarrège v. Quebec (Deputy Minister of Revenue), [2005] 2 S.C.R 598, 2005 SCC 53\nDate: 20051012\nDocket: 30382\nDeputy Minister of Revenue of Quebec\nAppellant\nv.\nRichard Moufarrège\nRespondent\n" + judges + "Reasons for judgment:\n(paras. 1 to 7)\nLeBel J. (McLachlin C.J. and Abella, Rothstein, Cromwell, Moldaver and Karakatsanis JJ. concurring)\n" + tail
+    r = read_metadata(text, "SCC")
+    assert [f.value for f in r.all("party")] == ["Deputy Minister of Revenue of Quebec", "Richard Moufarrège"]
+    # a name that still holds cover text is held by a flag
+    r.first("party").value = "Docket: 30382 Deputy Minister of Revenue of Quebec"
+    flags = check_metadata(text, r)[1]
+    assert "party:name-holds-cover-text" in flags and "party" in doubtful_fields(flags)
+    # 2014 SCC 62: "Dissenting Reasons" with no colon
+    text = "SUPREME COURT OF CANADA\nCitation: Kazemi Estate v. Islamic Republic of Iran, 2014 SCC 62\nDate: 20141010\nDocket: 35034\nBetween:\nEstate of the Late Zahra Kazemi\nAppellant\nand\nIslamic Republic of Iran\nRespondent\n" + judges + "Reasons for Judgment:\n(paras. 1 to 171)\nDissenting Reasons\n(paras. 172 to 231)\nLeBel J. (McLachlin C.J. and Rothstein, Cromwell, Moldaver and Karakatsanis JJ. concurring)\nAbella J.\n" + tail
+    r = read_metadata(text, "SCC")
+    assert [(f.value, f.attrs.get("type")) for f in r.all("author")] == [("LeBel", "majority"), ("Abella", "dissenting")]
+    # 2006 SCC 23: a judge printed in the Coram line who took no part in the judgment is marked
+    text = text.replace("Abella, Rothstein, Cromwell, Moldaver and Karakatsanis JJ.\nReasons", "Abella, Rothstein,* Cromwell, Moldaver and Karakatsanis JJ.\nReasons").replace("______________________________\n", "* Rothstein J. took no part in the judgment.\n______________________________\n")
+    r = read_metadata(text, "SCC")
+    assert [f.value for f in r.all("panel_judge") if f.attrs.get("took_no_part")] == ["Rothstein"]
+    # the note is on the page and no judge on the panel matches it: the panel is held
+    r = read_metadata(text.replace("* Rothstein J. took no part", "* Binnie J. took no part"), "SCC")
+    flags = check_metadata(text, r)[1]
+    assert "panel:took-no-part-not-read" in flags and "panel_judge" in doubtful_fields(flags)
+    # [1975] 2 SCR 182: two interveners joined by "and" on a line of its own
+    text = "Supreme Court of Canada\nJones v. A.G. of New Brunswick, [1975] 2 S.C.R. 182\nDate: 1974-04-02\nLeonard C. Jones Appellant;\nand\nThe Attorney General of New Brunswick Respondent;\nand\nThe Attorney General of Canada\nand\nThe Attorney General of Quebec Intervenants.\n1974: February 11, 12, 13; 1974: April 2.\nPresent: Laskin C.J. and Martland, Judson, Ritchie, Spence, Pigeon, Dickson, Beetz and de Grandpré JJ.\nON APPEAL FROM THE SUPREME COURT OF NEW BRUNSWICK, APPEAL DIVISION\nConstitutional Law.\n"
+    r = read_metadata(text, "SCC")
+    assert [(f.value, f.attrs.get("role")) for f in r.all("party")] == [("Leonard C. Jones", "appellant"), ("The Attorney General of New Brunswick", "respondent"), ("The Attorney General of Canada The Attorney General of Quebec", "intervener")]
+    assert r.all("party")[-1].attrs.get("may_hold_several_parties") == "yes"
+    # 2003 SCC 35: a third respondent printed under the role word is not carried into the interveners, and the
+    # respondents' entry that ends in "and" is held
+    text = "Ell v. Alberta, [2003] 1 S.C.R. 857, 2003 SCC 35\nHer Majesty The Queen in Right of Alberta Appellant\nv.\nDevon Gary Ell, John Michael Maguire and Respondents\nRoselynne Margaret Spencer\nand\nAttorney General of Canada and Attorney General of Ontario Interveners\nIndexed as: Ell v. Alberta\nNeutral citation: 2003 SCC 35.\nFile No.: 28261.\n2003: February 12; 2003: June 26.\nPresent: McLachlin C.J. and Gonthier, Iacobucci, Major, Bastarache, Binnie, Arbour, LeBel and Deschamps JJ.\non appeal from the court of appeal for alberta\nConstitutional law.\n"
+    r = read_metadata(text, "SCC")
+    assert [f.value for f in r.all("party")][1:] == ["Devon Gary Ell, John Michael Maguire and", "Attorney General of Canada and Attorney General of Ontario"]
+    flags = check_metadata(text, r)[1]
+    assert "party:name-ends-in-a-joining-word" in flags and "party" in doubtful_fields(flags)
+    # 2008 SCC 26 and 2011 SCC 20: a label over two lines, and labels with the paragraphs before the colon
+    cover = "SUPREME COURT OF CANADA\nCitation: Canada v. McLarty, 2008 SCC 26\nDate: 20080522\nDocket: 31601\nBetween:\nHer Majesty The Queen\nAppellant\nand\nAllan McLarty\nRespondent\nCoram: McLachlin C.J. and LeBel, Deschamps, Abella, Charron and Rothstein JJ.\n{block}" + tail
+    r = read_metadata(cover.format(block="Reasons for Judgment:\n(paras. 1 to 76)\nJoint Reasons\nDissenting in Part:\n(paras. 77 to 92)\nRothstein J. (McLachlin C.J. and LeBel and Charron JJ. concurring)\nDeschamps and Abella JJ.\n"), "SCC")
+    assert [(f.value, f.attrs.get("type")) for f in r.all("author")] == [("Rothstein", "majority"), ("Deschamps", "dissenting"), ("Abella", "dissenting")]
+    r = read_metadata(cover.format(block="Reasons for judgment:\n(paras. 1 to 118):\nReasons concurring in the result (paras. 119 to 296):\nDissenting reasons\n(paras. 321 to 369):\nMcLachlin C.J. and LeBel J. (Charron J. concurring)\nRothstein J.\nAbella J.\n"), "SCC")
+    assert [(f.value, f.attrs.get("type")) for f in r.all("author")] == [("McLachlin", "majority"), ("LeBel", "majority"), ("Rothstein", "concurring"), ("Abella", "dissenting")]
+
+
+def test_garbled_accents_in_a_stored_name_are_flagged():
+    # 2005 FC 1475 (reported by the citations work): "ÉDITH" stored as "Ã‰DITH". The reader does not guess the
+    # letters back; the field is flagged so that it is held.
+    text = "Date: 20051031\nDocket: IMM-1-05\nCitation: 2005 FC 1475\nBETWEEN:\nÃ‰DITH DJOTSA\nApplicant\nand\nTHE MINISTER OF CITIZENSHIP AND IMMIGRATION\nRespondent\nREASONS FOR ORDER\n[1] This is an application.\n"
+    r = read_metadata(text, "FC")
+    status, flags = check_metadata(text, r, citation="2005 FC 1475")
+    assert "party:garbled-characters" in flags and "party" in doubtful_fields(flags)
+    clean = text.replace("Ã‰DITH", "ÉDITH")
+    assert "party:garbled-characters" not in check_metadata(clean, read_metadata(clean, "FC"), citation="2005 FC 1475")[1]
+
+
+def test_faults_found_in_the_twenty_second_round():
+    head = "Date: 20051024\nDocket: T-97-05\nCitation: 2005 FC 1438\nBETWEEN:\n{p}\nApplicant\nand\nTHE ATTORNEY GENERAL OF CANADA\nRespondent\nREASONS FOR ORDER\n[1] This is an application.\n"
+    back = "FEDERAL COURT\nSOLICITORS OF RECORD\nDOCKET: T-97-05\nAPPEARANCES:\n{a}\nFOR THE APPLICANT\nRobert Drummond\nFOR THE RESPONDENT\nSOLICITORS OF RECORD:\n{s}John H. Sims, Q.C.\nDeputy Attorney General of Canada\nFOR THE RESPONDENT\n"
+    # a party in person whose name is printed a little differently on the cover is marked, never stored as a lawyer
+    text = head.format(p="ANTONIO LAO") + back.format(a="Mr. Lao", s="")
+    r = read_metadata(text, "FC")  # a surname alone could be a lawyer of the same surname: no mark, counsel held
+    flags = check_metadata(text, r, citation="2005 FC 1438")[1]
+    assert [f.attrs.get("self_represented") for f in r.all("counsel")] == [None, None] and "counsel:same-name-as-a-party" in flags and "counsel" in doubtful_fields(flags)
+    for party, appears in (("SHELLY ANN GRAVEL", "Shelley Ann Gravel"), ("MARC-ANTOINE GAGNÉ", "Marc Antoine Gagné"), ("ABDULHAMID A. ELEMSIMIT", "Abdulhamid Elemsimit"), ("SALEMCHAMO", "Mr. Salem Chamo")):
+        text = head.format(p=party) + back.format(a=appears, s="")
+        r = read_metadata(text, "FC")
+        assert [(f.value, f.attrs.get("self_represented")) for f in r.all("counsel")] == [(appears, "yes"), ("Robert Drummond", None)], party
+    # a lawyer whose name is not the party's: stored, but held, because nothing on the page confirms the applicant's side
+    text = head.format(p="ANTONIO LAO") + back.format(a="Jane Roe", s="")
+    r = read_metadata(text, "FC")
+    assert [f.attrs.get("self_represented") for f in r.all("counsel")] == [None, None]
+    flags = check_metadata(text, r, citation="2005 FC 1438")[1]
+    assert "counsel:not-confirmed-by-solicitors-of-record" in flags and "counsel" in doubtful_fields(flags)
+    # confirmed by a firm, or by a person followed by a "Barrister and Solicitor" line
+    for record in ("Roe Law LLP\nToronto, Ontario\nFOR THE APPLICANT\n", "Jane Roe\nBarrister and Solicitor\nToronto, Ontario\nFOR THE APPLICANT\n"):
+        text = head.format(p="ANTONIO LAO") + back.format(a="Jane Roe", s=record)
+        assert "counsel:not-confirmed-by-solicitors-of-record" not in check_metadata(text, read_metadata(text, "FC"), citation="2005 FC 1438")[1], record
+    # a person alone on the record, with no such line, does not confirm
+    text = head.format(p="ANTONIO LAO") + back.format(a="Jane Roe", s="Jane Roe\nToronto, Ontario\nFOR THE APPLICANT\n")
+    assert "counsel:not-confirmed-by-solicitors-of-record" in check_metadata(text, read_metadata(text, "FC"), citation="2005 FC 1438")[1]
+    # 2009 FC 1183: a bracketed note about the style of cause under a name is not part of the name
+    text = "Date: 20091118\nDocket: T-1874-08\nCitation: 2009 FC 1183\nBETWEEN:\nGARY BRENT ZIELKE\nApplicant\nand\nATTORNEY GENERAL OF CANADA\n(Style of Cause was changed by oral Direction in Court)\nRespondent\nREASONS FOR JUDGMENT AND JUDGMENT\n[1] This is an application.\n"
+    assert [f.value for f in read_metadata(text, "FC").all("party")] == ["GARY BRENT ZIELKE", "ATTORNEY GENERAL OF CANADA"]
+    # 2020 FC 1045: a cover that opens with "AND BETWEEN:"; 2011 FC 1157: "Docket No.: IMM-1488-11" under "BETWEEN:"
+    for opening in ("AND BETWEEN:", "BETWEEN:\nDocket No.: IMM-4518-19"):
+        text = "Date: 20201110\nDocket: IMM-4518-19\nCitation: 2020 FC 1045\n" + opening + "\nDEMAR LYNFORD DWYER\nApplicant\nand\nMINISTER OF CITIZENSHIP AND IMMIGRATION\nRespondent\nJUDGMENT AND REASONS\n[1] On September 22, 2020, I dismissed the application.\n"
+        assert [(f.value, f.attrs["role"]) for f in read_metadata(text, "FC").all("party")] == [("DEMAR LYNFORD DWYER", "applicant"), ("MINISTER OF CITIZENSHIP AND IMMIGRATION", "respondent")], opening
+
+
+def test_faults_found_in_the_twenty_third_round():
+    # 2001 FCT 169: a role printed over two lines ("Plaintiff/" then "Cross-Defendant") is all role, no part of a name
+    text = "Date: 20010308\nDocket: T-1105-00\nNeutral Citation: 2001 FCT 169\nBETWEEN:\nCAMOPLAST INC.\nPlaintiff/\nCross-Defendant\n- and -\nSOUCY INTERNATIONAL INC.\nDefendant/\nCross-Plaintiff\nREASONS FOR ORDER\n[1] This is a motion.\n"
+    r = read_metadata(text, "FC")
+    assert [(f.value, f.attrs["role"]) for f in r.all("party")] == [("CAMOPLAST INC.", "plaintiff"), ("SOUCY INTERNATIONAL INC.", "defendant")]
+    head = "Date: 20080918\nDocket: IMM-1543-08\nCitation: 2008 FC 1141\nBETWEEN:\nSELVIJE KASTRATI\nApplicant\nand\nTHE MINISTER OF CITIZENSHIP AND IMMIGRATION\nRespondent\nREASONS FOR ORDER\n[1] This is an application.\n"
+    back = "FEDERAL COURT\nSOLICITORS OF RECORD\nDOCKET: IMM-1543-08\nSTYLE OF CAUSE: KASTRATI v. MCI\n{h}\n{a}\nFOR THE APPLICANT\n{b}Jane Doe\nFOR THE RESPONDENT\nSOLICITORS OF RECORD:\nRoe Law LLP\nToronto, Ontario\nFOR THE APPLICANT\nJohn H. Sims, Q.C.\nDeputy Attorney General of Canada\nFOR THE RESPONDENT\n"
+    # 2001 FCT 817: template text left in a lawyer's name; 2008 FC 1141: a party-name line read as a lawyer: counsel held
+    for a, b in (("Enter Appearances just after [Comment] code.Sandra Broudy", ""), ("Robert W. Young", "SELVIJE KASTRATI et al.\n")):
+        text = head + back.format(h="APPEARANCES:", a=a, b=b)
+        flags = check_metadata(text, read_metadata(text, "FC"), citation="2008 FC 1141")[1]
+        assert "counsel:name-holds-a-stray-word" in flags and "counsel" in doubtful_fields(flags), a
+    text = head + back.format(h="APPEARANCES:", a="Robert W. Young", b="")
+    assert not [f for f in check_metadata(text, read_metadata(text, "FC"), citation="2008 FC 1141")[1] if f.startswith("counsel:")]
+    # 2019 FC 801, 2009 FC 642: a heading the reader does not know leaves counsel empty: that is flagged, not silent
+    text = head + back.format(h="WRITTENS REPRESENTATIONS BY:", a="Robert W. Young", b="")
+    r = read_metadata(text, "FC")
+    assert not r.first("counsel") and "counsel:side-lines-without-names" in check_metadata(text, r, citation="2008 FC 1141")[1]
+
+
+def test_faults_found_in_the_twenty_fourth_round():
+    head = "Date: 20020307\nDocket: T-2288-92\nNeutral Citation: 2002 FCT 243\nBETWEEN:\nCHARLES BENOIT\nPlaintiff\n- and -\nHER MAJESTY THE QUEEN\nDefendant\n{extra}REASONS FOR JUDGMENT\n[1] This is an action.\n"
+    # 2002 FCT 243: a party with no role word, a note and the next party run together under one role word: held
+    text = head.format(extra="- and -\nTHE ATTORNEY GENERAL OF THE PROVINCE OF ALBERTA\nPursuant to s.57 of the Federal Court Act\n- and -\nTHE CANADIAN TAXPAYERS FEDERATION\nIntervener\n")
+    flags = check_metadata(text, read_metadata(text, "FC"), citation="2002 FCT 243")[1]
+    assert "party:names-across-a-dividing-line" in flags and "party:name-holds-cover-text" in flags and "party" in doubtful_fields(flags)
+    text = head.format(extra="")
+    assert not [f for f in check_metadata(text, read_metadata(text, "FC"), citation="2002 FCT 243")[1] if f.startswith("party:")]
+    # 2001 FCT 373, 2013 FC 1040: template text or a docket label at the start of a party's name: held
+    for name in ("Enter Style of Cause just after [Comment] code - CHRISTOPHER DENNIS MCLAREN", "Dockets: T-447-11 KATHLEEN BETTS"):
+        text = head.replace("CHARLES BENOIT", name).format(extra="")
+        r = read_metadata(text, "FC")
+        if any(f.value == name for f in r.all("party")):
+            assert "party:name-holds-cover-text" in check_metadata(text, r, citation="2002 FCT 243")[1], name
+    back = "FEDERAL COURT\nSOLICITORS OF RECORD\nDOCKET: T-2288-92\nSTYLE OF CAUSE: BENOIT v. THE QUEEN\n{block}"
+    # 2024 FC 1604: two lawyers printed on one line: held
+    text = head.format(extra="") + back.format(block="APPEARANCES:\nDavid W. Chodikoff Justin Ng\nFor The Plaintiff\nAndrea Jackett\nFor The Defendant\nSOLICITORS OF RECORD:\nMiller Thomson LLP\nFor The Plaintiff\nAttorney General of Canada\nFor The Defendant\n")
+    flags = check_metadata(text, read_metadata(text, "FC"), citation="2002 FCT 243")[1]
+    assert "counsel:line-may-hold-two-names" in flags and "counsel" in doubtful_fields(flags)
+    # 2023 FC 959: a back sheet with no APPEARANCES block at all, names under the solicitors-of-record heading: held
+    text = head.format(extra="") + back.format(block="Charles Benoit\nON HIS OWN BEHALF\nJames Elford\nAttorney General of Canada\nFor The Defendant\n")
+    r = read_metadata(text, "FC")
+    assert r.first("counsel") or "counsel:side-lines-without-names" in check_metadata(text, r, citation="2002 FCT 243")[1]
+
+
+def test_faults_found_in_the_twenty_fifth_round():
+    head = "Date: 20150914\nDocket: T-1839-14\nCitation: 2015 FC 1073\nBETWEEN:\nCHARLES BENOIT\nPlaintiff\n- and -\nHER MAJESTY THE QUEEN\nDefendant\nREASONS FOR JUDGMENT\n[1] This is an action.\n"
+    back = "FEDERAL COURT\nSOLICITORS OF RECORD\nDOCKET: T-1839-14\nSTYLE OF CAUSE: BENOIT v. THE QUEEN\nAPPEARANCES:\n{a}\nFor The Plaintiff\nAndrea Jackett\nFor The Defendant\nSOLICITORS OF RECORD:\nMiller Thomson LLP\nFor The Plaintiff\nAttorney General of Canada\nFor The Defendant\n"
+    # 2015 FC 1073, 2008 FC 553: a job word kept after a lawyer's name: held
+    for line in ("Ion Stancu, Counsel", "Mr. Nikolay Chsherbinin (student-at-law)"):
+        text = head + back.format(a=line)
+        r = read_metadata(text, "FC")
+        if any(f.value == line for f in r.all("counsel")):
+            flags = check_metadata(text, r, citation="2015 FC 1073")[1]
+            assert "counsel:name-holds-a-stray-word" in flags and "counsel" in doubtful_fields(flags), line
+    text = head + back.format(a="Ion Stancu")
+    assert not [f for f in check_metadata(text, read_metadata(text, "FC"), citation="2015 FC 1073")[1] if f.startswith(("counsel:name", "party:"))]
+    # 2020 FC 816, 2005 FC 1306, 2002 FCT 1331: a file line, a footnote mark or role words kept in a party's name: held
+    for name, flag in (("Court File No. T-1631-16 (T-1639-16) ELI LILLY CANADA INC.", "party:name-holds-cover-text"), ("THE SOLICITOR GENERAL OF CANADA[1]", "party:name-holds-cover-text"), ("MARY CLANCY, APPLICANT CITIZEN", "party:name-holds-a-role-word")):
+        text = head.replace("CHARLES BENOIT", name)
+        r = read_metadata(text, "FC")
+        if any(f.value == name for f in r.all("party")):
+            flags = check_metadata(text, r, citation="2015 FC 1073")[1]
+            assert flag in flags and "party" in doubtful_fields(flags), name
+
+
+def test_faults_found_in_the_twenty_sixth_round():
+    tail = "REASONS FOR ORDER\n[1] This is an action.\n"
+    # 2001 FCT 69: "to Counterclaim" / "by Counterclaim" under a role line is the rest of the role, not a name
+    text = "Date: 20010214\nDocket: T-266-00\nNeutral Citation: 2001 FCT 69\nBetween:\nBELL CANADA\nPlaintiff/Defendant\nto Counterclaim\nAND\nUS WEST, INC.\nUNICAL ENTERPRISES, INC. and\nSONIGEM PRODUCTS INC.\nDefendants/Plaintiffs\nby Counterclaim\n" + tail
+    r = read_metadata(text, "FC")
+    assert [(f.value, f.attrs["role"]) for f in r.all("party")] == [("BELL CANADA", "plaintiff"), ("US WEST, INC. UNICAL ENTERPRISES, INC. and SONIGEM PRODUCTS INC.", "defendant")]
+    # ... and a misspelled third-party label that still ends up inside a name is held
+    text = text.replace(tail, "AND\nSONIGEM PRODUCTS INC.\nPlaintif in Third Party Claim\nAND\nUS WEST, INC.\nThird Party\n" + tail)
+    flags = check_metadata(text, read_metadata(text, "FC"), citation="2001 FCT 69")[1]
+    assert "party:name-holds-a-role-word" in flags and "party" in doubtful_fields(flags)
+    # 2012 FC 811: a lone "AND" line inside one party's name is kept; between two sides it is not part of a name
+    head = "Date: 20120626\nDocket: IMM-8500-11\nCitation: 2012 FC 811\nBETWEEN:\nROBEN CORPUZ LEDDA\nApplicant\nand\nTHE MINISTER OF PUBLIC SAFETY\nAND\nEMERGENCY PREPAREDNESS\nRespondent\n" + tail
+    assert [f.value for f in read_metadata(head, "FC").all("party")] == ["ROBEN CORPUZ LEDDA", "THE MINISTER OF PUBLIC SAFETY AND EMERGENCY PREPAREDNESS"]
+    text = "Date: 20070404\nDocket: T-2145-05\nCitation: 2007 FC 362\nBETWEEN:\nLLOYD TRIESTINO\nPlaintiff\nand\nCHRISTINA BERRY\nand\nDefendant\nPLASTIC WASTE LTD.\nThird Party\n" + tail
+    assert [f.value for f in read_metadata(text, "FC").all("party")] == ["LLOYD TRIESTINO", "CHRISTINA BERRY", "PLASTIC WASTE LTD."]
+    back = "FEDERAL COURT\nSOLICITORS OF RECORD\nDOCKET: IMM-8500-11\nSTYLE OF CAUSE: LEDDA v. MPSEP\n{block}"
+    # 2001 FCT 1075: a degree after a lawyer's name: held
+    text = head + back.format(block="APPEARANCES:\nMr. Roger D. Rodrigues, LL.B.\nFor the Applicant\nMs. Urszula Kaczmarczyk\nFor the Respondent\nSOLICITORS OF RECORD:\nGalati and Associates\nFor the Applicant\nAttorney General of Canada\nFor the Respondent\n")
+    r = read_metadata(text, "FC")
+    if any(f.value.endswith("LL.B.") for f in r.all("counsel")):
+        assert "counsel:name-holds-a-stray-word" in check_metadata(text, r, citation="2012 FC 811")[1]
+    # 2014 FC 653: a "REPRESENTATIONS:" sheet with side lines that end in "by counterclaim": held
+    text = head + back.format(block="REPRESENTATIONS:\nKristina Dragaitis\nFor The Plaintiff/Defendant by counterclaim\nRobert A. Rastorp\nFor The Defendants/plaintiffs by counterclaim\n")
+    r = read_metadata(text, "FC")
+    assert r.first("counsel") or "counsel:side-lines-without-names" in check_metadata(text, r, citation="2012 FC 811")[1]
+    # 2001 FCT 477: the date under the signature differs from the header date: held
+    text = head + '"A. Judge"\nJUDGE\nOTTAWA, Ontario\nJune 28, 2012\n'
+    flags = check_metadata(text, read_metadata(text, "FC"), citation="2012 FC 811")[1]
+    assert "decision-date:differs-from-signature-date" in flags and "decision_date" in doubtful_fields(flags)
+    text = head + '"A. Judge"\nJUDGE\nOTTAWA, Ontario\nJune 26, 2012\n'
+    assert "decision-date:differs-from-signature-date" not in check_metadata(text, read_metadata(text, "FC"), citation="2012 FC 811")[1]
+
+
+def test_faults_found_in_the_twenty_seventh_round():
+    tail = "JUDGMENT AND REASONS\n[1] This is an action.\n"
+    # 2024 FC 1912: a "REPRESENTATIVE PROCEEDING" heading between two files of one cover is not the start of a name
+    text = "Date: 20241128\nDocket: T-436-15\nCitation: 2024 FC 1912\nBETWEEN:\nJEAN POWDER\nPlaintiffs\nand\nHIS MAJESTY THE KING\nDefendants\nREPRESENTATIVE PROCEEDING\nDocket: T-809-17\nAND BETWEEN:\nCHIEF BERNADETTE DUMAIS\nPlaintiffs\nand\nFORT MCMURRAY #468 FIRST NATION\nDefendants\n" + tail
+    r = read_metadata(text, "FC")
+    assert [f.value for f in r.all("party")] == ["JEAN POWDER", "HIS MAJESTY THE KING", "CHIEF BERNADETTE DUMAIS", "FORT MCMURRAY #468 FIRST NATION"]
+    assert "party:name-holds-cover-text" not in check_metadata(text, r, citation="2024 FC 1912")[1]
+    # ... and when such a heading still ends up inside a name, the party is held
+    text = "Date: 20190531\nDocket: T-1673-17\nCitation: 2019 FC 766\nBETWEEN:\nPROPOSED CLASS PROCEEDING ANNETTE MCCOMB\nPlaintiff\nand\nHER MAJESTY THE QUEEN\nDefendant\n" + tail
+    flags = check_metadata(text, read_metadata(text, "FC"), citation="2019 FC 766")[1]
+    assert "party:name-holds-cover-text" in flags and "party" in doubtful_fields(flags)
+    # 2021 FC 217: a role line the reader does not know, read into the middle of a block of names: held
+    text = "Date: 20210310\nDocket: T-2135-16\nCitation: 2021 FC 217\nBETWEEN:\nJÉRÔME BACON ST-ONGE\nApplicant\nand\nTHE CONSEIL DES INNUS DE PESSAMIT AND DIANE RIVERIN\nRespondents in the Underlying Application\nand\nRENÉ SIMON, GÉRALD HERVIEUX\nAND\nKENNETH GAUTHIER\nRespondents\nORDER AND REASONS\n[1] Text.\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r, citation="2021 FC 217")[1]
+    assert not any("Underlying" in f.value for f in r.all("party")) or ("party:name-holds-a-role-word" in flags and "party" in doubtful_fields(flags))
+    # a role word that is part of a description in ordinary case is not held
+    text = "Date: 20210310\nDocket: T-2135-16\nCitation: 2021 FC 217\nBETWEEN:\nJOHN DOE and other persons unknown to the Plaintiffs who sell the goods\nDefendants\nand\nACME INC.\nPlaintiffs\n" + tail
+    assert "party:name-holds-a-role-word" not in check_metadata(text, read_metadata(text, "FC"), citation="2021 FC 217")[1]
+    # 2002 FCT 883: "Barrister & Solicitor" attached to a lawyer's name: held
+    text = "Date: 20020815\nDocket: IMM-1-01\nNeutral Citation: 2002 FCT 883\nBETWEEN:\nSEBASTIAN MARIO\nApplicant\nand\nTHE MINISTER OF CITIZENSHIP AND IMMIGRATION\nRespondent\nREASONS FOR ORDER\n[1] Text.\nFEDERAL COURT OF CANADA\nNAMES OF COUNSEL AND SOLICITORS OF RECORD\nDOCKET: IMM-1-01\nSTYLE OF CAUSE: MARIO v. MCI\nAPPEARANCES:\nMr Roderick H. McDowell Barrister & Solicitor\nFor the Applicant\nMs. Alexis Singer\nFor the Respondent\nSOLICITORS OF RECORD:\nHagan & McDowell\nFor the Applicant\nDepartment of Justice\nFor the Respondent\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r, citation="2002 FCT 883")[1]
+    assert not any("Barrister" in f.value for f in r.all("counsel")) or ("counsel:name-holds-a-stray-word" in flags and "counsel" in doubtful_fields(flags))
+
+    # 2005 FC 421 (round 28): "Added Respondent" under a name is all role, no part of it is a name
+    text = "Date: 20050329\nDocket: T-1066-04\nCitation: 2005 FC 421\nBETWEEN:\nJANICE MORGAN\nApplicant\nand\nALTA FLIGHTS (CHARTERS) INC.\nRespondent\nand\nTHE PRIVACY COMMISSIONER OF CANADA\nAdded Respondent\nREASONS FOR ORDER AND ORDER\n[1] Text.\n"
+    r = read_metadata(text, "FC")
+    assert [(f.value, f.attrs["role"]) for f in r.all("party")] == [("JANICE MORGAN", "applicant"), ("ALTA FLIGHTS (CHARTERS) INC.", "respondent"), ("THE PRIVACY COMMISSIONER OF CANADA", "respondent")]
+    # 2025 CF 1371 (round 28): a French sheet with side lines under a heading the reader does not know: held
+    text = "Date : 20250805\nDossier : T-1-25\nRéférence : 2025 CF 1371\nENTRE :\nALBERT DUTERVILLE\nRequérant\net\nPROCUREUR GÉNÉRAL DU CANADA\nIntimé\nJUGEMENT ET MOTIFS\n[1] Texte.\nCOUR FÉDÉRALE\nAVOCATS INSCRITS AU DOSSIER\nDOSSIER : T-1-25\nINTITULÉ : DUTERVILLE c PGC\nOBSERVATIONS ÉCRITES SOUMISES PAR :\nNora Demnati\nPour le requérant\nCatherine Laperrière\nPour L’intimé\nAVOCATS INSCRITS AU DOSSIER :\nND Legal\nMontréal, Québec\nPour le requérant\nProcureur général du Canada\nPour l’intimé\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r, citation="2025 CF 1371")[1]
+    assert r.first("counsel") or ("counsel:side-lines-without-names" in flags and "counsel" in doubtful_fields(flags))
+
+    # 2004 FC 640 (round 28): an address printed inside a party block: held
+    text = "Date: 20040430\nDocket: IMM-6416-02\nCitation: 2004 FC 640\nBETWEEN:\nMANSOOR JAVADINIA, c/o Canadian Legal Services,\nP.O. Box 32422, Dubaie U.A.E.\nApplicant,\n- and -\nTHE MINISTER OF CITIZENSHIP\nAND IMMIGRATION\nRespondent\nREASONS FOR ORDER\n[1] Text.\n"
+    flags = check_metadata(text, read_metadata(text, "FC"), citation="2004 FC 640")[1]
+    assert "party:name-holds-cover-text" in flags and "party" in doubtful_fields(flags)
+
+
+def test_faults_found_in_the_twenty_ninth_round():
+    # 2003 FC 859: another file after "Cross-reference:" on the cover's docket line: the docket is held
+    text = "Date: 20030710\nCitation: 2003 FC 859\nDocket: IMM-2819-02 Cross-reference: IMM-2117-03\nBETWEEN:\nGALINA BORISOVA ET AL\nApplicants\nand\nTHE MINISTER OF CITIZENSHIP AND IMMIGRATION\nRespondent\nREASONS FOR ORDER\n[1] Text.\n"
+    flags = check_metadata(text, read_metadata(text, "FC"), citation="2003 FC 859")[1]
+    assert "docket:line-names-another-file" in flags and "docket" in doubtful_fields(flags)
+    plain = text.replace(" Cross-reference: IMM-2117-03", "")
+    assert "docket:line-names-another-file" not in check_metadata(plain, read_metadata(plain, "FC"), citation="2003 FC 859")[1]
+    # 2007 FC 533: a sentence of a second cover (a filed transcript) stored as a party: held
+    text = "Date: 20070518\nDocket: DES-2-06\nCitation: 2007 FC 533\nBETWEEN:\nTHE ATTORNEY GENERAL OF CANADA\nApplicant\nand\nMOHAMMAD MOMIN KHAWAJA\nRespondent\nLet the attached certified transcript of my Reasons for Judgment delivered orally from the Bench at Ottawa, Ontario, now edited, be filed to comply with\nsection 51 of the Federal Court Act.\n\"Richard G. Mosley\"\nCourt File Number: DES-2-06 IN THE FEDERAL COURT OF CANADA\nBETWEEN:\nThe Attorney General of Canada\nApplicant\n- and -\nMohammad Momin Khawaja\nRespondent\nREASONS\n[1] Text.\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r, citation="2007 FC 533")[1]
+    assert any("Let the attached" in f.value for f in r.all("party"))  # still read (no value change in 1.32.0) ...
+    assert "party:name-holds-cover-text" in flags and "party" in doubtful_fields(flags)  # ... and held
+    # 2009 FC 118: a name, then "N/A", then the side line: nobody appeared for that side; counsel is held
+    head = "Date: 20090204\nDocket: T-1426-06\nCitation: 2009 FC 118\nBETWEEN:\nTHE ATTORNEY GENERAL OF CANADA\nApplicant\nand\nDORIAN VAL BLONDAHL\nRespondent\nREASONS FOR ORDER\n[1] Text.\nFEDERAL COURT\nNAME OF COUNSEL AND SOLICITORS OF RECORD\nDOCKET: T-1426-06\nSTYLE OF CAUSE: ATTORNEY GENERAL OF CANADA V. DORIAN VAL BLONDAHL\nAPPEARANCES:\nMs. Tania Nolet\nFOR THE APPLICANT\n"
+    text = head + "HRSDC Legal Services Unit\nN/A\nFOR THE RESPONDENT\nSOLICITORS OF RECORD:\nDepartment of Justice\nFOR THE APPLICANT\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r, citation="2009 FC 118")[1]
+    assert any(f.value == "HRSDC Legal Services Unit" for f in r.all("counsel"))
+    assert "counsel:name-above-a-none-line" in flags and "counsel" in doubtful_fields(flags)
+    # "N/A" directly under a side line holds nothing
+    text = head + "N/A\nFOR THE RESPONDENT\nSOLICITORS OF RECORD:\nDepartment of Justice\nFOR THE APPLICANT\n"
+    assert "counsel:name-above-a-none-line" not in check_metadata(text, read_metadata(text, "FC"), citation="2009 FC 118")[1]
+    # 2012 FC 185: side words the reader does not know under a heading it does not know: counsel empty and held
+    text = "Date: 20120213\nDocket: T-304-05\nCitation: 2012 FC 185\nBETWEEN:\nALBERT SINCLAIR, SR.\nApplicant\nand\nSPLIT LAKE FIRST NATION\nRespondent\nREASONS FOR ORDER AND ORDER\n[1] Text.\n“Roger R. Lafrenière”\nProthonotary\nSOLICITORS OF RECORD\nDOCKET: T-304-05\nSTYLE OF CAUSE: ALBERT SINCLAIR, SR. v\nSPLIT LAKE FIRST NATION\nREPRESENTATIONS BY:\nLARRY B. NASBERG\nFOR THE COMPLAINANT\n(JUDGMENT CREDITOR)\nN/A\nFOR THE EMPLOYER\n(JUDGMENT DEBTOR)\nSOLICITORS OF RECORD:\nLARRY B. NASBERG\nLegal Counsel\nWinnipeg, Manitoba\nFOR THE COMPLAINANT\n(JUDGMENT CREDITOR)\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r, citation="2012 FC 185")[1]
+    assert not r.first("counsel")
+    assert "counsel:side-lines-without-names" in flags and "counsel" in doubtful_fields(flags)
+    # 2006 FC 27: "resident on Reserves" in a printed description is not an address
+    text = "Date: 20060113\nDocket: T-989-86\nCitation: 2006 FC 27\nBETWEEN:\nEUGENE HOULE\nOn his own behalf and on behalf of the Cree Tribe of Indians resident on Reserves #125 and #125A\nPlaintiffs\n- and -\nHER MAJESTY THE QUEEN\nDefendant\nREASONS FOR ORDER\n[1] Text.\n"
+    assert "party:name-holds-cover-text" not in check_metadata(text, read_metadata(text, "FC"), citation="2006 FC 27")[1]
+
+
+def test_faults_found_in_the_thirtieth_round():
+    tail = "ORDER AND REASONS\n[1] Text.\n"
+    # 2026 FC 317: "Non-Party Respondent" role line: half of the label left in the name: parties held
+    text = "Date: 20260310\nDocket: T-1-25\nCitation: 2026 FC 317\nBETWEEN:\nHELLBOY PRODUCTIONS, INC.\nPlaintiff\nand\nDOE #1 ET AL.\n(SEE SCHEDULE 1 FOR LIST OF DEFENDANTS)\nDefendants\nand\nCOGECO CONNEXION INC.\nNon-Party Respondent\n(Plaintiff’s Disclosure Motion Only)\n" + tail
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r, citation="2026 FC 317")[1]
+    assert any("Non-Party" in f.value for f in r.all("party"))  # still read that way (no value change in 1.33.0) ...
+    assert "party:name-holds-a-role-word" in flags and "party" in doubtful_fields(flags)  # ... and held
+    # 2019 FC 214: the label and the next file's plaintiff run into one value: held
+    text = "Date: 20190221\nDockets: T-2177-16\nT-463-17\nCitation: 2019 FC 214\nDocket: T-2177-16\nBETWEEN:\nME2 PRODUCTIONS, INC.\nPlaintiff\nand\nDOE #1 ET AL. (SEE SCHEDULE 1 FOR LIST OF DEFENDANTS)\nDefendants\nand\nAMANAH TECH INC., BELL CANADA\nNon-Party Respondents (Disclosure Motion Only)\nDocket: T-463-17\nAND BETWEEN:\nWWE STUDIOS FINANCE CORP.\nPlaintiff\nand\nDOE #1 ET AL. (SEE SCHEDULE 1 FOR LIST OF DEFENDANTS)\nDefendants\n" + tail
+    flags = check_metadata(text, read_metadata(text, "FC"), citation="2019 FC 214")[1]
+    assert "party" in doubtful_fields(flags)
+    # 2021 FC 102: a job title on its own line stored as a person: counsel held
+    head = "Date: 20210129\nDocket: T-374-19\nCitation: 2021 FC 102\nBETWEEN:\nNOVA-BIORUBBER GREEN TECHNOLOGIES, INC.\nPlaintiff\nand\nSUSTAINABLE DEVELOPMENT TECHNOLOGY CANADA\nDefendant\nREASONS FOR ASSESSMENT\n[1] Text.\nFEDERAL COURT\nSOLICITORS OF RECORD\nDOCKET: T-374-19\nSTYLE OF CAUSE: NOVA v. SDTC\nAPPEARANCES:\n"
+    text = head + "Dr. Anvar Buranov\nPresident/CEO\nFor The PLAINTIFF\n(SELF-REPRESENTED)\nKevin O’Brien\nFor The DEFENDANT\nSOLICITORS OF RECORD:\nOsler, Hoskin Harcourt LLP\nFor The defendant\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r, citation="2021 FC 102")[1]
+    assert any(f.value == "President/CEO" for f in r.all("counsel"))
+    assert "counsel:name-holds-a-stray-word" in flags and "counsel" in doubtful_fields(flags)
+    # 2010 FC 1107: a bracketed note on how counsel appeared, in the name: held
+    text = head + "Daniel Ovadia (by teleconference)\nFOR THE PLAINTIFF\nDavid A. S. Mills\nFOR THE DEFENDANT\nSOLICITORS OF RECORD:\nMILLS & MILLS LLP\nFOR THE DEFENDANT\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r, citation="2021 FC 102")[1]
+    assert any("teleconference" in f.value for f in r.all("counsel"))
+    assert "counsel:name-holds-a-stray-word" in flags and "counsel" in doubtful_fields(flags)
+    # plain names are not held by the new rules
+    text = head + "Daniel Ovadia\nFOR THE PLAINTIFF\nDavid A. S. Mills\nFOR THE DEFENDANT\nSOLICITORS OF RECORD:\nMILLS & MILLS LLP\nFOR THE DEFENDANT\n"
+    flags = check_metadata(text, read_metadata(text, "FC"), citation="2021 FC 102")[1]
+    assert "counsel:name-holds-a-stray-word" not in flags and "party:name-holds-a-role-word" not in flags
+
+
+def test_faults_found_in_the_thirty_first_round():
+    # 2023 FC 103: a further party under a role line the reader does not know: not stored, so parties held
+    head = "Date: 20230123\nDocket: T-1909-21\nCitation: 2023 FC 103\nBETWEEN:\nMUNICIPALITY OF CHELSEA\nApplicant\nand\nATTORNEY GENERAL OF CANADA\nRespondent\n"
+    text = head + "and\nNATIONAL CAPITAL COMMISSION\nTribunal in respect of which the application is made\nJUDGMENT AND REASONS\n[1] Text.\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r, citation="2023 FC 103")[1]
+    assert [f.value for f in r.all("party")] == ["MUNICIPALITY OF CHELSEA", "ATTORNEY GENERAL OF CANADA"]  # no value change in 1.34.0 ...
+    assert "party:block-after-last-party-not-stored" in flags and "party" in doubtful_fields(flags)  # ... and held
+    # the plain cover is not held
+    text = head + "JUDGMENT AND REASONS\n[1] Text.\n"
+    assert "party:block-after-last-party-not-stored" not in check_metadata(text, read_metadata(text, "FC"), citation="2023 FC 103")[1]
+    # 2002 FCT 152: "WRITTEN SUBMISSIONS:" sheet, side words glued to the names: counsel empty and held
+    head = "Date: 20020211\nDocket: T-2096-00\nNeutral citation: 2002 FCT 152\nBETWEEN:\nPFIZER CANADA INC. and PFIZER INC.\nApplicants\n- and -\nAPOTEX INC. and THE MINISTER OF HEALTH\nRespondents\nREASONS FOR ORDER AND ORDER\n[1] Text.\n\"Edmond P. Blanchard\"\nJudge\nFEDERAL COURT OF CANADA\nTRIAL DIVISION\nNAMES OF SOLICITORS AND SOLICITORS ON THE RECORD\nCOURT FILE NO.: T-2096-00\nSTYLE OF CAUSE: Pfizer Canada Inc. v. Apotex Inc.\nDATED: February 11, 2002\n"
+    text = head + "WRITTEN SUBMISSIONS:\nMr. Anthony CreberFOR APPLICANT\nMr. Andrew R. BrodkinFOR RESPONDENT (APOTEX)\nMr. W.B. Woyiwada FOR RESPONDENT (MINSTER OF HEALTH)\nSOLICITORS OF RECORD:\nGowling Lafleur Henderson LLPFOR APPLICANT\nGoodmansFOR RESPONDENT (APOTEX)\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r, citation="2002 FCT 152")[1]
+    assert not r.first("counsel")
+    assert "counsel:side-lines-without-names" in flags and "counsel" in doubtful_fields(flags)
+    # no back sheet lines: nothing held
+    assert "counsel:side-lines-without-names" not in check_metadata(head, read_metadata(head, "FC"), citation="2002 FCT 152")[1]
+
+
+def test_fault_found_in_the_thirty_second_round():
+    # 2008 FC 939: the respondent's own name on the sheet, no counsel entry and no in-person fact for that side: counsel held
+    head = "Date: 20080811\nDocket: T-2233-07\nCitation: 2008 FC 939\nBETWEEN:\nTHE MINISTER OF CITIZENSHIP AND IMMIGRATION\nAppellant\nand\nXIN ZHOU\nRespondent\nREASONS FOR ORDER AND ORDER\n[1] Text.\n“Luc Martineau”\nJudge\nFEDERAL COURT\nSOLICITORS OF RECORD\nDOCKET: T-2233-07\nSTYLE OF CAUSE: MCI v. XIN ZHOU\nAPPEARANCES:\n"
+    text = head + "Banafsheh Sokhansanj\nFOR THE APPELLANT\nXin Zhou\nFOR THE RESPONDENT\nSOLICITORS OF RECORD:\nJohn H. Sims Q.C.\nDeputy Attorney General of Canada\nFOR THE APPELLANT\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r, citation="2008 FC 939")[1]
+    assert [f.value for f in r.all("counsel")] == ["Banafsheh Sokhansanj"] and not r.first("self_represented")  # no value change in 1.35.0 ...
+    assert "counsel:party-in-person-not-recorded" in flags and "counsel" in doubtful_fields(flags)  # ... and held
+    # a lawyer for each side: not held
+    text = head + "Banafsheh Sokhansanj\nFOR THE APPELLANT\nDaniel McLeod\nFOR THE RESPONDENT\nSOLICITORS OF RECORD:\nJohn H. Sims Q.C.\nDeputy Attorney General of Canada\nFOR THE APPELLANT\n"
+    assert "counsel:party-in-person-not-recorded" not in check_metadata(text, read_metadata(text, "FC"), citation="2008 FC 939")[1]
+
+
+def test_faults_found_in_the_thirty_third_round():
+    # 2016 FC 929: a schedule of an Act printed after the sheet is read into the solicitors block, and "for himself or herself ...
+    # in his or her own name" gives an in-person fact although both sides have counsel: counsel and the fact are held
+    head = "Date: 20160815\nDocket: T-1583-14\nCitation: 2016 FC 929\nBETWEEN:\nROYAL CONSERVATORY OF MUSIC\nApplicant\nand\nNOVUS VIA MUSIC GROUP INC.\nRespondent\nJUDGMENT AND REASONS\n[1] Text.\n\"Alan S. Diner\"\nJudge\nFEDERAL COURT\nSOLICITORS OF RECORD\nDOCKET: T-1583-14\nSTYLE OF CAUSE: ROYAL CONSERVATORY OF MUSIC v NOVUS VIA MUSIC GROUP INC.\nAPPEARANCES:\nPeter E.J. Wells\nFor The Applicant\nHoward P. Knopf\nFor The Respondent\nSOLICITORS OF RECORD:\nMcMillan LLP\nToronto, Ontario\nFor The Applicant\nMacera, Jarzyna LLP\nOttawa, Ontario\nFor The Respondent\n"
+    schedule = "SCHEDULE A\nCopyright Act, RSC, 1985, c C-42\n41.23 (1) Subject to this section, the owner of any copyright may individually for himself or herself, as a party to the proceedings in his or her own name, protect and enforce any right that he or she holds.\n[…]\n(a) the good faith or bad faith of the defendant;\n"
+    text = head + schedule
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r, citation="2016 FC 929")[1]
+    assert [f.value for f in r.all("counsel")] == ["Peter E.J. Wells", "Howard P. Knopf"] and r.first("self_represented")  # no value change in 1.36.0 ...
+    assert "counsel:in-person-fact-outside-the-sheet" in flags and {"counsel", "self_represented"} <= doubtful_fields(flags)  # ... and held
+    # the sheet alone: no in-person fact, nothing held
+    r = read_metadata(head, "FC")
+    assert not r.first("self_represented") and check_metadata(head, r, citation="2016 FC 929")[1] == []
+    # a party in person named in the solicitors block with a short side line: the fact stands, not held by this flag
+    text = head.replace("Macera, Jarzyna LLP\nOttawa, Ontario\nFor The Respondent\n", "Howard P. Knopf\nOttawa, Ontario\nFor The Respondent, on his own behalf\n")
+    assert "counsel:in-person-fact-outside-the-sheet" not in check_metadata(text, read_metadata(text, "FC"), citation="2016 FC 929")[1]
+    # the same under the older heading "SOLICITORS ON THE RECORD:" (2002 FCT 917): not held by this flag either
+    text = text.replace("SOLICITORS OF RECORD:", "SOLICITORS ON THE RECORD:")
+    r = read_metadata(text, "FC")
+    assert r.first("self_represented") and "counsel:in-person-fact-outside-the-sheet" not in check_metadata(text, r, citation="2016 FC 929")[1]
+
+    # 2001 FCT 498: "Teleconference: Mr. Norm Cuddy, and": a label stored inside a name: counsel held
+    head = "Date: 20010418\nDocket: T-2407-96\nNeutral citation: 2001 FCT 498\nBETWEEN:\nGEORGE WILLIAM HARRIS\nPlaintiff\n-and-\nHER MAJESTY THE QUEEN\nDefendant\nREASONS FOR ORDER AND ORDER\n[1] Text.\n\"E. Heneghan\"\nJ.F.C.C.\nFEDERAL COURT OF CANADA\nTRIAL DIVISION\nNAMES OF COUNSEL AND SOLICITORS OF RECORD\nDOCKET: T-2407-96\nSTYLE OF CAUSE: George William Harris v. Her Majesty the Queen\nDATED: April 18, 2001\nAPPEARANCES BY:\n"
+    tail = "Mr. Michael Conner\nFor the Plaintiff\nMr. Peter Kremer\nFor the Defendant\nSOLICITORS OF RECORD:\nPublic Interest Law Centre\nWinnipeg, Manitoba\nFor the Plaintiff\nMorris Rosenberg\nDeputy Attorney General of Canada\nFor the Defendant\n"
+    text = head + "Teleconference: Mr. Norm Cuddy, and\n" + tail
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r, citation="2001 FCT 498")[1]
+    assert [f.value for f in r.all("counsel")][0] == "Teleconference: Mr. Norm Cuddy"  # no value change in 1.36.0 ...
+    assert "counsel:name-holds-a-label" in flags and "counsel" in doubtful_fields(flags)  # ... and held
+    # the same sheet with no label: not held by this flag
+    text = head + "Mr. Norm Cuddy\n" + tail
+    assert "counsel:name-holds-a-label" not in check_metadata(text, read_metadata(text, "FC"), citation="2001 FCT 498")[1]
+
+    # 2004 FC 1467: "Karen Jones / APPLICANT / FOR RESPONDENTS": two side lines of different sides under one name: counsel held
+    head = "Date: 20041021\nDocket: T-1533-02\nCitation: 2004 FC 1467\nBETWEEN:\nLAWRENCE AGECOUTAY\nApplicant\nand\nHER MAJESTY THE QUEEN IN RIGHT OF CANADA\nRespondent\nREASONS FOR ORDER\n[1] Text.\n\"John A. Hargrave\"\nProthonotary\nFEDERAL COURT\nNAMES OF COUNSEL AND SOLICITORS OF RECORD\nDOCKET: T-1533-02\nSTYLE OF CAUSE: Lawrence Agecoutay v. Her Majesty the Queen in Right of Canada\nDATED: 21 October 2004\nWRITTEN REPRESENTATIONS BY:\n"
+    text = head + "(No representations filed)\nKaren Jones\nAPPLICANT\nFOR RESPONDENTS\nSOLICITORS OF RECORD:\nLawrence Agecoutay\nRegina, Saskatchewan\nMorris A Rosenberg\nDeputy Attorney General of Canada\nAPPLICANT on his own behalf\nFOR RESPONDENTS\n"
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r, citation="2004 FC 1467")[1]
+    assert [(f.value, f.attrs.get("side")) for f in r.all("counsel")] == [("Karen Jones", "applicant")]  # no value change in 1.36.0 (the side is wrong) ...
+    assert "counsel:two-side-lines-under-one-name" in flags and "counsel" in doubtful_fields(flags)  # ... and held
+    # one side line under each name: not held by this flag
+    text = head + "Lawrence Agecoutay\nFOR THE APPLICANT\nKaren Jones\nFOR RESPONDENTS\nSOLICITORS OF RECORD:\nMorris A Rosenberg\nDeputy Attorney General of Canada\nFOR RESPONDENTS\n"
+    assert "counsel:two-side-lines-under-one-name" not in check_metadata(text, read_metadata(text, "FC"), citation="2004 FC 1467")[1]

@@ -261,3 +261,9 @@ def test_title_with_and_inside_is_not_cut_at_that_and():
     assert sorted(r.law_id for r in rows if r.law_id) == ["acts/C-52.6", "acts/I-2.5"]
     rows = _statute_rows("[1] The Corrections and Conditional Release Act and Regulations apply.\n")
     assert any(r.law_id == "acts/C-44.6" for r in rows)
+
+
+def test_bare_regulations_beside_irpa_is_held_even_with_an_inferred_id():
+    rows = _statute_rows("[1] The IRPA and Regulations apply.\n")
+    regs = [r for r in rows if r.text == "Regulations"]
+    assert regs and regs[0].status == "flagged" and "instrument_not_named" in regs[0].flags

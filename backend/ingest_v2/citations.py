@@ -509,8 +509,8 @@ def _split_two_instrument_rows(rows: list[CitationRow]) -> list[CitationRow]:
                 at = pos
             pos = at + len(frag)
             kid_flags = [f for f in r.flags if f != "two_instruments_in_span"] + ["split_from_two_instruments"]
-            if bare and not law_id:
-                kid_flags.append("instrument_not_named")
+            if bare:
+                kid_flags.append("instrument_not_named")  # the bare word names no instrument: any id is an inference from the neighbour, so held
             elif not law_id:
                 kid_flags.append("instrument_not_in_library")
             kid = CitationRow(

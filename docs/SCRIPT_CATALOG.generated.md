@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 210
+Active scripts documented: 213
 
 ## Catalog
 
@@ -139,7 +139,10 @@ Active scripts documented: 210
 | `ingest_v2_create_schema.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_create_schema.py --help` |
 | `ingest_v2_fingerprints.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_fingerprints.py --help` |
 | `ingest_v2_measures.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help` |
+| `ingest_v2_metadata_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_create_tables.py --help` |
 | `ingest_v2_metadata_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_offline.py --help` |
+| `ingest_v2_metadata_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_undo.py --help` |
+| `ingest_v2_metadata_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_write.py --help` |
 | `ingest_v2_offline_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help` |
 | `ingest_v2_side_by_side.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help` |
 | `ingest_v2_undo_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help` |
@@ -2027,6 +2030,20 @@ Active scripts documented: 210
 .\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help
 ```
 
+## `scripts/ingest_v2_metadata_create_tables.py`
+
+**Purpose:** Create the two empty ingest_v2 metadata tables from backend/ingest_v2/metadata_schema.sql. DRY RUN BY DEFAULT, read only: prints the login it would use (never the password), whether the ingest_v2 section exists, whether the two tables already exist, and the SHA-256 of metadata_schema.sql. --apply runs metadata_schema.sql in ONE transaction (all of it or nothing) and lists the tables created. It needs Daniel's typed yes, and --expect-sha256 equal to the file hash named in that post. It creates new, empty objects only, in ingest_v2 only. Undo (also needs his yes, while the tables are empty or after undoing their runs): DROP TABLE ingest_v2.case_metadata; DROP TABLE ingest_v2.metadata_runs; Usage: python scripts/ingest_v2_metadata_create_tables.py --site-dir C:\ilit\app [--apply --expect-sha256 HASH]
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_metadata_create_tables.py --help
+```
+
 ## `scripts/ingest_v2_metadata_offline.py`
 
 **Purpose:** Run the metadata reader v2 over a CSV of decisions and report what it read. Reads files only: no database, no network, no model calls. Usage: python scripts/ingest_v2_metadata_offline.py CASES.csv --out report.csv [--facts facts.csv] [--court FC] CASES.csv needs the columns id, court, citation, full_text; the column date (the dataset's decision date) is used for a check when present. FC, FCA, SCC, RPD and RAD rows are read. Writes one row per decision (status, flags and the main facts) and prints, per court, how many decisions have each fact and each flag. With --facts it also writes every fact as its own row with the words it was read from.
@@ -2039,6 +2056,34 @@ Active scripts documented: 210
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_metadata_offline.py --help
+```
+
+## `scripts/ingest_v2_metadata_undo.py`
+
+**Purpose:** Undo one run of the ingest_v2 metadata writer: delete that run's rows in ingest_v2.case_metadata. DRY RUN BY DEFAULT, read only: prints how many rows the run holds. --apply deletes them in one transaction and marks the run undone; it needs Daniel's typed yes and --expect-rows N equal to the dry-run count. Only the latest run that is not undone can be undone. Nothing outside ingest_v2.case_metadata and metadata_runs is touched. Usage: python scripts/ingest_v2_metadata_undo.py --site-dir C:\ilit\app --run-id R [--apply --expect-rows N]
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_metadata_undo.py --help
+```
+
+## `scripts/ingest_v2_metadata_write.py`
+
+**Purpose:** Write docket, decision date and judge for FC, FCA and SCC decisions into ingest_v2.case_metadata. DRY RUN BY DEFAULT: it reads the decisions (SELECT on public.cases), reads each with the metadata reader exactly as the offline test script does, compares with the rows already in use (if the tables exist), and prints what it WOULD insert: counts per court and field, the 20 largest rows, 20 fixed random rows, and the lowest and highest rows. Nothing is written. A dry run works with the read-only login. --dry-run-file saves that output. --apply inserts, insert-only, into ingest_v2.case_metadata and metadata_runs only (never public.*, never an existing row). It needs the two tables (scripts/ingest_v2_metadata_create_tables.py) and Daniel's typed yes to a post naming this command, the commit and the predicted count from the dry run. With --expect-rows N it stops before writing anything unless the count of rows to insert equals N. After writing it counts the run's rows in the database and reports any difference. Undo: scripts/ingest_v2_metadata_undo.py --run-id R (--undo-file saves the exact undo command). A field in doubt is left empty (see backend/ingest_v2/metadata_store.py). Counsel and parties are not written. Usage: python scripts/ingest_v2_metadata_write.py --site-dir C:\ilit\app --code-commit SHA --dry-run-file out.txt python scripts/ingest_v2_metadata_write.py --site-dir C:\ilit\app --code-commit SHA --apply --expect-rows N
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_metadata_write.py --help
 ```
 
 ## `scripts/ingest_v2_offline_run.py`

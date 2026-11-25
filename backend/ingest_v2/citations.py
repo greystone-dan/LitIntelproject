@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.7.4"
+CITATIONS_VERSION = "0.8.0"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -151,6 +151,7 @@ def read_citations(
         rows.append(_build(r, text, find, own_ids, decision_year, "case"))
     for r in refined.laws.rows:
         rows.append(_build(r, text, find, own_ids, decision_year, "statute"))
+    rows = _split_two_instrument_rows(rows)
     rows.sort(key=lambda x: (x.start, x.end))
     _short_form_checks(rows)
     gaps = _gaps(text, rows, find, own_citation)
@@ -348,7 +349,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
         if TITLE_AFTER_RE.match(after):
             flags.append("instrument_in_title")  # "Canadian Patent Act Annotated": a book title, not the Act
         named_laws, further_instrument = _words_name_laws(r.citation_text or "", after)
-        if len(named_laws) > 1 or further_instrument:
+        words_only = re.sub(r"\b(?:the|and|et|under|both|part|of|acts?|regulations|rules|[ivx]+)\b|[^A-Za-z]", "", r.citation_text or "", flags=re.IGNORECASE)
+        if len(named_laws) > 1 or (further_instrument and words_only):  # "the Act and the Regulations" names no instrument: not two
             named_laws = []  # a second instrument in the words (even one not in the library) means one row cannot name one law
             flags.append("two_instruments_in_span")  # "s. 5 of the Patent Act and the Official Languages Act": one row holds one Act
         if text[r.offset_end : r.offset_end + 1].isalpha() and (r.citation_text or "")[-3:] in ("Act", "ode"):
@@ -410,6 +412,7 @@ def _words_name_laws(words: str, after: str = "") -> tuple[list[str], bool]:
     ix = load_index()
     plain = re.sub(r"^the\s+", "", (words or "").replace("\n", " "), flags=re.IGNORECASE)
     plain = _DEFINED_TERM_BRACKET_RE.sub(" ", plain)
+    plain = re.sub(r"\bIRPA\s+Regulations\b", "Immigration and Refugee Protection Regulations", plain, flags=re.IGNORECASE)  # the regulations, not the Act
     plain = re.sub(r"\bRules?\s+\d", " ", plain, flags=re.IGNORECASE)
     ids: list[str] = []
     rest = _norm(plain)
@@ -433,6 +436,95 @@ def _words_name_laws(words: str, after: str = "") -> tuple[list[str], bool]:
             rest = rest.replace(name, " ")
     left = len(re.findall(r"\b(?:acts?|codes?|regulations|rules)\b", rest))
     return ids, (left > 0 if ids else left > 1)
+
+
+_PAIR_SPLIT_RE = re.compile(r"\s*(?:,|;|\band\b|\bet\b|\bas well as\b)\s*(?:the\s+)?", re.IGNORECASE)
+_IRPR_ID = "regulations/SOR-2002-227"
+_IRPA_ID = "acts/I-2.5"
+
+
+def _fragment_kind(part: str, prev_law: str | None):
+    """(fragment, law_id, bare) when the fragment is understood, else None."""
+    ids, further = _words_name_laws(part)
+    if len(ids) == 1 and not further:
+        return (part, ids[0], False)
+    core = re.sub(r"^(?:Under|Both|Part\s+\w+\s+of)\s+(?:the\s+)?", "", part.strip(), flags=re.IGNORECASE)
+    if not ids and re.fullmatch(r"(?:(?:the|its|his|her)\s+)?(?:Act|Regulations|Rules)", core, re.IGNORECASE):
+        is_regs = bool(re.search(r"Regulations|Rules", part, re.IGNORECASE))
+        return (part, _IRPR_ID if (is_regs and prev_law == _IRPA_ID) else None, True)
+    if not ids and re.search(r"\b(?:Act|Code|Regulations|Rules)\b", part) and len(part.split()) >= 2:
+        return (part, None, False)  # an instrument the library does not hold (provincial, repealed): its own held row
+    return None
+
+
+def _pair_fragments(flat: str):
+    """Cut the span at its "and" / comma joints so every fragment names one instrument ("Corrections and Conditional
+    Release Act and Regulations" has an "and" inside the title). First cut that works wins; none -> None (stays held)."""
+    from itertools import combinations
+
+    seps = [(m.start(), m.end()) for m in _PAIR_SPLIT_RE.finditer(flat)]
+    for n in (1, 2):
+        for cut in combinations(seps, n):
+            pts = [0] + [x for c in cut for x in c] + [len(flat)]
+            frags = [flat[pts[i] : pts[i + 1]] for i in range(0, len(pts), 2)]
+            kids = []
+            for f in frags:
+                k = _fragment_kind(f, kids[-1][1] if kids else None) if f.strip() else None
+                if not k:
+                    break
+                kids.append(k)
+            else:
+                return kids
+    return None
+
+
+def _split_two_instrument_rows(rows: list[CitationRow]) -> list[CitationRow]:
+    """A span that names two instruments with no section ("the Customs Act and the IRPA", "IRPA and Regulations") is two
+    mentions, not one reference to an unclear Act: make one row per instrument. A fragment that is only "Regulations"
+    belongs to the Act before it (IRPA's are known; any other stays unresolved and held). A span that carries a section is
+    left held: whose section it is cannot be told from the words. Nothing is split unless every fragment is understood."""
+    from .statute_check import load_index
+
+    ix = load_index()
+    out: list[CitationRow] = []
+    for r in rows:
+        if r.kind != "statute" or "two_instruments_in_span" not in r.flags or r.provision or " s. " in (r.normalized or ""):
+            out.append(r)
+            continue
+        flat = re.sub(r",?\s*(?:S\.?C\.?|R\.?S\.?C\.?|SOR/|C\.R\.C\.).*$", "", r.text.replace("\n", " ")).strip()
+        if re.search(r"\d", flat) or len(flat) > 160:
+            out.append(r)  # a printed citation inside the span: not a plain pair of names
+            continue
+        kids = _pair_fragments(flat)
+        ok = kids is not None
+        named = [k for k in (kids or []) if k[1]]
+        if not ok or not named or len({k[1] for k in kids if k[1]}) < len([k for k in kids if k[1]]):
+            out.append(r)  # not understood, or the same law twice: stays held
+            continue
+        pos = 0
+        for fragment, law_id, bare in kids:
+            frag = re.sub(r"^(?:Under|Both|Part\s+\w+\s+of)\s+(?:the\s+)?", "", fragment.strip(), flags=re.IGNORECASE) or fragment.strip()
+            at = r.text.replace("\n", " ").find(frag, pos)
+            if at < 0:
+                at = pos
+            pos = at + len(frag)
+            kid_flags = [f for f in r.flags if f != "two_instruments_in_span"] + ["split_from_two_instruments"]
+            if bare and not law_id:
+                kid_flags.append("instrument_not_named")
+            elif not law_id:
+                kid_flags.append("instrument_not_in_library")
+            kid = CitationRow(
+                kind="statute", text=frag, start=r.start + at, end=r.start + at + len(frag),
+                paragraph_index=r.paragraph_index, paragraph_number=r.paragraph_number,
+                normalized=(ix.laws[law_id]["t"] if law_id else frag), identifiers=r.identifiers, pinpoint=None, case_name=None,
+                confidence=r.confidence, rule=r.rule, status=r.status, flags=kid_flags, instrument_key=None, provision=None,
+                normalized_base=None, group_index=None, group_size=None, law_id=law_id,
+            )
+            if not law_id:
+                kid.flags.append("instrument_unresolved")
+            _refresh(kid)
+            out.append(kid)
+    return out
 
 
 _NAME_END = re.compile(r",?\s*(?:\(?\d|\[)")
@@ -467,7 +559,7 @@ def _starts_mid_name(words: str) -> bool:
 
 
 # "instrument_unresolved" and "instrument-only" flags are informational for statutes: they do not make a row unsure.
-_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member"}
+_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member", "split_from_two_instruments"}
 
 
 def _blocking(flags: list[str]) -> bool:

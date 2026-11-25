@@ -230,3 +230,34 @@ def test_longer_printed_title_gets_no_wrong_law_id():
 def test_printed_year_picks_the_titled_regulations():
     rows = _statute_rows("[1] Section 3 of the Canadian Aviation Security Regulations, 2012 applies.\n")
     assert rows and rows[0].law_id == "regulations/SOR-2011-318"
+
+
+def test_two_named_acts_without_a_section_become_one_row_each():
+    rows = _statute_rows("[1] The Plant Protection Act and the Seeds Act both apply here.\n")
+    ids = sorted(r.law_id for r in rows if r.law_id)
+    assert ids == ["acts/P-14.8", "acts/S-8"]
+    assert all("two_instruments_in_span" not in r.flags and r.status == "sure" for r in rows)
+    assert all(r.text in ("Plant Protection Act", "Seeds Act") for r in rows)
+
+
+def test_irpa_and_regulations_split_into_the_act_and_its_regulations():
+    rows = _statute_rows("[1] The IRPA and Regulations apply.\n")
+    assert sorted(r.law_id for r in rows if r.law_id) == ["acts/I-2.5", "regulations/SOR-2002-227"]
+
+
+def test_second_instrument_not_in_library_gets_its_own_held_row():
+    rows = _statute_rows("[1] The Criminal Code and Trustee Act were cited.\n")
+    held = [r for r in rows if r.status == "flagged"]
+    assert any(r.law_id == "acts/C-46" and r.status == "sure" for r in rows) and held
+
+
+def test_bare_act_and_regulations_is_not_called_two_instruments():
+    rows = _statute_rows("[1] The Act and the Regulations require this.\n")
+    assert not any("two_instruments_in_span" in r.flags for r in rows)
+
+
+def test_title_with_and_inside_is_not_cut_at_that_and():
+    rows = _statute_rows("[1] The Customs Act and the Immigration and Refugee Protection Act both apply.\n")
+    assert sorted(r.law_id for r in rows if r.law_id) == ["acts/C-52.6", "acts/I-2.5"]
+    rows = _statute_rows("[1] The Corrections and Conditional Release Act and Regulations apply.\n")
+    assert any(r.law_id == "acts/C-44.6" for r in rows)

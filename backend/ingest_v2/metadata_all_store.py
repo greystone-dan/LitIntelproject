@@ -64,7 +64,7 @@ SUPPORTING = {
     "author": ("header_judge", "back_judge", "signature"),
     "hearing_date": ("back_hearing_date", "days_hearing_to_decision"),
     "hearing_place": ("back_place_of_hearing",),
-    "party": ("style_of_cause",),
+    "party": ("style_of_cause", "party_name"),
 }
 
 _md = MetaData(schema=SCHEMA)

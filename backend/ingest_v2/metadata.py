@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.37.0"
+METADATA_VERSION = "1.38.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -44,6 +44,7 @@ class MetadataResult:
     court: str
     facts: list[Fact]
     flags: list[str] = field(default_factory=list)
+    party_block_end: int | None = None  # end of the last cover block of names closed by a role line (repeats included)
 
     def all(self, name: str) -> list[Fact]:
         return [f for f in self.facts if f.name == name]
@@ -1192,6 +1193,7 @@ class _Reader:
             self._scc_cover(lines)
             self._scc_reasons_block(lines)
             self._scc_classic(lines)
+            self._scc_counsel()
 
     def _cover_labels(self, lines: list[_Line]) -> None:
         seen_first_block = False
@@ -1363,7 +1365,10 @@ class _Reader:
                     names.pop()  # "A / and / Defendant": the "and" joins two sides, it is not part of the name
                 if names:
                     name_text = _clean(" ".join(n.text for n in names)).strip(" ,")
-                    self.add("party", name_text, names[0].start, names[-1].end, "cover:between", role=role, role_as_printed=_clean(line.text), **_block_attrs(names, name_text, line.text))
+                    if not self._same_party(name_text, role):
+                        self.add("party", name_text, names[0].start, names[-1].end, "cover:between", role=role, role_as_printed=_clean(line.text), **_block_attrs(names, name_text, line.text))
+                        self._party_names(names, role)
+                    self._party_block_end = max(getattr(self, "_party_block_end", 0), names[-1].end)
                     names = []
                 end_idx = j
                 role_open = line.text.rstrip().endswith("/")
@@ -1386,7 +1391,11 @@ class _Reader:
                 if not names:
                     continue
                 name_text = _clean(" ".join(n.text for n in names)).strip(" ,")
-                self.add("party", name_text, names[0].start, names[-1].end, "cover:between-inline-role", role=_ROLE_WORDS[_fold(tail.group(1))], role_as_printed=tail.group(1), **_block_attrs(names, name_text, tail.group(1)))
+                inline_role = _ROLE_WORDS[_fold(tail.group(1))]
+                if not self._same_party(name_text, inline_role):
+                    self.add("party", name_text, names[0].start, names[-1].end, "cover:between-inline-role", role=inline_role, role_as_printed=tail.group(1), **_block_attrs(names, name_text, tail.group(1)))
+                    self._party_names(names, inline_role)
+                self._party_block_end = max(getattr(self, "_party_block_end", 0), names[-1].end)
                 names = []
                 end_idx = j
                 continue
@@ -1404,6 +1413,37 @@ class _Reader:
         gov_roles = sorted({p.attrs["role"] for p in self.facts if p.name == "party" and p.attrs.get("government")})
         if gov_roles:
             self.add("government_side", " and ".join(gov_roles), None, None, "derived:government-party-role")
+
+    def _same_party(self, name_text: str, role: str) -> bool:
+        """The same block of names for the same role already stored (a second cover of joined files repeats it)."""
+        return any(f.name == "party" and f.value == name_text and f.attrs.get("role") == role for f in self.facts)
+
+    _NAME_JOINER_END = re.compile(r"(?i)(?:[,&/(-]|\b(?:and|et|of|the|de|du|des|la|le|les|for|in|on|as|by|to|d['’]|l['’]))$")
+    _NAME_JOINER_START = re.compile(r"^(?:[,&)/-]|(?i:(?:and|et|of|the|de|du|des|for|in|on|as|by|to|representing|repr[ée]sent)\b)|[a-zà-ÿ])")
+
+    def _party_names(self, names: list[_Line], role: str) -> None:
+        """One "party_name" per person or body when the block prints one name per line and nothing joins the lines:
+        "KHOSROW BIDGOLI / SOHEILA POUZESHI" gives two names. A block with a line that runs on ("THE MINISTER OF
+        CITIZENSHIP AND / IMMIGRATION", "..., on behalf of itself and") stays one name. A block of one line is one name."""
+        lines = [n for n in names if _fold(n.text).strip(" .") not in {"and", "et"}]
+        if not lines:
+            return
+        texts = [_clean(n.text).strip(" ,;") for n in lines]
+        split = len(lines) > 1 and all(
+            1 <= len(t.split()) <= 6
+            and "," not in t
+            and not self._NAME_JOINER_END.search(t)
+            and not self._NAME_JOINER_START.match(t)
+            and not re.search(r"(?i)\b(?:minist(?:er|re)|majesty|majest[ée]|attorney|procureur|commission|board|agency|agence|tribunal|council|conseil|company|compagnie|corporation|inc|ltd|limited|lt[ée]e|llp|society|soci[ée]t[ée]|association|union|government|gouvernement|canada|province|band|nation|estate|succession|trust)\b", t)
+            for t in texts
+        )
+        if split:
+            for n, t in zip(lines, texts):
+                at = self.text.find(t, n.start, n.end)
+                self.add("party_name", t, at if at >= 0 else n.start, (at + len(t)) if at >= 0 else n.end, "cover:one-name-per-line", role=role)
+        else:
+            text = _clean(" ".join(n.text for n in names)).strip(" ,")
+            self.add("party_name", text, names[0].start, names[-1].end, "cover:block", role=role)
 
     def _doc_kind_and_author(self, lines: list[_Line]) -> None:
         # FCA cover: "REASONS FOR JUDGMENT BY: X", "CONCURRED IN BY: Y", "DISSENTING REASONS BY: Z"
@@ -1500,6 +1540,74 @@ class _Reader:
                 dates = find_dates(line.text)
                 if dates:
                     self.add("judgment_delivered_date", dates[-1][0], line.start + dates[-1][1], line.start + dates[-1][2], "cover:judgment-delivered")
+
+    _SCC_COUNSEL_LINE = re.compile(r"(?m)^[ \t]*(?:Written submissions only by\s+|Argued by\s+)?(?P<names>[A-ZÀ-Ý][^\n:]{1,300}?),?\s+for the (?P<side>[^\n.]{3,200}(?:\.[^\n.]{1,80})*?)\.[ \t]*$")
+    _SCC_SOLICITOR_LINE = re.compile(r"(?m)^[ \t]*(?:Solicitors?|Attorneys?) for (?:the )?(?P<side>[^:\n]{3,200}):[ \t]*(?P<value>[^\n]{2,600}?)\.?[ \t]*$")
+    _NAME_WORD = re.compile(r"^(?:[A-ZÀ-Ý][\w'’.\-‑]*|[A-ZÀ-Ý]\.|and|et|de|du|des|da|di|van|von|der|den|la|le|St\.|Ste\.)$")
+    _SCC_CITY = re.compile(
+        r",\s*(?:Ottawa|Toronto|Montr[ée]al|Montreal|Qu[ée]bec(?: City)?|Vancouver|Victoria|Calgary|Edmonton|Winnipeg|Regina|Saskatoon|Halifax|"
+        r"Fredericton|Moncton|Saint John|St\. John[’']s|Charlottetown|Whitehorse|Yellowknife|Iqaluit|Hamilton|London|Kingston|Windsor|Brampton|"
+        r"Mississauga|Oakville|Burlington|Kitchener|Waterloo|Guelph|Sudbury|Thunder Bay|Gatineau|Laval|Longueuil|Sherbrooke|Trois-Rivi[èe]res|"
+        r"Saguenay|Chicoutimi|Rimouski|Kelowna|Kamloops|Nanaimo|Surrey|Burnaby|Richmond|New Westminster|Red Deer|Lethbridge|Prince Albert|"
+        r"Brandon|Sydney|Truro|Barrie|Oshawa|Markham|Vaughan|Newmarket|North York|Scarborough|Etobicoke|Belleville|Peterborough|Cornwall|"
+        r"Lavaltrie|Repentigny|Terrebonne|St\.? Catharines|Niagara Falls|Sault Ste\. Marie|North Bay|Timmins|Washington|New York|London, England)$"
+    )
+
+    def _scc_counsel(self) -> None:
+        """SCC reports list counsel in the headnote ("Joel E. Fichaud, Q.C., and Melanie S. Comstock, for the appellants.")
+        and solicitors at the end ("Solicitors for the appellants: Patterson Palmer, Halifax."). Each name is stored with
+        its side. A line the reader cannot split cleanly is flagged, not guessed."""
+        if self.has("counsel") or self.has("solicitor"):
+            return
+        first_para = re.search(r"(?m)^\s*(?:\[1\]|1\s|The judgment of the Court was delivered by|Le jugement de la Cour a été rendu par)", self.text)
+        limit = first_para.start() if first_para else min(len(self.text), 40000)
+        for m in self._SCC_COUNSEL_LINE.finditer(self.text, 0, limit):
+            names_text, side_text = m.group("names"), m.group("side")
+            if re.search(r"(?i)\bsolicitors?\b|\battorneys?\b|\bappeal\b|\bheard\b|\bjudgment\b|\bcourt\b|\bv\.\s", names_text) or len(names_text.split()) > 60:
+                continue
+            side = _side_role(re.sub(r"(?i)^the\s+", "", side_text))
+            cleaned = re.sub(r",?\s*(?:Q\.\s?C\.|K\.\s?C\.|c\.\s?r\.|Ad\.\s?E\.|S\.C\.|LL\.?B\.?)(?=,|\s|$)", "", names_text)
+            side_words = re.sub(r"(?i)^the\s+", "", side_text).split()
+            side_ok = len(side_words) <= 16 and all(w[:1].isupper() or w[:1].isdigit() or w.lower().strip("(),") in {"the", "of", "and", "for", "de", "du", "des", "la", "le", "in", "right", "et", "case", "cases", "on", "behalf", "their", "own", "as", "represented", "by", "inc.", "ltd."} for w in side_words[1:])
+            if not side or not side_ok or not all(self._NAME_WORD.match(w) for w in cleaned.replace(",", " ").split()):
+                continue  # a sentence of the reasons that ends "for the appellant.", not a list of counsel
+            parts = [p.strip(" ,.") for p in re.split(r",\s*(?:and\s+)?|\s+and\s+", cleaned) if p.strip(" ,.")]
+            if not parts or any(len(p.split()) > 5 or not re.match(r"[A-ZÀ-Ý]", p) for p in parts):
+                if "counsel:unreadable-line" not in self.flags:
+                    self.flags.append("counsel:unreadable-line")
+                continue
+            at = m.start("names")
+            for p in parts:
+                p_at = self.text.find(p, at, m.end("names"))
+                p_at = p_at if p_at >= 0 else m.start("names")
+                if not any(f.name == "counsel" and f.value == p and f.attrs.get("side") == side for f in self.facts):
+                    self.add("counsel", p, p_at, p_at + len(p), "scc:headnote-counsel", side=side, kind="person", side_as_printed="for the " + side_text.strip())
+                at = p_at + len(p)
+        years = [int(y) for y in re.findall(r"\b(19[0-9]{2}|20[0-9]{2})\s+(?:SCC|CSC)\b|\[(19[0-9]{2}|20[0-9]{2})\]\s*\d*\s*(?:S\.?C\.?R|R\.?C\.?S)", self.text[:3000]) for y in ([y] if isinstance(y, str) else y) if y]
+        modern = bool(years) and min(years) >= 1975  # from about 1975 the reports print the town after each solicitor
+        for m in self._SCC_SOLICITOR_LINE.finditer(self.text):
+            side_text = m.group("side")
+            side = _side_role(re.sub(r"(?i)^the\s+", "", side_text))
+            at = m.start("value")
+            for piece in m.group("value").split(";"):
+                value = piece.strip(" .")
+                if not value:
+                    continue
+                value = re.sub(r",\s*(?:Ontario|Qu[ée]bec|British Columbia|Alberta|Manitoba|Saskatchewan|Nova Scotia|New Brunswick|Newfoundland(?: and Labrador)?|Prince Edward Island|Yukon|Nunavut|Northwest Territories|Vermont|U\.S\.A\.?|England)$", "", value)
+                city = self._SCC_CITY.search(value)
+                if city:
+                    value = value[: city.start()].strip(" ,")
+                elif modern and "," in value:
+                    last = value.rsplit(",", 1)[1].strip()
+                    if 1 <= len(last.split()) <= 3 and not re.search(r"(?i)&|\bllp\b|\binc\b|\bltd\b|\bsection\b|\boffice\b|\bbranch\b|\bcounsel\b|\bservices?\b", last) and all(w[:1].isupper() for w in last.split()):
+                        value = value.rsplit(",", 1)[0].strip(" ,")  # "Laurence W. Perry, Smithers": the town after the name
+                p_at = self.text.find(value, at, m.end("value"))
+                p_at = p_at if p_at >= 0 else m.start("value")
+                folded = _fold(value)
+                kind = "government" if re.search(r"attorney general|procureur general|department of justice|ministere de la justice|public prosecution|director of", folded) else "firm" if re.search(r"&|\bllp\b|\blaw\b|\blawyers\b|\bavocats?\b|\bassociates\b|\boffice\b|\bclinic\b|\bservices\b|\bs\.e\.n\.c|\bcorporation\b|\bgroup\b|\bco\.?$|,", folded) else "person"
+                if not any(f.name == "solicitor" and f.value == value and f.attrs.get("side") == side for f in self.facts):
+                    self.add("solicitor", value, p_at, p_at + len(value), "scc:solicitors-line", side=side, kind=kind, side_as_printed="for the " + side_text.strip())
+                at = p_at + len(value)
 
     def _scc_cover(self, lines: list[_Line]) -> None:
         for i, line in enumerate(lines):
@@ -2183,6 +2291,8 @@ class _Reader:
                 continue
             if _BACK_MARK.match(line.text) or re.match(r"(?i)^(?:federal court|cour f[ée]d[ée]rale)", line.text):
                 break
+            if re.match(r"^\[\d{1,3}\]", line.text.strip()):
+                break  # "[1] The claimed relief is reproduced ...": the decision's footnotes start after the sheet
             folded = _fold(line.text)
             if re.fullmatch(r"\([^()]*\b(?:plaintiffs?|defendants?|appellants?|respondents?|applicants?)\b[^()]*\)", folded.replace("’", "'")):
                 continue  # "(DEFENDANT BY COUNTERCLAIM)" under a party's name: a role, not a person
@@ -2308,6 +2418,24 @@ class _Reader:
                 self._emit_counsel(fact, _Line(p_at, p_at + len(part.strip()), part.strip()), side, side_as_printed, self_rep)
                 at = p_at + len(part.strip())
             return
+        if fact == "solicitor":
+            # two or three sheet lines run together: "Dentons Canada LLP Toronto, Ontario", "Micheal Crane Barrister &
+            # Solicitor Toronto, Ontario": the town and the "Barrister and Solicitor" mark are not part of the name
+            had_mark = False
+            town = re.search(r"\s+(?:(?:St\.?|Ste\.?|Saint|Sainte|Thunder|Niagara|Sault|Pointe|North|West|New|Prince|Fort|Grande?|Red|Medicine|Swift|Trois|Quebec|Port|Rouyn|Mont)[ -])?[A-ZÀ-Ý][\w'’\-]+,\s+(?:Ontario|Qu[ée]bec|British Columbia|Colombie-Britannique|Alberta|Manitoba|Saskatchewan|Nova Scotia|Nouvelle-[ÉE]cosse|New Brunswick|Nouveau-Brunswick|Newfoundland(?: and Labrador)?|Terre-Neuve(?:-et-Labrador)?|Prince Edward Island|Yukon|Nunavut|Northwest Territories|ON|QC|BC|AB|MB|SK|NS|NB|NL|PE)\.?$", value)
+            if town and town.start() > 1 and not self._PLACE_LINE.match(value):
+                value = value[: town.start()].strip(" ,")
+            mark = re.search(r"(?i),?\s+(?:barristers?|avocate?s?)\s*(?:&|and|et|/)\s*(?:solicitors?|procureurs?)\.?$", value)
+            if mark and mark.start() > 1:
+                value = value[: mark.start()].strip(" ,")
+                had_mark = True
+            if had_mark:
+                self.add("solicitor_mark", "barrister and solicitor", item.start, item.end, "back:solicitors-of-record-mark", side=side)
+            at = self.text.find(value, item.start, item.end)
+            if at >= 0:
+                item = _Line(at, at + len(value), value)
+            if re.search(r"\d", value) or re.fullmatch(r"(?i)n\s?/\s?a|none|nil|aucune?|s\.?o\.?", value):
+                return  # "28 Route 132 ouest", "1400-350 7 Ave. SW", "N/A": an address line or no solicitor, not a name
         if not value or len(value) > 120:
             return
         pair = re.match(r"^(?P<a>[A-ZÀ-Ý][\w.'’\-]*(?: [A-ZÀ-Ý][\w.'’\-]*){1,3}) (?:and|et) (?P<b>[A-ZÀ-Ý][\w.'’\-]*(?: [A-ZÀ-Ý][\w.'’\-]*){1,3})$", value)
@@ -2333,13 +2461,20 @@ class _Reader:
         folded = _fold(value)
         if re.search(r" & | et associ|\bcompany\b|\bassoci[ée]s\b", folded) or re.search(r"\b(?:llp|l\.l\.p|s\.e\.n\.c\.r\.l|srl|s\.r\.l|law office|law firm|law corporation|associates|avocats|barristers|solicitors|legal (?:aid|services|clinic)|cabinet|& |lawyers|professional corporation|inc\.?$)", folded):
             kind = "firm"
+        elif re.search(r"(?:\blaw|\bchambers|\blaw group|\bgroup|\bpc|\bs\.e\.n\.c\.?|\blawyers|\battorneys)$|^(?:office of|legal services|bureau d)|\baffaires juridiques\b|\bdirectorate\b|\bintellectual property law\b", folded):
+            kind = "firm"  # "Lehal Law", "Hunter Litigation Chambers", "Bellissimo Law Group PC", "Office of the ...": an office, not a person
         if re.search(r"attorney general|procureur general|procureure generale|department of justice|ministere de la justice|deputy attorney|sous-procureur", folded):
             kind = "government"
-        if fact == "solicitor" and re.match(r"^[A-ZÀ-Ý][\w'’.\- ]+,\s*(?:[A-Z][\w .]+|\([^)]+\))$", value) and kind == "person" and not re.search(r"(?i)q\.c\.|k\.c\.|c\.r\.", value):
-            kind = "place"  # "Toronto, Ontario"
+        if fact == "solicitor" and re.match(r"^[A-ZÀ-Ý][\w'’.\- ]+,\s*(?:[A-Z][\w .]+|\([^)]+\))$", value) and kind == "person" and not re.search(r"(?i)q\.c\.|k\.c\.|c\.r\.", value) and self._PLACE_LINE.match(value):
+            kind = "place"  # "Toronto, Ontario" (not "Bertrand, Deslauriers", a firm of two surnames)
         if re.match(r"(?i)^(?:barristers?|solicitors?|avocats?|lawyers?|barrister\s*(?:&|and)\s*solicitor|avocate?s?)(?:\s*(?:&|and|et)\s*(?:solicitors?|procureurs?))?$", value) or re.match(r"^[A-ZÀ-Ý][\w'’.\- ]+\s*\((?:Ontario|Qu[ée]bec|Quebec|Alberta|Manitoba|Saskatchewan|Colombie-Britannique|British Columbia|Nouvelle-[ÉE]cosse|Nova Scotia|Nouveau-Brunswick|New Brunswick)\)$", value):
             kind = "place" if "(" in value else "label"
+        if fact == "solicitor" and re.match(r"(?i)^(?:barristers?|avocate?s?|lawyers?)\b", value):
+            kind = "label"  # "Barrister and Solicitor Toronto, Ontario" (two lines run together): a lawyer's mark, not a name
         if kind == "label":
+            if fact == "solicitor":
+                # kept as a mark only: the side has a lawyer on record (used to confirm counsel; not a name)
+                self.add("solicitor_mark", value, item.start, item.end, "back:solicitors-of-record-mark", side=side)
             return
         extra: dict[str, str] = {}
         if fact == "counsel" and kind == "person":
@@ -2347,11 +2482,17 @@ class _Reader:
             if len(words) >= 4 or re.search(r"\b[A-Z]{2,}\s+(?:INC|LTD|CORP|LLP)\b\.?", value):
                 extra["may_hold_two_names"] = "yes"
                 self.flags.append("counsel:line-may-hold-two-names")
+        if any(f.name == fact and f.value == value and (f.attrs.get("side") or "") == (side or "") for f in self.facts):
+            return  # the same name for the same side printed again (a second back sheet for joined files)
         self.add(fact, value, item.start, item.end, "back:" + ("appearances" if fact == "counsel" else "solicitors-of-record"), side=side, kind=kind, side_as_printed=side_as_printed, self_represented="yes" if self_rep else "", **extra)
 
     # -- derived -----------------------------------------------------------------------------------------------
 
     def derived(self) -> None:
+        if not self.has("party_name"):
+            # parties read by the SCC and other cover rules: one name per block, as stored in "party"
+            for f in list(self.all_facts("party")):
+                self.add("party_name", f.value, f.start, f.end, "cover:block", role=f.attrs.get("role", ""))
         # SCC: "* Major J. took no part in the judgment." under the Coram line. The judge stays in the list as
         # printed and is marked, so that a list of who decided can leave the judge out.
         if self.court == "SCC":
@@ -2778,7 +2919,7 @@ def read_metadata(text: str, court: str, zones: Zones | None = None, parts: list
     if parts:
         reader.opinions(parts)
     reader.derived()
-    result = MetadataResult(METADATA_VERSION, court, reader.facts, reader.flags)
+    result = MetadataResult(METADATA_VERSION, court, reader.facts, reader.flags, getattr(reader, "_party_block_end", None))
     return result
 
 
@@ -2904,9 +3045,43 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
             and (s.attrs.get("kind") in ("firm", "government") or (s.attrs.get("kind") == "person" and s.end is not None and re.match(r"(?i)[\s,]*(?:barristers?|solicitors?|avocate?s?|lawyers?|notaire|counsel\b|law\b)", text[s.end : s.end + 40])))
             for s in on_record
         )
+        if not confirmed and side:
+            # 1.37.0: a lawyer or firm on record for that side whose name is not a party's own name also confirms it
+            # ("Stikeman Elliott", "GOODMANS", "Me Ethan A. Friedman"), as long as no counsel name on that side is a
+            # party's own name (a party appearing in person, the case this rule is for).
+            party_names = {_fold(p.value) for p in result.all("party")}
+
+            def own(name: str) -> str:
+                return _fold(re.sub(r"(?i)^(?:Mr\.?|Ms\.?|Mrs\.?|Me|Mme|M\.|Dr\.?|Ma[iî]tre)\s+", "", name)).strip(" ,.")
+
+            def is_party(name: str) -> bool:
+                n = own(name)
+                return len(n) > 3 and any(n == pn or (len(n) > 8 and n in pn) or (len(pn) > 8 and pn in n) for pn in party_names)
+
+            recorded = [x for x in on_record if x.attrs.get("side") == side and x.attrs.get("kind") in ("person", "firm") and not is_party(x.value)]
+            recorded += [x for x in result.all("solicitor_mark") if x.attrs.get("side") == side]
+            # the government's own side (Attorney General, Minister, the Crown): its counsel are government lawyers
+            government_side = any(p.attrs.get("government") and p.attrs.get("role") == side for p in result.all("party"))
+            confirmed = (bool(recorded) or government_side) and not any(is_party(f.value) for f in lawyers if (f.attrs.get("side") or "") == side)
         if not confirmed:
             flags.append("counsel:not-confirmed-by-solicitors-of-record")
             break
+    party_folded = [_fold(p.value) for p in result.all("party") if not p.attrs.get("government")]
+    if any(f.attrs.get("kind") not in ("government", "place") and len(_fold(f.value)) > 5 and any(_fold(f.value) == pn or (len(_fold(f.value)) > 10 and _fold(f.value) in pn) for pn in party_folded) for f in result.all("solicitor")):
+        flags.append("solicitor:name-holds-a-party-name")  # "PATRICK CAIN AND MOLLY HAYES" under a side line: the party, not its solicitor
+    if any(not (f.attrs.get("side") or "") for f in result.all("solicitor") if f.attrs.get("kind") != "place"):
+        flags.append("solicitor:side-uncertain")  # a firm or name on the sheet with no side the reader could take
+    if any(re.match(r"(?i)(?:the\s+)?(?:respondents?|appellants?|applicants?|plaintiffs?|defendants?|interveners?|intervenors?)\b", f.value) for f in result.all("solicitor")):
+        flags.append("solicitor:name-holds-a-role-word")  # "Respondent Mosbacher Operating Ltd.": a side line read as a firm
+    def names_before_office(value: str) -> int:
+        m = re.match(r"(?i)(.*?)\s*(?:(?:deputy|sous-)\s*)?(?:attorney general|procureur)", value)
+        return len(m.group(1).split()) if m else 0
+
+    if any(f.attrs.get("kind") == "government" and names_before_office(f.value) >= 4 for f in result.all("solicitor")):
+        flags.append("solicitor:names-run-together")  # "Régent Laforest A. François Daigle Deputy Attorney General ...": two names on one line
+    for field in ("counsel", "solicitor"):
+        if any(re.search(r"(?i)\s(?:for|pour)\s+(?:the|la|le|les|l['’])\b", f.value) for f in result.all(field)):
+            flags.append(f"{field}:name-holds-a-side-label")  # "Ms. Julie Perrin for the Respondent, Apotex Inc.": the side line kept in the name
     for field, prefix in (("party", "party"), ("author", "author"), ("panel_judge", "panel"), ("concurring_judge", "concurring"), ("counsel", "counsel"), ("solicitor", "solicitor")):
         if any(_GARBLED.search(f.value) for f in result.all(field)):
             flags.append(f"{prefix}:garbled-characters")  # "Ã‰DITH", "â€œMichel Beaudryâ€": accents or quote marks stored as two or three wrong characters
@@ -2985,7 +3160,7 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
             answers = bool(roles & {"respondent", "defendant"})
             if movers != answers:
                 flags.append("party:one-side-missing")  # "- and - THE MINISTER ..." with no role printed under it: one side not stored
-            after = text[max(p.end for p in cover) :][:400]
+            after = text[max([p.end for p in cover] + [result.party_block_end or 0]) :][:400]  # a repeated block in a second cover is not stored again but still counts
             if _PARTY_BLOCK_AFTER_LAST.match(after):
                 flags.append("party:block-after-last-party-not-stored")  # "Respondent / and / NATIONAL CAPITAL COMMISSION / Tribunal in respect of which ...": a further party under a role line the reader does not know
         if re.search(r"(?im)^\s*(?:plaintiffs?|defendants?|demande(?:ur|resse)s?|d[ée]fende(?:ur|resse)s?) (?:by counterclaim|reconventionnel(?:le)?s?)\s*$", text[:8000]) and re.search(r"(?im)^\s*(?:AND BETWEEN|ET ENTRE)\b", text[:8000]) and not any(

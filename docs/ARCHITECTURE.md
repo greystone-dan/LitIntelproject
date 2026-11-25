@@ -235,6 +235,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/metadata_schema.sql` | TODO: describe this file |
 | `backend/ingest_v2/metadata_store.py` | Write the metadata reader's first fields (docket, decision date, judge) into ingest_v2, and undo a run |
 | `backend/ingest_v2/schema.sql` | Creates the ingest_v2 section (runs, versions, parts, headings, paragraphs, fixes). Not a migration: applied by hand once, with Daniel's yes |
+| `backend/ingest_v2/statute_check.py` | Offline checker for statute references: which federal Act, and does the cited section exist? |
 | `backend/ingest_v2/store.py` | Write chunker v2 output into the ingest_v2 database section, and undo a run (plan: chunking-v2, section 2.6) |
 | `backend/ingest_v2/title_check.py` | Compare a case name the citation reader extracted with the library's own title for the same decision |
 | `backend/ingestion.py` | Canonical create/merge policy and source provenance |

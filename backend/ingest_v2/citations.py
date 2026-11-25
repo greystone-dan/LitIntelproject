@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.8.0"
+CITATIONS_VERSION = "0.9.2"  # main 0.8.0 (title check) + statute work 0.8-0.9
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -45,7 +45,7 @@ INSTRUMENT_WORD_RE = re.compile(
     re.IGNORECASE,
 )
 OLD_YEAR_AFTER_RE = re.compile(r"^,?\s*(?:18\d\d|19(?:[0-7]\d|8[0-4]))\b(?!,?\s*c\.)")
-TITLE_AFTER_RE = re.compile(r"^\s+(?:Annotated|Digest|Commentary|Handbook|Guide)\b", re.IGNORECASE)
+TITLE_AFTER_RE = re.compile(r"^\s+(?:Annotated|Digest|Commentary|Handbook|Guide|Screening|Reports?|Guidelines?|Manual|Policy|Review)\b", re.IGNORECASE)
 # Round 5 faults: a numbered company ("6245820 Canada Inc. v Perrella") cut after its number, the number stuck on the
 # previous pinpoint, and a pinpoint written "at page 337" right after the stored words that was not read.
 DIGITS_BEFORE_RE = re.compile(r"\d{5,}\s+$")
@@ -80,6 +80,7 @@ class CitationRow:
     normalized_base: str | None = None
     group_index: int | None = None   # position inside a list such as "ss. 13, 15" (one row per provision)
     group_size: int | None = None
+    law_id: str | None = None        # Justice Laws id of the Act or regulation the row's own words name ("acts/I-2.5"); None if none or several
 
 
 @dataclass
@@ -151,7 +152,9 @@ def read_citations(
         rows.append(_build(r, text, find, own_ids, decision_year, "case", titles))
     for r in refined.laws.rows:
         rows.append(_build(r, text, find, own_ids, decision_year, "statute", titles))
+    rows = _split_two_instrument_rows(rows)
     rows.sort(key=lambda x: (x.start, x.end))
+    _section_fit(rows, text)
     _short_form_checks(rows)
     gaps = _gaps(text, rows, find, own_citation)
     if gaps:
@@ -293,6 +296,7 @@ def _renamed_acts(text: str) -> set[str]:
 
 def _build(r, text, find, own_ids, decision_year, family, titles=None) -> CitationRow:
     flags: list[str] = []
+    law_id: str | None = None
     idx, num, ps, pe = find(r.offset_start)
     if idx is None:
         flags.append("outside_paragraphs")  # front matter, headings, back matter
@@ -383,10 +387,24 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None) -> Citati
             flags.append("instrument_old_year")  # "Immigration Act, 1910": an older Act, not the one in the library of statutes
         if TITLE_AFTER_RE.match(after):
             flags.append("instrument_in_title")  # "Canadian Patent Act Annotated": a book title, not the Act
+        named_laws, further_instrument = _words_name_laws(r.citation_text or "", after)
+        words_only = re.sub(r"\b(?:the|and|et|under|both|part|of|acts?|regulations|rules|[ivx]+)\b|[^A-Za-z]", "", r.citation_text or "", flags=re.IGNORECASE)
+        if len(named_laws) > 1 or (further_instrument and words_only):  # "the Act and the Regulations" names no instrument: not two
+            named_laws = []  # a second instrument in the words (even one not in the library) means one row cannot name one law
+            flags.append("two_instruments_in_span")  # "s. 5 of the Patent Act and the Official Languages Act": one row holds one Act
+        if text[r.offset_end : r.offset_end + 1].isalpha() and (r.citation_text or "")[-3:] in ("Act", "ode"):
+            flags.append("span_cut_inside_word")  # "Judicial Review of Administrative Act" cut from "Action"
+        law_id = named_laws[0] if len(named_laws) == 1 else None
+        if any(f in flags for f in ("instrument_in_title", "span_cut_inside_word", "two_instruments_in_span")):
+            law_id = None  # a book or report title, a cut word or two Acts: no single law is named
         if not getattr(r, "instrument_key", None):
-            flags.append("instrument_unresolved")  # left to the DOJ legislation step
+            if not law_id:
+                flags.append("instrument_unresolved")  # not in the registry and not a named federal law
+
     if (r.citation_text or "")[-1:].isdigit() and text[r.offset_end : r.offset_end + 1].isdigit():
         flags.append("number_cut")  # "section 3501" read as "section 350": the span stops inside a number
+    if family != "case" and re.match(r"S\.?\s*\d", r.citation_text or "") and re.search(r"\bR\.\s*$", text[max(0, r.offset_start - 4) : r.offset_start]):
+        flags.append("cut_from_statute_citation")  # "S. 198" is the end of "R.S. 1985": not a section
     if family != "case" and _AMENDING_CITE_BEFORE_RE.search(text[max(0, r.offset_start - 40) : r.offset_start]):
         flags.append("provision_of_other_act")  # "S.C. 2001, c. 41, s. 48": a section of the amending Act
     flags = list(dict.fromkeys(flags))
@@ -410,7 +428,191 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None) -> Citati
         group_index=getattr(r, "group_index", None),
         group_size=getattr(r, "group_size", None),
         normalized_base=re.sub(r",?\s*at\s+(?:paras?\.|pp?\.).*$", "", r.normalized_citation or ""),
+        law_id=law_id if family != "case" else None,
     )
+
+
+_NOT_A_NAME_PREFIX = {
+    "under", "see", "in", "pursuant", "section", "sections", "subsection", "subsections", "part", "parts", "rule", "rules",
+    "paragraph", "paragraphs", "para", "article", "articles", "the", "of", "and", "or", "to", "by", "with", "for", "from",
+    "s", "ss", "r", "c", "ch", "sch", "schedule", "division", "also", "per", "pursuant", "within",
+}
+_DEFINED_TERM_BRACKET_RE = re.compile(r"(?<=[\d)])\s*\([^()]*\)|\(\s*(?:the|hereinafter)\b[^()]*\)|\(\s*[\"“][^()]*\)", re.IGNORECASE)
+_YEAR_AFTER_RE = re.compile(r"^,?\s*((?:19|20)\d\d)\b")
+
+
+def _words_name_laws(words: str, after: str = "") -> tuple[list[str], bool]:
+    """(Justice Laws ids of the federal Acts and regulations the row's own words name, whether the words name a further
+    instrument beyond them). Matched on title, abbreviation and French title; current consolidation only. Offline: reads
+    the pinned index, never a database. Not counted: defined terms in brackets ("(the Act)"), "Rules 54 and 343" (a
+    provision label), the same Act named twice. Not matched: a title with capitalised words right before it ("Supreme and
+    Exchequer Court Act" is not the Exchequer Court Act). A printed ", 2012" after the words picks the Act whose title
+    carries that year ("Canadian Aviation Security Regulations, 2012")."""
+    from .statute_check import _norm, load_index
+
+    ix = load_index()
+    plain = re.sub(r"^the\s+", "", (words or "").replace("\n", " "), flags=re.IGNORECASE)
+    plain = _DEFINED_TERM_BRACKET_RE.sub(" ", plain)
+    plain = re.sub(r"\bIRPA\s+Regulations\b", "Immigration and Refugee Protection Regulations", plain, flags=re.IGNORECASE)  # the regulations, not the Act
+    plain = re.sub(r"\bRules?\s+\d", " ", plain, flags=re.IGNORECASE)
+    ids: list[str] = []
+    rest = _norm(plain)
+    year = _YEAR_AFTER_RE.match(after or "")
+    matched_any = False
+    for _s, _e, name in ix.find_all(plain):
+        matched_any = True
+        law_id = ix.law_for_name(name)
+        if law_id and year:
+            law_id = ix.law_for_name(f"{name} {year.group(1)}") or law_id
+        if law_id:
+            # capitalised words directly before the title mean the printed title is longer than the one matched
+            m = re.search(re.escape(name).replace(r"\ ", r"[\s,’'.-]*"), _norm(plain))
+            before = plain[: max(0, plain.lower().find(name.split()[0]))].rstrip() if m else ""
+            prev = re.search(r"([A-Z][\w’'-]*)(?:\s+(?:and|of|&))?$", before)
+            if prev and prev.group(1).lower() not in _NOT_A_NAME_PREFIX and before.rstrip()[-1:] not in ",;:.":
+                law_id = None
+        if law_id and law_id not in ids:
+            ids.append(law_id)
+        if law_id:
+            rest = rest.replace(name, " ")
+    left = len(re.findall(r"\b(?:acts?|codes?|regulations|rules)\b", rest))
+    return ids, (left > 0 if ids else left > 1)
+
+
+def _law_id_from_normalized(normalized: str) -> str | None:
+    """Justice Laws id for the title at the start of a normalized citation ("Immigration and Refugee Protection Act, S.C. 2001 ... s. 96")."""
+    from .statute_check import _norm, load_index
+
+    ix = load_index()
+    title = re.sub(r"\s+(?:s|ss|para|r)\.\s.*$", "", re.split(r",\s*(?:S\.?C\.?|R\.?S\.?C\.?|SOR|C\.R\.C)", normalized or "")[0])
+    ids = ix.by_title.get(_norm(title))
+    return ids[0] if ids and len(ids) == 1 else None
+
+
+def _section_fit(rows: list[CitationRow], text: str = "") -> None:
+    """A row with a section is checked against the Act it points at (current text of the Justice Laws index). If that Act
+    has no such section the row is held (section_not_in_instrument); if the Act was only guessed from nearby text and an
+    Act named earlier in the decision does have the section, the guess is moved to it. A moved or dropped guess stays held."""
+    from .statute_check import _section_exists, load_index
+
+    ix = load_index()
+    recent: list[str] = []
+    for r in rows:
+        if r.kind != "statute":
+            continue
+        guessed = "instrument_inferred" in r.flags  # the words name no instrument; a row that names one is never moved
+        cand = r.law_id or _law_id_from_normalized(r.normalized or "")
+        if r.provision and cand in ix.laws and "two_instruments_in_span" not in r.flags:
+            probe = "s. " + r.provision
+            if _section_exists(ix.laws[cand], probe) is False:
+                alts = [l for l in reversed(recent) if l != cand and _section_exists(ix.laws[l], probe) is True]
+                tail = re.match(r"\s*(?:of|de|du)\s+(?:the|la|l[’'])\s*(Act|Regulations?|Rules|Loi|Règlements?)\b", text[r.end : r.end + 40], re.IGNORECASE)
+                if tail:  # "30(3) of the Act" names the Act, "of the Regulations" the regulations
+                    want = "act" if tail.group(1).lower() in ("act", "loi") else "reg"
+                    alts = [l for l in alts if ix.laws[l]["k"] == want]
+                if guessed and alts:
+                    r.law_id = alts[0]
+                    r.normalized = f"{ix.laws[alts[0]]['t']} {probe}"
+                    r.flags.append("instrument_reassigned_by_section")
+                else:
+                    r.flags.append("section_not_in_instrument")  # the Act has no such section today: a wrong provision, a repealed or renumbered section
+                    if guessed:
+                        r.law_id = None
+                _refresh(r)
+        law_here = r.law_id if (r.law_id and not guessed) else None
+        if law_here:
+            if law_here in recent:
+                recent.remove(law_here)
+            recent.append(law_here)
+
+
+_PAIR_SPLIT_RE = re.compile(r"\s*(?:,|;|\band\b|\bet\b|\bas well as\b)\s*(?:the\s+)?", re.IGNORECASE)
+_IRPR_ID = "regulations/SOR-2002-227"
+_IRPA_ID = "acts/I-2.5"
+
+
+def _fragment_kind(part: str, prev_law: str | None):
+    """(fragment, law_id, bare) when the fragment is understood, else None."""
+    ids, further = _words_name_laws(part)
+    if len(ids) == 1 and not further:
+        return (part, ids[0], False)
+    core = re.sub(r"^(?:Under|Both|Part\s+\w+\s+of)\s+(?:the\s+)?", "", part.strip(), flags=re.IGNORECASE)
+    if not ids and re.fullmatch(r"(?:(?:the|its|his|her)\s+)?(?:Act|Regulations|Rules)", core, re.IGNORECASE):
+        is_regs = bool(re.search(r"Regulations|Rules", part, re.IGNORECASE))
+        return (part, _IRPR_ID if (is_regs and prev_law == _IRPA_ID) else None, True)
+    if not ids and re.search(r"\b(?:Act|Code|Regulations|Rules)\b", part) and len(part.split()) >= 2:
+        return (part, None, False)  # an instrument the library does not hold (provincial, repealed): its own held row
+    return None
+
+
+def _pair_fragments(flat: str):
+    """Cut the span at its "and" / comma joints so every fragment names one instrument ("Corrections and Conditional
+    Release Act and Regulations" has an "and" inside the title). First cut that works wins; none -> None (stays held)."""
+    from itertools import combinations
+
+    seps = [(m.start(), m.end()) for m in _PAIR_SPLIT_RE.finditer(flat)]
+    for n in (1, 2):
+        for cut in combinations(seps, n):
+            pts = [0] + [x for c in cut for x in c] + [len(flat)]
+            frags = [flat[pts[i] : pts[i + 1]] for i in range(0, len(pts), 2)]
+            kids = []
+            for f in frags:
+                k = _fragment_kind(f, kids[-1][1] if kids else None) if f.strip() else None
+                if not k:
+                    break
+                kids.append(k)
+            else:
+                return kids
+    return None
+
+
+def _split_two_instrument_rows(rows: list[CitationRow]) -> list[CitationRow]:
+    """A span that names two instruments with no section ("the Customs Act and the IRPA", "IRPA and Regulations") is two
+    mentions, not one reference to an unclear Act: make one row per instrument. A fragment that is only "Regulations"
+    belongs to the Act before it (IRPA's are known; any other stays unresolved and held). A span that carries a section is
+    left held: whose section it is cannot be told from the words. Nothing is split unless every fragment is understood."""
+    from .statute_check import load_index
+
+    ix = load_index()
+    out: list[CitationRow] = []
+    for r in rows:
+        if r.kind != "statute" or "two_instruments_in_span" not in r.flags or r.provision or " s. " in (r.normalized or ""):
+            out.append(r)
+            continue
+        flat = re.sub(r",?\s*(?:S\.?C\.?|R\.?S\.?C\.?|SOR/|C\.R\.C\.).*$", "", r.text.replace("\n", " ")).strip()
+        if re.search(r"\d", flat) or len(flat) > 160:
+            out.append(r)  # a printed citation inside the span: not a plain pair of names
+            continue
+        kids = _pair_fragments(flat)
+        ok = kids is not None
+        named = [k for k in (kids or []) if k[1]]
+        if not ok or not named or len({k[1] for k in kids if k[1]}) < len([k for k in kids if k[1]]):
+            out.append(r)  # not understood, or the same law twice: stays held
+            continue
+        pos = 0
+        for fragment, law_id, bare in kids:
+            frag = re.sub(r"^(?:Under|Both|Part\s+\w+\s+of)\s+(?:the\s+)?", "", fragment.strip(), flags=re.IGNORECASE) or fragment.strip()
+            at = r.text.replace("\n", " ").find(frag, pos)
+            if at < 0:
+                at = pos
+            pos = at + len(frag)
+            kid_flags = [f for f in r.flags if f != "two_instruments_in_span"] + ["split_from_two_instruments"]
+            if bare:
+                kid_flags.append("instrument_not_named")  # the bare word names no instrument: any id is an inference from the neighbour, so held
+            elif not law_id:
+                kid_flags.append("instrument_not_in_library")
+            kid = CitationRow(
+                kind="statute", text=frag, start=r.start + at, end=r.start + at + len(frag),
+                paragraph_index=r.paragraph_index, paragraph_number=r.paragraph_number,
+                normalized=(ix.laws[law_id]["t"] if law_id else frag), identifiers=r.identifiers, pinpoint=None, case_name=None,
+                confidence=r.confidence, rule=r.rule, status=r.status, flags=kid_flags, instrument_key=None, provision=None,
+                normalized_base=None, group_index=None, group_size=None, law_id=law_id,
+            )
+            if not law_id:
+                kid.flags.append("instrument_unresolved")
+            _refresh(kid)
+            out.append(kid)
+    return out
 
 
 _NAME_END = re.compile(r",?\s*(?:\(?\d|\[)")
@@ -445,7 +647,7 @@ def _starts_mid_name(words: str) -> bool:
 
 
 # "instrument_unresolved" and "instrument-only" flags are informational for statutes: they do not make a row unsure.
-_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member", "name_shorter_than_title"}
+_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member", "name_shorter_than_title", "split_from_two_instruments"}
 
 
 def _blocking(flags: list[str]) -> bool:

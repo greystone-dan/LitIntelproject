@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 213
+Active scripts documented: 214
 
 ## Catalog
 
@@ -55,6 +55,7 @@ Active scripts documented: 213
 | `build_position_tags.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_position_tags.py --help` |
 | `build_refined_citations.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_refined_citations.py --help` |
 | `build_statute_demand_report.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_statute_demand_report.py --help` |
+| `build_statute_index.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_statute_index.py --help` |
 | `build_treatment_distillation.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_treatment_distillation.py --help` |
 | `build_treatment_review_packet.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_treatment_review_packet.py --help` |
 | `build_treatment_teacher_fixture.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_treatment_teacher_fixture.py --help` |
@@ -852,6 +853,20 @@ Active scripts documented: 213
 
 ```powershell
 .\venv\Scripts\python.exe scripts\build_statute_demand_report.py --help
+```
+
+## `scripts/build_statute_index.py`
+
+**Purpose:** Build the compact Justice Canada laws index used by backend/ingest_v2/statute_check.py. Offline, read-only, no database, no network. Input: a checkout of https://github.com/justicecanada/laws-lois-xml (Open Government Licence - Canada). Output: data/statute_index/doj_laws_index.json.gz and doj_laws_index.meta.json. python scripts/build_statute_index.py PATH_TO_laws-lois-xml [--out data/statute_index] The commit of the checkout is recorded in the output so the index is pinned to a known version of the laws.
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_statute_index.py --help
 ```
 
 ## `scripts/build_treatment_distillation.py`

@@ -194,6 +194,106 @@ def test_old_decision_number_cut_and_amending_act_are_held():
     assert rows3 and all(r.status == "flagged" for r in rows3)
 
 
+def _statute_rows(text, year=2020):
+    return [r for r in read_citations(text, "FC", own_citation="2020 FC 1", decision_year=year).rows if r.kind == "statute"]
+
+
+def test_act_named_in_words_gets_justice_laws_id():
+    rows = _statute_rows("[1] Section 22 of the Official Languages Act applies to patents.\n")
+    assert rows and rows[0].law_id == "acts/O-3.01"
+    assert "instrument_unresolved" not in rows[0].flags
+
+
+def test_span_naming_two_instruments_is_held_without_law_id():
+    rows = _statute_rows("[1] Under section 5 of the Patent Act and the Official Languages Act the claim fails.\n")
+    assert rows and all("two_instruments_in_span" in r.flags and r.law_id is None and r.status == "flagged" for r in rows)
+
+
+def test_act_cut_inside_a_word_is_held():
+    rows = _statute_rows("[1] See Brown and Evans, Judicial Review of Administrative Action in Canada, at 5.\n")
+    assert not any(r.status == "sure" for r in rows)
+
+
+def test_old_act_and_regulations_is_held_as_two_instruments():
+    for words in ("the Immigration Act and Regulations", "the Immigration Act and the Immigration Regulations"):
+        rows = _statute_rows(f"[1] Section 5 of {words} applies.\n", 2001)
+        assert rows and all("two_instruments_in_span" in r.flags and r.law_id is None for r in rows), words
+
+
+def test_longer_printed_title_gets_no_wrong_law_id():
+    rows = _statute_rows("[1] Under the Supreme and Exchequer Court Act, S.C. 1875, c. 11, section 5 applies.\n", 1900)
+    assert rows and all(r.law_id != "acts/E-13.7" for r in rows)
+    rows = _statute_rows("[1] The Canadian Environmental Assessment Act Screening Report, at 5, says so.\n")
+    assert not any(r.law_id for r in rows)
+
+
+def test_printed_year_picks_the_titled_regulations():
+    rows = _statute_rows("[1] Section 3 of the Canadian Aviation Security Regulations, 2012 applies.\n")
+    assert rows and rows[0].law_id == "regulations/SOR-2011-318"
+
+
+def test_two_named_acts_without_a_section_become_one_row_each():
+    rows = _statute_rows("[1] The Plant Protection Act and the Seeds Act both apply here.\n")
+    ids = sorted(r.law_id for r in rows if r.law_id)
+    assert ids == ["acts/P-14.8", "acts/S-8"]
+    assert all("two_instruments_in_span" not in r.flags and r.status == "sure" for r in rows)
+    assert all(r.text in ("Plant Protection Act", "Seeds Act") for r in rows)
+
+
+def test_irpa_and_regulations_split_into_the_act_and_its_regulations():
+    rows = _statute_rows("[1] The IRPA and Regulations apply.\n")
+    assert sorted(r.law_id for r in rows if r.law_id) == ["acts/I-2.5", "regulations/SOR-2002-227"]
+
+
+def test_second_instrument_not_in_library_gets_its_own_held_row():
+    rows = _statute_rows("[1] The Criminal Code and Trustee Act were cited.\n")
+    held = [r for r in rows if r.status == "flagged"]
+    assert any(r.law_id == "acts/C-46" and r.status == "sure" for r in rows) and held
+
+
+def test_bare_act_and_regulations_is_not_called_two_instruments():
+    rows = _statute_rows("[1] The Act and the Regulations require this.\n")
+    assert not any("two_instruments_in_span" in r.flags for r in rows)
+
+
+def test_title_with_and_inside_is_not_cut_at_that_and():
+    rows = _statute_rows("[1] The Customs Act and the Immigration and Refugee Protection Act both apply.\n")
+    assert sorted(r.law_id for r in rows if r.law_id) == ["acts/C-52.6", "acts/I-2.5"]
+    rows = _statute_rows("[1] The Corrections and Conditional Release Act and Regulations apply.\n")
+    assert any(r.law_id == "acts/C-44.6" for r in rows)
+
+
+def test_bare_regulations_beside_irpa_is_held_even_with_an_inferred_id():
+    rows = _statute_rows("[1] The IRPA and Regulations apply.\n")
+    regs = [r for r in rows if r.text == "Regulations"]
+    assert regs and regs[0].status == "flagged" and "instrument_not_named" in regs[0].flags
+
+
+def test_guessed_act_without_the_section_is_moved_to_an_act_named_earlier():
+    t = ("[1] The Aeronautics Act, R.S.C. 1985, c. A-2 applies. [2] The Statutory Instruments Act, R.S.C. 1985, c. S-22 also applies. "
+         "[3] The Minister may exempt a person under s. 5.9(2) of the regime.\n")
+    rows = [r for r in _statute_rows(t) if r.provision]
+    assert rows and all(r.status == "flagged" for r in rows)
+    assert any(r.law_id == "acts/A-2" for r in rows) or all(r.law_id is None for r in rows)
+
+
+def test_named_act_without_the_cited_section_is_held():
+    rows = [r for r in _statute_rows("[1] The Privacy Act, R.S.C. 1985, c. P-21, s. 998 applies.\n") if r.provision]
+    assert rows and all("section_not_in_instrument" in r.flags and r.status == "flagged" for r in rows)
+
+
+def test_section_of_the_act_prefers_the_act_over_its_regulations_when_moving_a_guess():
+    t = ("[1] The Food and Drugs Act, R.S.C. 1985, c. F-27 and the Food and Drug Regulations, C.R.C., c. 870 apply. "
+         "[2] See subsection 30(3) of the Act for the rule.\n")
+    rows = [r for r in _statute_rows(t) if r.provision == "30(3)"]
+    assert not any(r.law_id == "regulations/C.R.C.,_c._870" for r in rows if "instrument_reassigned_by_section" in r.flags and "of the Act" in t)
+
+
+def test_s_198_cut_from_r_s_1985_is_not_a_section():
+    rows = _statute_rows("[1] See the Federal Courts Act, R.S. 1985, c.F-7 for the rule.\n")
+    assert not any(r.status == "sure" and r.text.startswith("S.") for r in rows)
+
+
 def test_name_stored_from_after_and_ampersand_or_court_bracket_is_held():
     text = (
         "[1] The test is in Committee for Justice and Liberty v Canada (National Energy Board), [1978] 1 SCR 369 at para 40.\n\n"

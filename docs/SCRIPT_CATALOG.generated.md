@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 214
+Active scripts documented: 215
 
 ## Catalog
 
@@ -140,6 +140,7 @@ Active scripts documented: 214
 | `ingest_v2_create_schema.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_create_schema.py --help` |
 | `ingest_v2_fingerprints.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_fingerprints.py --help` |
 | `ingest_v2_measures.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help` |
+| `ingest_v2_metadata_all_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_all_write.py --help` |
 | `ingest_v2_metadata_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_create_tables.py --help` |
 | `ingest_v2_metadata_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_offline.py --help` |
 | `ingest_v2_metadata_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_undo.py --help` |
@@ -2045,9 +2046,23 @@ Active scripts documented: 214
 .\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help
 ```
 
+## `scripts/ingest_v2_metadata_all_write.py`
+
+**Purpose:** Write every metadata field for FC, FCA, SCC, RPD and RAD decisions into ingest_v2.case_metadata_all. DRY RUN BY DEFAULT: it reads the decisions (SELECT on public.cases), reads each with the metadata reader exactly as the offline test script does, compares with the rows already in use (if the tables exist), and prints what it WOULD insert: counts per court and per field (filled, held), the 20 largest rows, 20 fixed random rows, and the lowest and highest rows. Nothing is written. A dry run works with the read-only login. --dry-run-file saves that output; --report writes one CSV row per decision with every field. --apply inserts, insert-only, into ingest_v2.case_metadata_all and metadata_all_runs only (never public.*, never an existing row). It needs the two tables (scripts/ingest_v2_metadata_create_tables.py --all-fields) and Daniel's typed yes to a post naming this command, the commit and the predicted count. With --expect-rows N it stops before writing anything unless the count of rows to insert equals N. After writing it counts the run's rows and reports any difference. Undo: scripts/ingest_v2_metadata_undo.py --all-fields --run-id R. A field in doubt is left empty and named in held_fields (see backend/ingest_v2/metadata_all_store.py). Usage: python scripts/ingest_v2_metadata_all_write.py --site-dir C:\ilit\app --code-commit SHA --dry-run-file out.txt python scripts/ingest_v2_metadata_all_write.py --site-dir C:\ilit\app --code-commit SHA --apply --expect-rows N
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_metadata_all_write.py --help
+```
+
 ## `scripts/ingest_v2_metadata_create_tables.py`
 
-**Purpose:** Create the two empty ingest_v2 metadata tables from backend/ingest_v2/metadata_schema.sql. DRY RUN BY DEFAULT, read only: prints the login it would use (never the password), whether the ingest_v2 section exists, whether the two tables already exist, and the SHA-256 of metadata_schema.sql. --apply runs metadata_schema.sql in ONE transaction (all of it or nothing) and lists the tables created. It needs Daniel's typed yes, and --expect-sha256 equal to the file hash named in that post. It creates new, empty objects only, in ingest_v2 only. Undo (also needs his yes, while the tables are empty or after undoing their runs): DROP TABLE ingest_v2.case_metadata; DROP TABLE ingest_v2.metadata_runs; Usage: python scripts/ingest_v2_metadata_create_tables.py --site-dir C:\ilit\app [--apply --expect-sha256 HASH]
+**Purpose:** Create the two empty ingest_v2 metadata tables from backend/ingest_v2/metadata_schema.sql. DRY RUN BY DEFAULT, read only: prints the login it would use (never the password), whether the ingest_v2 section exists, whether the two tables already exist, and the SHA-256 of metadata_schema.sql. --apply runs metadata_schema.sql in ONE transaction (all of it or nothing) and lists the tables created. It needs Daniel's typed yes, and --expect-sha256 equal to the file hash named in that post. It creates new, empty objects only, in ingest_v2 only. Undo (also needs his yes, while the tables are empty or after undoing their runs): DROP TABLE ingest_v2.case_metadata; DROP TABLE ingest_v2.metadata_runs; Usage: python scripts/ingest_v2_metadata_create_tables.py --site-dir C:\ilit\app [--apply --expect-sha256 HASH] python scripts/ingest_v2_metadata_create_tables.py --all-fields --site-dir C:\ilit\app [--apply --expect-sha256 HASH]
 
 **Operational class:** Source acquisition or canonical import
 
@@ -2075,7 +2090,7 @@ Active scripts documented: 214
 
 ## `scripts/ingest_v2_metadata_undo.py`
 
-**Purpose:** Undo one run of the ingest_v2 metadata writer: delete that run's rows in ingest_v2.case_metadata. DRY RUN BY DEFAULT, read only: prints how many rows the run holds. --apply deletes them in one transaction and marks the run undone; it needs Daniel's typed yes and --expect-rows N equal to the dry-run count. Only the latest run that is not undone can be undone. Nothing outside ingest_v2.case_metadata and metadata_runs is touched. Usage: python scripts/ingest_v2_metadata_undo.py --site-dir C:\ilit\app --run-id R [--apply --expect-rows N]
+**Purpose:** Undo one run of the ingest_v2 metadata writer: delete that run's rows in ingest_v2.case_metadata (or, with --all-fields, in ingest_v2.case_metadata_all). DRY RUN BY DEFAULT, read only: prints how many rows the run holds. --apply deletes them in one transaction and marks the run undone; it needs Daniel's typed yes and --expect-rows N equal to the dry-run count. Only the latest run that is not undone can be undone. Nothing outside that table and its runs table is touched. Usage: python scripts/ingest_v2_metadata_undo.py --site-dir C:\ilit\app --run-id R [--apply --expect-rows N] python scripts/ingest_v2_metadata_undo.py --all-fields --site-dir C:\ilit\app --run-id R [--apply --expect-rows N]
 
 **Operational class:** Source acquisition or canonical import
 

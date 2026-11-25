@@ -153,7 +153,7 @@ def read_citations(
         rows.append(_build(r, text, find, own_ids, decision_year, "statute"))
     rows = _split_two_instrument_rows(rows)
     rows.sort(key=lambda x: (x.start, x.end))
-    _section_fit(rows)
+    _section_fit(rows, text)
     _short_form_checks(rows)
     gaps = _gaps(text, rows, find, own_citation)
     if gaps:
@@ -365,6 +365,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
 
     if (r.citation_text or "")[-1:].isdigit() and text[r.offset_end : r.offset_end + 1].isdigit():
         flags.append("number_cut")  # "section 3501" read as "section 350": the span stops inside a number
+    if family != "case" and re.match(r"S\.?\s*\d", r.citation_text or "") and re.search(r"\bR\.\s*$", text[max(0, r.offset_start - 4) : r.offset_start]):
+        flags.append("cut_from_statute_citation")  # "S. 198" is the end of "R.S. 1985": not a section
     if family != "case" and _AMENDING_CITE_BEFORE_RE.search(text[max(0, r.offset_start - 40) : r.offset_start]):
         flags.append("provision_of_other_act")  # "S.C. 2001, c. 41, s. 48": a section of the amending Act
     flags = list(dict.fromkeys(flags))
@@ -449,7 +451,7 @@ def _law_id_from_normalized(normalized: str) -> str | None:
     return ids[0] if ids and len(ids) == 1 else None
 
 
-def _section_fit(rows: list[CitationRow]) -> None:
+def _section_fit(rows: list[CitationRow], text: str = "") -> None:
     """A row with a section is checked against the Act it points at (current text of the Justice Laws index). If that Act
     has no such section the row is held (section_not_in_instrument); if the Act was only guessed from nearby text and an
     Act named earlier in the decision does have the section, the guess is moved to it. A moved or dropped guess stays held."""
@@ -460,21 +462,24 @@ def _section_fit(rows: list[CitationRow]) -> None:
     for r in rows:
         if r.kind != "statute":
             continue
-        guessed = "instrument_inferred" in r.flags or "instrument_not_named" in r.flags
+        guessed = "instrument_inferred" in r.flags  # the words name no instrument; a row that names one is never moved
         cand = r.law_id or _law_id_from_normalized(r.normalized or "")
         if r.provision and cand in ix.laws and "two_instruments_in_span" not in r.flags:
             probe = "s. " + r.provision
             if _section_exists(ix.laws[cand], probe) is False:
                 alts = [l for l in reversed(recent) if l != cand and _section_exists(ix.laws[l], probe) is True]
+                tail = re.match(r"\s*(?:of|de|du)\s+(?:the|la|l[’'])\s*(Act|Regulations?|Rules|Loi|Règlements?)\b", text[r.end : r.end + 40], re.IGNORECASE)
+                if tail:  # "30(3) of the Act" names the Act, "of the Regulations" the regulations
+                    want = "act" if tail.group(1).lower() in ("act", "loi") else "reg"
+                    alts = [l for l in alts if ix.laws[l]["k"] == want]
                 if guessed and alts:
                     r.law_id = alts[0]
                     r.normalized = f"{ix.laws[alts[0]]['t']} {probe}"
                     r.flags.append("instrument_reassigned_by_section")
-                elif guessed:
-                    r.flags.append("section_not_in_instrument")  # the guessed Act has no such section: the guess is wrong or too old to check
-                    r.law_id = None
                 else:
-                    r.flags.append("section_not_in_current_text")  # the Act is named in the words: a note, not a hold (fresh read: 8 of 8 such rows had the right Act; sections are often repealed or renumbered)
+                    r.flags.append("section_not_in_instrument")  # the Act has no such section today: a wrong provision, a repealed or renumbered section
+                    if guessed:
+                        r.law_id = None
                 _refresh(r)
         law_here = r.law_id if (r.law_id and not guessed) else None
         if law_here:
@@ -604,7 +609,7 @@ def _starts_mid_name(words: str) -> bool:
 
 
 # "instrument_unresolved" and "instrument-only" flags are informational for statutes: they do not make a row unsure.
-_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member", "split_from_two_instruments", "section_not_in_current_text"}
+_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member", "split_from_two_instruments"}
 
 
 def _blocking(flags: list[str]) -> bool:

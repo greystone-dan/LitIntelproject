@@ -277,6 +277,18 @@ def test_guessed_act_without_the_section_is_moved_to_an_act_named_earlier():
     assert any(r.law_id == "acts/A-2" for r in rows) or all(r.law_id is None for r in rows)
 
 
-def test_named_act_without_the_cited_section_gets_a_note_not_a_hold():
+def test_named_act_without_the_cited_section_is_held():
     rows = [r for r in _statute_rows("[1] The Privacy Act, R.S.C. 1985, c. P-21, s. 998 applies.\n") if r.provision]
-    assert rows and all("section_not_in_current_text" in r.flags and "section_not_in_instrument" not in r.flags for r in rows)
+    assert rows and all("section_not_in_instrument" in r.flags and r.status == "flagged" for r in rows)
+
+
+def test_section_of_the_act_prefers_the_act_over_its_regulations_when_moving_a_guess():
+    t = ("[1] The Food and Drugs Act, R.S.C. 1985, c. F-27 and the Food and Drug Regulations, C.R.C., c. 870 apply. "
+         "[2] See subsection 30(3) of the Act for the rule.\n")
+    rows = [r for r in _statute_rows(t) if r.provision == "30(3)"]
+    assert not any(r.law_id == "regulations/C.R.C.,_c._870" for r in rows if "instrument_reassigned_by_section" in r.flags and "of the Act" in t)
+
+
+def test_s_198_cut_from_r_s_1985_is_not_a_section():
+    rows = _statute_rows("[1] See the Federal Courts Act, R.S. 1985, c.F-7 for the rule.\n")
+    assert not any(r.status == "sure" and r.text.startswith("S.") for r in rows)

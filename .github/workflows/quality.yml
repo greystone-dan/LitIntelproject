@@ -2,6 +2,11 @@ name: Quality Checks
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "**.py"
+      - "requirements-dev.txt"
+      - ".github/workflows/quality.yml"
   schedule:
     - cron: "0 0 * * 0"
   workflow_dispatch:
@@ -16,7 +21,9 @@ concurrency:
 jobs:
   ruff:
     name: Ruff (non-blocking)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
@@ -59,7 +66,10 @@ jobs:
 
   pip-audit:
     name: pip-audit (non-blocking)
+    # Also covered by dependency-audit.yml on requirements changes; run weekly/manual here only.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4

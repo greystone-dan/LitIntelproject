@@ -292,3 +292,15 @@ def test_section_of_the_act_prefers_the_act_over_its_regulations_when_moving_a_g
 def test_s_198_cut_from_r_s_1985_is_not_a_section():
     rows = _statute_rows("[1] See the Federal Courts Act, R.S. 1985, c.F-7 for the rule.\n")
     assert not any(r.status == "sure" and r.text.startswith("S.") for r in rows)
+
+
+def test_name_stored_from_after_and_ampersand_or_court_bracket_is_held():
+    text = (
+        "[1] The test is in Committee for Justice and Liberty v Canada (National Energy Board), [1978] 1 SCR 369 at para 40.\n\n"
+        "[2] It was described in Buttes Gas & Oil Co. v. Hammer (No. 3), [1980] 3 All E.R. 475, at p. 483.\n\n"
+        "[3] See Mitchell v. City of Toronto (1921), 64 D.L.R. 569 (Ont. C.A.) and Shtitz v. C.N.R., [1927] 1 D.L.R. 951 (Sask. C.A.).\n"
+    )
+    res = read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020)
+    for r in res.rows:
+        if r.kind in ("case", "neutral") and r.text.startswith(("Liberty v", "Oil Co.", "(Ont. C.A.)", "Shtitz")):
+            assert r.status == "flagged" and "name_starts_mid_name" in r.flags, (r.text, r.flags)

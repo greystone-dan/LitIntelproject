@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.22.0"
+METADATA_VERSION = "1.23.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -1999,8 +1999,10 @@ class _Reader:
                             offset = at + len(sub)
             elif name in {"back_appearances", "back_solicitors"}:
                 self._counsel(name, body)
+                self._settle_two_role_labels()
             elif name == "back_written_submissions" and not self.has("counsel") and any(_SIDE.match(line.text) for line in body[:10]):
                 self._counsel("back_appearances", body)  # "WRITTEN REPRESENTATIONS:" used as the appearances label
+                self._settle_two_role_labels()
             elif name == "back_in_writing":
                 pass
         # "Charles Gordon / Fiorillo Glavin Gordon / FOR THE RESPONDENT": a later line of a group that is printed
@@ -2030,6 +2032,23 @@ class _Reader:
     )
     # "The Appellant, on his own behalf": a side label of its own line, for the name above it
     _ROLE_OWN_BEHALF = re.compile(r"(?i)^(?:the\s+)?(?P<side>applicants?|respondents?|appellants?|plaintiffs?|defendants?)\s*,?\s+(?P<own>on\s+(?:his|her|their|its)\s+own\s+behalf|self[- ]represented)\s*\.?$")
+
+    def _settle_two_role_labels(self) -> None:
+        """"For the moving party, defendants": the label holds two roles. The side is the one the cover uses for a
+        party; when the cover settles nothing, the side read is left as it is and counsel is flagged."""
+        cover_roles = {f.attrs.get("role") for f in self.facts if f.name == "party"}
+        for f in self.facts:
+            if f.name not in ("counsel", "solicitor") or f.attrs.get("two_roles_checked"):
+                continue
+            roles = _label_roles(f.attrs.get("side_as_printed") or "")
+            if len(roles) < 2:
+                continue
+            f.attrs["two_roles_checked"] = "yes"
+            on_cover = [r for r in roles if r in cover_roles]
+            if len(on_cover) == 1:
+                f.attrs["side"] = on_cover[0]
+            elif "counsel:label-holds-two-roles" not in self.flags:
+                self.flags.append("counsel:label-holds-two-roles")
 
     def _counsel(self, name: str, body: list[_Line]) -> None:
         """Names under APPEARANCES / SOLICITORS OF RECORD, each with the side printed for it.
@@ -2511,6 +2530,19 @@ def _unfold_offset(original: str, folded_offset: int) -> int:
         prev_space = False
         count += len("".join(c for c in unicodedata.normalize("NFKD", "'" if ch == "’" else ("-" if ch == "‑" else ch)) if not unicodedata.combining(c)))
     return len(original)
+
+
+def _label_roles(side_text: str) -> list[str]:
+    """The different roles a counsel label names: 'For The moving party, defendants' -> ['applicant', 'defendant']."""
+    folded = re.sub(r"\(s\)|\(e\)s?|\(es\)", "", _fold(side_text))
+    folded = re.sub(r"^\s*(?:for|pour)\s+(?:the\s+|le\s+|la\s+|les\s+|l')?", "", folded)
+    found: list[str] = []
+    for piece in re.split(r"\s*[,/]\s*", folded):
+        piece = re.sub(r"^(?:the|le|la|les)\s+", "", piece.strip(" .;:"))
+        role = _ROLE_WORDS.get(piece) or _ROLE_WORDS.get(piece.rstrip("s"))
+        if role and role not in found:
+            found.append(role)
+    return found
 
 
 def _side_role(side_text: str) -> str:

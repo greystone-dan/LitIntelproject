@@ -1093,3 +1093,18 @@ def test_a_block_of_several_parties_is_marked():
     first, second = r.all("party")
     assert first.value == "ISTVAN GYUKER JULIANNA GYUKER" and first.attrs["may_hold_several_parties"] == "yes" and first.attrs["printed_lines"] == "2"
     assert "may_hold_several_parties" not in second.attrs
+
+
+def test_fault_found_in_the_nineteenth_round():
+    # 2017 FC 198: "For The moving party, defendants": the side is the role the cover uses, not "applicant"
+    head = "Date: 20170217\nDocket: T-1613-16\nCitation: 2017 FC 198\nBETWEEN:\nCANADIAN NATIONAL RAILWAY COMPANY\nPlaintiff\nand\nHANJIN SHIPPING CO LTD\nDefendants\nORDER AND REASONS\n[1] Before me is a motion.\n"
+    back = "FEDERAL COURT\nSOLICITORS OF RECORD\nDOCKET: T-1613-16\nAPPEARANCES:\nJason Kostyniuk\nSteve Carey\n{a}\nRichard Desgagnés\n{b}\nSOLICITORS OF RECORD:\nBrisset Bishop\nMontréal, QC\n{b}\n"
+    text = head + back.format(a="For The moving party, defendants", b="for the plaintiff, respondent")
+    r = read_metadata(text, "FC")
+    assert [(f.value, f.attrs.get("side")) for f in r.all("counsel")] == [("Jason Kostyniuk", "defendant"), ("Steve Carey", "defendant"), ("Richard Desgagnés", "plaintiff")]
+    assert "counsel:label-holds-two-roles" not in check_metadata(text, r)[1]
+    # the cover settles nothing (both roles, or neither, are on the cover): counsel is held
+    text = head + back.format(a="For The moving party, respondent", b="for the plaintiff, defendant")
+    r = read_metadata(text, "FC")
+    flags = check_metadata(text, r)[1]
+    assert "counsel:label-holds-two-roles" in flags and "counsel" in doubtful_fields(flags)

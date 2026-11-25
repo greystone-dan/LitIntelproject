@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.9.0"
+CITATIONS_VERSION = "0.9.1"  # 0.7.2 case-name holds (main) + 0.8-0.9 statute work
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -204,6 +204,17 @@ def _name_may_start_earlier(text: str, start: int) -> bool:
     return not (words[0] in _SENTENCE_WORDS or all(w in _SENTENCE_WORDS for w in words))
 
 
+# "Committee for Justice and Liberty v ...", "Buttes Gas & Oil Co. v ...": a name stored from after an "and" or "&" that was part of the party name.
+_AND_BEFORE_RE = re.compile(r"(?:[A-Z][\w.’'\-]*\s+(?:and|et)\s+|&\s*|&amp;\s*)$")
+_PAREN_NAME_RE = re.compile(r"^\((?!Re\b|\d{4}\))[^)]{1,40}\)\s*(?:and|et|&)?\s*[A-Z][^,]{1,80}?\s(?:v\.?|c\.)\s")
+
+
+def _name_after_and(text: str, start: int, words: str) -> bool:
+    if not words[:1].isupper() and not words[:1] == "(":
+        return False
+    return bool(_AND_BEFORE_RE.search(text[max(0, start - 40) : start])) and bool(NAME_MARKER_RE.search(" " + words[:90] + " "))
+
+
 def _stored_year(normalized: str):
     """Year of the stored statute citation: S.C. 1991, R.S.C. 1985, SOR/2002-227."""
     import re as _re
@@ -304,6 +315,8 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("pinpoint_not_read")  # "RJR-Macdonald, supra at page 337"
         if kind in ("case", "neutral") and (r.citation_text or "")[:1].isupper() and _name_may_start_earlier(text, r.offset_start):
             flags.append("name_starts_mid_name")  # capitalised words and a comma sit right before the stored name
+        if kind in ("case", "neutral") and (_name_after_and(text, r.offset_start, r.citation_text or "") or _PAREN_NAME_RE.match(r.citation_text or "")):
+            flags.append("name_starts_mid_name")  # stored from after an "and"/"&" in the party name, or from a "(Court)" bracket
         if kind == "case" and not _name_passes(r.citation_text or "", r.normalized_citation or ""):
             flags.append("name_not_checked")  # the printed name does not start like a name or has no party marker
         if kind == "case" and _name_differs(r.citation_text, r.normalized_citation or ""):

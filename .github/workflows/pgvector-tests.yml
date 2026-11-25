@@ -2,8 +2,23 @@ name: PostgreSQL Vector Tests
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "backend/**"
+      - "tests/**"
+      - "alembic/**"
+      - "alembic.ini"
+      - "requirements*.txt"
+      - ".github/workflows/pgvector-tests.yml"
   push:
     branches: [main]
+    paths:
+      - "backend/**"
+      - "tests/**"
+      - "alembic/**"
+      - "alembic.ini"
+      - "requirements*.txt"
+      - ".github/workflows/pgvector-tests.yml"
   workflow_dispatch:
 
 permissions:
@@ -21,6 +36,7 @@ concurrency:
 # configured; this workflow reruns those tests against its disposable database.
 jobs:
   pgvector:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 20
     continue-on-error: true

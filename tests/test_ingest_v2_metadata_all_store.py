@@ -14,7 +14,17 @@ import pytest
 
 from backend.ingest_v2 import metadata as reader
 from backend.ingest_v2 import metadata_all_store as mas
-from tests.test_ingest_v2_metadata_store import DECISION
+
+def _sibling(name: str):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+DECISION = _sibling("test_ingest_v2_metadata_store").DECISION
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_SQL = ROOT / "backend" / "ingest_v2" / "schema.sql"

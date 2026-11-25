@@ -8,6 +8,8 @@ name: Dependency Audit
   push:
     branches:
       - main
+    paths:
+      - "requirements*.txt"
   schedule:
     - cron: "0 2 * * 1"
   workflow_dispatch:
@@ -23,6 +25,7 @@ jobs:
   pip-audit:
     name: pip-audit (non-blocking)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
@@ -89,6 +92,7 @@ jobs:
   sbom-generate:
     name: Generate CycloneDX SBOM (non-blocking)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4

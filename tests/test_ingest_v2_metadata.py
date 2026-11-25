@@ -1593,3 +1593,45 @@ def test_scc_headnote_counsel_and_solicitor_lines():
     assert [(f.value, f.attrs["side"]) for f in r.all("counsel")] == [("Jane Roe", "appellant"), ("Bob Two", "appellant"), ("Cara Three", "respondent")]
     assert [(f.value, f.attrs["kind"], f.attrs["side"]) for f in r.all("solicitor")] == [
         ("Attorney General of Ontario", "government", "appellant"), ("Three & Four LLP", "firm", "respondent")]
+
+
+def test_aka_line_stays_with_the_name_above():
+    t = FC_EN.replace("JOHN SMITH\nApplicant", "KAI XIAN CHEN\n(a.k.a. WEN LE CHEN)\nApplicant")
+    r = read_metadata(t, "FC")
+    assert [f.value for f in r.all("party_name") if f.attrs.get("role") == "applicant"] == ["KAI XIAN CHEN (a.k.a. WEN LE CHEN)"]
+
+
+def test_attorney_general_party_is_kept_as_its_own_solicitor():
+    t = FC_EN.replace("THE MINISTER OF CITIZENSHIP AND IMMIGRATION\nRespondent", "ATTORNEY GENERAL OF CANADA\nRespondent", 1)
+    text = t.split("APPEARANCES:")[0] + (
+        "APPEARANCES:\nJane Roe\nFor The Applicant\nBob Two\nFor The Respondent\n"
+        "SOLICITORS OF RECORD:\nRoe LLP\nToronto, Ontario\nFor The Applicant\nAttorney General of Canada\nCalgary, Alberta\nFor The Respondent\n"
+    )
+    r = read_metadata(text, "FC")
+    assert ("Attorney General of Canada", "respondent") in [(f.value, f.attrs["side"]) for f in r.all("solicitor")]
+
+
+def test_solicitor_lines_that_name_no_one_and_jumbled_sides():
+    text = FC_EN.split("APPEARANCES:")[0] + (
+        "APPEARANCES:\nJane Roe\nFor The Applicant\nBob Two\nFor The Respondent\n"
+        "SOLICITORS OF RECORD:\nMLT Aikins LLP Calgary, Alberta\nFor The Applicant\nN/O\n(CROWN)\nAttorney General of Canada\nFor The Respondent\n"
+    )
+    r = read_metadata(text, "FC")
+    assert [f.value for f in r.all("solicitor")] == ["MLT Aikins LLP", "Attorney General of Canada"]
+    jumbled = FC_EN.split("APPEARANCES:")[0] + (
+        "APPEARANCES:\nJane Roe\nFor The Applicant\nBob Two\nFor The Respondent\n"
+        "SOLICITORS OF RECORD:\nRoe LLP\nJustice Canada\nFor The Applicant\nFor The Respondent\n"
+    )
+    flags = check_metadata(jumbled, read_metadata(jumbled, "FC"))[1]
+    assert "solicitor:side-labels-in-a-row" in flags and "solicitor" in doubtful_fields(flags)
+
+
+def test_scc_french_and_run_on_solicitor_lines():
+    scc = (
+        "Supreme Court of Canada\nRotondo v. The Queen, [1964] S.C.R. 140\nHenri Rotondo Appelant;\net\nSa Majesté La Reine Intimée.\n"
+        "Coram: Les Juges Taschereau et Fauteux.\n1 Appeal text.\n"
+        "Appeal dismissed. Solicitors for the appellant: Fortin, Le Bouthillier, Québec.\n"
+        "Procureur de l'intimée: Michael Franklin, Montréal.\n"
+    )
+    r = read_metadata(scc, "SCC")
+    assert [(f.value, f.attrs["side"]) for f in r.all("solicitor")] == [("Fortin, Le Bouthillier", "appellant"), ("Michael Franklin", "respondent")]

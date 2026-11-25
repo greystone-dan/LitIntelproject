@@ -1527,3 +1527,16 @@ def test_faults_found_in_the_thirty_third_round():
     # one side line under each name: not held by this flag
     text = head + "Lawrence Agecoutay\nFOR THE APPLICANT\nKaren Jones\nFOR RESPONDENTS\nSOLICITORS OF RECORD:\nMorris A Rosenberg\nDeputy Attorney General of Canada\nFOR RESPONDENTS\n"
     assert "counsel:two-side-lines-under-one-name" not in check_metadata(text, read_metadata(text, "FC"), citation="2004 FC 1467")[1]
+
+
+def test_hearing_days_keeps_every_day_of_a_multi_day_hearing():
+    from backend.ingest_v2.metadata import hearing_days
+
+    assert hearing_days("June 12 and 13, 2019") == ["2019-06-12", "2019-06-13"]
+    assert hearing_days("June 12, 13 and 14, 2019") == ["2019-06-12", "2019-06-13", "2019-06-14"]
+    assert hearing_days("June 12-14, 2019") == ["2019-06-12", "2019-06-13", "2019-06-14"]
+    assert hearing_days("les 12 et 13 juin 2019") == ["2019-06-12", "2019-06-13"]
+    assert hearing_days("12 to 14 June 2019") == ["2019-06-12", "2019-06-13", "2019-06-14"]
+    # one full date, or an impossible day: nothing here (find_dates reads single dates)
+    assert hearing_days("January 5, 2022") == []
+    assert hearing_days("June 30 and 31, 2019") == []

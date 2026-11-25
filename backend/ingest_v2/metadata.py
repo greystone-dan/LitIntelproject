@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.36.0"
+METADATA_VERSION = "1.37.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -140,6 +140,40 @@ def find_dates(value: str) -> list[tuple[str, int, int]]:
             found.append((d.isoformat(), m.start(), m.end()))
             taken.append((m.start(), m.end()))
     return sorted(found, key=lambda item: item[1])
+
+
+_DAY_SEP = r"\s*(?:,|and|&|et|-|–|to|au)\s*"
+_DAYS = rf"(\d{{1,2}})(?:er)?((?:{_DAY_SEP}\d{{1,2}}(?:er)?)+)"
+_DAY_LIST_MDY = re.compile(rf"(?i)\b({_MONTH_ALT})\.?\s+{_DAYS}\s*,?\s*(\d{{4}})\b")
+_DAY_LIST_DMY = re.compile(rf"(?i)\b{_DAYS}\s+({_MONTH_ALT})\.?\s*,?\s*(\d{{4}})\b")
+
+
+def hearing_days(value: str) -> list[str]:
+    """Every day of a hearing printed as one line with a shared month and year, as ISO dates in order:
+    "June 12 and 13, 2019", "June 12, 13 and 14, 2019", "June 12-14, 2019", "les 12 et 13 juin 2019",
+    "12 to 14 June 2019". A dash or "to" between two days is a range (filled in up to 10 days; a longer one keeps its two ends). Full dates on the line
+    are not repeated here (find_dates has them). Nothing is returned for anything else."""
+    folded = _fold(value)
+    out: list[str] = []
+    for pattern, mdy in ((_DAY_LIST_MDY, True), (_DAY_LIST_DMY, False)):
+        for m in pattern.finditer(folded):
+            month, first, rest, year = (m.group(1), m.group(2), m.group(3), m.group(4)) if mdy else (m.group(3), m.group(1), m.group(2), m.group(4))
+            tokens = re.findall(r"(-|–|\bto\b|\bau\b)?\s*(?:,|and|&|et)?\s*(\d{1,2})", rest)
+            numbers = [int(first)]
+            for dash, num in tokens:
+                n = int(num)
+                if dash and n > numbers[-1] and n - numbers[-1] <= 9:
+                    numbers.extend(range(numbers[-1] + 1, n + 1))
+                else:
+                    numbers.append(n)
+            try:
+                found = [_dt.date(int(year), _MONTHS[month], d).isoformat() for d in numbers]
+            except (ValueError, KeyError):
+                continue
+            for iso in found:
+                if iso not in out:
+                    out.append(iso)
+    return sorted(out)
 
 
 _NEUTRAL_RE = re.compile(r"\b((?:19|20)\d{2})\s+(FCA|CAF|FCT|CFPI|FC|CF|SCC|CSC)\s+(\d{1,5})\b")
@@ -1448,6 +1482,9 @@ class _Reader:
             if m and not self.has("hearing_date"):
                 for iso, s, e in find_dates(line.text):
                     self.add("hearing_date", iso, line.start + s, line.start + e, "cover:heard-at")
+                for iso in hearing_days(line.text):
+                    if iso not in self.values_of("hearing_date"):
+                        self.add("hearing_date", iso, line.start, line.end, "cover:heard-at-days")
                 place_m = re.match(r"(?i)^\S+\s+(?:at|à|a|by|par)\s+(.+?),?\s+(?:on|le|les)\s", line.text)
                 if place_m and not self.has("hearing_place"):
                     self.add("hearing_place", _clean(place_m.group(1)), line.start + place_m.start(1), line.start + place_m.end(1), "cover:heard-at")
@@ -2026,23 +2063,10 @@ class _Reader:
                     for line in body[:4]:
                         for iso, s, e in find_dates(line.text):
                             self.add("back_hearing_date", iso, line.start + s, line.start + e, "back:date-of-hearing")
-                        # "June 12 and 13, 2019": the first day has no year of its own
-                        m = re.match(rf"(?i)^(?:le |les )?({_MONTH_ALT})\.?\s+(\d{{1,2}})(?:\s*,\s*\d{{1,2}})*\s*(?:and|&|et|-|to|au)\s*\d{{1,2}}\s*,?\s*(\d{{4}})", _fold(line.text))
-                        if m:
-                            try:
-                                first = _dt.date(int(m.group(3)), _MONTHS[m.group(1)], int(m.group(2))).isoformat()
-                                if first not in self.values_of("back_hearing_date"):
-                                    self.add("back_hearing_date", first, line.start, line.end, "back:date-of-hearing-range")
-                            except (ValueError, KeyError):
-                                pass
-                        m = re.match(rf"(?i)^(?:le |les )?(\d{{1,2}})(?:er)?(?:\s*,\s*\d{{1,2}})*\s*(?:and|&|et|-|to|au)\s*\d{{1,2}}\s+({_MONTH_ALT})\.?\s*,?\s*(\d{{4}})", _fold(line.text))
-                        if m:
-                            try:
-                                first = _dt.date(int(m.group(3)), _MONTHS[m.group(2)], int(m.group(1))).isoformat()
-                                if first not in self.values_of("back_hearing_date"):
-                                    self.add("back_hearing_date", first, line.start, line.end, "back:date-of-hearing-range")
-                            except (ValueError, KeyError):
-                                pass
+                        # "June 12 and 13, 2019", "12-14 June 2019": every day of the hearing, not only the first
+                        for iso in hearing_days(line.text):
+                            if iso not in self.values_of("back_hearing_date"):
+                                self.add("back_hearing_date", iso, line.start, line.end, "back:date-of-hearing-range")
             elif name == "back_dated":
                 if not self.has("back_dated"):
                     for line in body[:2]:

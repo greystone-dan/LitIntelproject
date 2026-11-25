@@ -10,6 +10,7 @@ only, in ingest_v2 only. Undo (also needs his yes, while the tables are empty or
 
 Usage:
     python scripts/ingest_v2_metadata_create_tables.py --site-dir C:\\ilit\\app [--apply --expect-sha256 HASH]
+    python scripts/ingest_v2_metadata_create_tables.py --all-fields --site-dir C:\\ilit\\app [--apply --expect-sha256 HASH]
 """
 
 from __future__ import annotations
@@ -26,14 +27,20 @@ if str(PROJECT_ROOT) not in sys.path:
 from sqlalchemy import text
 
 from backend.batch_safety import make_limited_engine
-from backend.ingest_v2 import metadata_store, store
+from backend.ingest_v2 import metadata_all_store, metadata_store, store
 
 SCHEMA_FILE = PROJECT_ROOT / "backend" / "ingest_v2" / "metadata_schema.sql"
+ALL_SCHEMA_FILE = PROJECT_ROOT / "backend" / "ingest_v2" / "metadata_all_schema.sql"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--apply", action="store_true", help="create (default: dry run)")
+    parser.add_argument(
+        "--all-fields",
+        action="store_true",
+        help="create the all-fields tables (metadata_all_schema.sql: metadata_all_runs, case_metadata_all) instead",
+    )
     parser.add_argument("--expect-sha256", default=None, help="with --apply: metadata_schema.sql must have this hash")
     parser.add_argument("--database-url", default=None)
     parser.add_argument(
@@ -42,13 +49,15 @@ def main() -> int:
         help="use the site's own database login, read from its settings in this folder (never printed)",
     )
     args = parser.parse_args()
-    sql = SCHEMA_FILE.read_text(encoding="utf-8")
-    digest = hashlib.sha256(SCHEMA_FILE.read_bytes()).hexdigest()
+    schema_file = ALL_SCHEMA_FILE if args.all_fields else SCHEMA_FILE
+    tables = metadata_all_store if args.all_fields else metadata_store
+    sql = schema_file.read_text(encoding="utf-8")
+    digest = hashlib.sha256(schema_file.read_bytes()).hexdigest()
     if args.apply and not args.expect_sha256:
-        raise SystemExit("--apply needs --expect-sha256 (the metadata_schema.sql hash in the approval post)")
+        raise SystemExit("--apply needs --expect-sha256 (the schema file hash in the approval post)")
     url = store.resolve_url(args.database_url, args.site_dir)
     print("database login:", store.describe_url(url))
-    print("metadata_schema.sql sha256:", digest)
+    print(f"{schema_file.name} sha256:", digest)
     engine = make_limited_engine(url, statement_timeout_ms=60_000, application_name="ilit-ingest-v2-metadata-tables")
     with engine.connect() as conn:
         user, db, may_create = conn.execute(
@@ -59,7 +68,7 @@ def main() -> int:
             )
         ).one()
         section = store.schema_exists(conn)
-        existing = metadata_store.tables_exist(conn) if section else []
+        existing = tables.tables_exist(conn) if section else []
         conn.rollback()
         print(
             f"connected as {user} to {db}; ingest_v2 exists: {section}; may create tables in it: {may_create}; "
@@ -69,7 +78,7 @@ def main() -> int:
             print("dry run: nothing created (use --apply --expect-sha256 HASH)")
             return 0
         if args.expect_sha256.lower() != digest:
-            print("STOP: metadata_schema.sql hash differs from the approved one. Nothing created.")
+            print(f"STOP: {schema_file.name} hash differs from the approved one. Nothing created.")
             return 2
         if not section:
             print("STOP: the ingest_v2 section does not exist. Nothing created.")
@@ -82,7 +91,7 @@ def main() -> int:
             return 2
         with conn.begin():
             conn.exec_driver_sql(sql)
-        created = metadata_store.tables_exist(conn)
+        created = tables.tables_exist(conn)
         rows = {
             t: conn.execute(text(f"SELECT count(*) FROM ingest_v2.{t}")).scalar_one() for t in created
         }

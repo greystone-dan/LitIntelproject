@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.7.2"
+CITATIONS_VERSION = "0.8.0"
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -126,6 +126,7 @@ def read_citations(
     decision_year: int | None = None,
     chunks: ChunkResult | None = None,
     own_dockets: tuple[str, ...] = (),
+    titles=None,
 ) -> CitationResult:
     from backend.citation_refine import refine_document
 
@@ -147,9 +148,9 @@ def read_citations(
     for r in refined.cases.rows:
         if r.kind == "docket":
             continue  # dockets are metadata, not authorities
-        rows.append(_build(r, text, find, own_ids, decision_year, "case"))
+        rows.append(_build(r, text, find, own_ids, decision_year, "case", titles))
     for r in refined.laws.rows:
-        rows.append(_build(r, text, find, own_ids, decision_year, "statute"))
+        rows.append(_build(r, text, find, own_ids, decision_year, "statute", titles))
     rows.sort(key=lambda x: (x.start, x.end))
     _short_form_checks(rows)
     gaps = _gaps(text, rows, find, own_citation)
@@ -210,6 +211,21 @@ def _name_after_and(text: str, start: int, words: str) -> bool:
     if not words[:1].isupper() and not words[:1] == "(":
         return False
     return bool(_AND_BEFORE_RE.search(text[max(0, start - 40) : start])) and bool(NAME_MARKER_RE.search(" " + words[:90] + " "))
+
+
+# "IRPA Regulations" stored as the Act; one span naming two instruments ("Competition Act and Trademarks Act") stored as one.
+_REGS_AFTER_NAME_RE = re.compile(r"\b(?:IRPA|Act|Code)\s+(?:Regulations|Rules)\b")
+_TWO_INSTRUMENTS_RE = re.compile(r"\b(?:Act|Code|IRPA|IRPR|CHRA)\b[^;:]{0,60}?\b(?:and|et|or)\b\s+(?:the\s+|la\s+|le\s+)?[A-Z][^;:]{0,60}?\b(?:Act|Code|Regulations?|Rules|Loi)\b")
+
+
+def _instrument_flags(words: str, normalized: str) -> list[str]:
+    out = []
+    title = (normalized or "").split(",")[0]
+    if _REGS_AFTER_NAME_RE.search(words or "") and not re.search(r"Regulations|Rules", title):
+        out.append("instrument_regulation_named")
+    if _TWO_INSTRUMENTS_RE.search(words or ""):
+        out.append("two_instruments_in_span")
+    return out
 
 
 def _stored_year(normalized: str):
@@ -275,7 +291,7 @@ def _renamed_acts(text: str) -> set[str]:
     return out
 
 
-def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
+def _build(r, text, find, own_ids, decision_year, family, titles=None) -> CitationRow:
     flags: list[str] = []
     idx, num, ps, pe = find(r.offset_start)
     if idx is None:
@@ -313,6 +329,14 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("name_starts_mid_name")  # capitalised words and a comma sit right before the stored name
         if kind in ("case", "neutral") and (_name_after_and(text, r.offset_start, r.citation_text or "") or _PAREN_NAME_RE.match(r.citation_text or "")):
             flags.append("name_starts_mid_name")  # stored from after an "and"/"&" in the party name, or from a "(Court)" bracket
+        if titles and kind == "case" and getattr(r, "case_name", None):
+            from backend.ingest_v2.title_check import check_row
+
+            verdict = check_row(r.case_name, f"{r.normalized_citation or ''} {r.citation_text or ''}", titles, text[max(0, r.offset_start - 60) : r.offset_start])
+            if verdict in ("cut", "differs"):
+                flags.append("name_differs_from_library_title")  # the citation is in the library and its title does not agree with this name
+            elif verdict == "shorter":
+                flags.append("name_shorter_than_title")  # the decision prints a shorter name than the library title
         if kind == "case" and not _name_passes(r.citation_text or "", r.normalized_citation or ""):
             flags.append("name_not_checked")  # the printed name does not start like a name or has no party marker
         if kind == "case" and _name_differs(r.citation_text, r.normalized_citation or ""):
@@ -350,6 +374,7 @@ def _build(r, text, find, own_ids, decision_year, family) -> CitationRow:
             flags.append("instrument_version_after_decision")  # the stored Act or consolidation did not exist when the decision was written
         if _title_has_extra_leading_word(r.citation_text or "", r.normalized_citation or ""):
             flags.append("instrument_title_differs")  # a word of the Act's title sits outside the stored title
+        flags.extend(_instrument_flags(r.citation_text or "", r.normalized_citation or ""))
         if not _instrument_named(r.citation_text or "", r.normalized_citation or ""):
             flags.append("instrument_not_named")  # 0.7.0: sure only when the row's own words name the instrument
         if not INSTRUMENT_WORD_RE.search(r.citation_text or ""):
@@ -420,7 +445,7 @@ def _starts_mid_name(words: str) -> bool:
 
 
 # "instrument_unresolved" and "instrument-only" flags are informational for statutes: they do not make a row unsure.
-_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member"}
+_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member", "name_shorter_than_title"}
 
 
 def _blocking(flags: list[str]) -> bool:

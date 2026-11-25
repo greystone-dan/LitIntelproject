@@ -411,8 +411,13 @@ def test_back_sheet_is_found_when_the_cover_is_printed_again_after_it():
 
 def test_counsel_checks_for_joined_sheets_and_empty_headings():
     text, r = _back_sheet("Amy One\nFor The Applicant\nBert Two\nFor The Respondent\n")
-    # the helper's solicitors block names no one for the respondent, so counsel is held as not confirmed (1.25.0)
-    assert [f for f in check_metadata(text, r)[1] if f.startswith("counsel:")] == ["counsel:not-confirmed-by-solicitors-of-record"]
+    # the solicitors block names no one for the respondent, but the respondent is the Minister: government counsel
+    # needs no solicitors line to be confirmed (1.38.0)
+    assert [f for f in check_metadata(text, r)[1] if f.startswith("counsel:")] == []
+    # the applicant (not government) with no solicitors line for that side stays held as not confirmed
+    lone = text.replace("SOLICITORS OF RECORD:\nCounsel Law Office\nFor The Applicant\n", "SOLICITORS OF RECORD:\nAttorney General of Canada\nFor The Respondent\n")
+    assert lone != text
+    assert "counsel:not-confirmed-by-solicitors-of-record" in check_metadata(lone, read_metadata(lone, "FC"))[1]
     twice = text + "APPEARANCES:\nCara Three\nFor The Applicant\n"
     assert "counsel:more-than-one-back-sheet" in check_metadata(twice, read_metadata(twice, "FC"))[1]
     empty_text, empty = _back_sheet("N/A\nFor The Applicant\nN/A\nFor The Respondent\n")
@@ -1232,8 +1237,11 @@ def test_faults_found_in_the_twenty_second_round():
     for record in ("Roe Law LLP\nToronto, Ontario\nFOR THE APPLICANT\n", "Jane Roe\nBarrister and Solicitor\nToronto, Ontario\nFOR THE APPLICANT\n"):
         text = head.format(p="ANTONIO LAO") + back.format(a="Jane Roe", s=record)
         assert "counsel:not-confirmed-by-solicitors-of-record" not in check_metadata(text, read_metadata(text, "FC"), citation="2005 FC 1438")[1], record
-    # a person alone on the record, with no such line, does not confirm
+    # a person alone on the record confirms too (1.38.0: sole practitioners and firms printed without "LLP" were
+    # held for nothing), but never a name that is the party's own
     text = head.format(p="ANTONIO LAO") + back.format(a="Jane Roe", s="Jane Roe\nToronto, Ontario\nFOR THE APPLICANT\n")
+    assert "counsel:not-confirmed-by-solicitors-of-record" not in check_metadata(text, read_metadata(text, "FC"), citation="2005 FC 1438")[1]
+    text = head.format(p="ANTONIO LAO") + back.format(a="Jane Roe", s="Antonio Lao\nToronto, Ontario\nFOR THE APPLICANT\n")
     assert "counsel:not-confirmed-by-solicitors-of-record" in check_metadata(text, read_metadata(text, "FC"), citation="2005 FC 1438")[1]
     # 2009 FC 1183: a bracketed note about the style of cause under a name is not part of the name
     text = "Date: 20091118\nDocket: T-1874-08\nCitation: 2009 FC 1183\nBETWEEN:\nGARY BRENT ZIELKE\nApplicant\nand\nATTORNEY GENERAL OF CANADA\n(Style of Cause was changed by oral Direction in Court)\nRespondent\nREASONS FOR JUDGMENT AND JUDGMENT\n[1] This is an application.\n"
@@ -1527,3 +1535,113 @@ def test_faults_found_in_the_thirty_third_round():
     # one side line under each name: not held by this flag
     text = head + "Lawrence Agecoutay\nFOR THE APPLICANT\nKaren Jones\nFOR RESPONDENTS\nSOLICITORS OF RECORD:\nMorris A Rosenberg\nDeputy Attorney General of Canada\nFOR RESPONDENTS\n"
     assert "counsel:two-side-lines-under-one-name" not in check_metadata(text, read_metadata(text, "FC"), citation="2004 FC 1467")[1]
+
+
+def test_hearing_days_keeps_every_day_of_a_multi_day_hearing():
+    from backend.ingest_v2.metadata import hearing_days
+
+    assert hearing_days("June 12 and 13, 2019") == ["2019-06-12", "2019-06-13"]
+    assert hearing_days("June 12, 13 and 14, 2019") == ["2019-06-12", "2019-06-13", "2019-06-14"]
+    assert hearing_days("June 12-14, 2019") == ["2019-06-12", "2019-06-13", "2019-06-14"]
+    assert hearing_days("les 12 et 13 juin 2019") == ["2019-06-12", "2019-06-13"]
+    assert hearing_days("12 to 14 June 2019") == ["2019-06-12", "2019-06-13", "2019-06-14"]
+    # one full date, or an impossible day: nothing here (find_dates reads single dates)
+    assert hearing_days("January 5, 2022") == []
+    assert hearing_days("June 30 and 31, 2019") == []
+
+
+def test_party_names_one_per_line_only_when_nothing_joins_the_lines():
+    t = FC_EN.replace("JOHN SMITH\nApplicant", "KHOSROW BIDGOLI\nSOHEILA POUZESHI\nApplicants")
+    r = read_metadata(t, "FC")
+    assert [f.value for f in r.all("party")][0] == "KHOSROW BIDGOLI SOHEILA POUZESHI"
+    assert [f.value for f in r.all("party_name") if f.attrs.get("role") == "applicant"] == ["KHOSROW BIDGOLI", "SOHEILA POUZESHI"]
+    t = FC_EN.replace("JOHN SMITH\nApplicant", "THE MINISTER OF PUBLIC SAFETY AND\nEMERGENCY PREPAREDNESS\nApplicant")
+    r = read_metadata(t, "FC")
+    assert [f.value for f in r.all("party_name") if f.attrs.get("role") == "applicant"] == ["THE MINISTER OF PUBLIC SAFETY AND EMERGENCY PREPAREDNESS"]
+
+
+def test_a_block_repeated_in_a_second_cover_is_not_a_party_left_out():
+    t = FC_EN.replace("JUDGMENT AND REASONS", "Docket: IMM-1235-21\nBETWEEN:\nJANE SMITH\nApplicant\nand\nTHE MINISTER OF CITIZENSHIP AND IMMIGRATION\nRespondent\nJUDGMENT AND REASONS", 1)
+    r = read_metadata(t, "FC")
+    assert [f.value for f in r.all("party")] == ["JOHN SMITH", "THE MINISTER OF CITIZENSHIP AND IMMIGRATION", "JANE SMITH"]
+    assert "party:block-after-last-party-not-stored" not in check_metadata(t, r)[1]
+
+
+def test_solicitor_town_and_barrister_words_are_taken_off_the_name():
+    text = FC_EN.split("APPEARANCES:")[0] + (
+        "APPEARANCES:\nJane Roe\nFor The Applicant\nBob Two\nFor The Respondent\n[1] A footnote under the names.\n"
+        "SOLICITORS OF RECORD:\nRoe Law Office, Barristers and Solicitors\nThunder Bay, Ontario\nFor The Applicant\n"
+        "Attorney General of Canada Toronto, Ontario\nFor The Respondent\n"
+    )
+    r = read_metadata(text, "FC")
+    assert [(f.value, f.attrs["kind"], f.attrs["side"]) for f in r.all("solicitor")] == [
+        ("Roe Law Office", "firm", "applicant"), ("Thunder Bay, Ontario", "place", "applicant"), ("Attorney General of Canada", "government", "respondent")]
+    assert [f.attrs["side"] for f in r.all("solicitor_mark")] == ["applicant"]
+    assert [f.value for f in r.all("counsel")] == ["Jane Roe", "Bob Two"]
+    assert not [f for f in check_metadata(text, r)[1] if f.startswith(("counsel:", "solicitor:"))]
+
+
+def test_scc_headnote_counsel_and_solicitor_lines():
+    scc = (
+        "Supreme Court of Canada\nR. v. Example, 2010 SCC 5\nHer Majesty The Queen Appellant\nv.\nJohn Example Respondent\n"
+        "Coram: McLachlin C.J. and Binnie J.\nAPPEAL from a judgment of the Court of Appeal.\n"
+        "Jane Roe, Q.C., and Bob Two, for the appellant.\nCara Three, for the respondent.\n"
+        "Solicitor for the appellant: Attorney General of Ontario, Toronto.\nSolicitors for the respondent: Three & Four LLP, Ottawa.\n"
+        "The judgment of the Court was delivered by\nBinnie J. —\n1 This is an appeal.\n"
+    )
+    r = read_metadata(scc, "SCC")
+    assert [(f.value, f.attrs["side"]) for f in r.all("counsel")] == [("Jane Roe", "appellant"), ("Bob Two", "appellant"), ("Cara Three", "respondent")]
+    assert [(f.value, f.attrs["kind"], f.attrs["side"]) for f in r.all("solicitor")] == [
+        ("Attorney General of Ontario", "government", "appellant"), ("Three & Four LLP", "firm", "respondent")]
+
+
+def test_aka_line_stays_with_the_name_above():
+    t = FC_EN.replace("JOHN SMITH\nApplicant", "KAI XIAN CHEN\n(a.k.a. WEN LE CHEN)\nApplicant")
+    r = read_metadata(t, "FC")
+    assert [f.value for f in r.all("party_name") if f.attrs.get("role") == "applicant"] == ["KAI XIAN CHEN (a.k.a. WEN LE CHEN)"]
+
+
+def test_attorney_general_party_is_kept_as_its_own_solicitor():
+    t = FC_EN.replace("THE MINISTER OF CITIZENSHIP AND IMMIGRATION\nRespondent", "ATTORNEY GENERAL OF CANADA\nRespondent", 1)
+    text = t.split("APPEARANCES:")[0] + (
+        "APPEARANCES:\nJane Roe\nFor The Applicant\nBob Two\nFor The Respondent\n"
+        "SOLICITORS OF RECORD:\nRoe LLP\nToronto, Ontario\nFor The Applicant\nAttorney General of Canada\nCalgary, Alberta\nFor The Respondent\n"
+    )
+    r = read_metadata(text, "FC")
+    assert ("Attorney General of Canada", "respondent") in [(f.value, f.attrs["side"]) for f in r.all("solicitor")]
+
+
+def test_solicitor_lines_that_name_no_one_and_jumbled_sides():
+    text = FC_EN.split("APPEARANCES:")[0] + (
+        "APPEARANCES:\nJane Roe\nFor The Applicant\nBob Two\nFor The Respondent\n"
+        "SOLICITORS OF RECORD:\nMLT Aikins LLP Calgary, Alberta\nFor The Applicant\nN/O\n(CROWN)\nAttorney General of Canada\nFor The Respondent\n"
+    )
+    r = read_metadata(text, "FC")
+    assert [f.value for f in r.all("solicitor")] == ["MLT Aikins LLP", "Attorney General of Canada"]
+    jumbled = FC_EN.split("APPEARANCES:")[0] + (
+        "APPEARANCES:\nJane Roe\nFor The Applicant\nBob Two\nFor The Respondent\n"
+        "SOLICITORS OF RECORD:\nRoe LLP\nJustice Canada\nFor The Applicant\nFor The Respondent\n"
+    )
+    flags = check_metadata(jumbled, read_metadata(jumbled, "FC"))[1]
+    assert "solicitor:side-labels-in-a-row" in flags and "solicitor" in doubtful_fields(flags)
+
+
+def test_scc_french_and_run_on_solicitor_lines():
+    scc = (
+        "Supreme Court of Canada\nRotondo v. The Queen, [1964] S.C.R. 140\nHenri Rotondo Appelant;\net\nSa Majesté La Reine Intimée.\n"
+        "Coram: Les Juges Taschereau et Fauteux.\n1 Appeal text.\n"
+        "Appeal dismissed. Solicitors for the appellant: Fortin, Le Bouthillier, Québec.\n"
+        "Procureur de l'intimée: Michael Franklin, Montréal.\n"
+    )
+    r = read_metadata(scc, "SCC")
+    assert [(f.value, f.attrs["side"]) for f in r.all("solicitor")] == [("Fortin, Le Bouthillier", "appellant"), ("Michael Franklin", "respondent")]
+
+
+def test_counsel_name_run_into_the_attorney_general_line_is_held():
+    base = FC_EN.split("APPEARANCES:")[0] + "APPEARANCES:\nJane Roe\nFor The Applicant\nAmanda Lord\nFor The Respondent\nSOLICITORS OF RECORD:\nRoe LLP\nFor The Applicant\n{line}\nFor The Respondent\n"
+    run_on = base.format(line="Amanda Lord Attorney General of Canada")
+    flags = check_metadata(run_on, read_metadata(run_on, "FC"))[1]
+    assert "solicitor:names-run-together" in flags and "solicitor" in doubtful_fields(flags)
+    for ok in ("Shalene Curtis-Micallef Deputy Attorney General of Canada", "Attorney General of Canada", "Ministry of the Attorney General"):
+        text = base.format(line=ok)
+        assert "solicitor:names-run-together" not in check_metadata(text, read_metadata(text, "FC"))[1], ok

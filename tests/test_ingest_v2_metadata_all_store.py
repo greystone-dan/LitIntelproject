@@ -161,3 +161,30 @@ def test_round_trip_write_same_changed_and_undo(pg_conn):
     assert mas.undo_run(conn, run1)["case_metadata_all"] == 2
     conn.commit()
     assert conn.execute(text("SELECT count(*) FROM ingest_v2.case_metadata_all")).scalar_one() == 0
+
+
+def test_a_field_not_cleared_for_writing_is_held_for_that_court_only():
+    fc = mas.build_row(1, "FC", "2022 FC 1", DECISION, "2022-01-05", "en", (("FC", "party"),)).row
+    assert "party" not in fc["fields"] and "party" in fc["held_fields"]
+    assert "write:not-cleared:party" in fc["flags"]
+    fca = mas.build_row(1, "FCA", "2022 FCA 1", DECISION, "2022-01-05", "en", (("FC", "party"),)).row
+    assert "party" not in fca["held_fields"]
+    assert mas.WITHHELD_DEFAULT == (("FC", "solicitor"),)
+
+
+def test_write_script_compares_with_run_one_and_parses_withhold():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("w", ROOT / "scripts" / "ingest_v2_metadata_all_write.py")
+    w = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(w)
+    assert w.parse_withhold("FC:solicitor, fca:counsel") == (("FC", "solicitor"), ("FCA", "counsel"))
+    assert w.parse_withhold("") == ()
+    with pytest.raises(SystemExit):
+        w.parse_withhold("ONCA:judge")
+    assert w.compare_kind("IMM-1-21", "IMM-1-21", False) == "same"
+    assert w.compare_kind(dt.date(2022, 1, 5), "2022-01-05", False) == "same"
+    assert w.compare_kind(None, "X", False) == "newly filled"
+    assert w.compare_kind("X", None, True) == "now held"
+    assert w.compare_kind("X", None, False) == "now empty"
+    assert w.compare_kind("X", "Y", False) == "different value"

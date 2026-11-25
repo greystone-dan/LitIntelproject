@@ -55,6 +55,10 @@ SCHEMA = "ingest_v2"
 TABLES = ("case_metadata_all", "metadata_all_runs")
 SCOPE = ("FC", "FCA", "SCC", "RPD", "RAD")
 SEVERAL_DATES = "write:several-decision-dates"
+# Fields not cleared for writing, by court: held (stored empty, named in held_fields) whatever the reader says.
+# FC solicitors: the Reviewer's blind read (25 Nov 2026) found one wrong with no flag; not re-checked since the fix.
+WITHHELD_DEFAULT = (("FC", "solicitor"),)
+WITHHELD_FLAG = "write:not-cleared:{field}"
 
 # Facts that only support a main field (the same value read in a second place). When the main field is in doubt
 # they are held with it, so the doubted value is not visible under another name.
@@ -154,7 +158,8 @@ def _output_sha(row: dict) -> str:
 
 
 def build_row(
-    case_id: int, court: str, citation: str | None, full_text: str, dataset_date: str | None, language: str | None
+    case_id: int, court: str, citation: str | None, full_text: str, dataset_date: str | None, language: str | None,
+    withheld: tuple[tuple[str, str], ...] = (),
 ) -> MetadataRow:
     """Read one decision the way the offline test script does and keep every field that is not in doubt."""
     court = (court or "").upper()
@@ -192,6 +197,10 @@ def build_row(
         flags.append(SEVERAL_DATES)
         status = "flagged"
     present = {f.name for f in result.facts}
+    for w_court, w_field in withheld:
+        if w_court == court and w_field in present:
+            doubtful.add(w_field)
+            flags.append(WITHHELD_FLAG.format(field=w_field))
     row["held_fields"] = sorted(n for n in doubtful if n in present)
     skip = held_names(doubtful)
     fields: dict[str, list[dict]] = {}

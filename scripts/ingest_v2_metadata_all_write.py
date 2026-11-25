@@ -13,6 +13,9 @@ writing anything unless the count of rows to insert equals N. After writing it c
 any difference. Undo: scripts/ingest_v2_metadata_undo.py --all-fields --run-id R.
 
 A field in doubt is left empty and named in held_fields (see backend/ingest_v2/metadata_all_store.py).
+--withhold COURT:FIELD,... holds fields not cleared for writing (default FC:solicitor); the dry run names them.
+If the first metadata tables (ingest_v2.case_metadata, run 1) exist, the dry run also compares docket, decision
+date and judge with the row in use there, court by court, and lists up to 20 differences of each kind.
 
 Usage:
     python scripts/ingest_v2_metadata_all_write.py --site-dir C:\\ilit\\app --code-commit SHA --dry-run-file out.txt
@@ -42,7 +45,7 @@ from backend.batch_safety import (
     make_limited_engine,
     throttle_sleep,
 )
-from backend.ingest_v2 import CHUNKER_VERSION, store
+from backend.ingest_v2 import CHUNKER_VERSION, metadata_store, store
 from backend.ingest_v2 import metadata_all_store as mas
 from backend.ingest_v2.metadata import METADATA_VERSION
 
@@ -53,6 +56,39 @@ SELECT_BY_IDS = text(
 SELECT_ALL_IDS = text(
     "SELECT id FROM cases WHERE court IN :courts AND full_text IS NOT NULL AND full_text <> '' ORDER BY id"
 ).bindparams(bindparam("courts", expanding=True))
+
+RUN1_CURRENT = text(
+    "SELECT DISTINCT ON (m.case_id) m.case_id, m.run_id, m.docket_number, m.decision_date, m.judge, m.held_fields "
+    "FROM ingest_v2.case_metadata m JOIN ingest_v2.metadata_runs r ON r.run_id = m.run_id "
+    "WHERE r.state <> 'undone' AND m.case_id IN :ids ORDER BY m.case_id, m.run_id DESC"
+).bindparams(bindparam("ids", expanding=True))
+COMPARED = (("docket", "docket_number"), ("decision_date", "decision_date"), ("judge", "judge"))
+
+
+def compare_kind(old, new, held_now: bool) -> str:
+    """How the new value relates to the run-1 value in use for one field."""
+    old = old.isoformat() if hasattr(old, "isoformat") else old
+    new = new.isoformat() if hasattr(new, "isoformat") else new
+    if old == new:
+        return "same" if old is not None else "both empty"
+    if old is None:
+        return "newly filled"
+    if new is None:
+        return "now held" if held_now else "now empty"
+    return "different value"
+
+
+def parse_withhold(spec: str) -> tuple[tuple[str, str], ...]:
+    out = []
+    for item in (x.strip() for x in spec.split(",")):
+        if not item:
+            continue
+        court, _, field = item.partition(":")
+        if court.upper() not in mas.SCOPE or not field:
+            raise SystemExit(f"--withhold {item!r}: use COURT:FIELD, e.g. FC:solicitor")
+        out.append((court.upper(), field))
+    return tuple(out)
+
 
 # fields shown in the printed samples (every field is in the CSV report and the table)
 SHOWN = ("docket", "decision_date", "author", "panel_judge", "panel_member", "party", "counsel", "solicitor", "outcome")
@@ -86,6 +122,8 @@ def main() -> int:
     parser.add_argument("--site-dir", default=None, help="use the site's own database login from its settings in this folder (never printed)")
     parser.add_argument("--report", default=None, help="write one CSV row per decision, every field")
     parser.add_argument("--dry-run-file", default=None, help="save everything printed to this file")
+    parser.add_argument("--withhold", default=",".join(f"{c}:{f}" for c, f in mas.WITHHELD_DEFAULT),
+                        help="fields not cleared for writing, held whatever the reader says (default FC:solicitor; '' for none)")
     parser.add_argument("--undo-file", default=None, help="with --apply: save the exact undo command to this file")
     args = parser.parse_args()
 
@@ -94,6 +132,7 @@ def main() -> int:
         raise SystemExit("--courts must be among FC, FCA, SCC, RPD and RAD")
     if args.apply and args.expect_rows is None:
         raise SystemExit("--apply needs --expect-rows N (the count from the dry run in the approval post)")
+    withheld = parse_withhold(args.withhold)
     url = store.resolve_url(args.database_url, args.site_dir)
     say("database login: " + store.describe_url(url))
     say("priority: " + lower_process_priority())
@@ -101,6 +140,7 @@ def main() -> int:
         f"metadata reader {METADATA_VERSION} (metadata.py sha256 {mas.reader_sha256()}), chunker {CHUNKER_VERSION}, "
         f"code commit {args.code_commit}, {'APPLY' if args.apply else 'dry run'}, table ingest_v2.case_metadata_all"
     )
+    say("withheld (not cleared, stored empty and named in held_fields): " + (", ".join(f"{c} {f}" for c, f in withheld) or "none"))
     engine = make_limited_engine(url, statement_timeout_ms=300_000, application_name="ilit-ingest-v2-metadata-all-write")
     gate = HealthGate(args.health_url)
 
@@ -116,8 +156,10 @@ def main() -> int:
             selection = f"all decisions with text in {','.join(courts)} ({len(ids)} ids)"
         conn.rollback()
         have_tables = store.schema_exists(conn) and len(mas.tables_exist(conn)) == len(mas.TABLES)
+        have_run1 = len(metadata_store.tables_exist(conn)) == 2
         conn.rollback()
         say("selection: " + selection)
+        say("comparison with the first metadata tables (run 1): " + ("yes" if have_run1 else "tables not found, skipped"))
         if not have_tables:
             if args.apply:
                 raise SystemExit("the all-fields tables do not exist: create_tables --all-fields first (needs Daniel's yes)")
@@ -131,13 +173,16 @@ def main() -> int:
         filled: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
         held: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
         report_rows: list[list] = []
+        cmp_counts: dict[tuple[str, str], collections.Counter] = collections.defaultdict(collections.Counter)
+        cmp_examples: dict[tuple[str, str, str], list[str]] = collections.defaultdict(list)
         for i in range(0, len(ids), args.batch_size):
             chunk_ids = ids[i : i + args.batch_size]
             fetched = [r for r in conn.execute(SELECT_BY_IDS, {"ids": chunk_ids}) if r.court in courts]
             batch = [
-                mas.build_row(r.id, r.court, r.citation, r.full_text, r.date.isoformat() if r.date else None, r.language)
+                mas.build_row(r.id, r.court, r.citation, r.full_text, r.date.isoformat() if r.date else None, r.language, withheld)
                 for r in fetched
             ]
+            run1 = {x.case_id: x for x in conn.execute(RUN1_CURRENT, {"ids": chunk_ids})} if have_run1 else {}
             current = mas.current_fingerprints(conn, chunk_ids) if have_tables else {}
             conn.rollback()
             found += len(batch)
@@ -150,6 +195,18 @@ def main() -> int:
                 status_by_court[m.court][row["status"]] += 1
                 filled[m.court].update(row["fields"].keys())
                 held[m.court].update(row["held_fields"])
+                old = run1.get(m.case_id)
+                if have_run1:
+                    for field, col in COMPARED:
+                        if old is None:
+                            kind = "not in run 1"
+                        else:
+                            kind = compare_kind(getattr(old, col), row[col], field in row["held_fields"] or (field == "judge" and "author" in row["held_fields"]))
+                        cmp_counts[(m.court, field)][kind] += 1
+                        if kind in ("different value", "now held", "now empty") and len(cmp_examples[(m.court, field, kind)]) < 20:
+                            cmp_examples[(m.court, field, kind)].append(
+                                f"id {m.case_id} | {row['citation']} | run 1: {getattr(old, col)} | now: {row[col]} | held {row['held_fields'] or '-'}"
+                            )
                 report_rows.append(
                     [m.case_id, row["citation"], m.court, row["status"], "write" if m.case_id in write_set else "same"]
                     + [row["docket_number"] or "", row["decision_date"] or "", row["judge"] or "", "|".join(row["held_fields"])]
@@ -163,6 +220,16 @@ def main() -> int:
             say(f"  {court} ({n}): " + ", ".join(f"{k} {v}" for k, v in sorted(status_by_court[court].items())))
             for name in sorted(set(filled[court]) | set(held[court])):
                 say(f"      {name}: filled {filled[court][name]}, held {held[court][name]}")
+        if have_run1:
+            say()
+            say("comparison with run 1 (row in use in ingest_v2.case_metadata), per court and field:")
+            for (court, field) in sorted(cmp_counts):
+                say(f"  {court} {field}: " + ", ".join(f"{k} {v}" for k, v in sorted(cmp_counts[(court, field)].items())))
+            for key in sorted(cmp_examples):
+                say(f"  {key[0]} {key[1]}, {key[2]} (up to 20):")
+                for line in cmp_examples[key]:
+                    say("    " + line)
+            say()
         say(f"rows to insert: {len(to_write)}; same as the row in use (nothing written): {same}")
         say("rows to insert per court: " + json.dumps(dict(sorted(collections.Counter(m.court for m in to_write).items()))))
 

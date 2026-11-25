@@ -470,10 +470,11 @@ def _section_fit(rows: list[CitationRow]) -> None:
                     r.law_id = alts[0]
                     r.normalized = f"{ix.laws[alts[0]]['t']} {probe}"
                     r.flags.append("instrument_reassigned_by_section")
+                elif guessed:
+                    r.flags.append("section_not_in_instrument")  # the guessed Act has no such section: the guess is wrong or too old to check
+                    r.law_id = None
                 else:
-                    r.flags.append("section_not_in_instrument")
-                    if guessed:
-                        r.law_id = None
+                    r.flags.append("section_not_in_current_text")  # the Act is named in the words: a note, not a hold (fresh read: 8 of 8 such rows had the right Act; sections are often repealed or renumbered)
                 _refresh(r)
         law_here = r.law_id if (r.law_id and not guessed) else None
         if law_here:
@@ -603,7 +604,7 @@ def _starts_mid_name(words: str) -> bool:
 
 
 # "instrument_unresolved" and "instrument-only" flags are informational for statutes: they do not make a row unsure.
-_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member", "split_from_two_instruments"}
+_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member", "split_from_two_instruments", "section_not_in_current_text"}
 
 
 def _blocking(flags: list[str]) -> bool:

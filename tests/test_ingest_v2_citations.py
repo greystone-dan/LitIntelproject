@@ -277,6 +277,6 @@ def test_guessed_act_without_the_section_is_moved_to_an_act_named_earlier():
     assert any(r.law_id == "acts/A-2" for r in rows) or all(r.law_id is None for r in rows)
 
 
-def test_named_act_without_the_cited_section_is_held():
-    rows = _statute_rows("[1] Section 9999 of the Privacy Act applies.\n")
-    assert rows and all(r.status == "flagged" and "section_not_in_instrument" in r.flags for r in rows if r.provision)
+def test_named_act_without_the_cited_section_gets_a_note_not_a_hold():
+    rows = [r for r in _statute_rows("[1] The Privacy Act, R.S.C. 1985, c. P-21, s. 998 applies.\n") if r.provision]
+    assert rows and all("section_not_in_current_text" in r.flags and "section_not_in_instrument" not in r.flags for r in rows)

@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.39.0"
+METADATA_VERSION = "1.40.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -3105,6 +3105,8 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
 
     if any(f.attrs.get("kind") == "government" and names_before_office(f.value) >= 4 for f in result.all("solicitor")):
         flags.append("solicitor:names-run-together")  # "Régent Laforest A. François Daigle Deputy Attorney General ...": two names on one line
+    if any(f.attrs.get("kind") == "government" and re.match(r"(?:[A-Z][\w.'’-]*\s+){2,4}(?:Attorney General|Procureur(?:e)? général)", f.value) and not re.search(r"(?i)\b(?:the|of|du|de|deputy|sous|ministry|office|department|minist[eè]re|bureau)\s+(?:attorney|procureur)", f.value) for f in result.all("solicitor")):
+        flags.append("solicitor:names-run-together")  # "Amanda Lord Attorney General of Canada": counsel's name run into the office, no "Deputy"
     if any(re.search(r"(?i)\s(?:of|and|the|de|du|des|&)$", f.value) for f in result.all("solicitor")):
         flags.append("solicitor:name-cut-at-line-end")  # "Office of the Privacy Commissioner of" / "Canada": one name over two lines, read as two
     for field in ("counsel", "solicitor"):

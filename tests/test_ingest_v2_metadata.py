@@ -1635,3 +1635,13 @@ def test_scc_french_and_run_on_solicitor_lines():
     )
     r = read_metadata(scc, "SCC")
     assert [(f.value, f.attrs["side"]) for f in r.all("solicitor")] == [("Fortin, Le Bouthillier", "appellant"), ("Michael Franklin", "respondent")]
+
+
+def test_counsel_name_run_into_the_attorney_general_line_is_held():
+    base = FC_EN.split("APPEARANCES:")[0] + "APPEARANCES:\nJane Roe\nFor The Applicant\nAmanda Lord\nFor The Respondent\nSOLICITORS OF RECORD:\nRoe LLP\nFor The Applicant\n{line}\nFor The Respondent\n"
+    run_on = base.format(line="Amanda Lord Attorney General of Canada")
+    flags = check_metadata(run_on, read_metadata(run_on, "FC"))[1]
+    assert "solicitor:names-run-together" in flags and "solicitor" in doubtful_fields(flags)
+    for ok in ("Shalene Curtis-Micallef Deputy Attorney General of Canada", "Attorney General of Canada", "Ministry of the Attorney General"):
+        text = base.format(line=ok)
+        assert "solicitor:names-run-together" not in check_metadata(text, read_metadata(text, "FC"))[1], ok

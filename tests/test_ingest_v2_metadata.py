@@ -598,7 +598,12 @@ def test_scc_judgment_rendered_by():
 def test_result_stated_in_one_place_is_in_doubt_and_neither_of_the_claimants_is_negative():
     once = RAD_FORM.replace("[1.1] For the reasons below, the appeal is allowed.\n", "")
     r = read_metadata(once, "RAD")
-    flags = check_metadata(once, r)[1]
+    # 1.41.0: stated once, but as the decision's own last numbered paragraph: the closing order, stored
+    assert r.value("outcome") == "allowed" and "outcome:stated-in-one-place" not in check_metadata(once, r)[1]
+    # stated once in an earlier paragraph, and the last paragraph states no result: still in doubt
+    mid = once.replace("that the Appellant is a Convention refugee.\n", "that the Appellant is a Convention refugee.\n[3] The file is closed for other reasons that are set out at length in a separate note to the parties.\n")
+    r = read_metadata(mid, "RAD")
+    flags = check_metadata(mid, r)[1]
     assert r.value("outcome") == "allowed" and "outcome:stated-in-one-place" in flags and "outcome" in doubtful_fields(flags)
     assert read_metadata(RAD_FORM, "RAD").first("outcome").attrs["places"] == "2"
     # found on unseen decisions: stored positive
@@ -1645,3 +1650,45 @@ def test_counsel_name_run_into_the_attorney_general_line_is_held():
     for ok in ("Shalene Curtis-Micallef Deputy Attorney General of Canada", "Attorney General of Canada", "Ministry of the Attorney General"):
         text = base.format(line=ok)
         assert "solicitor:names-run-together" not in check_metadata(text, read_metadata(text, "FC"))[1], ok
+
+
+def test_solicitor_lines_that_are_not_names_are_held_or_cleaned():
+    head = FC_EN.split("APPEARANCES:")[0] + "APPEARANCES:\nJane Roe\nFor The Applicant\nBob Two\nFor The Respondent\nSOLICITORS OF RECORD:\n"
+    for line, flag in (
+        ("Waldman & Associates for Plaintiff – Kassim Mohamed", "solicitor:name-holds-a-side-label"),
+        ("c) au paiement des droits afférents;", "solicitor:unreadable-line"),
+        ("Stewart McKelvey Saint John NB Linden & Associates", "solicitor:names-run-together"),
+        ("Viken G. Artinian for", "solicitor:name-cut-at-line-end"),
+    ):
+        text = head + f"Roe LLP\nFor The Applicant\n{line}\nFor The Respondent\n"
+        flags = check_metadata(text, read_metadata(text, "FC"))[1]
+        assert flag in flags and "solicitor" in doubtful_fields(flags), line
+    text = head + "Martine Nantel, Counsel\nFor The Applicant\nMORRIS ROSENBERG\nDEPUTY ATTORNEY GENERAL\nOF CANADA\nFor The Respondent\n"
+    r = read_metadata(text, "FC")
+    assert [f.value for f in r.all("solicitor")] == ["Martine Nantel", "MORRIS ROSENBERG", "DEPUTY ATTORNEY GENERAL OF CANADA"]
+    assert not [f for f in check_metadata(text, r)[1] if f.startswith("solicitor:")]
+    text = head + "Cox & Palmer\nSt. John's, Newfoundland and Labrador\nFor The Applicant\nAttorney General of Canada\nFor The Respondent\n"
+    assert "solicitor:names-run-together" not in check_metadata(text, read_metadata(text, "FC"))[1]
+
+
+def test_side_label_whose_note_runs_on_holds_counsel():
+    head = FC_EN.split("APPEARANCES:")[0]
+    text = head + ("APPEARANCES:\nMr. Michael Swinwood\nFor the Applicant (John Susin, President of Trevor\nNicholas Construction Company Limited.\n"
+                   "Mr. P. Christopher Parke\nFor the Respondent\nSOLICITORS OF RECORD:\nRoe LLP\nFor The Applicant\nAttorney General of Canada\nFor The Respondent\n")
+    flags = check_metadata(text, read_metadata(text, "FC"))[1]
+    assert "counsel:side-note-runs-on" in flags and "counsel" in doubtful_fields(flags)
+
+
+def test_keyword_line_country_that_the_reasons_contradict_is_not_stored():
+    base = RPD_FORM.replace("[1] XXXX XXXX, a citizen of Sri Lanka, claims", "[1] XXXX XXXX, born on XXXX XXXX, 1946, is a Mexican citizen. She claims")
+    base = base.replace("July 20, 2012\nDate\n", "July 20, 2012\nDate\nREFUGEE PROTECTION DIVISION / CREDIBILITY / MALE / NEGATIVE / {k}\n---------------\n")
+    r = read_metadata(base.format(k="NIGERIA"), "RPD")
+    assert r.value("claimant_country") != "Nigeria" and "country:differs-from-keyword-line" in r.flags
+    assert read_metadata(base.format(k="MEXICO"), "RPD").value("claimant_country") == "Mexico"
+
+
+def test_rpd_claim_of_a_named_claimant_is_rejected_counts_as_a_result():
+    text = RPD_FORM.replace("[1.1] The panel determines that the claimants are not Convention refugees.\n", "").replace(
+        "[3] The panel finds that the claimants are not Convention refugees. The claims are rejected.\n",
+        "[3] For these reasons, the refugee protection claim of XXXX XXXX is rejected.\n")
+    assert read_metadata(text, "RPD").value("outcome") == "negative"

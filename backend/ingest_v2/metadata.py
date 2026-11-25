@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.40.0"
+METADATA_VERSION = "1.41.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -479,7 +479,7 @@ _BACK_INLINE_RES = [(re.compile(rf"^(?:{pattern})\s*:\s*(?P<rest>\S.*)$"), name)
 
 _SIDE = re.compile(
     r"(?i)^(?:(?:counsel\s+)?for\s+(?:the\s+)?|pour\s+(?:la\s+|le\s+|les\s+|l['’])?|on\s+behalf\s+of\s+(?:the\s+)?)"
-    r"(?P<side>[A-Za-zÀ-ÿ0-9 ,./&'’\-]+?)(?:\(S\)|\(e\)s?|\(es\))?\s*(?:\((?P<note>[^()]*)\))?\s*[.,;]?$"
+    r"(?P<side>[A-Za-zÀ-ÿ0-9 ,./&'’\-]+?)(?:\(S\)|\(e\)s?|\(es\))?\s*(?:\((?P<note>[^()]*)\)|\((?P<open>[^()]*))?\s*[.,;]?$"
 )
 _SIDE_OWN = re.compile(
     r"(?i)^(?:the\s+|l[ea]s?\s+)?(?P<side>applicants?|respondents?|appellants?|plaintiffs?|defendants?|demandeurs?|demanderesses?|d[ée]fendeurs?|appelante?s?|intim[ée]e?s?)"
@@ -539,8 +539,8 @@ _RAD_OUTCOME = [
     (re.compile(r"appeals? (?:is|are) (?:therefore |hereby |thus )?(?:allowed|granted)|appeals? of [^.;]{3,90}? (?:is|are) (?:therefore |hereby |thus )?(?:allowed|granted)|(?:allow(?:s|ed|ing)?|grant(?:s|ed|ing)?) (?:th(?:e|is|ese)|her|his|their) appeals?|sets? aside the (?:decision|determination)|(?:decision|determination)(?: of the rpd)? is (?:hereby |therefore )?set aside|substitut(?:es?|ed) (?:its|my|the following|our|the) (?:own )?(?:determination|decision)|refers? the (?:matter|case|claims?) (?:back )?to the (?:rpd|refugee protection division)|accueille l'appel|l'appel est accueilli|appeals? (?:therefore |accordingly |thus )?succeeds?\b"), "allowed"),
 ]
 _RPD_OUTCOME = [
-    (re.compile(r"(?:not|failed to|fail to|n'a pas|n'ont pas) (?:established?|satisf\w+|demonstrated?|shown?|met|proven?|prove|discharged?|etabli|demontre)[^.]{0,160}?(?:convention refugees?|persons? in need of protection|refugie)|(?:is|are) not (?:a )?\s*convention refugees?|(?:neither|none) of (?:the|these) (?:claimants|applicants)(?: herein)? (?:is|are) (?:a )?\s*convention refugees?|neither claimant is (?:a )?\s*convention refugees?|(?:am|is|are) (?:therefore |hereby )?(?:rejecting|dismissing|denying) (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?\b|(?:is|are) neither (?:a )?\s*convention refugees?|not (?:to be )?(?:a )?\s*convention refugees?\s* (?:n?or|and not)|rejects? (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?\b|claims? (?:for refugee protection )?(?:is|are) (?:therefore |hereby |accordingly )?(?:rejected|denied|dismissed)|n'(?:a|ont) pas (?:la )?qualite de refugie|rejette (?:la|les) demandes?|claims? (?:is|are|has been|have been) (?:declared )?abandoned|application (?:to cease|to vacate)[^.]{0,80}? is (?:allowed|granted)"), "negative"),
-    (re.compile(r"(?:is|are) (?:a )?\s*convention refugees?|(?:is|are) (?:a )?\s*persons? in need of protection|(?:accepts?|allows?) (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?\b(?: for refugee protection)?|claims? (?:for refugee protection )?(?:is|are) (?:therefore |hereby |accordingly )?(?:accepted|allowed|granted)|(?:a|ont) (?:la )?qualite de refugie|accueille (?:la|les) demandes?"), "positive"),
+    (re.compile(r"(?:not|failed to|fail to|n'a pas|n'ont pas) (?:established?|satisf\w+|demonstrated?|shown?|met|proven?|prove|discharged?|etabli|demontre)[^.]{0,160}?(?:convention refugees?|persons? in need of protection|refugie)|(?:is|are) not (?:a )?\s*convention refugees?|(?:neither|none) of (?:the|these) (?:claimants|applicants)(?: herein)? (?:is|are) (?:a )?\s*convention refugees?|neither claimant is (?:a )?\s*convention refugees?|(?:am|is|are) (?:therefore |hereby )?(?:rejecting|dismissing|denying) (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?\b|(?:is|are) neither (?:a )?\s*convention refugees?|not (?:to be )?(?:a )?\s*convention refugees?\s* (?:n?or|and not)|rejects? (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?\b|claims? (?:for refugee protection )?(?:is|are) (?:therefore |hereby |accordingly )?(?:rejected|denied|dismissed)|(?:refugee )?(?:protection )?claims? (?:for refugee protection )?of [^.;\n]{1,80}? (?:is|are) (?:therefore |hereby |accordingly )?(?:rejected|denied|dismissed)|(?:is|are) not (?:a )?refugees? (?:n?or|and not) (?:a )?persons? in need of|n'(?:a|ont) pas (?:la )?qualite de refugie|rejette (?:la|les) demandes?|claims? (?:is|are|has been|have been) (?:declared )?abandoned|application (?:to cease|to vacate)[^.]{0,80}? is (?:allowed|granted)"), "negative"),
+    (re.compile(r"(?:is|are) (?:a )?\s*convention refugees?|(?:is|are) (?:a )?\s*persons? in need of protection|(?:accepts?|allows?) (?:the|this|their|these|those|his|her|all \w+) (?:refugee )?(?:protection )?claims?\b(?: for refugee protection)?|claims? (?:for refugee protection )?(?:is|are) (?:therefore |hereby |accordingly )?(?:accepted|allowed|granted)|(?:refugee )?(?:protection )?claims? (?:for refugee protection )?of [^.;\n]{1,80}? (?:is|are) (?:therefore |hereby |accordingly )?(?:accepted|allowed|granted)|(?:a|ont) (?:la )?qualite de refugie|accueille (?:la|les) demandes?"), "positive"),
 ]
 # a result phrase that is a request, a duty or a quoted rule, not this decision's result: "asks the RAD to set
 # aside the determination", "the RAD must substitute its own decision", "the appeal should be allowed"
@@ -996,6 +996,10 @@ class _Reader:
         if read is None:
             if len(found) == 1 and "country:not-a-known-country" not in self.flags and "country:second-citizenship-unread" not in self.flags:
                 name, where = found[0]
+                stated = {_NATIONALITY[a.group(1).lower()] for a in re.finditer(r"\b([A-Z][a-z]+) (?:citizens?|nationals?|citizenship|nationality)\b", self.text[: keyword.start()]) if a.group(1).lower() in _NATIONALITY}
+                if stated and _country_key(name) not in {_country_key(c) for c in stated}:
+                    self.flags.append("country:differs-from-keyword-line")  # "is a Mexican citizen" in the reasons, "/ NIGERIA" on the keyword line
+                    return
                 self.add("claimant_country", name.title() if name.isupper() else name, where, where + len(name), "tribunal:keyword-line")
             return
         printed = _country_parts(read.value)
@@ -2344,6 +2348,12 @@ class _Reader:
                 prev_label = True
                 # "FOR THE RESPONDENT, / ATTORNEY GENERAL OF CANADA": the label runs on to the next line
                 wrapped = fact == "counsel" and bool(m) and line.text.rstrip().endswith(",")
+                if m and m.group("open") is not None:
+                    # "For the Appellant (John Susin, President of Trevor / Nicholas Construction ...": a note in brackets
+                    # runs on to the next lines, which are not names; the names after it can't be placed safely
+                    if f"{fact}:side-note-runs-on" not in self.flags:
+                        self.flags.append(f"{fact}:side-note-runs-on")
+                    wrapped = True
                 continue
             under_label = after_label
             after_label = False
@@ -2458,6 +2468,15 @@ class _Reader:
             at = self.text.find(value, item.start, item.end)
             if at >= 0:
                 item = _Line(at, at + len(value), value)
+            value = re.sub(r"(?:\s|Â|\u00a0)+$", "", value)  # 1.41.0: "Deputy Attorney General of CanadaÂ Â Â ..." (spaces read in the wrong code page)
+            value = re.sub(r"(?i),\s*(?:counsel|lawyer|avocate?|solicitor|attorney)$", "", value).strip(" ,")  # 1.41.0: "Martine Nantel, Counsel"
+            if re.fullmatch(r"(?i)and|et|-", value):
+                return  # 1.41.0: a joining word on its own line, not a name
+            last = next((f for f in reversed(self.facts) if f.name == "solicitor"), None)
+            if last is not None and re.fullmatch(r"(?i)(?:general\s+)?(?:of|du)\s+canada", value) and re.search(r"(?i)\bdeputy\s+attorney(?:\s+general)?$", last.value):
+                last.value = f"{last.value} {value}"  # 1.41.0: "DEPUTY ATTORNEY GENERAL" / "OF CANADA": one name over two lines
+                last.end = item.end
+                return
             if re.search(r"\d", value) or re.fullmatch(r"(?i)n\s?/\s?[ao]|none|nil|aucune?|s\.?o\.?|\([^()]*\)|company representative|professional corporation|self[- ]represented", value):
                 return  # "28 Route 132 ouest", "1400-350 7 Ave. SW", "N/A": an address line or no solicitor, not a name
         if not value or len(value) > 120:
@@ -2487,11 +2506,15 @@ class _Reader:
             kind = "firm"
         elif re.search(r"(?:\blaw|\bchambers|\blaw group|\bgroup|\bpc|\bs\.e\.n\.c\.?|\blawyers|\battorneys)$|^(?:office of|legal services|bureau d)|\baffaires juridiques\b|\bdirectorate\b|\bintellectual property law\b", folded):
             kind = "firm"  # "Lehal Law", "Hunter Litigation Chambers", "Bellissimo Law Group PC", "Office of the ...": an office, not a person
+        elif fact == "solicitor" and re.search(r"\b(?:law|legal|clinic|centre|center|office|department|branch|services|corp|corporation|inc|attorneys|associates|lawyers|droit)\b", folded):
+            kind = "firm"  # 1.41.0: "Aboriginal Law Centre", "YOUSSEFI LAW PROFESSIONAL CORP.", "Law Branch": an office, not a person
         if re.search(r"attorney general|procureur general|procureure generale|department of justice|ministere de la justice|deputy attorney|sous-procureur", folded):
             kind = "government"
+        if fact == "solicitor" and kind == "person" and re.fullmatch(r"(?i)ON|QC|BC|AB|MB|SK|NS|NB|NL|PE|Ontario|Qu[ée]bec|Alberta|Manitoba|Saskatchewan|Toronto|Ottawa|Montr[ée]al|Vancouver|Calgary|Edmonton|Winnipeg|Halifax|Mississauga|Hamilton|Victoria|Regina|Saskatoon|Gatineau|Laval|Longueuil|Brampton|Markham|Kitchener|London|Windsor|Fredericton|Moncton|Charlottetown|Canada", value.strip(" .")):
+            kind = "place"  # 1.41.0: "Ottawa", "ON" on a line of its own
         if fact == "solicitor" and re.match(r"^[A-ZÀ-Ý][\w'’.\- ]+,\s*(?:[A-Z][\w .]+|\([^)]+\))$", value) and kind == "person" and not re.search(r"(?i)q\.c\.|k\.c\.|c\.r\.", value) and self._PLACE_LINE.match(value):
             kind = "place"  # "Toronto, Ontario" (not "Bertrand, Deslauriers", a firm of two surnames)
-        if re.match(r"(?i)^(?:barristers?|solicitors?|avocats?|lawyers?|barrister\s*(?:&|and)\s*solicitor|avocate?s?)(?:\s*(?:&|and|et)\s*(?:solicitors?|procureurs?))?$", value) or re.match(r"^[A-ZÀ-Ý][\w'’.\- ]+\s*\((?:Ontario|Qu[ée]bec|Quebec|Alberta|Manitoba|Saskatchewan|Colombie-Britannique|British Columbia|Nouvelle-[ÉE]cosse|Nova Scotia|Nouveau-Brunswick|New Brunswick)\)$", value):
+        if re.match(r"(?i)^(?:counsel|attorneys?|barristers?|solicitors?|avocats?|lawyers?|barrister\s*(?:&|and)\s*solicitor|avocate?s?)(?:\s*(?:&|and|et)\s*(?:solicitors?|procureurs?))?$", value) or re.match(r"^[A-ZÀ-Ý][\w'’.\- ]+\s*\((?:Ontario|Qu[ée]bec|Quebec|Alberta|Manitoba|Saskatchewan|Colombie-Britannique|British Columbia|Nouvelle-[ÉE]cosse|Nova Scotia|Nouveau-Brunswick|New Brunswick)\)$", value):
             kind = "place" if "(" in value else "label"
         if fact == "counsel" and kind == "firm" and re.search(r"(?i)&|\bassociates\b|\bllp\b|\blaw\b|\bcompany\b|\binc\b|\bltd\b|\blimited\b", value) and not re.search(r"(?i)^(?:Me|Mr\.?|Ms\.?|Mrs\.?|Dr\.?)\s", value):
             return  # 1.39.0: "Thomas McPherson & Associates" under APPEARANCES: the firm, not a lawyer who appeared
@@ -3020,6 +3043,22 @@ _ADDRESS_WORD = re.compile(
 )
 
 
+def _in_closing_paragraph(text: str, outcome: Fact) -> bool:
+    """1.41.0: True when a tribunal result stated in one place is the decision's own last numbered paragraph
+    ("[7] Therefore, the appeal is dismissed for lack of perfection.", "[28] For these reasons, the claim is
+    rejected."): the closing order itself, not a sentence about an earlier decision."""
+    if outcome.rule != "tribunal:last-result-sentence" or outcome.start is None or outcome.attrs.get("opposite", "0") != "0" or outcome.attrs.get("partial") == "1":
+        return False
+    notes = re.search(r"(?m)^-{10,}\s*$", text[outcome.start :])
+    end = outcome.start + notes.start() if notes else len(text)
+    paragraphs = [m.start() for m in re.finditer(r"(?m)^\[\d{1,3}\]", text[:end])]
+    if not paragraphs or outcome.start < paragraphs[-1]:
+        return False
+    closing = text[paragraphs[-1] : end]
+    tail = re.search(r"\n\s*\n|\n(?:\(?signed\)?|[A-Z][\w.'’\- ]{2,60}\n(?:Me |Mr\. |Ms\. )?[A-Z][\w.'’\- ]{2,60}\n)", closing)
+    return (outcome.start - paragraphs[-1]) < 1200 and (tail is None or paragraphs[-1] + tail.start() >= outcome.end)
+
+
 def check_metadata(text: str, result: MetadataResult, *, citation: str | None = None, dataset_date: str | None = None) -> tuple[str, list[str]]:
     """Automatic checks. Returns (status, flags): 'passed' or 'flagged'. A flagged decision is listed, not hidden."""
     flags = list(result.flags)
@@ -3107,6 +3146,20 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
         flags.append("solicitor:names-run-together")  # "Régent Laforest A. François Daigle Deputy Attorney General ...": two names on one line
     if any(f.attrs.get("kind") == "government" and re.match(r"(?:[A-Z][\w.'’-]*\s+){2,4}(?:Attorney General|Procureur(?:e)? général)", f.value) and not re.search(r"(?i)\b(?:the|of|du|de|deputy|sous|ministry|office|department|minist[eè]re|bureau)\s+(?:attorney|procureur)", f.value) for f in result.all("solicitor")):
         flags.append("solicitor:names-run-together")  # "Amanda Lord Attorney General of Canada": counsel's name run into the office, no "Deputy"
+    _prov = r"(?:Ontario|Qu[ée]bec|British Columbia|Alberta|Manitoba|Saskatchewan|Nova Scotia|New Brunswick|Newfoundland (?:and|&) Labrador|Newfoundland(?! (?:and|&) Labrador)|Prince Edward Island|Yukon Territory|Yukon(?! Territory)|Nunavut|Northwest Territories|ON|QC|BC|AB|MB|SK|NS|NB|NL|PE|PEI)"
+    for f in result.all("solicitor"):
+        v = f.value
+        if re.search(r"(?i)(?:^|[\s.(\-])(?:for|pour)\s+(?:the\s+|la\s+|le\s+|les\s+|l['’])?(?:\(?coalition\)?\s+)?(?:plaintiff|defendant|respondent|applicant|appellant|interven|proposed|demande|d[ée]fende|intim|minister)", v) or re.search(r"(?i)\((?:for|pour)\s", v):
+            flags.append("solicitor:name-holds-a-side-label")  # 1.41.0: "Waldman & Associates for Plaintiff – Kassim Mohamed", "Q.C.FOR THE RESPONDENT"
+        elif f.attrs.get("kind") != "place" and not re.match(r"(?i)s\.e\.n\.c|s\.r\.l|l\.l\.p|llp\b", v) and (re.match(r"(?:[a-z]\)|\(|-|c/o\b|and\b|for\b|or\b|at\b|of\b|OF\b|‘|\*)", v) or (re.match(r"[a-z]", v) and not re.match(r"(?:de|du|des|da|di|van|von|le|la|el|al|d['’]|ter|ten|bin|ben)\b", v))
+              or (v == v.lower() and re.search(r"[a-z]", v)) or re.search(r"[;=]|:$|\*\*", v) or (v.endswith(".") and len(re.findall(r"\b(?:the|of|to|which|that|is|are|be|been|has|have|by|or|in)\b", v)) >= 3)):
+            flags.append("solicitor:unreadable-line")  # 1.41.0: "c) au paiement des droits", "(Cont'd) Dutton ...", "circumstances as prescribed", "As agent for:"
+        elif re.search(r"[A-Za-zÀ-ÿ.]\s+[A-ZÀ-Ý][\w'’.\-]+,?\s+" + _prov + r"\b\.?\s+\S", v) and f.attrs.get("kind") != "place":
+            flags.append("solicitor:names-run-together")  # 1.41.0: "Stewart McKelvey Saint John NB Linden & Associates ..."
+        elif re.search(r"^[A-ZÀ-Ý][\w'’.\- ]+,\s+(?:B\.C\.|" + _prov + r")\s+[^\s(]", v) or re.search(r"(?i)attorney general of canada\s+(?:minister|ministre)\b", v):
+            flags.append("solicitor:names-run-together")  # 1.41.0: "Vancouver, B.C. (Communications, Energy ...)", "... of Canada Minister of Public Works"
+        elif re.search(r"(?i)\b(?:deputy|ministry of(?: the)?)\s+attorney$|\b(?:for|pour),?$", v):
+            flags.append("solicitor:name-cut-at-line-end")  # 1.41.0: "DEPUTY ATTORNEY" / "GENERAL OF CANADA", "Viken G. Artinian for"
     if any(re.search(r"(?i)\s(?:of|and|the|de|du|des|&)$", f.value) for f in result.all("solicitor")):
         flags.append("solicitor:name-cut-at-line-end")  # "Office of the Privacy Commissioner of" / "Canada": one name over two lines, read as two
     for field in ("counsel", "solicitor"):
@@ -3234,7 +3287,7 @@ def check_metadata(text: str, result: MetadataResult, *, citation: str | None = 
             flags.append("outcome:keyword-differs-from-result-sentence")
         elif outcome and outcome.attrs.get("agreement") == "opening-differs":
             flags.append("outcome:opening-differs-from-closing")
-        elif outcome and outcome.value != "mixed" and outcome.attrs.get("places") == "1":
+        elif outcome and outcome.value != "mixed" and outcome.attrs.get("places") == "1" and not _in_closing_paragraph(text, outcome):
             flags.append("outcome:stated-in-one-place")  # no second place in the decision confirms it
         elif outcome and outcome.attrs.get("opposite", "0") != "0":
             flags.append("outcome:other-result-also-stated")  # some sentence in the reasons states the opposite

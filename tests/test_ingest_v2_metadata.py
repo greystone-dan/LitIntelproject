@@ -1692,3 +1692,13 @@ def test_rpd_claim_of_a_named_claimant_is_rejected_counts_as_a_result():
         "[3] The panel finds that the claimants are not Convention refugees. The claims are rejected.\n",
         "[3] For these reasons, the refugee protection claim of XXXX XXXX is rejected.\n")
     assert read_metadata(text, "RPD").value("outcome") == "negative"
+
+
+def test_country_in_doubt_when_born_elsewhere_stateless_or_family_of_another_nationality():
+    for extra in ("She was born in Somalia and moved later.", "Her father is a Haitian citizen.", "She was stateless for some years."):
+        text = RPD_FORM.replace("claims refugee protection with her minor son.\n", f"claims refugee protection with her minor son. {extra}\n")
+        r = read_metadata(text, "RPD")
+        flags = check_metadata(text, r)[1]
+        assert "country:other-nationality-named" in flags and "claimant_country" in doubtful_fields(flags), extra
+    text = RPD_FORM.replace("claims refugee protection with her minor son.\n", "claims refugee protection with her minor son. She was born in Sri Lanka.\n")
+    assert "country:other-nationality-named" not in check_metadata(text, read_metadata(text, "RPD"))[1]

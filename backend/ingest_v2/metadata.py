@@ -21,7 +21,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-METADATA_VERSION = "1.41.0"
+METADATA_VERSION = "1.42.0"
 
 COURTS = {"FC", "FCA", "SCC"}
 TRIBUNALS = {"RPD", "RAD"}  # Immigration and Refugee Board cover forms (added on Daniel's word, 2026-11-21)
@@ -977,6 +977,29 @@ class _Reader:
         negative, positive = ("dismissed", "allowed") if self.court == "RAD" else ("negative", "positive")
         return [negative if m.group("neg") else positive]
 
+    def _country_doubts(self, start: int) -> None:
+        """1.42.0: the stored country is put in doubt when the opening names another nationality for the claimant
+        or the family, a birth in another country, or statelessness ("a citizen of the Philippines ... her Haitian
+        father", "born in Somalia", "a Somali citizen" beside "Ethiopia")."""
+        country = self.first_fact("claimant_country")
+        if country is None or "country:other-nationality-named" in self.flags:
+            return
+        key = _country_key(country.value)
+        opening = self.text[start : start + 6000]
+        doubt = bool(re.search(r"(?i)\bstateless\b|\bapatride\b|\bwithout (?:any )?citizenship\b|\bno (?:country of )?citizenship\b", opening))
+        for m in re.finditer(r"\bborn (?:in|at) (?:the )?([A-Z][A-Za-z'’\-]+(?: [A-Z][A-Za-z'’\-]+){0,3})", opening):
+            named = known_country(_clean(m.group(1)))
+            if named and _country_key(named) != key and not _country_parts(named) <= _country_parts(country.value):
+                doubt = True
+        adjectives = [m.group(1) for m in re.finditer(r"\b([A-Z][a-z]+) (?:citizens?|nationals?|citizenship|nationality|father|mother|parents?|origin|descent)\b", opening)]
+        adjectives += [m.group(1) for m in re.finditer(r"\b(?:father|mother|parents?)\b[^.\n]{0,60}?\b([A-Z][a-z]+) (?:citizens?|nationals?|citizenship|nationality)\b", opening)]
+        for adj in adjectives:
+            named = _NATIONALITY.get(adj.lower())
+            if named and named != "Canada" and _country_key(named) != key and not _country_parts(named) <= _country_parts(country.value):
+                doubt = True
+        if doubt:
+            self.flags.append("country:other-nationality-named")
+
     def _country_from_keyword_line(self, start: int) -> None:
         """RPD keyword line under the reasons ("... / MALE / NEGATIVE / RWANDA"): the second place a country is
         printed. It fills the country when the reasons give none, and is compared with it when they do."""
@@ -1108,6 +1131,7 @@ class _Reader:
                         break
                 if re.search(r"(?i)\b(?:not|never|no) (?:made|making|make|advanced|asserted|filed)?\s?(?:a |any )?(?:refugee )?claim[^.,]{0,40}\bagainst\b|\bagainst which \w+ (?:has|have|had|did) not\b", self.text[start : start + 5000]):
                     self.flags.append("country:not-the-country-of-the-claim")
+        self._country_doubts(start)
         sample = " " + _fold(self.text[start : start + 6000]) + " "
         en = sum(sample.count(w) for w in (" the ", " and ", " of ", " that "))
         fr = sum(sample.count(w) for w in (" le ", " la ", " les ", " des ", " que ", " et "))

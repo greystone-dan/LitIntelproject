@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 215
+Active scripts documented: 216
 
 ## Catalog
 
@@ -146,6 +146,7 @@ Active scripts documented: 215
 | `ingest_v2_metadata_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_undo.py --help` |
 | `ingest_v2_metadata_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_write.py --help` |
 | `ingest_v2_offline_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help` |
+| `ingest_v2_outcome_dry_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_dry_run.py --help` |
 | `ingest_v2_side_by_side.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help` |
 | `ingest_v2_undo_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help` |
 | `ingest_v2_widen_courts.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_widen_courts.py --help` |
@@ -2128,6 +2129,20 @@ Active scripts documented: 215
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help
+```
+
+## `scripts/ingest_v2_outcome_dry_run.py`
+
+**Purpose:** Dry run of the outcome reader (how the case ended) over FC, FCA, SCC, RPD and RAD decisions. READ ONLY. It reads the decisions (SELECT on public.cases, nothing else), reads each with outcome reader 3.1.0 (backend/ingest_v2/outcome_ending.py over outcome.py) and prints what a later write WOULD store: per court the count of granted, dismissed and granted in part, how many answers carry the doubt flag, and why; then the 20 largest decisions, 20 fixed random decisions, and the lowest and highest ids, each with its answer and flag. This script cannot write: it has no apply option and holds no INSERT, UPDATE, DELETE or DDL statement. It works with the read-only login. Writing the answers anywhere is a separate script and needs Daniel's typed yes. Usage: python scripts/ingest_v2_outcome_dry_run.py --site-dir C:\ilit\app --code-commit SHA --dry-run-file out.txt --report rows.csv python scripts/ingest_v2_outcome_dry_run.py --cases-csv CASES.csv --code-commit SHA (no database: columns id, court, citation, full_text)
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_outcome_dry_run.py --help
 ```
 
 ## `scripts/ingest_v2_side_by_side.py`

@@ -71,14 +71,15 @@ def from_database(args, courts):
         conn.rollback()
         say(f"selection: all decisions with text in {','.join(courts)} ({len(ids)} ids)")
         for i in range(0, len(ids), args.batch_size):
+            if not gate.wait_until_healthy():
+                raise SystemExit("STOPPED: the site did not answer quickly. Nothing was written (this script cannot write).")
             began = time.time()
             fetched = list(conn.execute(select_rows, {"ids": ids[i : i + args.batch_size]}))
             conn.rollback()
             for r in fetched:
                 if r.court in courts:
                     yield read_row(r.id, r.court, r.citation, r.full_text)
-            gate.wait()
-            throttle_sleep(time.time() - began, args.max_duty)
+            time.sleep(throttle_sleep(time.time() - began, 0.0, args.max_duty))
 
 
 def from_csv(path, courts):

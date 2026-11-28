@@ -78,3 +78,64 @@ def test_dry_run_script_reads_a_csv_and_has_no_write_path(tmp_path):
     assert done.returncode == 0, done.stderr
     assert "nothing written" in done.stdout
     assert len(list(csv.DictReader(report.open(encoding="utf-8")))) == len(CASES)
+
+
+def test_dry_run_database_path_reads_in_batches_and_only_selects(monkeypatch):
+    """The database path with a stand-in connection: every statement is a SELECT and every decision is read."""
+    import argparse
+    import importlib.util
+    from collections import namedtuple
+
+    from backend import batch_safety
+    from backend.ingest_v2 import store
+
+    spec = importlib.util.spec_from_file_location("outcome_dry_run", ROOT / "scripts" / "ingest_v2_outcome_dry_run.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    Row = namedtuple("Row", "id court citation full_text")
+    table = {n: Row(n, court, f"2020 X {n}", PAD + ending) for n, (court, ending, _a, _f) in enumerate(CASES, start=1)}
+    seen = []
+
+    class Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, statement, params):
+            seen.append(str(statement))
+            if "ids" in params:
+                return [table[i] for i in params["ids"]]
+            return [(i,) for i in sorted(table) if table[i].court in params["courts"]]
+
+        def rollback(self):
+            pass
+
+    class Engine:
+        def connect(self):
+            return Conn()
+
+    monkeypatch.setattr(store, "resolve_url", lambda *a, **k: "postgresql://stand-in")
+    monkeypatch.setattr(store, "describe_url", lambda url: "stand-in")
+    monkeypatch.setattr(batch_safety, "make_limited_engine", lambda *a, **k: Engine())
+    monkeypatch.setattr(batch_safety, "lower_process_priority", lambda: "unchanged")
+    monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
+    args = argparse.Namespace(database_url=None, site_dir=None, health_url=None, batch_size=3, max_duty=0.5)
+    courts = ["FC", "FCA", "SCC", "RPD", "RAD"]
+    rows = list(module.from_database(args, courts))
+    assert [r["id"] for r in rows] == sorted(table)
+    assert len(seen) == 1 + 3  # one id list, then three batches of up to 3
+    assert all(s.lstrip().upper().startswith("SELECT") for s in seen)
+
+    class Down:
+        def __init__(self, url):
+            pass
+
+        def wait_until_healthy(self):
+            return False
+
+    monkeypatch.setattr(batch_safety, "HealthGate", Down)
+    with pytest.raises(SystemExit):
+        list(module.from_database(args, courts))

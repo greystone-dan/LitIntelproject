@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 216
+Active scripts documented: 219
 
 ## Catalog
 
@@ -146,7 +146,10 @@ Active scripts documented: 216
 | `ingest_v2_metadata_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_undo.py --help` |
 | `ingest_v2_metadata_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_write.py --help` |
 | `ingest_v2_offline_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help` |
+| `ingest_v2_outcome_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_create_tables.py --help` |
 | `ingest_v2_outcome_dry_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_dry_run.py --help` |
+| `ingest_v2_outcome_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_undo.py --help` |
+| `ingest_v2_outcome_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_write.py --help` |
 | `ingest_v2_side_by_side.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help` |
 | `ingest_v2_undo_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help` |
 | `ingest_v2_widen_courts.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_widen_courts.py --help` |
@@ -2131,6 +2134,20 @@ Active scripts documented: 216
 .\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help
 ```
 
+## `scripts/ingest_v2_outcome_create_tables.py`
+
+**Purpose:** Create the two empty ingest_v2 outcome tables from backend/ingest_v2/outcome_schema.sql. DRY RUN BY DEFAULT, read only: prints the login it would use (never the password), whether the ingest_v2 section exists, whether the two tables already exist, and the SHA-256 of outcome_schema.sql. --apply runs outcome_schema.sql in ONE transaction (all of it or nothing) and lists the tables created. It needs Daniel's typed yes, and --expect-sha256 equal to the file hash named in that post. It creates new, empty objects only, in ingest_v2 only. Removing them again (also needs his yes, while the tables are empty or after undoing their runs) is two statements: drop table ingest_v2.case_outcomes, then drop table ingest_v2.outcome_runs. Usage: python scripts/ingest_v2_outcome_create_tables.py --site-dir C:\ilit\app [--apply --expect-sha256 HASH]
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_outcome_create_tables.py --help
+```
+
 ## `scripts/ingest_v2_outcome_dry_run.py`
 
 **Purpose:** Dry run of the outcome reader (how the case ended) over FC, FCA, SCC, RPD and RAD decisions. READ ONLY. It reads the decisions (SELECT on public.cases, nothing else), reads each with outcome reader 3.1.0 (backend/ingest_v2/outcome_ending.py over outcome.py) and prints what a later write WOULD store: per court the count of granted, dismissed and granted in part, how many answers carry the doubt flag, and why; then the 20 largest decisions, 20 fixed random decisions, and the lowest and highest ids, each with its answer and flag. This script cannot write: it has no apply option and holds no INSERT, UPDATE, DELETE or DDL statement. It works with the read-only login. Writing the answers anywhere is a separate script and needs Daniel's typed yes. Usage: python scripts/ingest_v2_outcome_dry_run.py --site-dir C:\ilit\app --code-commit SHA --dry-run-file out.txt --report rows.csv python scripts/ingest_v2_outcome_dry_run.py --cases-csv CASES.csv --code-commit SHA (no database: columns id, court, citation, full_text)
@@ -2143,6 +2160,34 @@ Active scripts documented: 216
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_outcome_dry_run.py --help
+```
+
+## `scripts/ingest_v2_outcome_undo.py`
+
+**Purpose:** Undo one run of the ingest_v2 outcome writer: delete that run's rows in ingest_v2.case_outcomes and its row in ingest_v2.outcome_runs. DRY RUN BY DEFAULT, read only: prints how many rows the run holds. --apply deletes them in one transaction; it needs Daniel's typed yes and --expect-rows N equal to the dry-run count. Only the latest run can be undone. Nothing outside those two tables is touched. Usage: python scripts/ingest_v2_outcome_undo.py --site-dir C:\ilit\app --run-id R [--apply --expect-rows N]
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_outcome_undo.py --help
+```
+
+## `scripts/ingest_v2_outcome_write.py`
+
+**Purpose:** Store how each decision ended (outcome reader 3.1.0) for FC, FCA, SCC, RPD and RAD in ingest_v2.case_outcomes. DRY RUN BY DEFAULT: it reads the decisions (SELECT on public.cases), reads each with the outcome reader exactly as scripts/ingest_v2_outcome_dry_run.py does, compares with the rows already in use (if the tables exist), and prints what it WOULD insert: per court the count of granted, dismissed and granted in part and how many carry the doubt flag; the fingerprint of all the answers; the 20 largest decisions, 20 fixed random decisions, and the lowest and highest ids. Nothing is written. A dry run works with the read-only login. --apply inserts, insert-only, into ingest_v2.case_outcomes and ingest_v2.outcome_runs only (never public.*, never an existing row; this script holds no statement that changes or removes a row). It needs the two tables (scripts/ingest_v2_outcome_create_tables.py) and Daniel's typed yes to a post naming this command, the commit and the predicted count. --expect-rows N (required) stops it before writing unless the count of rows to insert equals N; --expect-results-sha256 H stops it unless the answers have that fingerprint. The whole run is ONE transaction: the run row and every decision row are stored together or not at all, and the rows are counted before it is kept. Every decision is stored with its answer; a doubtful answer is stored with flagged = true. Undo: scripts/ingest_v2_outcome_undo.py --run-id R (saved to --undo-file). --results-csv FILE only prints the fingerprint of a dry-run CSV report (columns id, court, answer, flag, why): no database is opened. Usage: python scripts/ingest_v2_outcome_write.py --database-url URL --code-commit SHA --dry-run-file out.txt python scripts/ingest_v2_outcome_write.py --site-dir C:\ilit\app --code-commit SHA --apply --expect-rows N --expect-results-sha256 H --undo-file undo.txt
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_outcome_write.py --help
 ```
 
 ## `scripts/ingest_v2_side_by_side.py`

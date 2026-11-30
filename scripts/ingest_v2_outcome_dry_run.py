@@ -1,6 +1,6 @@
 """Dry run of the outcome reader (how the case ended) over FC, FCA, SCC, RPD and RAD decisions. READ ONLY.
 
-It reads the decisions (SELECT on public.cases, nothing else), reads each with outcome reader 3.1.0
+It reads the decisions (SELECT on public.cases, nothing else), reads each with outcome reader 3.1.1
 (backend/ingest_v2/outcome_ending.py over outcome.py) and prints what a later write WOULD store: per court the
 count of granted, dismissed and granted in part, how many answers carry the doubt flag, and why; then the 20
 largest decisions, 20 fixed random decisions, and the lowest and highest ids, each with its answer and flag.

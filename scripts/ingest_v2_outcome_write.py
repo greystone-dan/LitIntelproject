@@ -1,4 +1,4 @@
-"""Store how each decision ended (outcome reader 3.1.0) for FC, FCA, SCC, RPD and RAD in ingest_v2.case_outcomes.
+"""Store how each decision ended (outcome reader 3.1.1) for FC, FCA, SCC, RPD and RAD in ingest_v2.case_outcomes.
 
 DRY RUN BY DEFAULT: it reads the decisions (SELECT on public.cases), reads each with the outcome reader exactly as
 scripts/ingest_v2_outcome_dry_run.py does, compares with the rows already in use (if the tables exist), and prints

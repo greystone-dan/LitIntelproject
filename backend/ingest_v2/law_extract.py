@@ -40,6 +40,8 @@ def _drop_reason(row: RefinedStatuteReference, text: str) -> str | None:
         return "series_or_revision_year"  # "R.S. 1985", "U.N.T.S. 3": the S is the end of an abbreviation
     if _CHAPTER_BEFORE_RE.search(before) and _CHAPTER_NUMBER_RE.match(words):
         return "chapter_number"  # "R.S.O. 1990, c. S.1"
+    if re.match(r"r\.?\s?\d", words) and re.search(r"\bc\.\s*[A-Z0-9][\w.\-‑–]*,\s*$", before):
+        return "regulation_number_in_citation"  # "CQLR, c. P-38.0001, r. 1": the regulation's number, not a rule
     return None
 
 

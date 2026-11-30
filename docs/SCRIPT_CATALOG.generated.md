@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 219
+Active scripts documented: 220
 
 ## Catalog
 
@@ -218,6 +218,7 @@ Active scripts documented: 219
 | `seed_tour_fixture.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\seed_tour_fixture.py --help` |
 | `select_discussion_unit_cohort.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\select_discussion_unit_cohort.py --help` |
 | `set_dev_pin.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\set_dev_pin.py --help` |
+| `statute_scoreboard.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\statute_scoreboard.py --help` |
 | `study_name_only_context.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\study_name_only_context.py --help` |
 | `tag_cases.py` | Canonical enrichment or maintenance | database writer unless dry-run is documented | `.\venv\Scripts\python.exe scripts\tag_cases.py --help` |
 | `tag_cases_v2.py` | Canonical enrichment or maintenance | database writer unless dry-run is documented | `.\venv\Scripts\python.exe scripts\tag_cases_v2.py --help` |
@@ -3140,6 +3141,20 @@ Active scripts documented: 219
 
 ```powershell
 .\venv\Scripts\python.exe scripts\set_dev_pin.py --help
+```
+
+## `scripts/statute_scoreboard.py`
+
+**Purpose:** Statute scoreboard: runs the law-reference reader over the decisions of the statute test split and prints the numbers used to judge each wave of the statute work (same numbers every wave). Offline: reads local files only, no database, no network, no model. Usage: python scripts/statute_scoreboard.py --split STATUTE_WAVE_SPLIT.csv --data-dir DIR_WITH_EXPORT_CSVS \ [--sets DEV_audit_read,DEV_open] [--rows-out rows.json.gz] [--misses-out misses.csv] [--summary-out summary.json] python scripts/statute_scoreboard.py --compare OLD_rows.json.gz NEW_rows.json.gz # changed-rows check The split file has one line per decision (case_id, court, language, year, source_file, set). Sets named TEST_* are the sealed blind-test blocks: they are refused unless named in --open-sealed, which is only for that wave's blind test. What it prints, for decisions from 2000 on and for older ones, and by court: * statute rows, how many are "sure", and the plain `result` of each row; * section mentions (see MENTION_RE) and how many have no statute row (the miss report); * with --rows-out, every statute row from 2000 on, with the words around it, so a reader can check the numbers. Numbers that need a person reading rows (wrong law among accepted rows, right section number) are not computed here.
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\statute_scoreboard.py --help
 ```
 
 ## `scripts/study_name_only_context.py`

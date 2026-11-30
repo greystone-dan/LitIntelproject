@@ -1,4 +1,4 @@
-"""Store how each decision ended (outcome reader 3.1.0) in ingest_v2, one row per decision, and undo a run.
+"""Store how each decision ended (outcome reader 3.1.1) in ingest_v2, one row per decision, and undo a run.
 
 Daniel, 2026-11-28: write the results to the new database section and leave the flags there. Every decision gets
 an answer (granted, dismissed, granted_in_part); doubt is the true/false ``flagged`` column, with the reader's

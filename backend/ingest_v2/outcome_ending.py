@@ -1,10 +1,14 @@
-"""Outcome reader 3.1.0 (the second reading and the cross-check; the first reading is outcome.py, 2.9.2): how the case ended (granted / dismissed / granted in part) with a true/false doubt flag.
+"""Outcome reader 3.1.1 (the second reading and the cross-check; the first reading is outcome.py, 2.9.2): how the case ended (granted / dismissed / granted in part) with a true/false doubt flag.
 
 Two independent readings are cross-checked. Reading 1 is reader 2.9.2 (read_outcome + best_answer). Reading 2
 (this file) reads only the ending: the final order block (FC), the concluding paragraphs (FCA), the court's own
 result line (SCC), the conclusion and keyword line (RPD), the opening determination and conclusion (RAD).
 When both agree and reading 2 has no doubt, the answer carries no flag. When they differ, or either has a doubt
 the other cannot clear, the answer is flagged. Every case gets an answer. Pure functions: no database, no network, no model.
+
+3.1.1 = 3.1.0 with one fix in read_scc: when a Supreme Court result has several different rulings and none names
+its subject, 3.1.0 took one out of an unordered set, so the answer could differ between runs of the same text
+(found on the P5: decision 50763). 3.1.1 always answers granted in part, in doubt. Nothing else changed.
 """
 from __future__ import annotations
 import re
@@ -305,6 +309,12 @@ def read_scc(text: str):
         if len(pols) > 1 or len(allp) > 1:
             res["doubt"].append("several-results")
         ans = "M" if len(allp) > 1 else ans
+    elif len(pols) > 1:
+        # 3.1.1: several different results and none names its subject (for example one clause dismissing and
+        # one allowing in part). 3.1.0 took whichever came first out of an unordered set, so the answer could
+        # change from run to run. Now always: granted in part, in doubt.
+        ans = "M"
+        res["doubt"].append("several-results")
     else:
         ans = next(iter(pols))
     if re.search(r"(?i)\bquashed\b|\bcass[ée]", line) and re.search(r"(?i)^\W*(?:appeals?|pourvois?)\b[^.]{0,60}\b(?:quashed|cass)", line):
@@ -397,7 +407,7 @@ def read_any(text: str, court: str):
         return read_tribunal(text or "", court)
     return read_ending(text, court)
 
-OUTCOME_VERSION = "3.1.0"
+OUTCOME_VERSION = "3.1.1"
 _L = {"granted": "A", "dismissed": "D", "granted_in_part": "M", "not_stated": "D"}
 _W = {"A": "granted", "D": "dismissed", "M": "granted_in_part"}
 

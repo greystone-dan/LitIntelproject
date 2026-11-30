@@ -1,4 +1,4 @@
-"""Outcome reader 3.1.0: the ending reader cross-checks reader 2.9.2; every case is answered, doubt is a flag."""
+"""Outcome reader 3.1.1: the ending reader cross-checks reader 2.9.2; every case is answered, doubt is a flag."""
 import csv
 import gzip
 import json
@@ -139,3 +139,34 @@ def test_dry_run_database_path_reads_in_batches_and_only_selects(monkeypatch):
     monkeypatch.setattr(batch_safety, "HealthGate", Down)
     with pytest.raises(SystemExit):
         list(module.from_database(args, courts))
+
+
+_SEED_CHECK = """
+import sys
+from backend.ingest_v2 import outcome_ending as oe
+oe.clause_ruling = lambda c: [(-1, "M", c), (-1, "D", c), (-1, "A", c)]
+text = "The appellant brought an action. " * 60 + "\\nAppeal dismissed with costs.\\nSolicitors for the appellant: A and B.\\n"
+x = oe.read_scc(text)
+print(x["answer"], sorted(x["doubt"]), x["sure"])
+"""
+
+
+def test_several_results_without_a_subject_read_the_same_whatever_the_hash_seed():
+    """3.1.0 picked from an unordered set here, so the answer changed between runs (P5, decision 50763)."""
+    import os
+
+    seen = set()
+    for seed in ("0", "1", "2", "3", "4", "5", "6", "7"):
+        done = subprocess.run([sys.executable, "-c", _SEED_CHECK], capture_output=True, text=True, cwd=ROOT,
+                              env={**os.environ, "PYTHONHASHSEED": seed})
+        assert done.returncode == 0, done.stderr
+        seen.add(done.stdout.strip())
+    assert seen == {"M ['several-results'] False"}
+
+
+def test_no_answer_is_picked_from_an_unordered_set_of_several():
+    """Every next(iter(...)) left in the reader sits where the set can hold only one value."""
+    source = (ROOT / "backend" / "ingest_v2" / "outcome_ending.py").read_text(encoding="utf-8")
+    assert source.count("next(iter(") == 6
+    scc = source.split("def read_scc(")[1].split("# ---------- Refugee divisions")[0]
+    assert "elif len(pols) > 1:" in scc and scc.count("next(iter(pols))") == 2

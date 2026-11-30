@@ -102,6 +102,8 @@ def refine_document(
 	source_citations: Iterable[str | None] = (),
 	current_year: int | None = None,
 	source_dockets: Iterable[str | None] | None = None,
+	keep_ranges: bool = False,
+	longer_span_wins: bool = False,
 ) -> DocumentRefinement:
 	"""Run both refinement layers over one decision and reconcile them."""
 	content = text or ""
@@ -120,6 +122,8 @@ def refine_document(
 		pass_one_rows=pass_one_statute_rows,
 		steps=[step for step in LAW_STEPS if step in chosen],
 		context=context,
+		keep_ranges=keep_ranges,
+		longer_span_wins=longer_span_wins,
 	)
 	_resolve_cross_layer_overlaps(cases, laws)
 	return DocumentRefinement(cases=cases, laws=laws)

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.9.2"  # main 0.8.0 (title check) + statute work 0.8-0.9
+CITATIONS_VERSION = "0.9.3"  # 0.9.2 + law references split into extract and resolve steps; adds result (no change to any answer)
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -80,6 +80,8 @@ class CitationRow:
     normalized_base: str | None = None
     group_index: int | None = None   # position inside a list such as "ss. 13, 15" (one row per provision)
     group_size: int | None = None
+    result: str | None = None        # statutes: named | defined | context | not_federal | unresolved (wave 0 restates today's answer)
+    result_rule: str | None = None   # statutes: the rule that gave the result ("legacy_*" until the resolve waves)
     law_id: str | None = None        # Justice Laws id of the Act or regulation the row's own words name ("acts/I-2.5"); None if none or several
 
 
@@ -150,12 +152,12 @@ def read_citations(
         if r.kind == "docket":
             continue  # dockets are metadata, not authorities
         rows.append(_build(r, text, find, own_ids, decision_year, "case", titles))
-    for r in refined.laws.rows:
-        rows.append(_build(r, text, find, own_ids, decision_year, "statute", titles))
+    rows.extend(resolve_law_rows(extract_law_rows(refined.laws.rows, text, find), text, decision_year))
     rows = _split_two_instrument_rows(rows)
     rows.sort(key=lambda x: (x.start, x.end))
     _section_fit(rows, text)
     _short_form_checks(rows)
+    _label_law_results(rows)
     gaps = _gaps(text, rows, find, own_citation)
     if gaps:
         decision_flags.append("uncovered_citation_shapes")
@@ -295,8 +297,8 @@ def _renamed_acts(text: str) -> set[str]:
 
 
 def _build(r, text, find, own_ids, decision_year, family, titles=None) -> CitationRow:
+    """One case row (family "case"). Law rows are made by extract_law_rows and resolve_law_rows."""
     flags: list[str] = []
-    law_id: str | None = None
     idx, num, ps, pe = find(r.offset_start)
     if idx is None:
         flags.append("outside_paragraphs")  # front matter, headings, back matter
@@ -308,108 +310,55 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None) -> Citati
     if r.confidence < (SHORT_MIN_CONFIDENCE if kind == "case_short" else SURE_MIN_CONFIDENCE):
         flags.append("low_confidence")
     ids = tuple(getattr(r, "identifiers", ()) or ())
-    if family == "case":
-        if kind == "case_name" or (not ids and kind != "case_short"):
-            flags.append("name_only_no_identifier")
-        if kind == "case_short" and not ids:
-            flags.append("short_form_unresolved")
-        if own_ids and ids and set(ids) & own_ids:
-            flags.append("self_citation")
-        for m in NEUTRAL_RE.finditer(r.normalized_citation or r.citation_text):
-            year, ct, number = int(m.group(1)), m.group(2), int(m.group(3))
-            if not _plausible_neutral(year, ct, number):
-                flags.append("implausible_neutral_citation")
-            if decision_year and year > decision_year:
-                flags.append("cites_later_year")
-        if kind in ("case", "neutral") and _starts_mid_name(r.citation_text):
-            flags.append("name_starts_mid_name")  # "Company v Integrity ..." for "3M Company v Integrity ..."
-        if kind in ("case", "neutral") and DIGITS_BEFORE_RE.search(text[max(0, r.offset_start - 14) : r.offset_start]):
-            flags.append("name_starts_mid_name")  # "6245820 Canada Inc. v Perrella" cut after the number
-        if DIGITS_AT_END_RE.search(r.citation_text or ""):
-            flags.append("pinpoint_truncated")  # the start of the next case name is stuck on the pinpoint
-        if kind in ("case", "case_short") and not getattr(r, "pinpoints", ()) and PINPOINT_AFTER_RE.match(text[r.offset_end : r.offset_end + 30]):
-            flags.append("pinpoint_not_read")  # "RJR-Macdonald, supra at page 337"
-        if kind in ("case", "neutral") and (r.citation_text or "")[:1].isupper() and _name_may_start_earlier(text, r.offset_start):
-            flags.append("name_starts_mid_name")  # capitalised words and a comma sit right before the stored name
-        if kind in ("case", "neutral") and (_name_after_and(text, r.offset_start, r.citation_text or "") or _PAREN_NAME_RE.match(r.citation_text or "")):
-            flags.append("name_starts_mid_name")  # stored from after an "and"/"&" in the party name, or from a "(Court)" bracket
-        if titles and kind == "case" and getattr(r, "case_name", None):
-            from backend.ingest_v2.title_check import check_row
+    if kind == "case_name" or (not ids and kind != "case_short"):
+        flags.append("name_only_no_identifier")
+    if kind == "case_short" and not ids:
+        flags.append("short_form_unresolved")
+    if own_ids and ids and set(ids) & own_ids:
+        flags.append("self_citation")
+    for m in NEUTRAL_RE.finditer(r.normalized_citation or r.citation_text):
+        year, ct, number = int(m.group(1)), m.group(2), int(m.group(3))
+        if not _plausible_neutral(year, ct, number):
+            flags.append("implausible_neutral_citation")
+        if decision_year and year > decision_year:
+            flags.append("cites_later_year")
+    if kind in ("case", "neutral") and _starts_mid_name(r.citation_text):
+        flags.append("name_starts_mid_name")  # "Company v Integrity ..." for "3M Company v Integrity ..."
+    if kind in ("case", "neutral") and DIGITS_BEFORE_RE.search(text[max(0, r.offset_start - 14) : r.offset_start]):
+        flags.append("name_starts_mid_name")  # "6245820 Canada Inc. v Perrella" cut after the number
+    if DIGITS_AT_END_RE.search(r.citation_text or ""):
+        flags.append("pinpoint_truncated")  # the start of the next case name is stuck on the pinpoint
+    if kind in ("case", "case_short") and not getattr(r, "pinpoints", ()) and PINPOINT_AFTER_RE.match(text[r.offset_end : r.offset_end + 30]):
+        flags.append("pinpoint_not_read")  # "RJR-Macdonald, supra at page 337"
+    if kind in ("case", "neutral") and (r.citation_text or "")[:1].isupper() and _name_may_start_earlier(text, r.offset_start):
+        flags.append("name_starts_mid_name")  # capitalised words and a comma sit right before the stored name
+    if kind in ("case", "neutral") and (_name_after_and(text, r.offset_start, r.citation_text or "") or _PAREN_NAME_RE.match(r.citation_text or "")):
+        flags.append("name_starts_mid_name")  # stored from after an "and"/"&" in the party name, or from a "(Court)" bracket
+    if titles and kind == "case" and getattr(r, "case_name", None):
+        from backend.ingest_v2.title_check import check_row
 
-            verdict = check_row(r.case_name, f"{r.normalized_citation or ''} {r.citation_text or ''}", titles, text[max(0, r.offset_start - 60) : r.offset_start])
-            if verdict in ("cut", "differs"):
-                flags.append("name_differs_from_library_title")  # the citation is in the library and its title does not agree with this name
-            elif verdict == "shorter":
-                flags.append("name_shorter_than_title")  # the decision prints a shorter name than the library title
-        if kind == "case" and not _name_passes(r.citation_text or "", r.normalized_citation or ""):
-            flags.append("name_not_checked")  # the printed name does not start like a name or has no party marker
-        if kind == "case" and _name_differs(r.citation_text, r.normalized_citation or ""):
-            flags.append("name_differs_from_text")
-        pin = getattr(r, "pinpoints", ())
-        for p in pin:
-            if getattr(p, "truncated", False):
-                flags.append("pinpoint_truncated")
-            if getattr(p, "open_ended", False):
-                flags.append("pinpoint_open_ended")
-            if not p.values:
-                flags.append("pinpoint_empty")
-    else:
-        before = text[max(0, r.offset_start - 25) : r.offset_start]
-        after = text[r.offset_end : r.offset_end + 40]
-        if CASE_NAME_BEFORE_RE.search(before) or CASE_NAME_AFTER_RE.match(after):
-            flags.append("inside_case_name")  # "In re Citizenship Act and ...": words of a case name, not a statute
-        if (getattr(r, "group_size", None) or 1) > 1:
-            flags.append("list_member")  # one of several rows made from "ss. 13, 15": the other members are separate rows
-        if not getattr(r, "provision", None) and (
-            PROVISION_BEFORE_RE.search(text[max(0, r.offset_start - 120) : r.offset_start])
-            or PROVISION_TYPO_RE.search(text[max(0, r.offset_start - 40) : r.offset_start])
-        ):
-            flags.append("provision_not_read")  # "sections 96 and 97, respectively, of the Act": the numbers were left out
-        if getattr(r, "provision", None) and TRAILING_LETTERS_RE.match(text[r.offset_end : r.offset_end + 60]):
-            flags.append("provision_not_read")  # "paragraph 18.1(4)(a), (b) or (e)": only the first letter was read
-        if any(a in (r.citation_text or "").lower() for a in _renamed_acts(text)):
-            flags.append("instrument_defined_term")  # the decision gives this name to a differently named Act: "[the Immigration Act]"
-        if _VERSION_WORD_RE.search(text[max(0, r.offset_start - 16) : r.offset_start]) or _citation_conflict(text, r.normalized_citation or ""):
-            flags.append("instrument_version_conflict")  # "Pre-1985 Indian Act", or the decision cites another statute citation for this Act
-        sy = _stored_year(r.normalized_citation or "")
-        if decision_year and decision_year < 1986:
-            flags.append("decision_before_revision")  # today's Acts do not match the law in force before the 1985 revision
-        if decision_year and sy and (sy > decision_year or (sy == 1985 and decision_year < 1986)):
-            flags.append("instrument_version_after_decision")  # the stored Act or consolidation did not exist when the decision was written
-        if _title_has_extra_leading_word(r.citation_text or "", r.normalized_citation or ""):
-            flags.append("instrument_title_differs")  # a word of the Act's title sits outside the stored title
-        flags.extend(_instrument_flags(r.citation_text or "", r.normalized_citation or ""))
-        if not _instrument_named(r.citation_text or "", r.normalized_citation or ""):
-            flags.append("instrument_not_named")  # 0.7.0: sure only when the row's own words name the instrument
-        if not INSTRUMENT_WORD_RE.search(r.citation_text or ""):
-            flags.append("instrument_inferred")  # the words name no instrument: it was guessed from nearby text
-        if OLD_YEAR_AFTER_RE.match(after) and "Act" in (r.citation_text or ""):
-            flags.append("instrument_old_year")  # "Immigration Act, 1910": an older Act, not the one in the library of statutes
-        if TITLE_AFTER_RE.match(after):
-            flags.append("instrument_in_title")  # "Canadian Patent Act Annotated": a book title, not the Act
-        named_laws, further_instrument = _words_name_laws(r.citation_text or "", after)
-        words_only = re.sub(r"\b(?:the|and|et|under|both|part|of|acts?|regulations|rules|[ivx]+)\b|[^A-Za-z]", "", r.citation_text or "", flags=re.IGNORECASE)
-        if len(named_laws) > 1 or (further_instrument and words_only):  # "the Act and the Regulations" names no instrument: not two
-            named_laws = []  # a second instrument in the words (even one not in the library) means one row cannot name one law
-            flags.append("two_instruments_in_span")  # "s. 5 of the Patent Act and the Official Languages Act": one row holds one Act
-        if text[r.offset_end : r.offset_end + 1].isalpha() and (r.citation_text or "")[-3:] in ("Act", "ode"):
-            flags.append("span_cut_inside_word")  # "Judicial Review of Administrative Act" cut from "Action"
-        law_id = named_laws[0] if len(named_laws) == 1 else None
-        if any(f in flags for f in ("instrument_in_title", "span_cut_inside_word", "two_instruments_in_span")):
-            law_id = None  # a book or report title, a cut word or two Acts: no single law is named
-        if not getattr(r, "instrument_key", None):
-            if not law_id:
-                flags.append("instrument_unresolved")  # not in the registry and not a named federal law
-
+        verdict = check_row(r.case_name, f"{r.normalized_citation or ''} {r.citation_text or ''}", titles, text[max(0, r.offset_start - 60) : r.offset_start])
+        if verdict in ("cut", "differs"):
+            flags.append("name_differs_from_library_title")  # the citation is in the library and its title does not agree with this name
+        elif verdict == "shorter":
+            flags.append("name_shorter_than_title")  # the decision prints a shorter name than the library title
+    if kind == "case" and not _name_passes(r.citation_text or "", r.normalized_citation or ""):
+        flags.append("name_not_checked")  # the printed name does not start like a name or has no party marker
+    if kind == "case" and _name_differs(r.citation_text, r.normalized_citation or ""):
+        flags.append("name_differs_from_text")
+    pin = getattr(r, "pinpoints", ())
+    for p in pin:
+        if getattr(p, "truncated", False):
+            flags.append("pinpoint_truncated")
+        if getattr(p, "open_ended", False):
+            flags.append("pinpoint_open_ended")
+        if not p.values:
+            flags.append("pinpoint_empty")
     if (r.citation_text or "")[-1:].isdigit() and text[r.offset_end : r.offset_end + 1].isdigit():
         flags.append("number_cut")  # "section 3501" read as "section 350": the span stops inside a number
-    if family != "case" and re.match(r"S\.?\s*\d", r.citation_text or "") and re.search(r"\bR\.\s*$", text[max(0, r.offset_start - 4) : r.offset_start]):
-        flags.append("cut_from_statute_citation")  # "S. 198" is the end of "R.S. 1985": not a section
-    if family != "case" and _AMENDING_CITE_BEFORE_RE.search(text[max(0, r.offset_start - 40) : r.offset_start]):
-        flags.append("provision_of_other_act")  # "S.C. 2001, c. 41, s. 48": a section of the amending Act
     flags = list(dict.fromkeys(flags))
     return CitationRow(
-        kind=kind if family == "case" else "statute",
+        kind=kind,
         text=r.citation_text,
         start=r.offset_start,
         end=r.offset_end,
@@ -428,8 +377,148 @@ def _build(r, text, find, own_ids, decision_year, family, titles=None) -> Citati
         group_index=getattr(r, "group_index", None),
         group_size=getattr(r, "group_size", None),
         normalized_base=re.sub(r",?\s*at\s+(?:paras?\.|pp?\.).*$", "", r.normalized_citation or ""),
-        law_id=law_id if family != "case" else None,
+        law_id=None,
     )
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Law references, in two steps (0.9.3). Step 1 finds each reference and records only what is printed: where it is, the
+# section, and the Act words. Step 2 works out which law the words name and whether the row is sure. Same answers as
+# before the split; the row also carries a plain `result` (see _label_law_results) next to the old `status`.
+# ---------------------------------------------------------------------------------------------------------------------
+
+# Extraction flags added after the instrument flags in the old single function; kept last so the flag order is unchanged.
+_LATE_EXTRACT_FLAGS = ("number_cut", "cut_from_statute_citation", "provision_of_other_act")
+
+
+def extract_law_rows(laws, text: str, find) -> list[CitationRow]:
+    """Step 1. One row per law reference the first pass found: the words as printed, the section, where it sits, and the
+    old fixed-list key it came from. No decision about which law it is (law_id empty, status provisional)."""
+    out: list[CitationRow] = []
+    for r in laws:
+        flags: list[str] = []
+        idx, num, ps, pe = find(r.offset_start)
+        if idx is None:
+            flags.append("outside_paragraphs")  # front matter, headings, back matter
+        elif r.offset_end > pe + 1:
+            flags.append("spans_paragraphs")
+        if text[r.offset_start : r.offset_end] != r.citation_text:
+            flags.append("span_text_mismatch")
+        if r.confidence < SURE_MIN_CONFIDENCE:
+            flags.append("low_confidence")
+        before = text[max(0, r.offset_start - 25) : r.offset_start]
+        after = text[r.offset_end : r.offset_end + 40]
+        if CASE_NAME_BEFORE_RE.search(before) or CASE_NAME_AFTER_RE.match(after):
+            flags.append("inside_case_name")  # "In re Citizenship Act and ...": words of a case name, not a statute
+        if (getattr(r, "group_size", None) or 1) > 1:
+            flags.append("list_member")  # one of several rows made from "ss. 13, 15": the other members are separate rows
+        if not getattr(r, "provision", None) and (
+            PROVISION_BEFORE_RE.search(text[max(0, r.offset_start - 120) : r.offset_start])
+            or PROVISION_TYPO_RE.search(text[max(0, r.offset_start - 40) : r.offset_start])
+        ):
+            flags.append("provision_not_read")  # "sections 96 and 97, respectively, of the Act": the numbers were left out
+        if getattr(r, "provision", None) and TRAILING_LETTERS_RE.match(text[r.offset_end : r.offset_end + 60]):
+            flags.append("provision_not_read")  # "paragraph 18.1(4)(a), (b) or (e)": only the first letter was read
+        if (r.citation_text or "")[-1:].isdigit() and text[r.offset_end : r.offset_end + 1].isdigit():
+            flags.append("number_cut")  # "section 3501" read as "section 350": the span stops inside a number
+        if re.match(r"S\.?\s*\d", r.citation_text or "") and re.search(r"\bR\.\s*$", text[max(0, r.offset_start - 4) : r.offset_start]):
+            flags.append("cut_from_statute_citation")  # "S. 198" is the end of "R.S. 1985": not a section
+        if _AMENDING_CITE_BEFORE_RE.search(text[max(0, r.offset_start - 40) : r.offset_start]):
+            flags.append("provision_of_other_act")  # "S.C. 2001, c. 41, s. 48": a section of the amending Act
+        flags = list(dict.fromkeys(flags))
+        out.append(
+            CitationRow(
+                kind="statute",
+                text=r.citation_text,
+                start=r.offset_start,
+                end=r.offset_end,
+                paragraph_index=idx,
+                paragraph_number=num,
+                normalized=r.normalized_citation,
+                identifiers=tuple(getattr(r, "identifiers", ()) or ()),
+                pinpoint=getattr(r, "pinpoint", None),
+                case_name=getattr(r, "case_name", None),
+                confidence=r.confidence,
+                rule=getattr(r, "step", ""),
+                status="flagged" if _blocking(flags) else "sure",
+                flags=flags,
+                instrument_key=getattr(r, "instrument_key", None),
+                provision=getattr(r, "provision", None),
+                group_index=getattr(r, "group_index", None),
+                group_size=getattr(r, "group_size", None),
+                normalized_base=re.sub(r",?\s*at\s+(?:paras?\.|pp?\.).*$", "", r.normalized_citation or ""),
+                law_id=None,
+            )
+        )
+    return out
+
+
+def resolve_law_rows(rows: list[CitationRow], text: str, decision_year: int | None = None) -> list[CitationRow]:
+    """Step 2. Work out which law each row's own words name (law_id), add the instrument flags, and set sure or held.
+    Changes the rows in place and returns them."""
+    for row in rows:
+        early = [f for f in row.flags if f not in _LATE_EXTRACT_FLAGS]
+        late = [f for f in row.flags if f in _LATE_EXTRACT_FLAGS]
+        flags = list(early)
+        words, normalized = row.text or "", row.normalized or ""
+        after = text[row.end : row.end + 40]
+        if any(a in words.lower() for a in _renamed_acts(text)):
+            flags.append("instrument_defined_term")  # the decision gives this name to a differently named Act: "[the Immigration Act]"
+        if _VERSION_WORD_RE.search(text[max(0, row.start - 16) : row.start]) or _citation_conflict(text, normalized):
+            flags.append("instrument_version_conflict")  # "Pre-1985 Indian Act", or the decision cites another statute citation for this Act
+        sy = _stored_year(normalized)
+        if decision_year and decision_year < 1986:
+            flags.append("decision_before_revision")  # today's Acts do not match the law in force before the 1985 revision
+        if decision_year and sy and (sy > decision_year or (sy == 1985 and decision_year < 1986)):
+            flags.append("instrument_version_after_decision")  # the stored Act or consolidation did not exist when the decision was written
+        if _title_has_extra_leading_word(words, normalized):
+            flags.append("instrument_title_differs")  # a word of the Act's title sits outside the stored title
+        flags.extend(_instrument_flags(words, normalized))
+        if not _instrument_named(words, normalized):
+            flags.append("instrument_not_named")  # 0.7.0: sure only when the row's own words name the instrument
+        if not INSTRUMENT_WORD_RE.search(words):
+            flags.append("instrument_inferred")  # the words name no instrument: it was guessed from nearby text
+        if OLD_YEAR_AFTER_RE.match(after) and "Act" in words:
+            flags.append("instrument_old_year")  # "Immigration Act, 1910": an older Act, not the one in the library of statutes
+        if TITLE_AFTER_RE.match(after):
+            flags.append("instrument_in_title")  # "Canadian Patent Act Annotated": a book title, not the Act
+        named_laws, further_instrument = _words_name_laws(words, after)
+        words_only = re.sub(r"\b(?:the|and|et|under|both|part|of|acts?|regulations|rules|[ivx]+)\b|[^A-Za-z]", "", words, flags=re.IGNORECASE)
+        if len(named_laws) > 1 or (further_instrument and words_only):  # "the Act and the Regulations" names no instrument: not two
+            named_laws = []  # a second instrument in the words (even one not in the library) means one row cannot name one law
+            flags.append("two_instruments_in_span")  # "s. 5 of the Patent Act and the Official Languages Act": one row holds one Act
+        if text[row.end : row.end + 1].isalpha() and words[-3:] in ("Act", "ode"):
+            flags.append("span_cut_inside_word")  # "Judicial Review of Administrative Act" cut from "Action"
+        law_id = named_laws[0] if len(named_laws) == 1 else None
+        if any(f in flags for f in ("instrument_in_title", "span_cut_inside_word", "two_instruments_in_span")):
+            law_id = None  # a book or report title, a cut word or two Acts: no single law is named
+        if not row.instrument_key and not law_id:
+            flags.append("instrument_unresolved")  # not in the registry and not a named federal law
+        row.law_id = law_id
+        row.flags = list(dict.fromkeys(flags + late))
+        row.status = "flagged" if _blocking(row.flags) else "sure"
+    return rows
+
+
+def _label_law_results(rows: list[CitationRow]) -> None:
+    """Set `result` and `result_rule` on every statute row, from what the two steps decided. Wave 0 only restates today's
+    answer in the plan's plain words so before and after can be compared; it changes no row. `defined` and `not_federal`
+    are not produced until wave R1. The `legacy_*` rule says where the answer came from, so it can be filtered later."""
+    for r in rows:
+        if r.kind != "statute":
+            continue
+        if "instrument_reassigned_by_section" in r.flags:
+            r.result, r.result_rule = "context", "legacy_moved_by_section"
+        elif r.law_id:
+            r.result, r.result_rule = "named", "legacy_words_name_law"
+        elif r.instrument_key and "instrument_inferred" in r.flags:
+            r.result, r.result_rule = "context", "legacy_nearest_act"
+        elif r.instrument_key and "instrument_not_named" in r.flags:
+            r.result, r.result_rule = "context", "legacy_act_word"
+        elif r.instrument_key:
+            r.result, r.result_rule = "named", "legacy_fixed_list"
+        else:
+            r.result, r.result_rule = "unresolved", "legacy_no_law"
 
 
 _NOT_A_NAME_PREFIX = {

@@ -113,6 +113,10 @@ def run(split: list[dict], data_dir: str, sets: set[str]):
         c["decisions"] += 1
         laws = [r for r in res.rows if r.kind == "statute"]
         spans = sorted((r.start, r.end) for r in laws)
+        not_laws = list(getattr(res, "not_laws", []))  # law-shaped text dropped as not a law reference (wave E1); counted as handled
+        spans_with_drops = spans + [(a, b) for a, b, _w, _why in not_laws]
+        for _a, _b, _w, why in not_laws:
+            c["not_law_" + why] += 1
         for r in laws:
             c["rows"] += 1
             c["sure"] += r.status == "sure"
@@ -121,13 +125,13 @@ def run(split: list[dict], data_dir: str, sets: set[str]):
                 rows_out.append(
                     dict(id=s["case_id"], set=s["set"], court=court, year=year, lang=d.get("language"), text=r.text, start=r.start,
                          end=r.end, normalized=r.normalized, provision=r.provision, instrument_key=r.instrument_key, law_id=r.law_id,
-                         status=r.status, result=r.result, result_rule=r.result_rule, flags=list(r.flags), rule=r.rule,
+                         status=r.status, result=r.result, result_rule=r.result_rule, provision_to=getattr(r, "provision_to", None), flags=list(r.flags), rule=r.rule,
                          conf=r.confidence, gi=r.group_index, gs=r.group_size,
                          before=text[max(0, r.start - 400) : r.start], after=text[r.end : r.end + 200])
                 )
         for ms, me, words in mentions_in(text):
             c["mentions"] += 1
-            if not any(cs < me and ms < ce for cs, ce in spans):
+            if not any(cs < me and ms < ce for cs, ce in spans_with_drops):
                 c["mentions_no_row"] += 1
                 misses.append(dict(id=s["case_id"], court=court, year=year, period=period, words=words, start=ms, end=me,
                                    context=text[max(0, ms - 150) : me + 100].replace("\n", " ")))
@@ -157,10 +161,12 @@ def print_report(version: str, summary: dict, seconds: float) -> None:
             rows, mentions = c.get("rows", 0), c.get("mentions", 0)
             sure, miss = c.get("sure", 0), c.get("mentions_no_row", 0)
             results = {k[7:]: v for k, v in c.items() if k.startswith("result_")}
+            dropped = {k[8:]: v for k, v in c.items() if k.startswith("not_law_")}
             print(
                 f"  {name:>4}: {c.get('decisions', 0)} decisions, {rows} rows, sure {sure}"
                 f" ({round(100 * sure / rows) if rows else 0}%), results {results},"
                 f" section mentions {mentions}, no row {miss} ({round(100 * miss / mentions) if mentions else 0}%)"
+                + (f", dropped as not a law {dropped}" if dropped else "")
             )
 
 
@@ -178,7 +184,7 @@ def compare(old_path: str, new_path: str, show: int = 20) -> int:
     def key(r):
         return (str(r["id"]), int(r["start"]), int(r["end"]), r.get("text"), r.get("gi"))
 
-    fields = ("normalized", "provision", "instrument_key", "law_id", "status", "flags", "rule", "conf")
+    fields = ("normalized", "provision", "provision_to", "instrument_key", "law_id", "status", "flags", "rule", "conf")
     old, new = {key(r): r for r in load(old_path)}, {key(r): r for r in load(new_path)}
     only_old, only_new = sorted(set(old) - set(new)), sorted(set(new) - set(old))
     changed = [k for k in old if k in new and any(str(old[k].get(f)) != str(new[k].get(f)) for f in fields)]

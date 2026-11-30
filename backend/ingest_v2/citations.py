@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.9.3"  # 0.9.2 + law references split into extract and resolve steps; adds result (no change to any answer)
+CITATIONS_VERSION = "0.9.4"  # 0.9.3 + statute wave E1: section numbers and Act names read as printed (see law_extract.py); ranges kept as two ends
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -82,6 +82,7 @@ class CitationRow:
     group_size: int | None = None
     result: str | None = None        # statutes: named | defined | context | not_federal | unresolved (wave 0 restates today's answer)
     result_rule: str | None = None   # statutes: the rule that gave the result ("legacy_*" until the resolve waves)
+    provision_to: str | None = None  # statutes: the far end of a range ("18(1) to (28)" is one row, provision "18(1)", provision_to "18(28)")
     law_id: str | None = None        # Justice Laws id of the Act or regulation the row's own words name ("acts/I-2.5"); None if none or several
 
 
@@ -91,6 +92,7 @@ class CitationResult:
     rows: list[CitationRow]
     gaps: list[tuple[int, int, str, str]]   # (start, end, words, reason): citation-shaped text no row covers
     flags: list[str]                        # decision-level flags
+    not_laws: list[tuple[int, int, str, str]] = field(default_factory=list)  # (start, end, words, reason): law-shaped text dropped as not a law reference
 
 
 def _paragraph_lookup(chunks: ChunkResult):
@@ -140,7 +142,12 @@ def read_citations(
         source_citations=[own_citation],
         current_year=decision_year,
         source_dockets=own_dockets or None,
+        keep_ranges=True,
+        longer_span_wins=True,
     )
+    from backend.ingest_v2.law_extract import repair_law_rows
+
+    law_rows, not_laws = repair_law_rows(refined.laws.rows, text)
     own_ids: set[str] = set()
     if own_citation:
         from backend.citation_refine import identifier_keys
@@ -152,7 +159,7 @@ def read_citations(
         if r.kind == "docket":
             continue  # dockets are metadata, not authorities
         rows.append(_build(r, text, find, own_ids, decision_year, "case", titles))
-    rows.extend(resolve_law_rows(extract_law_rows(refined.laws.rows, text, find), text, decision_year))
+    rows.extend(resolve_law_rows(extract_law_rows(law_rows, text, find), text, decision_year))
     rows = _split_two_instrument_rows(rows)
     rows.sort(key=lambda x: (x.start, x.end))
     _section_fit(rows, text)
@@ -165,7 +172,7 @@ def read_citations(
         decision_flags.append("many_names_without_citation")  # e.g. old decisions citing by name and footnote number
     if not chunks.paragraphs:
         decision_flags.append("no_paragraphs")
-    return CitationResult(CITATIONS_VERSION, rows, gaps, decision_flags)
+    return CitationResult(CITATIONS_VERSION, rows, gaps, decision_flags, not_laws)
 
 
 # Positive checks (0.7.0): a row is "sure" only when it passes them; anything else is held.
@@ -425,6 +432,8 @@ def extract_law_rows(laws, text: str, find) -> list[CitationRow]:
             flags.append("cut_from_statute_citation")  # "S. 198" is the end of "R.S. 1985": not a section
         if _AMENDING_CITE_BEFORE_RE.search(text[max(0, r.offset_start - 40) : r.offset_start]):
             flags.append("provision_of_other_act")  # "S.C. 2001, c. 41, s. 48": a section of the amending Act
+        if getattr(r, "provision_to", None):
+            flags.append("range")  # "ss. 18(1) to (28)": one row, both ends kept; the numbers between are not made up
         flags = list(dict.fromkeys(flags))
         out.append(
             CitationRow(
@@ -444,6 +453,7 @@ def extract_law_rows(laws, text: str, find) -> list[CitationRow]:
                 flags=flags,
                 instrument_key=getattr(r, "instrument_key", None),
                 provision=getattr(r, "provision", None),
+                provision_to=getattr(r, "provision_to", None),
                 group_index=getattr(r, "group_index", None),
                 group_size=getattr(r, "group_size", None),
                 normalized_base=re.sub(r",?\s*at\s+(?:paras?\.|pp?\.).*$", "", r.normalized_citation or ""),
@@ -736,7 +746,7 @@ def _starts_mid_name(words: str) -> bool:
 
 
 # "instrument_unresolved" and "instrument-only" flags are informational for statutes: they do not make a row unsure.
-_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member", "name_shorter_than_title", "split_from_two_instruments"}
+_INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member", "name_shorter_than_title", "split_from_two_instruments", "range"}
 
 
 def _blocking(flags: list[str]) -> bool:

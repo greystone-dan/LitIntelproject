@@ -156,11 +156,16 @@ def _expand_label_range(start: str, end: str) -> list[str] | None:
 	return None
 
 
-def split_provision_list(value: str, expand: bool = True) -> list[str]:
+RANGE_JOIN = "~"  # in a returned item, "18(1)~18(28)" is a range stored as its two ends (keep_ranges only)
+
+
+def split_provision_list(value: str, expand: bool = True, keep_ranges: bool = False) -> list[str]:
 	"""Split "96, 97", "112 to 114" or "36(1)(a) and (b)" into single provisions.
 
 	Bare siblings like "(b)" inherit the parent path of the previous provision.
 	With ``expand=False`` the whole list is returned as one normalized string.
+	With ``keep_ranges=True`` a range ("18(1) to (28)") is returned as one item holding its two ends joined by
+	RANGE_JOIN ("18(1)~18(28)"); the numbers between are not made up.
 	"""
 	compact = " ".join(value.split())
 	if not expand:
@@ -187,6 +192,11 @@ def split_provision_list(value: str, expand: bool = True) -> list[str]:
 			parts = _provision_parts(normalized)
 			if not parts:
 				continue
+		if keep_ranges and pending_range and items:
+			items[-1] = f"{items[-1]}{RANGE_JOIN}{_join_parts(parts)}"
+			previous_parts = parts
+			pending_range = False
+			continue
 		if pending_range and items and previous_parts and len(parts) == len(previous_parts) and parts[:-1] == previous_parts[:-1]:
 			expanded = _expand_label_range(previous_parts[-1], parts[-1])
 			if expanded is not None:
@@ -264,6 +274,9 @@ def _build_row(
 	rows: list[RefinedStatuteReference] = []
 	group = len(provisions) > 1
 	for index, provision in enumerate(provisions):
+		provision_to = None
+		if RANGE_JOIN in provision:
+			provision, provision_to = provision.split(RANGE_JOIN, 1)
 		if kind == "instrument":
 			# Treaty articles keep their capital letter: art. 1F(b), not 1f(b).
 			provision = re.sub(r"^(\d+)([a-z])(?=\(|$)", lambda m: m.group(1) + m.group(2).upper(), provision)
@@ -282,6 +295,7 @@ def _build_row(
 				instrument_key=instrument.key if instrument else None,
 				instrument_citation=instrument.citation if instrument else None,
 				provision=provision,
+				provision_to=provision_to,
 				section=parts[0] if parts else None,
 				subsection=parts[1] if len(parts) > 1 else None,
 				paragraph=parts[2] if len(parts) > 2 else None,
@@ -322,6 +336,7 @@ def _refine_pass_one_row(
 	row: RawCitationMatch,
 	context: DocumentContext,
 	steps: frozenset[str],
+	keep_ranges: bool = False,
 ) -> tuple[list[RefinedStatuteReference], RefinedStatuteReference | None]:
 	"""Return (kept rows, dropped row)."""
 	normalized = " ".join((row.normalized_citation or row.citation_text or "").split())
@@ -354,7 +369,7 @@ def _refine_pass_one_row(
 	raw_label = None
 	if provision_match is not None:
 		raw_label = re.match(r"\S+", provision_match.group(0)).group(0)  # type: ignore[union-attr]
-		provisions = split_provision_list(provision_match.group("prov"), expand="L3_expand" in steps)
+		provisions = split_provision_list(provision_match.group("prov"), expand="L3_expand" in steps, keep_ranges=keep_ranges)
 	fallback_name = None
 	if instrument is None:
 		fallback_name = re.split(r"\s+(?:ss?|arts?|rr?)\.\s+", normalized, maxsplit=1)[0]
@@ -380,7 +395,7 @@ def _refine_pass_one_row(
 
 
 # --------------------------------------------------------------------------- gap scan
-def _gap_candidates(text: str, context: DocumentContext, steps: frozenset[str]) -> list[tuple[int, list[RefinedStatuteReference]]]:
+def _gap_candidates(text: str, context: DocumentContext, steps: frozenset[str], keep_ranges: bool = False) -> list[tuple[int, list[RefinedStatuteReference]]]:
 	candidates: list[tuple[int, list[RefinedStatuteReference]]] = []
 	for name, pattern, priority in _GAP_PATTERNS:
 		if name == "refugee_article" and "L2_gap_scan" not in steps:
@@ -411,7 +426,7 @@ def _gap_candidates(text: str, context: DocumentContext, steps: frozenset[str]) 
 			instrument = _registry_allowed(instrument, steps)
 			if instrument is None:
 				continue
-			provisions = split_provision_list(groups["prov"], expand="L3_expand" in steps)
+			provisions = split_provision_list(groups["prov"], expand="L3_expand" in steps, keep_ranges=keep_ranges)
 			if name == "refugee_article":
 				provisions = [_normalize_provision(re.sub(r"(?<=[EF])([a-cA-C])$", r"(\1)", groups["prov"].replace(" ", "")))]
 			step = "L1_definitions" if groups.get("generic") else "L2_gap_scan"
@@ -497,8 +512,14 @@ def refine_statute_references(
 	pass_one_rows: list[RawCitationMatch] | None = None,
 	steps: Iterable[str] | None = None,
 	context: DocumentContext | None = None,
+	keep_ranges: bool = False,
+	longer_span_wins: bool = False,
 ) -> LayerResult:
 	"""Run the law refinement layer over a whole decision.
+
+	``keep_ranges`` stores "ss. 18(1) to (28)" as one row with both ends (``provision_to``) instead of one row per
+	number; ``longer_span_wins`` lets a longer match for the same instrument that covers a shorter first-pass row
+	replace it ("paragraph 101(1)(c.1) of the IRPA" over "paragraph 101(1)"). Both are off unless asked for.
 
 	``pass_one_rows`` defaults to ``extract_statute_reference_matches(text)``.
 	Offsets are relative to ``text`` (run it on the full decision so "the Act"
@@ -515,13 +536,13 @@ def refine_statute_references(
 	kept: list[RefinedStatuteReference] = []
 	dropped: list[RefinedStatuteReference] = []
 	for raw in pass_one_rows:
-		rows, junk = _refine_pass_one_row(content, raw, context, enabled)
+		rows, junk = _refine_pass_one_row(content, raw, context, enabled, keep_ranges)
 		kept.extend(rows)
 		if junk is not None:
 			dropped.append(junk)
 
 	# Gap candidates: best first, no overlaps among themselves.
-	candidates = _gap_candidates(content, context, enabled)
+	candidates = _gap_candidates(content, context, enabled, keep_ranges)
 	candidates.sort(key=lambda item: (-item[0], -_score(item[1][0]), -(item[1][0].offset_end - item[1][0].offset_start), item[1][0].offset_start))
 	accepted_spans: list[tuple[int, int]] = []
 	for _priority, rows in candidates:
@@ -536,8 +557,9 @@ def refine_statute_references(
 			covers_all = all(start <= row.offset_start and row.offset_end <= end for row in overlapping)
 			same_instrument = {row.instrument_key for row in overlapping} == {rows[0].instrument_key}
 			explicit_of = "explicit_of" in rows[0].notes
+			longer = longer_span_wins and covers_all and same_instrument and all(end - start > row.offset_end - row.offset_start for row in overlapping)
 			better = gap_score > best_existing or (
-				gap_score == best_existing and (covers_all or explicit_of) and not same_instrument
+				gap_score == best_existing and ((covers_all or explicit_of) and not same_instrument or longer)
 			)
 			if not better:
 				continue

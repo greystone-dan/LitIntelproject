@@ -113,6 +113,7 @@ class RefinedStatuteReference:
 	subparagraph: str | None = None
 	nested_depth: int | None = None
 	legislation_url: str | None = None
+	provision_to: str | None = None  # the far end when the reference is a range ("18(1) to (28)"); only with keep_ranges
 	group_start: int | None = None
 	group_end: int | None = None
 	group_index: int | None = None

@@ -220,17 +220,6 @@ def sweep_missing_mentions(
             adj = _acronym_directly_after(text, e, index)
             if adj is not None:
                 end, step = adj, "E2_named_acronym"
-        if any(not (end <= a or b <= s) for a, b in covered):
-            # a name-only row inside the new span is replaced (below); anything else already covers the mention
-            inside = [r for r in row_objs if not (end <= r.offset_start or r.offset_end <= s)]
-            new_provs = {p.split(RANGE_JOIN)[0] for p in _split_provisions(prov_raw)}
-            ok = bool(inside) and all(
-                r.offset_start >= s
-                and (not r.provision or (not r.instrument_key and end > e and r.offset_end <= end and r.provision in new_provs))
-                for r in inside
-            )
-            if not ok:
-                continue
         if step == "E2_bare":
             if kind in ("paragraph", "paragraphs", "paragraphe", "paragraphes") and plain:
                 continue
@@ -277,13 +266,27 @@ def sweep_missing_mentions(
             language=language,
             notes=("e2_added",),
         )
+        built = [_fix_section(_extend_name_end(b, text)) for b in built]
+        end = built[0].offset_end  # a name that was cut short ("Civil Code" for "Civil Code of Québec") is now whole
+        if any(not (end <= a or b <= s) for a, b in covered):
+            # a name-only row inside the new span is replaced; anything else already covers the mention
+            inside = [r for r in row_objs if not (end <= r.offset_start or r.offset_end <= s)]
+            new_provs = {p.split(RANGE_JOIN)[0] for p in provisions}
+            ok = bool(inside) and all(
+                r.offset_start >= s
+                and (r.offset_end <= end or not text[end : r.offset_end].strip(" .,;"))  # a row reaching past the new span is kept
+                and (r.offset_start, r.offset_end) != (s, end)  # same span: nothing to add
+                and (not r.provision or (not r.instrument_key and end > e and r.provision in new_provs))
+                for r in inside
+            )
+            if not ok:
+                continue
         # amendment notes, "R.S. 1985", "c. S.1": not a section
         reason = _drop_reason(built[0], text)
         if reason:
             drops.append((s, end, text[s:end], reason))
             last_end = end
             continue
-        built = [_fix_section(_extend_name_end(b, text)) for b in built]
         for r_old in row_objs:
             if not (end <= r_old.offset_start or r_old.offset_end <= s):
                 remove.add((r_old.offset_start, r_old.offset_end, r_old.provision))

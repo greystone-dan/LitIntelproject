@@ -47,6 +47,20 @@ MENTION_RE = re.compile(
 )
 
 
+def is_law_shaped(words: str) -> bool:
+    """Wave E2: a mention that can be a law reference. Not: "para." / "paras." (a pointer into a decision) and a bare
+    "paragraph 36" / "paragraphs 39 to 86" with no bracket (the same). The frozen count above still includes them."""
+    m = MENTION_RE.match(words)
+    if m is None:
+        return True
+    word, num = m.group("word").lower().rstrip("."), m.group("num")
+    if word in ("para", "paras", "par"):
+        return False
+    if word in ("paragraph", "paragraphs", "paragraphe", "paragraphes") and "(" not in num:
+        return False
+    return True
+
+
 def split_rows(path: str) -> list[dict]:
     with open(path, newline="", encoding="utf-8-sig") as fh:
         return list(csv.DictReader(fh))
@@ -131,8 +145,11 @@ def run(split: list[dict], data_dir: str, sets: set[str]):
                 )
         for ms, me, words in mentions_in(text):
             c["mentions"] += 1
+            shaped = is_law_shaped(words)
+            c["law_shaped"] += shaped
             if not any(cs < me and ms < ce for cs, ce in spans_with_drops):
                 c["mentions_no_row"] += 1
+                c["law_shaped_no_row"] += shaped
                 misses.append(dict(id=s["case_id"], court=court, year=year, period=period, words=words, start=ms, end=me,
                                    context=text[max(0, ms - 150) : me + 100].replace("\n", " ")))
     return CITATIONS_VERSION, per, rows_out, misses, time.time() - t0
@@ -165,7 +182,9 @@ def print_report(version: str, summary: dict, seconds: float) -> None:
             print(
                 f"  {name:>4}: {c.get('decisions', 0)} decisions, {rows} rows, sure {sure}"
                 f" ({round(100 * sure / rows) if rows else 0}%), results {results},"
-                f" section mentions {mentions}, no row {miss} ({round(100 * miss / mentions) if mentions else 0}%)"
+                f" section mentions {mentions}, no row {miss} ({round(100 * miss / mentions) if mentions else 0}%),"
+                f" law-shaped mentions {c.get('law_shaped', 0)}, no row {c.get('law_shaped_no_row', 0)}"
+                f" ({round(100 * c.get('law_shaped_no_row', 0) / c['law_shaped']) if c.get('law_shaped') else 0}%)"
                 + (f", dropped as not a law {dropped}" if dropped else "")
             )
 

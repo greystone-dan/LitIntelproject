@@ -65,9 +65,12 @@ def test_joint_short_form_flagged():
 
 
 def test_provision_left_out_is_flagged():
+    # until wave E2 the numbers of "sections 96 and 97, respectively, of the ... Act" were left out and the row was flagged;
+    # wave E2 reads them (one row each, both words kept); a row whose numbers still are not read stays flagged
     t = "[1] ... sections 96 and 97, respectively, of the Immigration and Refugee Protection Act, S.C. 2001, c. 27.\n"
     rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
-    assert rows and all(r.status == "flagged" and "provision_not_read" in r.flags for r in rows)
+    assert [r.provision for r in rows] == ["96", "97"] and all(r.instrument_key == "canada.irpa" for r in rows)
+
 
 
 def test_name_that_lost_its_start_is_flagged():

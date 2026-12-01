@@ -236,6 +236,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/law_sweep.py` | Law references, extract step (statute wave E2): a row for every law reference, none for things that are not laws |
 | `backend/ingest_v2/laws.py` | Offline reader for the text of federal laws: Justice Laws XML in, headings and provisions out |
 | `backend/ingest_v2/laws_schema.sql` | Draft of five new empty tables in ingest_v2 for the text of laws (runs, versions, parts, headings, provisions). Not a migration: applied by hand once, only with Daniel's yes |
+| `backend/ingest_v2/laws_store.py` | Store the text of laws (laws.py output) in ingest_v2, one law at a time, and undo a run |
 | `backend/ingest_v2/metadata.py` | Metadata reader v2: decision-level facts (dates, file numbers, judges, parties, counsel and more) read by rules from FC, FCA, SCC, RPD and RAD decisions; no database, no model calls |
 | `backend/ingest_v2/metadata_all_schema.sql` | Creates the two all-fields metadata tables in ingest_v2 (runs, one row per decision). Not a migration: applied by hand once, with Daniel's yes |
 | `backend/ingest_v2/metadata_all_store.py` | Write EVERY field the metadata reader reads into ingest_v2, one row per decision, and undo a run |

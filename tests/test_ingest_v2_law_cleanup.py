@@ -128,3 +128,22 @@ def test_four_digit_regulation_sections_get_a_row_but_years_do_not():
 def test_quebec_article_with_paragraph_and_code_gets_a_row():
     t = "The claim rests on art. 1457 para. 1 C.C.Q. and nothing else."
     assert any("1457" in w for w in _kept(t))
+
+
+# ---- wave E5, round 2 (Reviewer's E5 read)
+def test_stuck_heading_words_are_trimmed_and_heading_names_dropped():
+    t = "Relevant Statutory Provisions\nEmployment Insurance Act, S.C. 1996, c. 23\nBody. Relevant Provisions of the Income Tax Act, R.S.C. 1985, c. 1 (5th Supp.) apply. Purpose of Act. "
+    res = read_citations(t, "FC", "en", own_citation=None, decision_year=2010)
+    texts = [r.text for r in res.rows if r.kind == "statute"]
+    assert not any(x.startswith(("Relevant", "Purpose")) for x in texts)
+
+
+def test_a_name_cut_at_code_or_rules_before_of_is_dropped():
+    t = "Quebec lawyers cite the Code of Civil Procedure and the Rules of Civil Procedure often."
+    d = _drops(t)
+    assert not [r for r in _kept(t) if r in ("Code", "Rules")]
+
+
+def test_a_treaty_or_handbook_is_not_a_law():
+    t = "Under paragraph 1015(4)(d) of NAFTA and s. 1000 of the CICA Handbook, the claim fails."
+    assert _kept(t) == []

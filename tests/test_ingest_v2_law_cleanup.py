@@ -93,3 +93,38 @@ def test_a_non_breaking_hyphen_does_not_cut_the_chapter():
 def test_french_article_after_a_preposition_gets_a_row():
     t = "Matters to be specified. (b) 120 days in any other case. au titre de l’article 12 en vue de la constitution d’un ensemble."
     assert any("article 12" in w for w in _kept(t))
+
+
+# ---- wave E5
+def test_a_count_of_hours_in_a_list_is_not_a_section():
+    t = "des articles 21 à 23.3, 480 heures additionnelles d’emploi assurable"
+    s0 = t.index("articles")
+    end = t.index(" heures")
+    row = SimpleNamespace(offset_start=s0, offset_end=end, provision="480", group_size=2)
+    assert _drop_reason(row, t) == "count_not_a_section"
+    row2 = SimpleNamespace(offset_start=s0, offset_end=end, provision="21", group_size=2)
+    assert _drop_reason(row2, t) is None
+
+
+def test_generic_words_are_not_a_law_name():
+    t = "The statute is clear. Act and Regulations apply."
+    res = read_citations(t, "FC", "en", own_citation=None, decision_year=2010)
+    assert not [r for r in res.rows if r.kind == "statute" and r.text == "Act and Regulations"]
+
+
+def test_a_heading_line_is_trimmed_off_a_name():
+    t = "Statutes cited\\nAPPENDIX\\nTrade-marks Act, R.S.C. 1985, c. T-13\\nBody."
+    res = read_citations(t.replace("\\n", "\n"), "FC", "en", own_citation=None, decision_year=2010)
+    assert all(not r.text.startswith("APPENDIX") for r in res.rows if r.kind == "statute")
+
+
+def test_four_digit_regulation_sections_get_a_row_but_years_do_not():
+    t = "Under paragraph 8517(4)(a) and section 8503 of the Income Tax Regulations, in section 2006 of the report."
+    kept = _kept(t)
+    assert any("8517(4)(a)" in w for w in kept) and any("8503" in w for w in kept)
+    assert not any(w.endswith("2006") for w in kept)
+
+
+def test_quebec_article_with_paragraph_and_code_gets_a_row():
+    t = "The claim rests on art. 1457 para. 1 C.C.Q. and nothing else."
+    assert any("1457" in w for w in _kept(t))

@@ -58,10 +58,19 @@ def _number_cut(row, words: str, after: str) -> bool:
     return re.sub(r"\s", "", last) == re.sub(r"\s", "", row.provision or "")
 
 
+# "articles 21 à 23.3, 480 heures": a number that counts something, not a section
+_UNIT_AFTER_RE = re.compile(r"\s+(?:heures?|hours?|jours?|days?|semaines?|weeks?|mois|months?|ans|années?|years?|dollars?|\$|%|pour\s+cent|per\s+cent|per\s*cent)\b", re.IGNORECASE)
+_GENERIC_NAME_RE = re.compile(r"(?:the\s+)?Acts?\s+and\s+(?:the\s+)?Regulations?$|^(?:the\s+)?Acts?$", re.IGNORECASE)
+
+
 def _drop_reason(row: RefinedStatuteReference, text: str) -> str | None:
     s, e = row.offset_start, row.offset_end
     words = text[s:e]
     after = text[e : e + 12]
+    if row.provision and (getattr(row, "group_size", None) or 1) > 1 and _UNIT_AFTER_RE.match(text[e : e + 20]) and _last_number(words) and re.sub(r"\s", "", _last_number(words)) == re.sub(r"\s", "", row.provision):
+        return "count_not_a_section"
+    if not row.provision and _GENERIC_NAME_RE.fullmatch(" ".join(words.split())):
+        return "generic_words_not_a_law"
     if row.provision and _number_cut(row, words, after):
         return "number_cut_short"
     if words[-1:].isalpha() and _WORD_CHAR_AFTER_RE.match(after[:1]) and not _plural_name(words, after):
@@ -91,6 +100,22 @@ def _extend_chapter_hyphen(row: RefinedStatuteReference, text: str) -> RefinedSt
     return _retarget_span(row, text, row.offset_start, m.end(), "chapter_number_extended_over_hyphen")
 
 
+_HEADING_LINE_RE = re.compile(r"^(?:[A-Z][A-Z0-9 .,&'’\-]{2,40})\s*\n\s*")
+
+
+def _trim_heading(row: RefinedStatuteReference, text: str) -> RefinedStatuteReference:
+    """"APPENDIX\nTrade-marks Act": a heading line stuck to the front of a name. Keep only the name."""
+    if row.provision:
+        return row
+    words = text[row.offset_start : row.offset_end]
+    m = _HEADING_LINE_RE.match(words)
+    if m is None or not words[m.end() :].strip():
+        return row
+    from backend.ingest_v2.law_extract import _retarget_span
+
+    return _retarget_span(row, text, row.offset_start + m.end(), row.offset_end, "heading_trimmed_from_name")
+
+
 def drop_rows_that_are_not_references(
     rows: list[RefinedStatuteReference], text: str
 ) -> tuple[list[RefinedStatuteReference], list[tuple[int, int, str, str]]]:
@@ -98,7 +123,7 @@ def drop_rows_that_are_not_references(
     kept: list[RefinedStatuteReference] = []
     drops: list[tuple[int, int, str, str]] = []
     for r in rows:
-        r = _extend_chapter_hyphen(r, text)
+        r = _trim_heading(_extend_chapter_hyphen(r, text), text)
         reason = _drop_reason(r, text)
         if reason is None:
             kept.append(r)

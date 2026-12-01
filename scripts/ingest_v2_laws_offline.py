@@ -31,8 +31,9 @@ from backend.ingest_v2 import laws  # noqa: E402
 XML_DIRS = [ROOT / "data" / "reference_library" / "legislation_xml", ROOT / "data" / "reference_library" / "IRPA DATA"]
 INDEX = ROOT / "data" / "statute_index" / "doj_laws_index.json.gz"
 
-# The provisional first load: Justice-sourced laws at the top of the old-table citation counts (step 0, 2026-12-01).
-# old instrument_key -> (Justice id, XML file name). The final 25 is printed from a full count before any write.
+# The first load: the Justice-sourced laws at the top of the old-table citation counts (step 0b, 2026-12-01, courts summed,
+# raw file step0b_raw_output_2026-12-01.txt). The 25th and 26th laws tie at 437 decisions, so both are in.
+# old instrument_key -> (Justice id, XML file name).
 FIRST_LAWS = {
     "canada.irpa": ("acts/I-2.5", "IRPA.xml"),
     "canada.federal_courts_rules": ("regulations/SOR-98-106", "SOR-98-106.xml"),
@@ -57,8 +58,9 @@ FIRST_LAWS = {
     "canada.crown_liability_proceedings_act": ("acts/C-50", "C-50.xml"),
     "canada.supreme_court_act": ("acts/S-26", "S-26.xml"),
     "canada.financial_administration_act": ("acts/F-11", "F-11.xml"),
+    "canada.copyright_act": ("acts/C-42", "C-42.xml"),
     "canada.noc_regulations": ("regulations/SOR-93-133", "SOR-93-133.xml"),
-    "canada.public_service_employment_act": ("acts/P-33.01", "P-33.01.xml"),
+    "canada.fpslra": ("acts/P-33.3", "P-33.3.xml"),  # ties noc_regulations at 437 decisions, so 26 laws
 }
 
 # Hand-written known answers, written from memory of the published wording BEFORE the reader's output was looked at.
@@ -102,7 +104,9 @@ KNOWN_ANSWERS = [
     ("acts/C-50", "1", "This Act may be cited as the Crown Liability and Proceedings Act", {}),
     ("acts/F-11", "1", "This Act may be cited as the Financial Administration Act", {}),
     ("acts/C-44.6", "1", "This Act may be cited as the Corrections and Conditional Release Act", {}),
-    ("acts/P-33.01", "1", "This Act may be cited as the Public Service Employment Act", {}),
+    # Added 2026-12-01 for the two laws that entered the first load after the full count (written before reading output):
+    ("acts/C-42", "1", "This Act may be cited as the Copyright Act", {}),
+    ("acts/P-33.3", "1", "This Act may be cited as the Federal Public Sector Labour Relations Act", {}),
     ("regulations/SOR-93-133", "1", "These Regulations may be cited as the Patented Medicines (Notice of Compliance) Regulations", {}),
     # Round 1 corrections (memory error): Federal Courts Rules s. 3 is a lead-in with paragraphs (a) and (b); the RPD
     # Rules citation line is not their section 1, so that entry was dropped.

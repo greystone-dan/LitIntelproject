@@ -97,11 +97,20 @@ def act_words(row_text: str) -> str:
         return ""
     t = _TRAIL_RE.sub("", t)
     t = _PROV_LEFTOVER_RE.sub("", t.strip(" ,;:"))
-    if not re.search(r"\b[A-Z]\.\s?(?:[A-Z]\.\s?)+", t) and not any(w.lower() not in _NOT_ACT_WORDS and not _LABEL_WORD_RE.fullmatch(w) for w in _WORD_RE.findall(t)):
+    if not re.search(r"\b[A-Z]\.\s?(?:[A-Z]\.\s?)+", t) and not any(_is_act_word(m, t) for m in _WORD_RE.finditer(t)):
         return ""  # only numbers, letters of the provision and joiners: a bare number
     t = _ARTICLE_RE.sub("", t.strip(" ,;:"))
     t = _PART_OF_RE.sub("", t)
     return t.strip(" ,;:")
+
+
+def _is_act_word(m, t: str) -> bool:
+    """A word that names a law: not a joiner, and not a provision label followed by its number ("Rules 54" is a label,
+    "of the Rules" is the law)."""
+    w = m.group(0)
+    if w.lower() in _NOT_ACT_WORDS:
+        return False
+    return not (_LABEL_WORD_RE.fullmatch(w) and re.match(r"\.?\s*[\d(]", t[m.end() :]))
 
 
 _LABEL_WORD_RE = re.compile(_LABEL.replace(r"arts?\.", "arts?").replace(r"subss?\.", "subss?").replace(r"ss?\.", "ss?").replace(r"rr?\.", "rr?"), re.IGNORECASE)
@@ -241,6 +250,8 @@ def _title_before(text: str, at: int, index):
             title = _printed_tail(flat, name)
             if kind_cite == "prov" and not (law_id and _number_matches(cite_text, law_id, index)):
                 return title, None, "not_federal", at - len(cite_text) - len(title)
+            if law_id and _old_version(flat[: len(flat.rstrip()) - len(title)], cite_text) and not _number_matches(cite_text, law_id, index):
+                return title, None, "repealed", at - len(cite_text) - len(title)  # "Pre-1985 Indian Act", "Indian Act, R.S.C. 1970"
             if law_id and not _longer_title_before(flat, title):
                 return title, law_id, "federal", at - len(cite_text) - len(title)
             if name in _NOT_IN_INDEX:
@@ -258,6 +269,16 @@ def _title_before(text: str, at: int, index):
     if _PROVINCE_WORDS_RE.search(title) and _norm(title) not in index.by_title and not _CONSTITUTION_RE.match(" ".join(title.split())):
         return title, None, "not_federal", at - len(cite_text) - len(title)
     return None
+
+
+_OLD_WORD_BEFORE_RE = re.compile(r"\b(?:pre-?\s?\d{4}|former|old|previous|repealed|prior)\s+(?:the\s+)?$", re.IGNORECASE)
+_OLD_REVISION_RE = re.compile(r"^\s*,?\s*\(?\s*R\.?\s?S\.?\s?(?:C\.?\s*)?,?\s*(?:1906|1927|1952|1970)\b")
+
+
+def _old_version(before: str, cite_text: str = "") -> bool:
+    """The decision means an earlier version of a listed law: "Pre-1985 Indian Act", "the former Act", or a citation to an
+    older revision ("Indian Act, R.S.C. 1970, c. I-6")."""
+    return bool(_OLD_WORD_BEFORE_RE.search(before.replace("\n", " ")) or _OLD_REVISION_RE.match(cite_text.replace("\n", " ")))
 
 
 def _version_by_year(words: str, candidates, index) -> str | None:
@@ -436,6 +457,9 @@ def resolve_names(rows, text: str) -> None:
             if by_number:
                 _set(r, "named", "R1_citation_number", by_number)
                 continue
+        if rid and not _number_matches(words + " " + text[r.end : r.end + 40], rid, index) and _old_version(text[max(0, r.start - 30) : r.start] if " ".join(r.text.split()).startswith(" ".join(title.split())) else (r.text[: r.text.find(title)] if title in r.text else ""), text[r.end : r.end + 40] if words.strip() == title.strip() else words[len(title):]):
+            _set(r, "named", "R1_old_version", None, REPEALED_NOTE)  # "Pre-1985 Indian Act, s. 12(1)(b)"
+            continue
         if rid:
             if norm in prov_titles and kind_here is None:
                 _set(r, "unresolved", "R1_title_also_provincial", None, None, (rid,))

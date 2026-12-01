@@ -117,3 +117,34 @@ def test_the_act_takes_the_only_earlier_act_with_the_section():
     t = "[1] Section 96 of IRPA and section 5 of the Citizenship Act were argued.\n[2] Under s. 117 of the Act, the Minister acts."
     r = _rows(t)["s. 117 of the Act"]
     assert (r.result_rule, r.law_id) == ("context:act_fit", "acts/I-2.5")
+
+
+def test_of_the_rules_is_a_law_not_a_label():
+    # Reviewer, R2 TEST_10: "paragraph 215(1) of the Rules" lost its definition
+    assert act_words("paragraph 215(1) of the Rules") == "Rules"
+    assert act_words("Rules 54 and 343") == ""
+
+
+def test_the_rules_after_a_provincial_rules_name_is_not_given_it():
+    t = "[1] Rule 20.01 of the Ontario Rules of Civil Procedure was discussed.\n[2] Summary judgment under rule 215 of the Rules is sought."
+    r = _get(_rows(t), "rule 215")
+    assert r.result == "unresolved"
+
+
+def test_a_book_section_is_not_a_statute():
+    t = "[1] Section 96 of IRPA applies.\n[2] See Holmested and Watson, Ontario Civil Procedure, vol. 3 Supp., at 21 [s. 17] et seq."
+    rows = _rows(t)
+    assert all(r.law_id is None for k, r in rows.items() if k.startswith("s. 17"))
+
+
+def test_irpa_is_not_given_when_the_regulations_have_the_section():
+    t = "[1] Section 96 of IRPA applies; the Regulations set the points.\n[2] The officer awarded points.\n[3] Subsection 78(4) gives points for education."
+    r = _get(_rows(t), "Subsection 78(4)")
+    assert r.law_id != "acts/I-2.5"
+
+
+def test_pre_1985_act_is_not_the_current_one():
+    # Reviewer, R2 TEST_10: "Pre-1985 Indian Act" provisions resolved to the current Indian Act
+    t = "[1] Under paragraph 12(1)(b) of the Pre-1985 Indian Act, R.S.C. 1970, c. I-6 (the Act), she lost status.\n[2] Section 11 of the Act applied."
+    rows = _rows(t)
+    assert all(r.law_id != "acts/I-5" for r in rows.values())

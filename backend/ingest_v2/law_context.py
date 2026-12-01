@@ -218,6 +218,8 @@ def _not_a_section(r, text: str) -> bool:
     before = text[max(0, r.start - 60) : r.start]
     if re.match(r"(?:para(?:graph)?s?\.?)\s", r.text or "", re.IGNORECASE) and _PINPOINT_BEFORE_RE.search(before):
         return True
+    if re.search(r"\[\s*$", before) and re.search(r"\b(?:vol|Supp|ed|eds|loose-?leaf|at)\b\.?[^\n]{0,60}\[\s*$", before, re.IGNORECASE):
+        return True  # "Ontario Civil Procedure, vol. 3 Supp., at 21 [s. 17]": a book's own section
     m = _AMENDING_BEFORE_RE.search(before)
     return bool(m) and bool(re.search(r"Supp|\b(?:Repealed|Abrogé|am\.|as\s+am|enacted\s+by|added\s+by|ajouté|edicté)", before))
 
@@ -322,6 +324,25 @@ def resolve_context(rows, text: str) -> None:
                 fit.append(law)
         return fit[0] if len(fit) == 1 else None
 
+    regs_named = {}
+    for x in statute:
+        m = mention(x)
+        if m is not None and m[1] is not None and m[1].kind == "reg" and m[1].law_id:
+            regs_named[m[0]] = m[1]
+    regs_word = bool(re.search(r"\bRegulations\b|\bIRPR\b|\bRèglement\b", text))
+
+    def regulations_clash(law: _Law, r) -> bool:
+        """An Act chosen for a bare number while a regulation the decision names (or IRPR, when IRPA is chosen and the decision
+        speaks of the Regulations) has that section too."""
+        if law.kind != "act":
+            return False
+        regs = dict(regs_named)
+        if law.law_id == "acts/I-2.5" and regs_word:
+            regs["regulations/SOR-2002-227"] = _Law("regulations/SOR-2002-227", "regulations/SOR-2002-227", None, None, "reg", "Immigration and Refugee Protection Regulations")
+        sec = re.match(r"\d+(?:\.\d+)*", r.provision or "")
+        # the section number alone: a subsection the regulation had then may be gone from today's text (IRPR 78(4))
+        return bool(sec) and any(g.law_id in ix.laws and sec.group(0) in ix.laws[g.law_id]["s"] for g in regs.values())
+
     for i, r in enumerate(statute):
         what, words = info[id(r)]
         if what not in ("bare", "generic"):
@@ -357,6 +378,8 @@ def resolve_context(rows, text: str) -> None:
             ok = _fits(ix, law, r)
             if ok is False:
                 _unresolved(r, "R2_section_not_in_law", (law.law_id,) if law.law_id else ())
+            elif kind == "rules" and not law.law_id:
+                _unresolved(r, "R2_rules_not_checkable")  # "Rule 215 of the Rules" after a provincial rules name: the Federal Courts Rules are never named
             else:
                 _apply(r, law, "context:act")
                 settled[id(r)] = law
@@ -432,6 +455,10 @@ def resolve_context(rows, text: str) -> None:
         ok = _fits(ix, chosen, r)
         if ok is False:
             _unresolved(r, "R2_section_not_in_law", (chosen.law_id,) if chosen.law_id else ())
+        elif _label_kind(r) == "rule" and not chosen.law_id:
+            _unresolved(r, "R2_rules_not_checkable")
+        elif rule != "context:1" and regulations_clash(chosen, r):
+            _unresolved(r, "R2_act_or_regulations")  # "s. 78(4)" in a points decision: IRPA and IRPR both have it
         elif chosen.key != CHARTER and _charter_shape(r, text):
             _unresolved(r, "R2_charter_shape")  # "the s. 7 rights of staff": the Charter's section, whatever law the sentence names
         else:

@@ -231,6 +231,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/checks.py` | Automatic checks run on every chunked decision (chunking-v2 plan, section 2.7) |
 | `backend/ingest_v2/chunker.py` | Chunker v2: split an FC, FCA or SCC decision into parts, headings and paragraphs |
 | `backend/ingest_v2/citations.py` | Citation reader for ingest_v2: finds the cases, statutes and other authorities a decision cites, and anchors each |
+| `backend/ingest_v2/law_cleanup.py` | Law references, extract step (statute wave E3): four cheap fixes for rows that are not law references as printed |
 | `backend/ingest_v2/law_extract.py` | Law references, extract step repairs (statute wave E1). Pure functions on the rows the finder returns plus the |
 | `backend/ingest_v2/law_sweep.py` | Law references, extract step (statute wave E2): a row for every law reference, none for things that are not laws |
 | `backend/ingest_v2/metadata.py` | Metadata reader v2: decision-level facts (dates, file numbers, judges, parties, counsel and more) read by rules from FC, FCA, SCC, RPD and RAD decisions; no database, no model calls |

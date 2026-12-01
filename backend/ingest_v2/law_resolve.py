@@ -231,7 +231,7 @@ def _title_before(text: str, at: int, index):
         return title, by_number, "federal", at - len(cite_text) - len(title)
     if kind_cite == "fed" and _norm(title) not in index.by_title and _norm(title) not in index.act_versions and not _near_a_listed_title(title, index):
         return title, None, "repealed", at - len(cite_text) - len(title)
-    if _PROVINCE_WORDS_RE.search(title) and _norm(title) not in index.by_title:
+    if _PROVINCE_WORDS_RE.search(title) and _norm(title) not in index.by_title and not _CONSTITUTION_RE.match(" ".join(title.split())):
         return title, None, "not_federal", at - len(cite_text) - len(title)
     return None
 
@@ -316,7 +316,14 @@ def titles_with_provincial_cite(text: str) -> set[str]:
 
 # ------------------------------------------------------------------------------------------------------------- resolve
 _GENERIC_TERMS = {"act", "acts", "regulations", "regulation", "rules", "code", "charter", "convention", "loi", "règlement", "règles", "charte"}
-_CONSTITUTION_RE = re.compile(r"^(?:Constitution\s+Act,?\s*(?:1867|1982)|Constitution\s+Acts?,?\s*1867\s+(?:to|-|–)\s+1982)$")
+# The Constitution Acts and the other constitutional statutes (Schedule to the Constitution Act, 1982; R.S.C. 1985,
+# App. II): federal-level law that is not in the Justice list. Several carry a province's name ("Manitoba Act, 1870"),
+# so this check comes before the province check.
+_CONSTITUTION_RE = re.compile(
+    r"^(?:Constitution\s+Acts?,?\s*(?:18|19)\d\d(?:\s+(?:to|-|–)\s+(?:18|19)\d\d)?|British\s+North\s+America\s+Act(?:,?\s*(?:18|19)\d\d)?"
+    r"|Manitoba\s+Act(?:,?\s*1870)?|Alberta\s+Act(?:,?\s*1905)?|Saskatchewan\s+Act(?:,?\s*1905)?|Newfoundland\s+Act(?:,?\s*1949)?"
+    r"|(?:British\s+Columbia|Prince\s+Edward\s+Island)\s+Terms\s+of\s+Union|Statute\s+of\s+Westminster(?:,?\s*1931)?|Canada\s+Act(?:,?\s*1982)?)$"
+)
 _HELD_FOR_SHAPE = ("two_instruments_in_span", "span_cut_inside_word", "instrument_in_title", "inside_case_name", "instrument_old_year")
 
 

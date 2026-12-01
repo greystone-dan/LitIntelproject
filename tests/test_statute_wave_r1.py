@@ -132,3 +132,10 @@ def test_two_laws_one_title_settled_by_the_year_printed():
 def test_province_in_a_case_name_is_not_a_provincial_law():
     t = "[1] The issue was whether Reference re ss. 193 and 195.1(1)(c) of the Criminal Code (Man.), [1990] 1 S.C.R. 1123 applied."
     assert all(r.result != "not_federal" for k, r in _rows(t).items() if "Criminal Code" in k)
+
+
+def test_constitutional_statutes_with_a_province_name_are_not_provincial():
+    # Reviewer, TEST_3: the Manitoba Act, 1870 (R.S.C. 1985, App. II, No. 8) was marked not_federal
+    rows = _rows("[1] The land grant in s. 31 of the Manitoba Act, 1870 was not implemented. Section 32 of the Manitoba Act also applies.", 2013)
+    assert all(r.result != "not_federal" for r in rows.values())
+    assert (rows["Section 32 of the Manitoba Act"].result, rows["Section 32 of the Manitoba Act"].law_note) == ("named", "constitution_not_in_list")

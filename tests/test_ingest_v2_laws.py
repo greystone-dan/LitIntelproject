@@ -181,3 +181,13 @@ def test_resolve_keeps_capital_clause_labels_and_multiword_definitions(small):
     assert laws.resolve_reference("acts/T-1", '2(1)"Foreign National"', stored).status == "found"
     missing = laws.resolve_reference("acts/T-1", '2(1)"no such term"', stored)
     assert (missing.status, missing.address) == ("found_parent", "2(1)")  # a definition address steps up to its subsection
+
+
+def test_resolve_finds_range_labels_stored_with_spaces():
+    base = dict(part_index=0, heading_index=None, parent_index=None, zone="body", level="subsection", marginal_note=None,
+                text="x", in_force_from=None, status="normal")
+    prov = laws.Provision(provision_index=0, label="(3) to (5)", address="14(3) to (5)", **base)
+    stored = {"acts/T-1": laws.build_address_index([prov])}
+    hit = laws.resolve_reference("acts/T-1", "14 (3) to (5)", stored)
+    assert (hit.status, hit.address) == ("found", "14(3) to (5)")
+    assert laws.READER_VERSION == "1.1.0"

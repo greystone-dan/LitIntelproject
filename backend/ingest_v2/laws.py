@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-READER_VERSION = "1.0.0"
+READER_VERSION = "1.1.0"
 
 LIMS = "{http://justice.gc.ca/lims}"
 XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
@@ -681,8 +681,8 @@ def resolve_reference(law_id: str | None, provision: str | None, stored: dict[st
         return ResolveResult("no_provision", law_id, None, None, "no_provision_in_row")
     index = stored[law_id]
     lowered = {}
-    for a, p in index.items():  # fallback table: lower-case brackets, first stored address wins
-        lowered.setdefault(_lower_brackets(a), p)
+    for a, p in index.items():  # fallback table: lower-case brackets, no spaces (range labels such as "(3) to (5)"), first wins
+        lowered.setdefault(_lower_brackets(_squeeze_outside_quotes(a)), p)
 
     def lookup(a: str):
         hit = index.get(a)  # the label as printed (capital clause labels) first

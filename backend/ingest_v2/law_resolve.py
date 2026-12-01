@@ -514,7 +514,8 @@ def words_after(text: str, end: int) -> str:
     -> "Code", "subsection 83(12)" + " of the Plan" -> "Plan". Empty when no name follows."""
     m = _WORDS_AFTER_RE.match(text[end : end + 160])
     if not m:
-        return ""
+        b = re.match(r"^[ \t]*,?[ \t]*(?:of|under|in)[ \t]+(?:the[ \t]+)?\[([A-Z][\w’'\-. ]{1,40})\]", text[end : end + 60])
+        return b.group(1).strip() if b else ""  # "Section 39 of [VRABA]": an editor's name for the law
     w = m.group(1).rstrip(" .,")
     w = re.sub(r"\.$", "", w)
     return w if re.search(r"[A-Za-zÀ-ÿ]{2,}", w) else ""

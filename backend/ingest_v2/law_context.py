@@ -220,12 +220,47 @@ def _not_a_section(r, text: str) -> bool:
         return True
     if re.search(r"\[\s*$", before) and re.search(r"\b(?:vol|Supp|ed|eds|loose-?leaf|at)\b\.?[^\n]{0,60}\[\s*$", before, re.IGNORECASE):
         return True  # "Ontario Civil Procedure, vol. 3 Supp., at 21 [s. 17]": a book's own section
-    m = _AMENDING_BEFORE_RE.search(before)
-    return bool(m) and bool(re.search(r"Supp|\b(?:Repealed|Abrogé|am\.|as\s+am|enacted\s+by|added\s+by|ajouté|edicté)", before))
+    if _AMENDING_BEFORE_RE.search(before) or _REG_NUMBER_BEFORE_RE.search(before):
+        return True  # "[Repealed, SOR/2004-167, s. 56]", "R.S., 1985, c. 19 (2nd Supp.), s. 36": a section of an amending law
+    after = text[r.end : r.end + 60]
+    if re.match(r"[-‑–]\d", after):
+        return True  # "Section 10-48-17 W3M": a land description
+    if re.match(r"\s*of\s+(?:the|this|that|its|his|her|their|a|an)\s+(?:[a-z][\w\-]*\s+){0,2}?(?:manual|guidelines?|policy|agreement|contract|report|handbook|book|form|directive|plan|program(?:me)?|treaty|instructions?|bulletin|collective)\b", after, re.IGNORECASE):
+        return True  # "section 9.5 of the manual"
+    prev = re.search(r"([A-Za-zÀ-ÿ\-]+)[ \t]+$", before)
+    if (r.text or "")[:1].isupper() and prev and prev.group(1)[:1].isupper() and prev.group(1).lower() not in _CAP_BEFORE_OK and not re.search(r"[.!?:;\]]\s*\S+[ \t]+$", before):
+        return True  # "Toxicology Re-evaluation Section 2": the name of a unit, not a section
+    return False
+
+
+_REG_NUMBER_BEFORE_RE = re.compile(r"(?:SOR|DORS|SI|TR)\s*/\s*\d{2,4}\s*[-‑–]\s*\d+\s*,\s*$")
+_CAP_BEFORE_OK = {
+    "under", "see", "in", "and", "also", "the", "pursuant", "per", "while", "thus", "since", "by", "of", "to", "that", "whether",
+    "if", "as", "at", "with", "from", "for", "on", "or", "but", "nor", "both", "only", "under", "par", "selon", "voir", "et", "le",
+    "la", "l", "cf", "contra", "compare", "but", "act", "code", "regulations", "rules", "charter",
+}
+_OLD_RULE_BEFORE_RE = re.compile(r"\b(?:previously|formerly|former|old|then|what\s+was|was\s+then|ancien(?:ne)?)\s+(?:the\s+)?$", re.IGNORECASE)
+_OLD_RULE_AFTER_RE = re.compile(r"^\s*[,(]?\s*(?:now|currently|which\s+is\s+now|since\s+replaced|replaced\s+by|devenue?)\b", re.IGNORECASE)
+_STATUTE_LINE_RE = re.compile(r"^[ \t]*(?:\d+(?:\.\d+)*[ \t]*(?:\([\w.]+\))?[ \t]+[A-ZÀ-Ý]|\([\w.]{1,5}\)[ \t]+\S|[a-z]\)[ \t]+\S)")
+_FRENCH_LABEL_RE = re.compile(r"^\s*(?:l['’]\s*)?(?:articles?|paragraphes?|alinéas?|sous-alinéas?|art\.)\b", re.IGNORECASE)
+
+
+def _law_year(ix, law) -> int | None:
+    """The year the law was made: an Act's assent year, or the year in a regulation's number (SOR/98-106 -> 1998)."""
+    if not law or not law.law_id or law.law_id not in ix.laws:
+        return None
+    a = ix.laws[law.law_id].get("a")
+    if a:
+        return int(a[:4])
+    m = re.search(r"(?:SOR|SI)-(\d{2,4})-", law.law_id)
+    if not m:
+        return None
+    y = int(m.group(1))
+    return y if y > 1000 else (1900 + y if y > 30 else 2000 + y)
 
 
 # ------------------------------------------------------------------------------------------------------------ ladder
-def resolve_context(rows, text: str) -> None:
+def resolve_context(rows, text: str, decision_year: int | None = None) -> None:
     """Wave R2. Settle the generic-term and bare-number rows R1 left open, in text order (a row settled here can be the
     previous reference for the next one)."""
     ix = load_index()
@@ -233,14 +268,29 @@ def resolve_context(rows, text: str) -> None:
     spans = sorted((r.start, r.end) for r in rows)
     starts = _sentence_starts(text)
     settled: dict[int, _Law] = {}
+    french = len(re.findall(r"\b(?:la|le|les|des|du)\b", text[:20000])) > len(re.findall(r"\bthe\b", text[:20000]))
+
+    def in_quote(r) -> bool:
+        """The row sits inside quoted law text: after a lead-in that ends with a colon (no numbered paragraph between), on a line
+        that reads like a provision ("19 Subject to sections 21, 32 and 67"), or a French label in an English decision."""
+        line0 = text.rfind("\n", 0, r.start) + 1
+        m = _STATUTE_LINE_RE.match(text[line0 : r.start + 1])
+        if m and not (r.paragraph_number is not None and re.match(rf"[ \t]*{r.paragraph_number}\b", text[line0 : line0 + 12])):
+            return True  # (a line that starts with the paragraph's own number is the paragraph, not a quote)
+        if not french and _FRENCH_LABEL_RE.match(r.text or ""):
+            return True
+        colon = text.rfind(":", max(0, r.start - 6000), r.start)
+        return colon >= 0 and bool(re.match(r":\s*\n", text[colon : colon + 4])) and not _NUMBERED_PARA_RE.search(text[colon : r.start])
 
     # what each row is: a law name (settled or not), a generic term, or a bare number
     info = {}
+    info_tail: dict[int, bool] = {}
     for r in statute:
         words = act_words(r.text)
         tail = False
         if not words and r.provision:
             words, tail = words_after(text, r.end), True
+            info_tail[id(r)] = bool(words)
         if "inside_case_name" in r.flags:
             info[id(r)] = ("skip", words)
         elif not words:
@@ -345,6 +395,9 @@ def resolve_context(rows, text: str) -> None:
 
     for i, r in enumerate(statute):
         what, words = info[id(r)]
+        if what == "name" and info_tail.get(id(r)) and not (r.result_rule or "").startswith(("R1_", "R2_")):
+            _unresolved(r, "R2_name_not_resolved")  # "Section 39 of [VRABA]": the words after name a law the lists do not hold
+            continue
         if what not in ("bare", "generic"):
             continue
         if (r.result_rule or "").startswith(("R1_", "R2_")):
@@ -352,6 +405,10 @@ def resolve_context(rows, text: str) -> None:
         if any(f in r.flags for f in _HELD) or (what == "bare" and _not_a_section(r, text)):
             _unresolved(r, "R2_held")
             continue
+        if _OLD_RULE_BEFORE_RE.search(text[max(0, r.start - 30) : r.start]) or _OLD_RULE_AFTER_RE.match(text[r.end : r.end + 40]):
+            _unresolved(r, "R2_earlier_version")  # "what was Rule 419", "previously Rule 332", "Rule 5 (now Rule 4)"
+            continue
+        quoted = in_quote(r)
 
         if what == "generic":
             kind = _term_kind(words)
@@ -389,7 +446,13 @@ def resolve_context(rows, text: str) -> None:
         chosen, rule = None, None
         s0, s1 = _sentence(starts, len(text), r.start)
         # 1. the same sentence names one law (and no other law word sits in it outside the rows)
-        found = names_between(s0, s1, exclude=r)
+        found = names_between(s0, r.start, exclude=r)
+        later = names_between(r.end, s1, exclude=r)
+        if quoted:
+            found = []  # quoted law text: only the lead-in (rule 2) can say which law it is
+        elif later and {k for k, _ in later} - {k for k, _ in found}:
+            _unresolved(r, "R2_law_named_after")  # "section 46 ... section 11 of the Interpretation Act": the later name is another reference
+            continue
         if found and not _INSTRUMENT_WORD_RE.search(outside_rows(s0, s1)):
             chosen, rule = one_law(found), "context:1"
             if chosen is not None and not _label_ok(chosen, r):
@@ -398,7 +461,7 @@ def resolve_context(rows, text: str) -> None:
             if chosen is None:
                 _unresolved(r, "R2_sentence_names_other_laws" if len({k for k, _ in found}) > 1 else "R2_no_rule")
                 continue
-        elif _INSTRUMENT_WORD_RE.search(outside_rows(s0, s1)):
+        elif not quoted and _INSTRUMENT_WORD_RE.search(outside_rows(s0, s1)):
             _unresolved(r, "R2_sentence_names_other_laws")  # "Section 7 matters under the Charter": a law named without a row
             continue
         # 2. inside a quoted provision whose lead-in names one law
@@ -414,6 +477,9 @@ def resolve_context(rows, text: str) -> None:
                     if _label_ok(law, r):
                         chosen, rule = law, "context:2"
         # 3. the previous law reference in the same paragraph is resolved, nothing named between
+        if chosen is None and quoted:
+            _unresolved(r, "R2_inside_quoted_text")  # a quote whose lead-in does not name one law
+            continue
         if chosen is None and r.paragraph_index is not None:
             prev = None
             for x in reversed(statute[:i]):
@@ -451,6 +517,13 @@ def resolve_context(rows, text: str) -> None:
                 chosen, rule = law, "context:5"
         if chosen is None:
             _unresolved(r, "R2_no_rule")
+            continue
+        if not french and _label_kind(r) == "article" and chosen.kind in ("act", "reg", "rules") and rule != "context:2":
+            _unresolved(r, "R2_article_not_a_section")  # "Article 1 C(5)": a treaty's or a code's article, not an Act's section
+            continue
+        ly = _law_year(ix, chosen)
+        if decision_year and ly and ly > decision_year:
+            _unresolved(r, "R2_earlier_version")  # the law was made after the decision: the decision means an earlier one
             continue
         ok = _fits(ix, chosen, r)
         if ok is False:

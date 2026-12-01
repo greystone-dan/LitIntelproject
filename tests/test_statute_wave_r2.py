@@ -148,3 +148,39 @@ def test_pre_1985_act_is_not_the_current_one():
     t = "[1] Under paragraph 12(1)(b) of the Pre-1985 Indian Act, R.S.C. 1970, c. I-6 (the Act), she lost status.\n[2] Section 11 of the Act applied."
     rows = _rows(t)
     assert all(r.law_id != "acts/I-5" for r in rows.values())
+
+
+# Final round: the four causes from the Reviewer's TEST_11 read
+def test_section_inside_a_quote_of_another_law_is_not_the_paragraph_law():
+    t = (
+        "[1] The Trade-marks Act, R.S.C. 1985, c. T-13 applies. Rule 5 of the Federal Courts Rules was cited.\n"
+        "[2] The registration is governed by the following text:\n"
+        "19 Subject to sections 21, 32 and 67, the registration of a trade-mark gives the owner the exclusive right.\n"
+        "19 Sous réserve des articles 21, 32 et 67, l’enregistrement.\n[3] Next."
+    )
+    rows = _rows(t)
+    assert all(r.law_id != "regulations/SOR-98-106" for k, r in rows.items() if "21, 32" in k)
+
+
+def test_a_law_named_later_in_the_sentence_does_not_win():
+    t = "[1] Section 96 of IRPA applies.\n[2] The word may is used in section 46 and, under section 11 of the Interpretation Act, is permissive."
+    assert _get(_rows(t), "section 46").law_id is None
+
+
+def test_things_that_are_not_sections():
+    t = "[1] Section 96 of IRPA applies. [Repealed, SOR/2004-167, s. 56]\n[2] The Toxicology Re-evaluation Section 2 reviewed it. See section 9.5 of the manual."
+    rows = _rows(t)
+    for start in ("s. 56", "Section 2", "section 9.5"):
+        assert _get(rows, start).law_id is None
+
+
+def test_previously_rule_419_is_not_todays_rules():
+    t = "[1] Rule 5 of the Federal Courts Rules was cited. The motion was under what was Rule 419(1)(a), and previously Rule 332(1)."
+    rows = _rows(t)
+    assert _get(rows, "Rule 419").law_id is None and _get(rows, "Rule 332").law_id is None
+
+
+def test_a_law_made_after_the_decision_is_not_given():
+    t = "[1] Rule 5 of the Federal Courts Rules is cited.\n[2] The judge applied Rule 419."
+    r = _get(_rows(t, 1995), "Rule 419")
+    assert r.law_id is None

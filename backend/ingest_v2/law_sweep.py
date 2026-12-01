@@ -60,7 +60,7 @@ _LABEL = (
 # like laws._PROVISION_LIST, but the first number may have four digits (Civil Code of Québec "article 2925")
 _PROVISION_4 = _PROVISION.replace(r"\d{1,3}(?:\.\d{1,3})?", r"\d{1,4}(?:\.\d{1,3})?", 1)
 _PROVISION_LIST_4 = rf"{_PROVISION_4}(?:{_SEPARATOR}(?:{_PROVISION_4}|{_SIBLING}))*+"
-_MENTION_RE = re.compile(rf"(?<![\w.\-’'])(?P<label>{_LABEL})\s*(?P<prov>{_PROVISION_LIST_4})(?![\w]|\.\d)", re.IGNORECASE)
+_MENTION_RE = re.compile(rf"(?:(?<![\w.\-’'])|(?<=\b[lLdD]’)|(?<=\b[lLdD]'))(?P<label>{_LABEL})\s*(?P<prov>{_PROVISION_LIST_4})(?![\w]|\.\d)", re.IGNORECASE)
 
 _OF_RE = re.compile(r"\s*,?\s*(?:(?:respectively|respectivement)\s*,?\s*)?(?:of|under|in|pursuant\s+to|within\s+the\s+meaning\s+of|de\s+la|de\s+l['’]|du|des|de)\s+", re.IGNORECASE)
 _THE_RE = re.compile(r"(?:the|this|that|said|la|le|cette|ce)\s+", re.IGNORECASE)
@@ -226,7 +226,7 @@ def sweep_missing_mentions(
             if len(re.match(r"\d+", number).group(0)) == 4 and not kind.startswith("art"):
                 continue
             # a bare "Article 502" in an English decision is nearly always a treaty or trade agreement, not a law
-            if kind.startswith(("art", "alin")) and not _looks_french(text, s):
+            if kind.startswith(("art", "alin")) and not (_looks_french(text, s) or _FR_PREP_BEFORE_RE.search(before)):
                 continue
             doc = _DOC_AFTER_RE.match(text, e)
             if doc is not None:
@@ -334,6 +334,9 @@ def _fix_section(row: RefinedStatuteReference) -> RefinedStatuteReference:
 
 
 _FR_WORDS_RE = re.compile(r"\b(?:de|la|le|les|des|du|et|que|dans|pour|une?|est|sont|au|aux)\b")
+
+
+_FR_PREP_BEFORE_RE = re.compile(r"(?:\bl['’]|\b(?:aux?|des|du|aux|selon|vertu\s+de\s+l['’]?|prévu\s+à\s+l['’]?))\s*$", re.IGNORECASE)
 
 
 def _looks_french(text: str, pos: int) -> bool:

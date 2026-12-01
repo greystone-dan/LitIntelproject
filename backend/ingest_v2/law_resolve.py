@@ -70,6 +70,20 @@ _LEAD_RE = re.compile(
 )
 _TRAIL_RE = re.compile(rf"\s*,?\s*(?:{_LABEL})\s*{_PROV_TOKEN}.*$", re.IGNORECASE | re.DOTALL)
 _ARTICLE_RE = re.compile(r"^(?:(?:the|this|that|said|la|le|les)\s+|l['’]\s*)", re.IGNORECASE)
+# "Part III of the Canada Labour Code", "Division 2 of the", "Partie II de la": a part of the law, not part of its title
+_PART_OF_RE = re.compile(
+    r"^(?:Parts?|Divisions?|Schedules?|Sections?|Partie|Section|Annexe)\s+[IVXLC\d]+[A-Z]?(?:\.\d+)?(?:\s*(?:,|and|to|et|à|-|–)\s*[IVXLC\d]+[A-Z]?)*"
+    r"\s+(?:of|de|du)\s+(?:(?:the|la|le)\s+|l['’]\s*)?",
+    re.IGNORECASE,
+)
+_PART_BEFORE_RE = re.compile(
+    r"\b(?:Parts?|Divisions?|Schedules?|Sections?|Partie|Annexe)\s+[IVXLC\d]+[A-Z]?(?:\.\d+)?\s+(?:of|de|du)(?:\s+(?:the|la|le|l['’]))?\s*$",
+    re.IGNORECASE,
+)
+# "(b) of the CBCA" left after "s. 3(1) (b)": letters of the provision, not Act words
+_PROV_LEFTOVER_RE = re.compile(r"^(?:\([\w.]{1,6}\)\s*)+(?:,|and|or|to|et|ou)?\s*(?:(?:of|under|in|de\s+la|du|de)\s+)?", re.IGNORECASE)
+_WORD_RE = re.compile(r"[A-Za-zÀ-ÿ]{2,}")
+_NOT_ACT_WORDS = {"of", "and", "or", "to", "the", "under", "in", "et", "ou", "de", "la", "du", "respectively", "respectivement", "through"}
 
 
 def act_words(row_text: str) -> str:
@@ -82,8 +96,15 @@ def act_words(row_text: str) -> str:
     elif m:
         return ""
     t = _TRAIL_RE.sub("", t)
+    t = _PROV_LEFTOVER_RE.sub("", t.strip(" ,;:"))
+    if not re.search(r"\b[A-Z]\.\s?(?:[A-Z]\.\s?)+", t) and not any(w.lower() not in _NOT_ACT_WORDS and not _LABEL_WORD_RE.fullmatch(w) for w in _WORD_RE.findall(t)):
+        return ""  # only numbers, letters of the provision and joiners: a bare number
     t = _ARTICLE_RE.sub("", t.strip(" ,;:"))
+    t = _PART_OF_RE.sub("", t)
     return t.strip(" ,;:")
+
+
+_LABEL_WORD_RE = re.compile(_LABEL.replace(r"arts?\.", "arts?").replace(r"subss?\.", "subss?").replace(r"ss?\.", "ss?").replace(r"rr?\.", "rr?"), re.IGNORECASE)
 
 
 def _strip_cite(words: str) -> tuple[str, str | None]:
@@ -147,7 +168,10 @@ def _number_fits_title(law_id: str | None, title: str, index) -> str | None:
 
 def _near_a_listed_title(title: str, index) -> bool:
     """A title one word away from a title in the list ("Immigration Refugee Protection Act", "Patent Medicines (Notice of
-    Compliance) Regulations") is a misprint of a current law, not a repealed one."""
+    Compliance) Regulations") is a misprint of a current law, not a repealed one. So is a title that holds a listed title
+    ("Part III of the Canada Labour Code")."""
+    if any(index.law_for_name(name) for _s, _e, name in index.find_all(title)):
+        return True
     if not _TOKEN_SETS:
         for name in index.by_title:
             _TOKEN_SETS.append((_toks(name), name))
@@ -224,7 +248,7 @@ def _title_before(text: str, at: int, index):
     m = _TITLE_TAIL_RE.search(flat[-200:])
     if m is None:
         return None
-    title = m.group(0).strip()
+    title = _PART_OF_RE.sub("", m.group(0).strip())
     if kind_cite == "prov":
         return title, None, "not_federal", at - len(cite_text) - len(title)
     if by_number and _number_fits_title(by_number, title, index):
@@ -269,6 +293,8 @@ def _longer_title_before(flat: str, title: str) -> bool:
     before = flat[: len(flat.rstrip()) - len(title)].rstrip()
     prev = re.search(r"([A-ZÀ-Ý][\w’'\-]*)(?:\s+(?:and|of|&|on|for|the|de|des|du|et))*$", before)
     skip = {"The", "La", "Le", "Les", "Under", "See", "In", "Pursuant", "Section", "Subsection", "Part", "Article", "Federal"}
+    if _PART_BEFORE_RE.search(before):
+        return False  # "Part III of the Canada Labour Code": the Code is named in full
     return bool(prev) and prev.group(1) not in skip and not re.search(r"[,;:.]$", before)
 
 
@@ -350,10 +376,23 @@ def resolve_names(rows, text: str) -> None:
     index = load_index()
     names = learn_short_names(text)
     prov_titles = titles_with_provincial_cite(text)
+    tail_rows = []
     for r in rows:
         if r.kind != "statute":
             continue
         words = act_words(r.text)
+        rid = r.law_id
+        from_tail = False
+        if not words and r.provision:
+            words = words_after(text, r.end)  # wave R2: "section 242(2)" + " of the Code": the row stopped before its Act words
+            if not words:
+                continue
+            from_tail = True
+            tail_rows.append(r)
+            from backend.ingest_v2.citations import _words_name_laws
+
+            ids, further = _words_name_laws(words)
+            rid = ids[0] if len(ids) == 1 and not further else None
         if not words:
             continue
         title, kind_here = _strip_cite(words)
@@ -363,7 +402,10 @@ def resolve_names(rows, text: str) -> None:
         if held:
             continue
         if kind_here is None:
-            m = _CITE_AFTER_RE.match(text[r.end : r.end + 80].replace("\n", " "))
+            after = text[r.end : r.end + 80].replace("\n", " ")
+            m = _CITE_AFTER_RE.match(after)
+            if m is None and re.match(r"\s*,?\s*(?:18|19|20)\d\d\s*\((?:U\.K\.|U\.S\.|Ont\.|Que\.|B\.C\.|Alta\.|Man\.|Sask\.|N\.S\.|N\.B\.)\)", after):
+                m = _CITE_AFTER_RE.match(re.sub(r"^\s*,?\s*(?:18|19|20)\d\d", "", after))  # "State Immunity Act 1978 (U.K.)"
             kind_here = _kind(m) if m else None
             if m and m.group("prov") and m.group("prov").startswith("(") and _CASE_REPORT_RE.match(text[r.end + m.end() : r.end + m.end() + 30]):
                 kind_here = None  # "Reference re ss. 193 and 195.1(1)(c) of the Criminal Code (Man.), [1990] 1 S.C.R. 1123": a case name
@@ -386,19 +428,19 @@ def resolve_names(rows, text: str) -> None:
                 _set(r, "not_federal", "R1_defined_short_name", None)
             continue
         here = words + " " + text[r.end : r.end + 80].replace("\n", " ")
-        if kind_here == "prov" and not (r.law_id and _number_matches(here, r.law_id, index)):
+        if kind_here == "prov" and not (rid and _number_matches(here, rid, index)):
             _set(r, "not_federal", "R1_provincial_citation", None)
             continue
-        if kind_here == "fed" and not r.law_id and _title_shaped(title):
+        if kind_here == "fed" and not rid and _title_shaped(title):
             by_number = _number_fits_title(law_from_citation(here[: len(words) + 60], index), title, index)
             if by_number:
                 _set(r, "named", "R1_citation_number", by_number)
                 continue
-        if r.law_id:
+        if rid:
             if norm in prov_titles and kind_here is None:
-                _set(r, "unresolved", "R1_title_also_provincial", None, None, (r.law_id,))
+                _set(r, "unresolved", "R1_title_also_provincial", None, None, (rid,))
             else:
-                _set(r, "named", "R1_justice_title", r.law_id)
+                _set(r, "named", "R1_justice_title", rid)
             continue
         if norm in index.act_versions:
             by_number = law_from_citation(here[: len(words) + 60], index) or _version_by_year(here[: len(words) + 60], index.act_versions[norm], index)
@@ -425,7 +467,33 @@ def resolve_names(rows, text: str) -> None:
         if title_shaped and _PROVINCE_WORDS_RE.search(title):
             _set(r, "not_federal", "R1_province_in_title", None)
             continue
+    for r in tail_rows:
+        if (r.result_rule or "").startswith("R1_"):
+            r.result_rule = "R2_words_after:" + r.result_rule[3:]
     _sections_after_a_title(rows, text)
+
+
+def wave_rule(rule: str | None) -> bool:
+    """The row's answer was set by a resolve wave (R1, R2), not by the older labeller."""
+    return (rule or "").startswith(("R1_", "R2_", "context:"))
+
+
+_WORDS_AFTER_RE = re.compile(
+    r"^[ \t]*,?[ \t]*(?:of|under|in|de[ \t]+la|du|de[ \t]+l['’]|des)[ \t]+(?:(?:the|la|le|les)[ \t]+|l['’][ \t]*)?"
+    r"((?:[A-ZÀ-Ý][\w’'\-.]*|\((?:[A-Z][\w.]*)\))(?:[ \t]+(?:(?:of|and|to|for|the|on|in|respecting|et|de|la|des|du|sur|d['’]|l['’])[ \t]+)*(?:[A-ZÀ-Ý][\w’'\-]*|\([^()\n]{2,40}\))){0,12}"
+    r"(?:,[ \t]*(?:19|20)\d\d)?)"
+)
+
+
+def words_after(text: str, end: int) -> str:
+    """The Act words printed right after a bare section row that stops before them: "section 242(2)" + " of the Code"
+    -> "Code", "subsection 83(12)" + " of the Plan" -> "Plan". Empty when no name follows."""
+    m = _WORDS_AFTER_RE.match(text[end : end + 160])
+    if not m:
+        return ""
+    w = m.group(1).rstrip(" .,")
+    w = re.sub(r"\.$", "", w)
+    return w if re.search(r"[A-Za-zÀ-ÿ]{2,}", w) else ""
 
 
 # ", s. 10" right after "Interpretation Act, R.S.Y. 1986, c. 93": the section belongs to the title printed before it
@@ -439,7 +507,7 @@ def _sections_after_a_title(rows, text: str) -> None:
     takes that row's answer. A list after it ("ss. 10, 11") follows the first member."""
     prev = None
     for r in sorted((x for x in rows if x.kind == "statute"), key=lambda x: (x.start, x.end, x.group_index or 0)):
-        bare = bool(r.provision) and not act_words(r.text) and not (r.result_rule or "").startswith("R1_")
+        bare = bool(r.provision) and not act_words(r.text) and not wave_rule(r.result_rule)
         if (
             bare
             and prev is not None
@@ -449,5 +517,5 @@ def _sections_after_a_title(rows, text: str) -> None:
             _set(r, prev.result, "R1_section_after_title", prev.law_id, prev.law_note)
             prev = r
             continue
-        settled = (r.result_rule or "").startswith("R1_") and not r.provision
+        settled = wave_rule(r.result_rule) and not (r.result_rule or "").startswith("context:") and not r.provision
         prev = r if settled else None

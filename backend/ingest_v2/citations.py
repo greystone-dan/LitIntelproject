@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.10.1"  # 0.10.0 + R1 fix pass: constitutional statutes with a province name (Manitoba Act, 1870; Alberta and Saskatchewan Acts; Terms of Union) are named, not provincial; 0.10.0 = 0.9.10 + statute wave R1 (resolve: names): Act words matched against the whole Justice Laws list, the decision's own short names learned ("[CTA]", "(the Act)"), provincial and foreign citations give not_federal, repealed federal Acts named (see law_resolve.py); E5 carry-over: names cut before "of" repaired, "Judges Act,\nv." not a case name; 0.9.10 = 0.9.9 + E5 round 3 candidates: a name broken over two lines is not trimmed as a heading, party words ("and Rules"), "An Act" alone and "X Act (Can.) (Re.)" case names are not laws; 0.9.9 = 0.9.8 + E5 round 2: stuck heading lines (more than one, any capitalised words), heading names ("Purpose of Act"), names cut at Code/Rules before "of", treaty and handbook sections are not laws; 0.9.8 = 0.9.7 + statute wave E5: hour/day counts in a list, heading lines and "Act and Regulations" are not law words; four-digit regulation sections (8503, 8517(4)(a)) and "art. N para. 1 C.C.Q." get rows; 0.9.7 = 0.9.6 + statute wave E4: plural "Acts" kept, a cut number in a list drops only that member, "idem, c. N," amendment notes, c. C‑46 with a non-breaking hyphen, French "l’article N" gets a row; 0.9.6 = 0.9.5 + statute wave E3: cut words, cut section numbers, "as am" amendment notes and "Reference re" case names are not law references (see law_cleanup.py); 0.9.5 = 0.9.4 + statute wave E2: a row for every law mention, none for non-laws (see law_sweep.py); 0.9.4 = 0.9.3 + statute wave E1: section numbers and Act names read as printed (see law_extract.py); ranges kept as two ends
+CITATIONS_VERSION = "0.11.0"  # 0.11.0 = 0.10.1 + statute wave R2: "the Act" and bare numbers by a ladder (context:act, context:1 to 4, see law_context.py), no "nearest Act" or "IRPA anywhere" guess; Act words printed after a bare number ("section 242(2) of the Code") are read; "Part III of the Canada Labour Code (the Code)" learned; 0.10.1 = 0.10.0 + R1 fix pass: constitutional statutes with a province name (Manitoba Act, 1870; Alberta and Saskatchewan Acts; Terms of Union) are named, not provincial; 0.10.0 = 0.9.10 + statute wave R1 (resolve: names): Act words matched against the whole Justice Laws list, the decision's own short names learned ("[CTA]", "(the Act)"), provincial and foreign citations give not_federal, repealed federal Acts named (see law_resolve.py); E5 carry-over: names cut before "of" repaired, "Judges Act,\nv." not a case name; 0.9.10 = 0.9.9 + E5 round 3 candidates: a name broken over two lines is not trimmed as a heading, party words ("and Rules"), "An Act" alone and "X Act (Can.) (Re.)" case names are not laws; 0.9.9 = 0.9.8 + E5 round 2: stuck heading lines (more than one, any capitalised words), heading names ("Purpose of Act"), names cut at Code/Rules before "of", treaty and handbook sections are not laws; 0.9.8 = 0.9.7 + statute wave E5: hour/day counts in a list, heading lines and "Act and Regulations" are not law words; four-digit regulation sections (8503, 8517(4)(a)) and "art. N para. 1 C.C.Q." get rows; 0.9.7 = 0.9.6 + statute wave E4: plural "Acts" kept, a cut number in a list drops only that member, "idem, c. N," amendment notes, c. C‑46 with a non-breaking hyphen, French "l’article N" gets a row; 0.9.6 = 0.9.5 + statute wave E3: cut words, cut section numbers, "as am" amendment notes and "Reference re" case names are not law references (see law_cleanup.py); 0.9.5 = 0.9.4 + statute wave E2: a row for every law mention, none for non-laws (see law_sweep.py); 0.9.4 = 0.9.3 + statute wave E1: section numbers and Act names read as printed (see law_extract.py); ranges kept as two ends
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -176,6 +176,10 @@ def read_citations(
     from backend.ingest_v2.law_resolve import resolve_names
 
     resolve_names(rows, text)  # wave R1: the Justice list, the decision's own short names, provincial citations
+    from backend.ingest_v2.law_context import resolve_context
+
+    _label_law_results(rows)  # the older labeller's answer for the rows R1 did not settle, so R2 can read them
+    resolve_context(rows, text)  # wave R2: "the Act" and bare numbers by a short ladder, no guess
     _section_fit(rows, text)
     _short_form_checks(rows)
     _label_law_results(rows)
@@ -528,9 +532,11 @@ def _label_law_results(rows: list[CitationRow]) -> None:
     """Set `result` and `result_rule` on every statute row, from what the two steps decided. Wave 0 only restates today's
     answer in the plan's plain words so before and after can be compared; it changes no row. `defined` and `not_federal`
     are not produced until wave R1. The `legacy_*` rule says where the answer came from, so it can be filtered later."""
+    from backend.ingest_v2.law_resolve import wave_rule
+
     for r in rows:
-        if r.kind != "statute" or (r.result_rule or "").startswith("R1_"):
-            continue  # wave R1 rows keep the answer the names gave
+        if r.kind != "statute" or wave_rule(r.result_rule):
+            continue  # rows the resolve waves settled keep their answer
         if "instrument_reassigned_by_section" in r.flags:
             r.result, r.result_rule = "context", "legacy_moved_by_section"
         elif r.law_id:
@@ -613,7 +619,9 @@ def _section_fit(rows: list[CitationRow], text: str = "") -> None:
     for r in rows:
         if r.kind != "statute":
             continue
-        r1 = (r.result_rule or "").startswith("R1_")
+        from backend.ingest_v2.law_resolve import wave_rule
+
+        r1 = wave_rule(r.result_rule)  # settled by a resolve wave: never moved to another law
         if r1 and not r.law_id:
             continue  # wave R1 settled it as provincial, repealed, shared or constitutional: no federal section to check
         guessed = "instrument_inferred" in r.flags and not r1  # the words name no instrument; a row that names one is never moved

@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 220
+Active scripts documented: 221
 
 ## Catalog
 
@@ -139,6 +139,7 @@ Active scripts documented: 220
 | `ingest_v2_compare_stored.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_compare_stored.py --help` |
 | `ingest_v2_create_schema.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_create_schema.py --help` |
 | `ingest_v2_fingerprints.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_fingerprints.py --help` |
+| `ingest_v2_laws_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_offline.py --help` |
 | `ingest_v2_measures.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help` |
 | `ingest_v2_metadata_all_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_all_write.py --help` |
 | `ingest_v2_metadata_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_create_tables.py --help` |
@@ -2035,6 +2036,20 @@ Active scripts documented: 220
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_fingerprints.py --help
+```
+
+## `scripts/ingest_v2_laws_offline.py`
+
+**Purpose:** Offline dry run of the law-text reader (backend/ingest_v2/laws.py). Reads XML files, prints counts and checks. READ-ONLY and OFFLINE: no database, no network, no model. It writes nothing unless --out is given (one JSON file). python scripts/ingest_v2_laws_offline.py --first-laws # the first 25 laws named below python scripts/ingest_v2_laws_offline.py --all-repo-xml # every XML file in the repo snapshot python scripts/ingest_v2_laws_offline.py --xml PATH [--xml PATH] # chosen files add --known-answers to run the fixed known-answer check (hand-written expectations, see KNOWN_ANSWERS) For each law: counts, flags, and the checks of laws.run_checks. Then, over the chosen laws: the 20 longest provisions, 20 random provisions (seeded), the shortest and longest, and the known-answer results. The offline index (data/statute_index) is pinned to a different Justice commit than the XML snapshots in the repo, so a few section labels differ for that reason alone; the output lists them rather than hiding them.
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_laws_offline.py --help
 ```
 
 ## `scripts/ingest_v2_measures.py`

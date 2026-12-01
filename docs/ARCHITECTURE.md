@@ -232,7 +232,9 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/chunker.py` | Chunker v2: split an FC, FCA or SCC decision into parts, headings and paragraphs |
 | `backend/ingest_v2/citations.py` | Citation reader for ingest_v2: finds the cases, statutes and other authorities a decision cites, and anchors each |
 | `backend/ingest_v2/law_cleanup.py` | Law references, extract step (statute wave E3): four cheap fixes for rows that are not law references as printed |
+| `backend/ingest_v2/law_context.py` | Wave R2 (resolve): "the Act" and bare numbers, by a short ladder instead of a guess |
 | `backend/ingest_v2/law_extract.py` | Law references, extract step repairs (statute wave E1). Pure functions on the rows the finder returns plus the |
+| `backend/ingest_v2/law_resolve.py` | Law references, resolve step (statute wave R1): names. Which law do the row's own Act words name? |
 | `backend/ingest_v2/law_sweep.py` | Law references, extract step (statute wave E2): a row for every law reference, none for things that are not laws |
 | `backend/ingest_v2/laws.py` | Offline reader for the text of federal laws: Justice Laws XML in, headings and provisions out |
 | `backend/ingest_v2/laws_schema.sql` | Draft of five new empty tables in ingest_v2 for the text of laws (runs, versions, parts, headings, provisions). Not a migration: applied by hand once, only with Daniel's yes |

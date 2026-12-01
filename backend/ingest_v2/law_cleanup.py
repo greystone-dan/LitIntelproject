@@ -62,9 +62,6 @@ def _number_cut(row, words: str, after: str) -> bool:
 _UNIT_AFTER_RE = re.compile(r"\s+(?:heures?|hours?|jours?|days?|semaines?|weeks?|mois|months?|ans|années?|years?|dollars?|\$|%|pour\s+cent|per\s+cent|per\s*cent)\b", re.IGNORECASE)
 # a treaty, an accounting handbook: "paragraph 1015(4)(d) of NAFTA", "s. 1000 of the CICA Handbook"
 _NOT_LAW_AFTER_RE = re.compile(r"\s*,?\s*(?:of|under|in)\s+(?:the\s+)?(?:NAFTA|CUSMA|ALENA|ACEUM|Treaty|Vienna\s+Convention|[A-Z]{2,6}\s+Handbook|Handbook)\b")
-# a name cut short at a word that goes on with "of ...": "Code" of "Code of Civil Procedure", "Rules" of "Rules of Civil Procedure"
-_CUT_AT_OF_RE = re.compile(r"(?:Code|Rules|Charter|Act)$")
-_CUT_AT_OF_AFTER_RE = re.compile(r"\s+of\s+[A-Z]")
 # a heading, not a law: "Purpose of Act"
 _HEADING_NAME_RE = re.compile(r"(?:Purpose|Object|Interpretation|Application|Policy|Constitutionality|Scope|Definitions?|Preamble|Operation|Effect)\s+of\s+(?:the\s+)?(?:Act|Regulations?|Code)$")
 _GENERIC_NAME_RE = re.compile(r"(?:the\s+)?Acts?\s+and\s+(?:the\s+)?Regulations?$|^(?:the\s+|an?\s+)?Acts?$|^(?:and|et|or|ou)\s", re.IGNORECASE)
@@ -80,9 +77,7 @@ def _drop_reason(row: RefinedStatuteReference, text: str) -> str | None:
         return "count_not_a_section"
     if _NOT_LAW_AFTER_RE.match(text[e : e + 60]):
         return "treaty_or_handbook_not_a_law"
-    if not row.provision and (_HEADING_NAME_RE.fullmatch(" ".join(words.split())) or (
-        re.search(r"\bCode$|\bRules$", words) and _CUT_AT_OF_AFTER_RE.match(text[e : e + 12]) and not re.search(r"\b(?:Criminal|Civil|Canada|Labour)\s+(?:Code)$", words)
-    )):
+    if not row.provision and _HEADING_NAME_RE.fullmatch(" ".join(words.split())):
         return "generic_words_not_a_law"
     if not row.provision and _RE_AFTER_RE.match(text[e : e + 40]):
         return "case_name_contains_an_act"
@@ -121,6 +116,23 @@ def _extend_chapter_hyphen(row: RefinedStatuteReference, text: str) -> RefinedSt
     return _retarget_span(row, text, row.offset_start, m.end(), "chapter_number_extended_over_hyphen")
 
 
+# wave R1 (E5 carry-over): a name cut at "Code" / "Rules" before "of" goes on: "Military Rules" + " of Evidence",
+# "Lobbyists' Code" + " of Conduct", "Forest Practices Code" + " of British Columbia Act". The name is repaired, not dropped.
+_OF_TAIL_RE = re.compile(r"\s+of\s+(?:[A-ZÉ][\w’'\-]*)(?:\s+(?:(?:and|of|the|for|in|on)\s+)?[A-ZÉ][\w’'\-]*){0,5}(?:\s+Act\b)?")
+
+
+def _repair_name_cut_before_of(row: RefinedStatuteReference, text: str) -> RefinedStatuteReference:
+    words = text[row.offset_start : row.offset_end]
+    if row.provision or not re.search(r"\b(?:Code|Rules)$", words) or re.search(r"\b(?:Criminal|Civil|Canada|Labour)\s+Code$", words):
+        return row
+    m = _OF_TAIL_RE.match(text, row.offset_end)
+    if m is None or "\n\n" in m.group(0):
+        return row
+    from backend.ingest_v2.law_extract import _retarget_span
+
+    return _retarget_span(row, text, row.offset_start, m.end(), "name_repaired_over_of")
+
+
 _NAME_TAIL_RE = re.compile(r"(?:Act|Acts|Code|Regulations?|Rules|Charter)\b")
 _HEADING_LINE_RE = re.compile(
     r"^(?:(?:[A-Z][A-Z0-9 .,&'’\-]{2,40}|(?:[A-Z][\w’'\-]*\s+){0,5}[A-Z][\w’'\-]*)\s*\n\s*"
@@ -153,7 +165,7 @@ def drop_rows_that_are_not_references(
     kept: list[RefinedStatuteReference] = []
     drops: list[tuple[int, int, str, str]] = []
     for r in rows:
-        r = _trim_heading(_extend_chapter_hyphen(r, text), text)
+        r = _repair_name_cut_before_of(_trim_heading(_extend_chapter_hyphen(r, text), text), text)
         reason = _drop_reason(r, text)
         if reason is None:
             kept.append(r)

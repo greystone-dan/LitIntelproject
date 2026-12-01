@@ -138,7 +138,7 @@ def run(split: list[dict], data_dir: str, sets: set[str]):
             if year and year >= TARGET_YEAR:
                 rows_out.append(
                     dict(id=s["case_id"], set=s["set"], court=court, year=year, lang=d.get("language"), text=r.text, start=r.start,
-                         end=r.end, normalized=r.normalized, provision=r.provision, instrument_key=r.instrument_key, law_id=r.law_id,
+                         end=r.end, normalized=r.normalized, provision=r.provision, instrument_key=r.instrument_key, law_id=r.law_id, law_candidates=list(getattr(r, "law_candidates", ()) or ()), law_note=getattr(r, "law_note", None),
                          status=r.status, result=r.result, result_rule=r.result_rule, provision_to=getattr(r, "provision_to", None), flags=list(r.flags), rule=r.rule,
                          conf=r.confidence, gi=r.group_index, gs=r.group_size,
                          before=text[max(0, r.start - 400) : r.start], after=text[r.end : r.end + 200])
@@ -203,7 +203,7 @@ def compare(old_path: str, new_path: str, show: int = 20) -> int:
     def key(r):
         return (str(r["id"]), int(r["start"]), int(r["end"]), r.get("text"), r.get("gi"))
 
-    fields = ("normalized", "provision", "provision_to", "instrument_key", "law_id", "status", "flags", "rule", "conf")
+    fields = ("normalized", "provision", "provision_to", "instrument_key", "law_id", "status", "flags", "rule", "conf", "result")
     old, new = {key(r): r for r in load(old_path)}, {key(r): r for r in load(new_path)}
     only_old, only_new = sorted(set(old) - set(new)), sorted(set(new) - set(old))
     changed = [k for k in old if k in new and any(str(old[k].get(f)) != str(new[k].get(f)) for f in fields)]

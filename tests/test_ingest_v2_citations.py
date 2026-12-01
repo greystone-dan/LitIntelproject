@@ -193,8 +193,10 @@ def test_old_decision_number_cut_and_amending_act_are_held():
     rows2 = [r for r in read_citations(t2, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
     assert rows2 and not any(r.status == "sure" and "350" in r.text and "3501" not in r.text for r in rows2)
     t3 = "[1] As amended by S.C. 2001, c. 41, s. 48 of the Proceeds of Crime (Money Laundering) and Terrorist Financing Act.\n"
-    rows3 = [r for r in read_citations(t3, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
-    assert rows3 and all(r.status == "flagged" for r in rows3)
+    res3 = read_citations(t3, "FC", own_citation="2020 FC 1", decision_year=2020)
+    rows3 = [r for r in res3.rows if r.kind == "statute"]
+    # wave E3: a section of the amending enactment is dropped as an amendment note (it used to be held)
+    assert all(r.status == "flagged" for r in rows3) and any(why == "amendment_note" for _a, _b, _w, why in res3.not_laws)
 
 
 def _statute_rows(text, year=2020):

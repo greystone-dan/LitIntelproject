@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.9.5"  # 0.9.4 + statute wave E2: a row for every law mention, none for non-laws (see law_sweep.py); 0.9.4 = 0.9.3 + statute wave E1: section numbers and Act names read as printed (see law_extract.py); ranges kept as two ends
+CITATIONS_VERSION = "0.9.6"  # 0.9.5 + statute wave E3: cut words, cut section numbers, "as am" amendment notes and "Reference re" case names are not law references (see law_cleanup.py); 0.9.5 = 0.9.4 + statute wave E2: a row for every law mention, none for non-laws (see law_sweep.py); 0.9.4 = 0.9.3 + statute wave E1: section numbers and Act names read as printed (see law_extract.py); ranges kept as two ends
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -152,7 +152,10 @@ def read_citations(
 
     law_rows, name_drops = drop_names_that_are_not_laws(law_rows, text)  # wave E2: orders, policies, case names are not laws
     law_rows, sweep_drops = sweep_missing_mentions(law_rows, text, not_laws + name_drops)  # wave E2: a row for every law mention
-    not_laws = not_laws + name_drops + sweep_drops
+    from backend.ingest_v2.law_cleanup import drop_rows_that_are_not_references
+
+    law_rows, cleanup_drops = drop_rows_that_are_not_references(law_rows, text)  # wave E3: cut words, cut numbers, amendment notes, case names
+    not_laws = not_laws + name_drops + sweep_drops + cleanup_drops
     law_rows.sort(key=lambda r: (r.offset_start, r.offset_end, r.group_index or 0))
     own_ids: set[str] = set()
     if own_citation:

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.9.6"  # 0.9.5 + statute wave E3: cut words, cut section numbers, "as am" amendment notes and "Reference re" case names are not law references (see law_cleanup.py); 0.9.5 = 0.9.4 + statute wave E2: a row for every law mention, none for non-laws (see law_sweep.py); 0.9.4 = 0.9.3 + statute wave E1: section numbers and Act names read as printed (see law_extract.py); ranges kept as two ends
+CITATIONS_VERSION = "0.9.7"  # 0.9.6 + statute wave E4: plural "Acts" kept, a cut number in a list drops only that member, "idem, c. N," amendment notes, c. C‑46 with a non-breaking hyphen, French "l’article N" gets a row; 0.9.6 = 0.9.5 + statute wave E3: cut words, cut section numbers, "as am" amendment notes and "Reference re" case names are not law references (see law_cleanup.py); 0.9.5 = 0.9.4 + statute wave E2: a row for every law mention, none for non-laws (see law_sweep.py); 0.9.4 = 0.9.3 + statute wave E1: section numbers and Act names read as printed (see law_extract.py); ranges kept as two ends
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85

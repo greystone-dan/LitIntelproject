@@ -28,28 +28,67 @@ _AS_AM_RE = re.compile(
     r"(?:,?\s*(?:c\.?|ch\.?)\s*[A-Z0-9][\w.\-]*)?[,\s]*$",
     re.IGNORECASE,
 )
+# "[as am. by S.C. 1984, c. 1, s. 84; idem, c. 45, s. 59]": "idem, c. N," also opens an amendment note
+_IDEM_RE = re.compile(r"\bidem,?\s*(?:c\.?|ch\.?)\s*[A-Z0-9][\w.\-]*[,\s]*$", re.IGNORECASE)
 # a case name that holds the words: "Reference re ss. 193 ... of the Criminal Code (Man.), [1990] 1 S.C.R. 1123"
 _REFERENCE_RE_BEFORE_RE = re.compile(r"\b(?:Reference\s+re|Reference\s+as\s+to|In\s+re|Renvoi\s+relatif\s+(?:à|au|aux))\s*:?\s*$", re.IGNORECASE)
 _CASE_CITE_AFTER_RE = re.compile(r"^[\s,]*\((?:[A-Za-z.]+\s?){1,4}\)[\s,]*(?:\[\d{4}\]|\(\d{4}\))")
+
+
+def _plural_name(words: str, after: str) -> bool:
+    """"the Clean Environment and Clean Air Acts of New Brunswick": a plural is not a cut word."""
+    return bool(re.search(r"(?:Act|Code|Regulation)$", words)) and re.match(r"s(?![\w])", after) is not None
+
+
+def _last_number(words: str) -> str | None:
+    m = re.search(r"(\d+(?:\.\d+)*(?:\s?\([A-Za-z0-9.]{1,6}\))*)\s*(?:\([A-Za-z]{2,}\)\s*)?$", words)
+    return m.group(1) if m else None
+
+
+def _number_cut(row, words: str, after: str) -> bool:
+    """The span ends in a number that goes on after the span. In a list ("ss. 1, 2, 83.44.1") only the member that is
+    the cut number is dropped; the others are read right."""
+    if not (words[-1:].isdigit() or words[-1:] == ")"):
+        return False
+    if not (re.match(r"\.\d", after) or (words[-1:].isdigit() and after[:1].isdigit())):
+        return False
+    last = _last_number(words)
+    if last is None or (getattr(row, "group_size", None) or 1) <= 1:
+        return True
+    return re.sub(r"\s", "", last) == re.sub(r"\s", "", row.provision or "")
 
 
 def _drop_reason(row: RefinedStatuteReference, text: str) -> str | None:
     s, e = row.offset_start, row.offset_end
     words = text[s:e]
     after = text[e : e + 12]
-    if row.provision:
-        # the number is the last thing in the span and it goes on after the span
-        if words[-1:].isdigit() or words[-1:] == ")":
-            if re.match(r"\.\d", after) or (words[-1:].isdigit() and after[:1].isdigit()):
-                return "number_cut_short"
-    if words[-1:].isalpha() and _WORD_CHAR_AFTER_RE.match(after[:1]):
+    if row.provision and _number_cut(row, words, after):
+        return "number_cut_short"
+    if words[-1:].isalpha() and _WORD_CHAR_AFTER_RE.match(after[:1]) and not _plural_name(words, after):
         return "span_cut_inside_word"
     before = text[max(0, s - 120) : s]
-    if _AS_AM_RE.search(before):
+    if _AS_AM_RE.search(before) or _IDEM_RE.search(before):
         return "amendment_note"
     if _REFERENCE_RE_BEFORE_RE.search(before) or (row.provision and _CASE_CITE_AFTER_RE.match(text[e : e + 60]) and re.search(r"\bre\b", before[-40:], re.IGNORECASE)):
         return "case_name_contains_an_act"
     return None
+
+
+_CHAPTER_CUT_RE = re.compile(r"(?:,\s*)?\bc\.?\s*[A-Z]$")
+_HYPHEN_NUMBER_RE = re.compile(r"[\u2010\u2011\u2012\u2013\u2212]\d+(?:\.\d+)?")
+
+
+def _extend_chapter_hyphen(row: RefinedStatuteReference, text: str) -> RefinedStatuteReference:
+    """"Criminal Code, R.S.C. 1985, c. C" + "\u201146": a hyphen that is not a plain "-" cut the chapter number."""
+    words = text[row.offset_start : row.offset_end]
+    if not _CHAPTER_CUT_RE.search(words):
+        return row
+    m = _HYPHEN_NUMBER_RE.match(text, row.offset_end)
+    if m is None:
+        return row
+    from backend.ingest_v2.law_extract import _retarget_span
+
+    return _retarget_span(row, text, row.offset_start, m.end(), "chapter_number_extended_over_hyphen")
 
 
 def drop_rows_that_are_not_references(
@@ -59,6 +98,7 @@ def drop_rows_that_are_not_references(
     kept: list[RefinedStatuteReference] = []
     drops: list[tuple[int, int, str, str]] = []
     for r in rows:
+        r = _extend_chapter_hyphen(r, text)
         reason = _drop_reason(r, text)
         if reason is None:
             kept.append(r)

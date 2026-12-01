@@ -60,3 +60,36 @@ def test_a_real_section_after_an_amendment_citation_is_kept():
     assert "s. 463(3) of the Criminal Code" in _kept(t)
     t2 = "provisions of the Patent Act, R.S.C., 1985, c. P-4 , as amended by S.C. 1993, c. 15, provide as follows:\n10 . [Inspection by the Public]"
     assert _drops(t2) == {}
+
+
+# ---- wave E4: the Reviewer's carry-over fixes from E3
+def test_plural_acts_after_a_name_is_not_a_cut_word():
+    t = "the Clean Environment and Clean Air Acts of New Brunswick are provincial."
+    assert not any(why == "span_cut_inside_word" for why in _drops(t).values())
+
+
+def test_a_cut_number_in_a_list_drops_only_that_member():
+    t = "relied on ss. 1, 2, 5, 83.44.1 of the Act"
+    s0 = t.index("ss. 1")
+    end = t.index(".1 of") 
+    words = t[s0:end]
+    mk = lambda prov: SimpleNamespace(offset_start=s0, offset_end=end, provision=prov, group_size=4)
+    assert _drop_reason(mk("83.44"), t) == "number_cut_short"
+    assert _drop_reason(mk("5"), t) is None
+
+
+def test_idem_opens_an_amendment_note():
+    t = "Criminal Code [as am. by S.C. 1984, c. 1, s. 84; idem, c. 45, s. 59]"
+    d = _drops(t)
+    assert d.get("s. 59") == "amendment_note" and d.get("s. 84") == "amendment_note"
+
+
+def test_a_non_breaking_hyphen_does_not_cut_the_chapter():
+    t = "Criminal Code, R.S.C. 1985, c. C‑46, s. 258(1) applies."
+    kept = _kept(t)
+    assert kept and all("C‑46" in w or "258" in w for w in kept)
+
+
+def test_french_article_after_a_preposition_gets_a_row():
+    t = "Matters to be specified. (b) 120 days in any other case. au titre de l’article 12 en vue de la constitution d’un ensemble."
+    assert any("article 12" in w for w in _kept(t))

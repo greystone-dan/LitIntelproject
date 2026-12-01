@@ -17,12 +17,17 @@ SMALL = f"""<?xml version="1.0"?>
 <Heading level="1"><TitleText>Interpretation</TitleText></Heading>
 <Section lims:inforce-start-date="2013-06-19"><MarginalNote>Definitions</MarginalNote><Label>2</Label>
   <Subsection><Label>(1)</Label><Text>In this Act,</Text>
-    <Definition><Text><DefinedTermEn>Board</DefinedTermEn> means the Board;</Text></Definition></Subsection></Section>
+    <Definition><Text><DefinedTermEn>Board</DefinedTermEn> means the Board;</Text></Definition>
+    <Definition><Text><DefinedTermEn>foreign national</DefinedTermEn> means a person;</Text></Definition></Subsection></Section>
 <Section lims:inforce-start-date="2013-06-19"><MarginalNote>Security</MarginalNote><Label>34</Label>
   <Subsection><Label>(1)</Label><Text>A person is inadmissible for</Text>
     <Paragraph><Label>(a)</Label><Text>espionage;</Text></Paragraph>
     <Paragraph><Label>(b.1)</Label><Text>subversion;</Text></Paragraph>
     <ContinuedSectionSubsection><Text>and nothing else.</Text></ContinuedSectionSubsection></Subsection>
+  <Subsection><Label>(1.2)</Label><Text>Conditions:</Text>
+    <Paragraph><Label>(c)</Label><Text>if</Text>
+      <Subparagraph><Label>(ii)</Label><Text>either</Text>
+        <Clause><Label>(A)</Label><Text>first,</Text></Clause><Clause><Label>(B)</Label><Text>second.</Text></Clause></Subparagraph></Paragraph></Subsection>
   <Subsection><Label>(2)</Label><Text>[Repealed, 2013, c. 16, s. 13]</Text></Subsection></Section>
 <Section><Label><FootnoteRef idref="x">*</FootnoteRef>189</Label><Text>A footnoted section.<FootnoteRef idref="y">*</FootnoteRef></Text></Section>
 <Section><Label>5</Label><Text>Applies where</Text>
@@ -161,3 +166,18 @@ def test_irpa_known_answers():
     for label in ("189", "190", "191", "192", "193", "200", "275"):
         assert by_addr(r, label).zone == "body"
     assert all(c.ok for c in laws.run_checks(data, r)), [c for c in laws.run_checks(data, r) if not c.ok]
+
+
+def test_resolve_keeps_capital_clause_labels_and_multiword_definitions(small):
+    stored = {small.law_id: laws.build_address_index(small.provisions)}
+    a = laws.resolve_reference("acts/T-1", "34(1.2)(c)(ii)(A)", stored)
+    b = laws.resolve_reference("acts/T-1", "34 (1.2) (c) (ii) (B)", stored)
+    assert (a.status, a.address) == ("found", "34(1.2)(c)(ii)(A)")
+    assert (b.status, b.address) == ("found", "34(1.2)(c)(ii)(B)")  # not collapsed onto a lower-case label
+    lower = laws.resolve_reference("acts/T-1", "34(1.2)(c)(ii)(b)", stored)
+    assert lower.address == "34(1.2)(c)(ii)(B)"  # lower case still finds the capital label when nothing else matches
+    d = laws.resolve_reference("acts/T-1", '2(1) "foreign  national"', stored)
+    assert (d.status, d.address) == ("found", '2(1)"foreign national"')
+    assert laws.resolve_reference("acts/T-1", '2(1)"Foreign National"', stored).status == "found"
+    missing = laws.resolve_reference("acts/T-1", '2(1)"no such term"', stored)
+    assert (missing.status, missing.address) == ("found_parent", "2(1)")  # a definition address steps up to its subsection

@@ -301,7 +301,8 @@ class _Builder:
         segs = _segments(e)
         first_text = segs[0][1] if segs and segs[0][0] == "text" else ""
         text = str(first_text)
-        status = "repealed" if re.match(r"^\[?\s*Repealed", text) else "normal"
+        # "[Repealed, 2013, c. 16, s. 13]" alone, or a defined term followed by it ("student[Repealed, SOR/2014-14, s. 1]")
+        status = "repealed" if (re.match(r"^\[?\s*Repealed", text) or (len(text) < 160 and re.search(r"\[Repealed[^\]]*\]\s*$", text))) else "normal"
         p = Provision(
             provision_index=len(self.provisions),
             part_index=self.current_part,
@@ -587,6 +588,7 @@ def run_checks(xml_bytes: bytes, law: LawResult, index_sections: list[str] | Non
     # body sections against the offline index
     if index_sections is not None:
         mine_s = {re.sub(r"#\d+$", "", re.sub(r"^[RAS]\d+:", "", p.address)) for p in law.provisions if p.level == "section"}
+        mine_s.discard("unlabelled")  # quoted sections with no label: the index skips them by design
         idx = set(index_sections)
         only_mine = sorted(mine_s - idx)
         only_idx = sorted(idx - mine_s)
@@ -626,10 +628,43 @@ class ResolveResult:
     rule: str
 
 
+def _squeeze_outside_quotes(s: str) -> str:
+    """Remove white space outside double quotes; inside quotes collapse runs of white space to one space."""
+    out, inq = [], False
+    for ch in s.replace("\u201c", '"').replace("\u201d", '"'):
+        if ch == '"':
+            inq = not inq
+            out.append(ch)
+        elif ch.isspace():
+            if inq and (not out or out[-1] != " "):
+                out.append(" ")
+        else:
+            out.append(ch)
+    return "".join(out).strip(".,;")
+
+
 def normalize_address(provision: str | None) -> str:
-    """"34 (1) (B.1)" -> "34(1)(b.1)". Letters inside brackets are lower-cased; a quoted defined term is kept as is."""
-    s = re.sub(r"\s+", "", provision or "").strip(".,;")
-    return re.sub(r"\(([A-Za-z0-9.]+)\)", lambda m: f"({m.group(1).lower()})", s)
+    """"34 (1) (b.1)" -> "34(1)(b.1)"; a quoted defined term keeps its inner spaces. Letter case is NOT changed here:
+    clause labels are printed in capitals ((A), (B)), so ``resolve_reference`` tries the label as written first and only
+    then the lower-case form."""
+    return _squeeze_outside_quotes(provision or "")
+
+
+def _lower_brackets(addr: str) -> str:
+    """Fallback key: bracket labels and quoted defined terms in lower case."""
+    addr = re.sub(r"\(([A-Za-z0-9.]+)\)", lambda m: f"({m.group(1).lower()})", addr)
+    return re.sub(r'"([^"]*)"', lambda m: '"' + m.group(1).lower() + '"', addr)
+
+
+def _parent_address(addr: str) -> str | None:
+    """34(1)(b) -> 34(1); 2(1)"foreign national" -> 2(1); 34 -> None."""
+    if addr.endswith(")"):
+        m = re.search(r"\([^()]*\)$", addr)
+        return addr[: m.start()] if m else None
+    if addr.endswith('"'):
+        k = addr.rfind('"', 0, len(addr) - 1)
+        return addr[:k] if k > 0 else None
+    return None
 
 
 def build_address_index(provisions: list[Provision]) -> dict[str, Provision]:
@@ -645,17 +680,23 @@ def resolve_reference(law_id: str | None, provision: str | None, stored: dict[st
     if not addr:
         return ResolveResult("no_provision", law_id, None, None, "no_provision_in_row")
     index = stored[law_id]
-    hit = index.get(addr)
+    lowered = {}
+    for a, p in index.items():  # fallback table: lower-case brackets, first stored address wins
+        lowered.setdefault(_lower_brackets(a), p)
+
+    def lookup(a: str):
+        hit = index.get(a)  # the label as printed (capital clause labels) first
+        return hit if hit is not None else lowered.get(_lower_brackets(a))
+
+    hit = lookup(addr)
     if hit is not None:
         return ResolveResult("found", law_id, hit.address, hit.provision_index, "exact_address")
-    # walk up: 34(1)(z) -> 34(1) -> 34
-    cur = addr
-    while True:
-        m = re.search(r"\([^()]*\)$", cur)
-        if not m:
+    cur: str | None = addr
+    while True:  # walk up: 34(1)(z) -> 34(1) -> 34; 2(1)"x" -> 2(1)
+        cur = _parent_address(cur) if cur else None
+        if not cur:
             break
-        cur = cur[: m.start()]
-        up = index.get(cur)
+        up = lookup(cur)
         if up is not None:
             return ResolveResult("found_parent", law_id, up.address, up.provision_index, "nearest_stored_parent")
     return ResolveResult("section_missing", law_id, None, None, "no_such_section_in_body")

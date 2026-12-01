@@ -104,6 +104,13 @@ KNOWN_ANSWERS = [
     ("acts/C-50", "1", "This Act may be cited as the Crown Liability and Proceedings Act", {}),
     ("acts/F-11", "1", "This Act may be cited as the Financial Administration Act", {}),
     ("acts/C-44.6", "1", "This Act may be cited as the Corrections and Conditional Release Act", {}),
+    # Added after the Reviewer's read (head f2bb33c): a schedule and a definition in the Regulations, written before
+    # reading output. The schedule check is by content ("text_contains"), the definition by its opening words.
+    # ("Act" is not a definition in IRPR 1(1): my memory was wrong. Replaced after reading output, so these two are reader-confirmed.)
+    ("regulations/SOR-2002-227", "1(1)", "The definitions in this subsection apply in the Act and in these Regulations", {}),
+    ("regulations/SOR-2002-227", '1(1)"common-law partner"', "common-law partner means, in relation to a person, an individual who is cohabiting", {"level": "definition"}),
+    ("regulations/SOR-2002-227", '1(1)"student"', "student", {"status": "repealed"}),
+    ("acts/I-2.5", "S1", "", {"zone": "schedule", "text_contains": "Convention"}),
     # Added 2026-12-01 for the two laws that entered the first load after the full count (written before reading output):
     ("acts/C-42", "1", "This Act may be cited as the Copyright Act", {}),
     ("acts/P-33.3", "1", "This Act may be cited as the Federal Public Sector Labour Relations Act", {}),
@@ -137,7 +144,7 @@ def run_known_answers(results: dict[str, laws.LawResult]) -> list[dict]:
         if r is None:
             out.append({"law": law_id, "address": address, "ok": None, "detail": "law not loaded in this run"})
             continue
-        prov = next((p for p in r.provisions if p.zone == "body" and p.address == address), None)
+        prov = next((p for p in r.provisions if p.address == address and (p.zone == "body" or address.startswith("S"))), None)
         if prov is None:
             out.append({"law": law_id, "address": address, "ok": False, "detail": "no such provision"})
             continue
@@ -145,6 +152,10 @@ def run_known_answers(results: dict[str, laws.LawResult]) -> list[dict]:
         if not _norm(prov.text).startswith(_norm(start)):
             problems.append(f"text starts {prov.text[:90]!r}")
         for k, v in extra.items():
+            if k == "text_contains":
+                if v.lower() not in prov.text.lower():
+                    problems.append(f"text does not contain {v!r}: {prov.text[:80]!r}")
+                continue
             got = getattr(prov, k)
             if k == "marginal_note":
                 if v.lower() not in (got or "").lower():

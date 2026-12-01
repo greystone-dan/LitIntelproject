@@ -81,7 +81,7 @@ CREATE TABLE ingest_v2.law_headings (
     end_offset     integer NOT NULL,
     PRIMARY KEY (version_id, heading_index),
     FOREIGN KEY (version_id, part_index) REFERENCES ingest_v2.law_parts (version_id, part_index) ON DELETE CASCADE,
-    CHECK (start_offset < end_offset)
+    CHECK (start_offset <= end_offset)
 );
 
 -- Provisions: section, subsection, paragraph, subparagraph, clause, definition, words that follow a nested

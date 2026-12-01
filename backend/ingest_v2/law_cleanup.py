@@ -67,7 +67,9 @@ _CUT_AT_OF_RE = re.compile(r"(?:Code|Rules|Charter|Act)$")
 _CUT_AT_OF_AFTER_RE = re.compile(r"\s+of\s+[A-Z]")
 # a heading, not a law: "Purpose of Act"
 _HEADING_NAME_RE = re.compile(r"(?:Purpose|Object|Interpretation|Application|Policy|Constitutionality|Scope|Definitions?|Preamble|Operation|Effect)\s+of\s+(?:the\s+)?(?:Act|Regulations?|Code)$")
-_GENERIC_NAME_RE = re.compile(r"(?:the\s+)?Acts?\s+and\s+(?:the\s+)?Regulations?$|^(?:the\s+)?Acts?$", re.IGNORECASE)
+_GENERIC_NAME_RE = re.compile(r"(?:the\s+)?Acts?\s+and\s+(?:the\s+)?Regulations?$|^(?:the\s+|an?\s+)?Acts?$|^(?:and|et|or|ou)\s", re.IGNORECASE)
+# a case name written "Privacy Act (Can.) (Re.), [2001] 3 SCR 905"
+_RE_AFTER_RE = re.compile(r"\s*(?:\([A-Za-z.]{2,6}\)\s*){0,2}\(\s*Re\.?\s*\)")
 
 
 def _drop_reason(row: RefinedStatuteReference, text: str) -> str | None:
@@ -81,6 +83,12 @@ def _drop_reason(row: RefinedStatuteReference, text: str) -> str | None:
     if not row.provision and (_HEADING_NAME_RE.fullmatch(" ".join(words.split())) or (
         re.search(r"\bCode$|\bRules$", words) and _CUT_AT_OF_AFTER_RE.match(text[e : e + 12]) and not re.search(r"\b(?:Criminal|Civil|Canada|Labour)\s+(?:Code)$", words)
     )):
+        return "generic_words_not_a_law"
+    if not row.provision and _RE_AFTER_RE.match(text[e : e + 40]):
+        return "case_name_contains_an_act"
+    if not row.provision and _GENERIC_NAME_RE.search(" ".join(words.split())) and (
+        _GENERIC_NAME_RE.fullmatch(" ".join(words.split())) or re.match(r"(?:and|et|or|ou)\s", words, re.IGNORECASE)
+    ):
         return "generic_words_not_a_law"
     if not row.provision and _GENERIC_NAME_RE.fullmatch(" ".join(words.split())):
         return "generic_words_not_a_law"
@@ -113,6 +121,7 @@ def _extend_chapter_hyphen(row: RefinedStatuteReference, text: str) -> RefinedSt
     return _retarget_span(row, text, row.offset_start, m.end(), "chapter_number_extended_over_hyphen")
 
 
+_NAME_TAIL_RE = re.compile(r"(?:Act|Acts|Code|Regulations?|Rules|Charter)\b")
 _HEADING_LINE_RE = re.compile(
     r"^(?:(?:[A-Z][A-Z0-9 .,&'’\-]{2,40}|(?:[A-Z][\w’'\-]*\s+){0,5}[A-Z][\w’'\-]*)\s*\n\s*"
     r"|(?:Relevant|Applicable|Statutory|Legislative)\s+(?:Statutory\s+)?(?:Provisions?|Framework|Legislation)\s*(?:of|under|:)?\s*(?:the\s+)?)"
@@ -128,8 +137,11 @@ def _trim_heading(row: RefinedStatuteReference, text: str) -> RefinedStatuteRefe
     for _ in range(4):  # "ANNEX\nRelevant Statutory Provisions\nEmployment Insurance Act": more than one heading line
         words = text[row.offset_start : row.offset_end]
         m = _HEADING_LINE_RE.match(words)
-        if m is None or not words[m.end() :].strip():
+        if m is None:
             break
+        rest = words[m.end() :]
+        if not rest.strip() or _NAME_TAIL_RE.match(rest):
+            break  # "the Pension\nAct": a name broken over two lines is not a heading
         row = _retarget_span(row, text, row.offset_start + m.end(), row.offset_end, "heading_trimmed_from_name")
     return row
 

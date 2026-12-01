@@ -147,3 +147,17 @@ def test_a_name_cut_at_code_or_rules_before_of_is_dropped():
 def test_a_treaty_or_handbook_is_not_a_law():
     t = "Under paragraph 1015(4)(d) of NAFTA and s. 1000 of the CICA Handbook, the claim fails."
     assert _kept(t) == []
+
+
+# ---- wave E5 round 3 candidates (Reviewer's round 2 read)
+def test_a_name_broken_over_two_lines_is_not_trimmed_as_a_heading():
+    t = "The claim was under the Pension\nAct, R.S.C. 1985, c. P-6 and nothing else."
+    res = read_citations(t, "FC", "en", own_citation=None, decision_year=2010)
+    texts = [r.text for r in res.rows if r.kind == "statute"]
+    assert not any(x.startswith("Act,") for x in texts)
+
+
+def test_party_words_and_re_case_names_are_not_laws():
+    t = "Between Northern Development and the Director of the Veteran Land Act. See Privacy Act (Can.) (Re.), [2001] 3 SCR 905. and Rules apply."
+    texts = _kept(t)
+    assert not any(x.startswith("and ") or x.startswith("Privacy Act") for x in texts)

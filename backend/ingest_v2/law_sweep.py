@@ -104,7 +104,8 @@ _NOT_A_LAW_NAME_RE = re.compile(
     r"\bConflict\s+of\s+Interest\s+Code\b|\bElection\s+Code\b(?!.*Act))"
 )
 _CASE_NAME_BEFORE_RE = re.compile(r"(?:\b(?:in\s+re|re|reference\s+re|renvoi)\s*:?\s*|\bv\.?\s+)$", re.IGNORECASE)
-_CASE_NAME_AFTER_RE = re.compile(r"^[\s,]*(?:and\s+)?(?:in\s+re\b|re\b|v\.?\s)", re.IGNORECASE)
+# same line only: "under the Judges Act,\nv. a military judge" is a list item "v.", not a case name (wave R1, E5 carry-over)
+_CASE_NAME_AFTER_RE = re.compile(r"^[ \t,]*(?:and[ \t]+)?(?:in\s+re\b|re\b|v\.?[ \t])", re.IGNORECASE)
 _CASE_NAME_ACT_RE = re.compile(r"(?:\bRe\b|\bReference\s+re\b|\bIn\s+re\b|\bRenvoi\b)[:\s]+$|\b(?:v\.?|c\.)\s+$", re.IGNORECASE)
 
 

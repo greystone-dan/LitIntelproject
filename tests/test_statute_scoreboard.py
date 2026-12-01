@@ -46,7 +46,8 @@ def test_resolve_names_the_law_and_sets_status():
 
 def test_read_citations_gives_each_law_row_a_result():
     rows = [r for r in read_citations(TEXT, "FC", "en", decision_year=2020).rows if r.kind == "statute"]
-    assert rows and all(r.result in ("named", "context", "unresolved") and r.result_rule.startswith("legacy_") for r in rows)
+    # wave R1: the names step answers first (R1_*); the rest keep the older labels (legacy_*)
+    assert rows and all(r.result in ("named", "defined", "context", "not_federal", "unresolved") and r.result_rule.startswith(("legacy_", "R1_")) for r in rows)
     assert any(r.result == "named" and r.law_id == "acts/I-2.5" for r in rows)
 
 

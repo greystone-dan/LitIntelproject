@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.9.10"  # 0.9.9 + E5 round 3 candidates: a name broken over two lines is not trimmed as a heading, party words ("and Rules"), "An Act" alone and "X Act (Can.) (Re.)" case names are not laws; 0.9.9 = 0.9.8 + E5 round 2: stuck heading lines (more than one, any capitalised words), heading names ("Purpose of Act"), names cut at Code/Rules before "of", treaty and handbook sections are not laws; 0.9.8 = 0.9.7 + statute wave E5: hour/day counts in a list, heading lines and "Act and Regulations" are not law words; four-digit regulation sections (8503, 8517(4)(a)) and "art. N para. 1 C.C.Q." get rows; 0.9.7 = 0.9.6 + statute wave E4: plural "Acts" kept, a cut number in a list drops only that member, "idem, c. N," amendment notes, c. C‑46 with a non-breaking hyphen, French "l’article N" gets a row; 0.9.6 = 0.9.5 + statute wave E3: cut words, cut section numbers, "as am" amendment notes and "Reference re" case names are not law references (see law_cleanup.py); 0.9.5 = 0.9.4 + statute wave E2: a row for every law mention, none for non-laws (see law_sweep.py); 0.9.4 = 0.9.3 + statute wave E1: section numbers and Act names read as printed (see law_extract.py); ranges kept as two ends
+CITATIONS_VERSION = "0.10.0"  # 0.9.10 + statute wave R1 (resolve: names): Act words matched against the whole Justice Laws list, the decision's own short names learned ("[CTA]", "(the Act)"), provincial and foreign citations give not_federal, repealed federal Acts named (see law_resolve.py); E5 carry-over: names cut before "of" repaired, "Judges Act,\nv." not a case name; 0.9.10 = 0.9.9 + E5 round 3 candidates: a name broken over two lines is not trimmed as a heading, party words ("and Rules"), "An Act" alone and "X Act (Can.) (Re.)" case names are not laws; 0.9.9 = 0.9.8 + E5 round 2: stuck heading lines (more than one, any capitalised words), heading names ("Purpose of Act"), names cut at Code/Rules before "of", treaty and handbook sections are not laws; 0.9.8 = 0.9.7 + statute wave E5: hour/day counts in a list, heading lines and "Act and Regulations" are not law words; four-digit regulation sections (8503, 8517(4)(a)) and "art. N para. 1 C.C.Q." get rows; 0.9.7 = 0.9.6 + statute wave E4: plural "Acts" kept, a cut number in a list drops only that member, "idem, c. N," amendment notes, c. C‑46 with a non-breaking hyphen, French "l’article N" gets a row; 0.9.6 = 0.9.5 + statute wave E3: cut words, cut section numbers, "as am" amendment notes and "Reference re" case names are not law references (see law_cleanup.py); 0.9.5 = 0.9.4 + statute wave E2: a row for every law mention, none for non-laws (see law_sweep.py); 0.9.4 = 0.9.3 + statute wave E1: section numbers and Act names read as printed (see law_extract.py); ranges kept as two ends
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
@@ -84,6 +84,8 @@ class CitationRow:
     result_rule: str | None = None   # statutes: the rule that gave the result ("legacy_*" until the resolve waves)
     provision_to: str | None = None  # statutes: the far end of a range ("18(1) to (28)" is one row, provision "18(1)", provision_to "18(28)")
     law_id: str | None = None        # Justice Laws id of the Act or regulation the row's own words name ("acts/I-2.5"); None if none or several
+    law_candidates: tuple[str, ...] = ()  # statutes, wave R1: the laws an unresolved title could be (two laws share the title)
+    law_note: str | None = None      # statutes, wave R1: "repealed_not_in_current_list", "constitution_not_in_list"
 
 
 @dataclass
@@ -171,6 +173,9 @@ def read_citations(
     rows.extend(resolve_law_rows(extract_law_rows(law_rows, text, find), text, decision_year))
     rows = _split_two_instrument_rows(rows)
     rows.sort(key=lambda x: (x.start, x.end))
+    from backend.ingest_v2.law_resolve import resolve_names
+
+    resolve_names(rows, text)  # wave R1: the Justice list, the decision's own short names, provincial citations
     _section_fit(rows, text)
     _short_form_checks(rows)
     _label_law_results(rows)
@@ -524,8 +529,8 @@ def _label_law_results(rows: list[CitationRow]) -> None:
     answer in the plan's plain words so before and after can be compared; it changes no row. `defined` and `not_federal`
     are not produced until wave R1. The `legacy_*` rule says where the answer came from, so it can be filtered later."""
     for r in rows:
-        if r.kind != "statute":
-            continue
+        if r.kind != "statute" or (r.result_rule or "").startswith("R1_"):
+            continue  # wave R1 rows keep the answer the names gave
         if "instrument_reassigned_by_section" in r.flags:
             r.result, r.result_rule = "context", "legacy_moved_by_section"
         elif r.law_id:
@@ -608,7 +613,10 @@ def _section_fit(rows: list[CitationRow], text: str = "") -> None:
     for r in rows:
         if r.kind != "statute":
             continue
-        guessed = "instrument_inferred" in r.flags  # the words name no instrument; a row that names one is never moved
+        r1 = (r.result_rule or "").startswith("R1_")
+        if r1 and not r.law_id:
+            continue  # wave R1 settled it as provincial, repealed, shared or constitutional: no federal section to check
+        guessed = "instrument_inferred" in r.flags and not r1  # the words name no instrument; a row that names one is never moved
         cand = r.law_id or _law_id_from_normalized(r.normalized or "")
         if r.provision and cand in ix.laws and "two_instruments_in_span" not in r.flags:
             probe = "s. " + r.provision

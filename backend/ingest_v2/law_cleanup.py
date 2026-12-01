@@ -58,10 +58,40 @@ def _number_cut(row, words: str, after: str) -> bool:
     return re.sub(r"\s", "", last) == re.sub(r"\s", "", row.provision or "")
 
 
+# "articles 21 à 23.3, 480 heures": a number that counts something, not a section
+_UNIT_AFTER_RE = re.compile(r"\s+(?:heures?|hours?|jours?|days?|semaines?|weeks?|mois|months?|ans|années?|years?|dollars?|\$|%|pour\s+cent|per\s+cent|per\s*cent)\b", re.IGNORECASE)
+# a treaty, an accounting handbook: "paragraph 1015(4)(d) of NAFTA", "s. 1000 of the CICA Handbook"
+_NOT_LAW_AFTER_RE = re.compile(r"\s*,?\s*(?:of|under|in)\s+(?:the\s+)?(?:NAFTA|CUSMA|ALENA|ACEUM|Treaty|Vienna\s+Convention|[A-Z]{2,6}\s+Handbook|Handbook)\b")
+# a name cut short at a word that goes on with "of ...": "Code" of "Code of Civil Procedure", "Rules" of "Rules of Civil Procedure"
+_CUT_AT_OF_RE = re.compile(r"(?:Code|Rules|Charter|Act)$")
+_CUT_AT_OF_AFTER_RE = re.compile(r"\s+of\s+[A-Z]")
+# a heading, not a law: "Purpose of Act"
+_HEADING_NAME_RE = re.compile(r"(?:Purpose|Object|Interpretation|Application|Policy|Constitutionality|Scope|Definitions?|Preamble|Operation|Effect)\s+of\s+(?:the\s+)?(?:Act|Regulations?|Code)$")
+_GENERIC_NAME_RE = re.compile(r"(?:the\s+)?Acts?\s+and\s+(?:the\s+)?Regulations?$|^(?:the\s+|an?\s+)?Acts?$|^(?:and|et|or|ou)\s", re.IGNORECASE)
+# a case name written "Privacy Act (Can.) (Re.), [2001] 3 SCR 905"
+_RE_AFTER_RE = re.compile(r"\s*(?:\([A-Za-z.]{2,6}\)\s*){0,2}\(\s*Re\.?\s*\)")
+
+
 def _drop_reason(row: RefinedStatuteReference, text: str) -> str | None:
     s, e = row.offset_start, row.offset_end
     words = text[s:e]
     after = text[e : e + 12]
+    if row.provision and (getattr(row, "group_size", None) or 1) > 1 and _UNIT_AFTER_RE.match(text[e : e + 20]) and _last_number(words) and re.sub(r"\s", "", _last_number(words)) == re.sub(r"\s", "", row.provision):
+        return "count_not_a_section"
+    if _NOT_LAW_AFTER_RE.match(text[e : e + 60]):
+        return "treaty_or_handbook_not_a_law"
+    if not row.provision and (_HEADING_NAME_RE.fullmatch(" ".join(words.split())) or (
+        re.search(r"\bCode$|\bRules$", words) and _CUT_AT_OF_AFTER_RE.match(text[e : e + 12]) and not re.search(r"\b(?:Criminal|Civil|Canada|Labour)\s+(?:Code)$", words)
+    )):
+        return "generic_words_not_a_law"
+    if not row.provision and _RE_AFTER_RE.match(text[e : e + 40]):
+        return "case_name_contains_an_act"
+    if not row.provision and _GENERIC_NAME_RE.search(" ".join(words.split())) and (
+        _GENERIC_NAME_RE.fullmatch(" ".join(words.split())) or re.match(r"(?:and|et|or|ou)\s", words, re.IGNORECASE)
+    ):
+        return "generic_words_not_a_law"
+    if not row.provision and _GENERIC_NAME_RE.fullmatch(" ".join(words.split())):
+        return "generic_words_not_a_law"
     if row.provision and _number_cut(row, words, after):
         return "number_cut_short"
     if words[-1:].isalpha() and _WORD_CHAR_AFTER_RE.match(after[:1]) and not _plural_name(words, after):
@@ -91,6 +121,31 @@ def _extend_chapter_hyphen(row: RefinedStatuteReference, text: str) -> RefinedSt
     return _retarget_span(row, text, row.offset_start, m.end(), "chapter_number_extended_over_hyphen")
 
 
+_NAME_TAIL_RE = re.compile(r"(?:Act|Acts|Code|Regulations?|Rules|Charter)\b")
+_HEADING_LINE_RE = re.compile(
+    r"^(?:(?:[A-Z][A-Z0-9 .,&'’\-]{2,40}|(?:[A-Z][\w’'\-]*\s+){0,5}[A-Z][\w’'\-]*)\s*\n\s*"
+    r"|(?:Relevant|Applicable|Statutory|Legislative)\s+(?:Statutory\s+)?(?:Provisions?|Framework|Legislation)\s*(?:of|under|:)?\s*(?:the\s+)?)"
+)
+
+
+def _trim_heading(row: RefinedStatuteReference, text: str) -> RefinedStatuteReference:
+    """"APPENDIX\nTrade-marks Act": a heading line stuck to the front of a name. Keep only the name."""
+    if row.provision:
+        return row
+    from backend.ingest_v2.law_extract import _retarget_span
+
+    for _ in range(4):  # "ANNEX\nRelevant Statutory Provisions\nEmployment Insurance Act": more than one heading line
+        words = text[row.offset_start : row.offset_end]
+        m = _HEADING_LINE_RE.match(words)
+        if m is None:
+            break
+        rest = words[m.end() :]
+        if not rest.strip() or _NAME_TAIL_RE.match(rest):
+            break  # "the Pension\nAct": a name broken over two lines is not a heading
+        row = _retarget_span(row, text, row.offset_start + m.end(), row.offset_end, "heading_trimmed_from_name")
+    return row
+
+
 def drop_rows_that_are_not_references(
     rows: list[RefinedStatuteReference], text: str
 ) -> tuple[list[RefinedStatuteReference], list[tuple[int, int, str, str]]]:
@@ -98,7 +153,7 @@ def drop_rows_that_are_not_references(
     kept: list[RefinedStatuteReference] = []
     drops: list[tuple[int, int, str, str]] = []
     for r in rows:
-        r = _extend_chapter_hyphen(r, text)
+        r = _trim_heading(_extend_chapter_hyphen(r, text), text)
         reason = _drop_reason(r, text)
         if reason is None:
             kept.append(r)

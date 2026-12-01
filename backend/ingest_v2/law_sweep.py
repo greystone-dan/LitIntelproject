@@ -220,11 +220,16 @@ def sweep_missing_mentions(
             adj = _acronym_directly_after(text, e, index)
             if adj is not None:
                 end, step = adj, "E2_named_acronym"
+        if step == "E2_bare" and kind.startswith(("art", "alin")):
+            mp = _ART_PARA_CODE_RE.match(text, e)  # wave E5: "art. 1526 para. 1 C.C.Q."
+            if mp is not None:
+                end, step = mp.end(), "E5_named_acronym"
         if step == "E2_bare":
             if kind in ("paragraph", "paragraphs", "paragraphe", "paragraphes") and plain:
                 continue
-            if len(re.match(r"\d+", number).group(0)) == 4 and not kind.startswith("art"):
-                continue
+            lead = re.match(r"\d+", number).group(0)
+            if len(lead) == 4 and not kind.startswith("art") and (re.fullmatch(r"(?:1[89]|20)\d\d", lead) and "(" not in number):
+                continue  # wave E5: "section 8503", "paragraph 8517(4)(a)" (Income Tax Regulations) are real; a year is not
             # a bare "Article 502" in an English decision is nearly always a treaty or trade agreement, not a law
             if kind.startswith(("art", "alin")) and not (_looks_french(text, s) or _FR_PREP_BEFORE_RE.search(before)):
                 continue
@@ -336,6 +341,7 @@ def _fix_section(row: RefinedStatuteReference) -> RefinedStatuteReference:
 _FR_WORDS_RE = re.compile(r"\b(?:de|la|le|les|des|du|et|que|dans|pour|une?|est|sont|au|aux)\b")
 
 
+_ART_PARA_CODE_RE = re.compile(r"\s*,?\s*(?:paras?\.?|al\.|par\.)\s*\d+(?:\s*(?:and|et|to|à|-)\s*\d+)?\s*,?\s*(?:C\.?C\.?Q\.?|C\.?C\.?P\.?|C\.?p\.?c\.?|C\.?c\.?Q\.?)(?![\w’'])")
 _FR_PREP_BEFORE_RE = re.compile(r"(?:\bl['’]|\b(?:aux?|des|du|aux|selon|vertu\s+de\s+l['’]?|prévu\s+à\s+l['’]?))\s*$", re.IGNORECASE)
 
 

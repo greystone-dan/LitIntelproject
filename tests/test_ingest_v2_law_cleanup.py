@@ -93,3 +93,71 @@ def test_a_non_breaking_hyphen_does_not_cut_the_chapter():
 def test_french_article_after_a_preposition_gets_a_row():
     t = "Matters to be specified. (b) 120 days in any other case. au titre de l’article 12 en vue de la constitution d’un ensemble."
     assert any("article 12" in w for w in _kept(t))
+
+
+# ---- wave E5
+def test_a_count_of_hours_in_a_list_is_not_a_section():
+    t = "des articles 21 à 23.3, 480 heures additionnelles d’emploi assurable"
+    s0 = t.index("articles")
+    end = t.index(" heures")
+    row = SimpleNamespace(offset_start=s0, offset_end=end, provision="480", group_size=2)
+    assert _drop_reason(row, t) == "count_not_a_section"
+    row2 = SimpleNamespace(offset_start=s0, offset_end=end, provision="21", group_size=2)
+    assert _drop_reason(row2, t) is None
+
+
+def test_generic_words_are_not_a_law_name():
+    t = "The statute is clear. Act and Regulations apply."
+    res = read_citations(t, "FC", "en", own_citation=None, decision_year=2010)
+    assert not [r for r in res.rows if r.kind == "statute" and r.text == "Act and Regulations"]
+
+
+def test_a_heading_line_is_trimmed_off_a_name():
+    t = "Statutes cited\\nAPPENDIX\\nTrade-marks Act, R.S.C. 1985, c. T-13\\nBody."
+    res = read_citations(t.replace("\\n", "\n"), "FC", "en", own_citation=None, decision_year=2010)
+    assert all(not r.text.startswith("APPENDIX") for r in res.rows if r.kind == "statute")
+
+
+def test_four_digit_regulation_sections_get_a_row_but_years_do_not():
+    t = "Under paragraph 8517(4)(a) and section 8503 of the Income Tax Regulations, in section 2006 of the report."
+    kept = _kept(t)
+    assert any("8517(4)(a)" in w for w in kept) and any("8503" in w for w in kept)
+    assert not any(w.endswith("2006") for w in kept)
+
+
+def test_quebec_article_with_paragraph_and_code_gets_a_row():
+    t = "The claim rests on art. 1457 para. 1 C.C.Q. and nothing else."
+    assert any("1457" in w for w in _kept(t))
+
+
+# ---- wave E5, round 2 (Reviewer's E5 read)
+def test_stuck_heading_words_are_trimmed_and_heading_names_dropped():
+    t = "Relevant Statutory Provisions\nEmployment Insurance Act, S.C. 1996, c. 23\nBody. Relevant Provisions of the Income Tax Act, R.S.C. 1985, c. 1 (5th Supp.) apply. Purpose of Act. "
+    res = read_citations(t, "FC", "en", own_citation=None, decision_year=2010)
+    texts = [r.text for r in res.rows if r.kind == "statute"]
+    assert not any(x.startswith(("Relevant", "Purpose")) for x in texts)
+
+
+def test_a_name_cut_at_code_or_rules_before_of_is_dropped():
+    t = "Quebec lawyers cite the Code of Civil Procedure and the Rules of Civil Procedure often."
+    d = _drops(t)
+    assert not [r for r in _kept(t) if r in ("Code", "Rules")]
+
+
+def test_a_treaty_or_handbook_is_not_a_law():
+    t = "Under paragraph 1015(4)(d) of NAFTA and s. 1000 of the CICA Handbook, the claim fails."
+    assert _kept(t) == []
+
+
+# ---- wave E5 round 3 candidates (Reviewer's round 2 read)
+def test_a_name_broken_over_two_lines_is_not_trimmed_as_a_heading():
+    t = "The claim was under the Pension\nAct, R.S.C. 1985, c. P-6 and nothing else."
+    res = read_citations(t, "FC", "en", own_citation=None, decision_year=2010)
+    texts = [r.text for r in res.rows if r.kind == "statute"]
+    assert not any(x.startswith("Act,") for x in texts)
+
+
+def test_party_words_and_re_case_names_are_not_laws():
+    t = "Between Northern Development and the Director of the Veteran Land Act. See Privacy Act (Can.) (Re.), [2001] 3 SCR 905. and Rules apply."
+    texts = _kept(t)
+    assert not any(x.startswith("and ") or x.startswith("Privacy Act") for x in texts)

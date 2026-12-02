@@ -1,11 +1,13 @@
 """Law links (offline): rows are tied to stored provisions with a plain result and cause."""
 
 import shutil
+from pathlib import Path
 
 import pytest
 
 from backend.ingest_v2 import law_link
-from tests.test_ingest_v2_laws import IRPA
+
+IRPA = Path(__file__).resolve().parents[1] / "data" / "reference_library" / "IRPA DATA" / "IRPA.xml"
 
 
 @pytest.fixture(scope="module")

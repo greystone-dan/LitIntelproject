@@ -210,7 +210,13 @@ def _charter_shape(r, text: str) -> bool:
     m = re.match(r"(\d+)", r.provision or "")
     if (r.provision or "") == "1" and re.search(r"\b(?:justif\w*|saved|demonstrably)\b[^.]{0,30}$", text[max(0, r.start - 60) : r.start], re.IGNORECASE):
         return True  # "not justified under s. 1", "saved by section 1"
-    return bool(m) and 1 <= int(m.group(1)) <= 34 and bool(_CHARTER_SHAPE_RE.match(text[r.end : r.end + 40]))
+    if bool(m) and 1 <= int(m.group(1)) <= 34 and bool(_CHARTER_SHAPE_RE.match(text[r.end : r.end + 40])):
+        return True
+    # "cruel and unusual punishment ... s. 12", "section 7 was not engaged": Charter wording around the number
+    return (r.provision or "").split("(")[0] in ("7", "12") and bool(
+        re.search(r"cruel\s+and\s+unusual|fundamental\s+justice|security\s+of\s+the\s+person", text[max(0, r.start - 150) : r.end + 150], re.IGNORECASE)
+        or re.match(r"\s*(?:is|was|were|are)\s+(?:not\s+)?engaged", text[r.end : r.end + 30], re.IGNORECASE)
+    )
 
 
 def _not_a_section(r, text: str) -> bool:
@@ -225,7 +231,7 @@ def _not_a_section(r, text: str) -> bool:
     after = text[r.end : r.end + 60]
     if re.match(r"[-‑–]\d", after):
         return True  # "Section 10-48-17 W3M": a land description
-    if re.match(r"\s*of\s+(?:the|this|that|its|his|her|their|a|an)\s+(?:[a-z][\w\-]*\s+){0,2}?(?:manual|guidelines?|policy|agreement|contract|report|handbook|book|form|directive|plan|program(?:me)?|treaty|instructions?|bulletin|collective)\b", after, re.IGNORECASE):
+    if re.match(r"\s*of\s+(?:the|this|that|its|his|her|their|a|an)\s+(?:[a-z][\w\-]*\s+){0,2}?(?:manual|regulation|guidelines?|policy|agreement|contract|report|handbook|book|form|directive|plan|program(?:me)?|treaty|instructions?|bulletin|collective)\b", after, re.IGNORECASE):
         return True  # "section 9.5 of the manual"
     prev = re.search(r"([A-Za-zÀ-ÿ\-]+)[ \t]+$", before)
     if (r.text or "")[:1].isupper() and prev and prev.group(1)[:1].isupper() and prev.group(1).lower() not in _CAP_BEFORE_OK and not re.search(r"[.!?:;\]]\s*\S+[ \t]+$", before):
@@ -239,7 +245,7 @@ _CAP_BEFORE_OK = {
     "if", "as", "at", "with", "from", "for", "on", "or", "but", "nor", "both", "only", "under", "par", "selon", "voir", "et", "le",
     "la", "l", "cf", "contra", "compare", "but", "act", "code", "regulations", "rules", "charter",
 }
-_OLD_RULE_BEFORE_RE = re.compile(r"\b(?:previously|formerly|former|old|then|what\s+was|was\s+then|ancien(?:ne)?)\s+(?:the\s+)?$", re.IGNORECASE)
+_OLD_RULE_BEFORE_RE = re.compile(r"\b(?:previously|formerly|former|old|then|what\s+was|what\s+is\s+now|was\s+then|ancien(?:ne)?)\s+(?:the\s+)?$", re.IGNORECASE)
 _OLD_RULE_AFTER_RE = re.compile(r"^\s*[,(]?\s*(?:now|currently|which\s+is\s+now|since\s+replaced|replaced\s+by|devenue?)\b", re.IGNORECASE)
 _STATUTE_LINE_RE = re.compile(r"^[ \t]*(?:\d+(?:\.\d+)*[ \t]*(?:\([\w.]+\))?[ \t]+[A-ZÀ-Ý]|\([\w.]{1,5}\)[ \t]+\S|[a-z]\)[ \t]+\S)")
 _FRENCH_LABEL_RE = re.compile(r"^\s*(?:l['’]\s*)?(?:articles?|paragraphes?|alinéas?|sous-alinéas?|art\.)\b", re.IGNORECASE)
@@ -260,7 +266,7 @@ def _law_year(ix, law) -> int | None:
 
 
 # ------------------------------------------------------------------------------------------------------------ ladder
-def resolve_context(rows, text: str, decision_year: int | None = None) -> None:
+def resolve_context(rows, text: str, decision_year: int | None = None, find=None) -> None:
     """Wave R2. Settle the generic-term and bare-number rows R1 left open, in text order (a row settled here can be the
     previous reference for the next one)."""
     ix = load_index()
@@ -280,7 +286,13 @@ def resolve_context(rows, text: str, decision_year: int | None = None) -> None:
         if not french and _FRENCH_LABEL_RE.match(r.text or ""):
             return True
         colon = text.rfind(":", max(0, r.start - 6000), r.start)
-        return colon >= 0 and bool(re.match(r":\s*\n", text[colon : colon + 4])) and not _NUMBERED_PARA_RE.search(text[colon : r.start])
+        if colon < 0 or not re.match(r":\s*\n", text[colon : colon + 4]) or _NUMBERED_PARA_RE.search(text[colon : r.start]):
+            return False
+        if find is not None:  # R3: the lead-in and the row must sit in the same paragraph ("100 The insurer ..." starts a new one)
+            a, b = find(colon)[0], find(r.start)[0]
+            if a is not None and b is not None and a != b:
+                return False
+        return True
 
     # what each row is: a law name (settled or not), a generic term, or a bare number
     info = {}
@@ -374,6 +386,37 @@ def resolve_context(rows, text: str, decision_year: int | None = None) -> None:
                 fit.append(law)
         return fit[0] if len(fit) == 1 else None
 
+    def anchored(r, kind: str | None) -> _Law | None:
+        """R3, Daniel's steer (laws named earlier, like anchored short forms): of the laws named in this paragraph and the two
+        before it (of `kind`, when given), the only one that has the section. A law there that cannot be checked (provincial,
+        unknown) stops it, and so does a second law that has the section."""
+        if not r.provision or r.paragraph_index is None:
+            return None
+        laws: dict[str, _Law | None] = {}
+        for x in statute:
+            if x.start >= r.start:
+                break
+            if x.paragraph_index is None or x.paragraph_index < r.paragraph_index - 2:
+                continue
+            m = mention(x)
+            if m is None or m[0] == "ref" or (m[0].startswith("u:") and info[id(x)][0] == "generic"):
+                continue
+            laws.setdefault(m[0], m[1])
+        fit = []
+        for law in laws.values():
+            if law is None:
+                return None
+            if kind is not None and law.kind not in (kind, "other"):
+                continue
+            if not _label_ok(law, r):
+                continue
+            ok = _fits(ix, law, r)
+            if ok is None:
+                return None
+            if ok:
+                fit.append(law)
+        return fit[0] if len(fit) == 1 else None
+
     regs_named = {}
     for x in statute:
         m = mention(x)
@@ -395,12 +438,12 @@ def resolve_context(rows, text: str, decision_year: int | None = None) -> None:
 
     for i, r in enumerate(statute):
         what, words = info[id(r)]
-        if what == "name" and info_tail.get(id(r)) and not (r.result_rule or "").startswith(("R1_", "R2_")):
+        if what == "name" and info_tail.get(id(r)) and not (r.result_rule or "").startswith(("R1_", "R2_", "R3_")):
             _unresolved(r, "R2_name_not_resolved")  # "Section 39 of [VRABA]": the words after name a law the lists do not hold
             continue
         if what not in ("bare", "generic"):
             continue
-        if (r.result_rule or "").startswith(("R1_", "R2_")):
+        if (r.result_rule or "").startswith(("R1_", "R2_", "R3_")):
             continue  # R1 settled it (a definition, a section right after a title, words after the number)
         if any(f in r.flags for f in _HELD) or (what == "bare" and _not_a_section(r, text)):
             _unresolved(r, "R2_held")
@@ -426,10 +469,11 @@ def resolve_context(rows, text: str, decision_year: int | None = None) -> None:
             law = one_law(before)
             if law is None:
                 law = only_fit(r, kind)  # several laws of that kind named earlier: the one that has this section
-                if law is None:
+                rule_g = "context:act_fit"
+                if law is None or (kind == "rules" and not law.law_id):
                     _unresolved(r, "R2_no_single_law")
                     continue
-                _apply(r, law, "context:act_fit")
+                _apply(r, law, rule_g)
                 settled[id(r)] = law
                 continue
             ok = _fits(ix, law, r)
@@ -515,6 +559,16 @@ def resolve_context(rows, text: str, decision_year: int | None = None) -> None:
             law = only_fit(r, None)
             if law is not None:
                 chosen, rule = law, "context:5"
+        # (R3) "s. 7 rights", "not justified under s. 1": the Charter's shape, when the decision names the Charter
+        if (chosen is None or chosen.key != CHARTER) and _charter_shape(r, text):
+            ch = next((m[1] for x in statute if (m := mention(x)) is not None and m[0] == CHARTER and m[1] is not None), None)
+            if ch is not None:
+                chosen, rule = ch, "context:charter"
+        # 6. (R3) of the laws named in this paragraph and the two before, the only one that has the section
+        if chosen is None:
+            law = anchored(r, None)
+            if law is not None:
+                chosen, rule = law, "context:6"
         if chosen is None:
             _unresolved(r, "R2_no_rule")
             continue

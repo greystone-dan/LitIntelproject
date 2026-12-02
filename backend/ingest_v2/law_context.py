@@ -318,7 +318,7 @@ def resolve_context(rows, text: str, decision_year: int | None = None, find=None
             if heads and len(line.strip(" \t-–•*:.")) <= len(heads[0].text) + 15:
                 m = mention(heads[0])
                 law = m[1] if m is not None else None
-                if law is None or not law.law_id or not _label_ok(law, r) or _fits(ix, law, r) is not True:
+                if law is None or not law.law_id or not _label_ok(law, r) or _fits(ix, law, r) is not True or act_after(law, r):
                     return None
                 return law  # the heading over the quoted provisions names the law
             m = _PROVISION_LINE_RE.match(line)
@@ -349,7 +349,12 @@ def resolve_context(rows, text: str, decision_year: int | None = None, find=None
         if len(found) != 1:
             return None
         law = next(iter(found.values()))
-        return law if law.law_id and _label_ok(law, r) and _fits(ix, law, r) is True else None
+        return law if law.law_id and _label_ok(law, r) and _fits(ix, law, r) is True and not act_after(law, r) else None
+
+    def act_after(law: _Law, r) -> bool:
+        """"section 19 or subsection 21(3) or 22(5) of the Act" quoted from regulations: the number is the Act's, not the quote's."""
+        tail = re.split(r"[.;:\n]", text[r.end : r.end + 120], maxsplit=1)[0]
+        return law.kind == "reg" and bool(re.search(r"\b(?:of|under)\s+(?:the|that|this)\s+Act\b|\bde\s+la\s+Loi\b", tail))
 
     def _paragraph_start(line0: int, number: str) -> bool:
         if find is None:

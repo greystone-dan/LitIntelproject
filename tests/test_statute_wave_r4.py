@@ -52,3 +52,12 @@ def test_a_context_resolved_number_is_not_an_anchor():
         "64. In any investigation\n(a) in any report made to Parliament under section 38 or 39, the Commissioner shall take every precaution.\n[15] Next."
     )
     assert _get(_rows(t, 2001), "section 38").law_id != "acts/C-46"
+
+
+def test_of_the_act_after_the_number_beats_a_quoted_regulation():
+    # R4 round 1, dev n=26: "section 19 or subsection 21(3) or 22(5) of the Act" quoted from the EI Regulations
+    t = (
+        "[30] I would dismiss the appeal.\nAPPENDIX\n- Employment Insurance Regulations\n"
+        "40. (1) The rate\n(a) of benefits payable under section 19 or subsection 21(3) or 22(5) of the Act is set.\n"
+    )
+    assert _get(_rows(t, 2009), "section 19").law_id != "regulations/SOR-96-332"

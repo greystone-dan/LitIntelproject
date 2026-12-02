@@ -39,3 +39,43 @@ def test_causes_when_not_linked(store):
     assert law_link.link_row("acts/I-2.5", None, store).cause == "no_provision"
     assert law_link.link_row("acts/I-2.5", "99999", store).cause == "beyond_last_section"
     assert law_link.link_row("acts/I-2.5", "99999", store).status == "not_linked"
+
+
+def test_range_and_list_link_the_first_stored_label(store):
+    r = law_link.link_row("acts/I-2.5", "34 to 37", store)  # the whole string is not an address, the labels are
+    assert r.status == "linked" and r.address == "34" and "range_first" in r.flags
+    r = law_link.link_row("acts/I-2.5", "99999, 34 and 35", store)  # first label missing, the next stored one is used
+    assert r.status == "linked" and r.address == "34" and "range_first" in r.flags
+    assert law_link.link_row("acts/I-2.5", "99998 to 99999", store).status == "not_linked"
+
+
+def test_gap_in_numbering_and_other_zone_and_stub_law(store, tmp_path):
+    law = store.get("acts/I-2.5")
+    gaps = [n for n in range(1, 330) if str(n) not in store.body_index("acts/I-2.5")]
+    if gaps:
+        r = law_link.link_row("acts/I-2.5", str(gaps[0]), store)
+        assert r.cause in ("section_gap", "not_in_body_other_zone")
+    other = [a for a in store.other_index("acts/I-2.5") if not a.split(":")[0].isdigit()]
+    if other:
+        label = other[0].split(":", 1)[-1]
+        r = law_link.link_row("acts/I-2.5", other[0], store)
+        assert r.status == "not_linked" and r.cause == "not_in_body_other_zone"
+    # a stored law with no body text: the cause is the law, not a number above the last section
+    stub = tmp_path / "xml" / "eng" / "regulations"
+    stub.mkdir(parents=True)
+    (stub / "SOR-2000-1.xml").write_text(
+        '<?xml version="1.0" encoding="utf-8"?><Regulation xml:lang="en"><Identification><ShortTitle>X</ShortTitle>'
+        "<InstrumentNumber>SOR/2000-1</InstrumentNumber></Identification><Body></Body></Regulation>",
+        encoding="utf-8",
+    )
+    st = law_link.LawStore(tmp_path / "xml")
+    assert st.has("regulations/SOR-2000-1")
+    r = law_link.link_row("regulations/SOR-2000-1", "5", st)
+    assert (r.status, r.cause) == ("not_linked", "law_has_no_body")
+
+
+def test_missing_member_of_a_cited_range_gets_its_own_cause(store):
+    r = law_link.link_row("acts/I-2.5", "204", store, words="ss. 200 to 210 of the Act")
+    assert (r.status, r.cause) == ("not_linked", "range_member_not_stored")
+    assert law_link.link_row("acts/I-2.5", "204", store, words="section 204 of the Act").cause == "section_gap"
+    assert law_link.link_row("acts/I-2.5", "204", store, words="ss. 60, 204 and 71").cause == "range_member_not_stored"

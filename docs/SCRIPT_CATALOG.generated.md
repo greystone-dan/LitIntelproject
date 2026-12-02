@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 225
+Active scripts documented: 226
 
 ## Catalog
 
@@ -140,6 +140,7 @@ Active scripts documented: 225
 | `ingest_v2_create_schema.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_create_schema.py --help` |
 | `ingest_v2_fingerprints.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_fingerprints.py --help` |
 | `ingest_v2_laws_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_create_tables.py --help` |
+| `ingest_v2_laws_link_coverage.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_link_coverage.py --help` |
 | `ingest_v2_laws_link_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_link_offline.py --help` |
 | `ingest_v2_laws_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_offline.py --help` |
 | `ingest_v2_laws_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_undo.py --help` |
@@ -2054,6 +2055,20 @@ Active scripts documented: 225
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_laws_create_tables.py --help
+```
+
+## `scripts/ingest_v2_laws_link_coverage.py`
+
+**Purpose:** Offline coverage and quality run for law links over a statute-reference export (jsonl or jsonl.gz parts). Reads the export (one JSON row per reference: decision_id, court, date, paragraph, start, end, text, result, law_id, instrument_key, provision, provision_to, status, flags, ...), links every row to the stored Justice law text (backend/ingest_v2/law_link.py) and writes counts and, when asked, a fixed-seed blind-read sample. Read only and offline: no database, no network, no model. Output files only go to --out-prefix. Coverage tiers (every row falls in exactly one): linked law and provision found in the stored text (exact or parent) law_only the law is named and stored but the row has no provision (a whole-Act reference) outside_justice the row names a law that Justice's current list does not hold on purpose (Charter, Constitution Acts, repealed federal Acts such as the Immigration Act, treaties, provincial law); nothing to link to law_id_missing the row names a law (instrument key set) that Justice holds and the library stores, but the extraction gave no Justice id (an extraction gap, not a gap in the law text) no_law the extraction found no law for the row not_linked law and provision present but the provision is not in the stored text (cause counted) python scripts/ingest_v2_laws_link_coverage.py --rows 'EXPORT_part*.jsonl.gz' --xml-root FOLDER --out-prefix OUT/cov [--blind-sample 200 --seed 20261203]
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_laws_link_coverage.py --help
 ```
 
 ## `scripts/ingest_v2_laws_link_offline.py`

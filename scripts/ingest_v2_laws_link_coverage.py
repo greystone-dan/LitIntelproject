@@ -10,6 +10,8 @@ Coverage tiers (every row falls in exactly one):
   law_only            the law is named and stored but the row has no provision (a whole-Act reference)
   outside_justice     the row names a law that Justice's current list does not hold on purpose (Charter, Constitution Acts,
                       repealed federal Acts such as the Immigration Act, treaties, provincial law); nothing to link to
+  law_id_missing      the row names a law (instrument key set) that Justice holds and the library stores, but the extraction
+                      gave no Justice id (an extraction gap, not a gap in the law text)
   no_law              the extraction found no law for the row
   not_linked          law and provision present but the provision is not in the stored text (cause counted)
 
@@ -35,6 +37,11 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from backend.ingest_v2 import law_link  # noqa: E402
+
+
+# Laws that Justice's current list does not hold (the Charter and Constitution Acts are not in the Justice XML; the
+# Immigration Act of 1976 is repealed). Anything else with an instrument key is a stored Act or regulation.
+OUTSIDE_KEYS = {"canada.charter", "canada.immigration_act", "canada.constitution_act_1867", "canada.constitution_act_1982"}
 
 
 def read_rows(pattern: str) -> list[dict]:
@@ -72,7 +79,7 @@ def main() -> int:
     def link(law_id, provision, words):
         """Cached by (law, provision); the cited-range cause is added from the words afterwards."""
         res = _core(law_id, provision)
-        if res.status == "not_linked" and res.cause in ("section_gap", "beyond_last_section", "not_in_body_other_zone") and law_link._member_of_cited_range(provision, words):
+        if res.status == "not_linked" and res.cause in ("section_gap", "beyond_last_section", "not_in_body_other_zone") and law_link.member_of_cited_range(provision, words):
             return law_link.LinkResult("not_linked", "range_member_not_stored", law_id, None, None, "member_of_cited_range_not_in_current_law")
         return res
 
@@ -83,8 +90,11 @@ def main() -> int:
         law_id, prov = r.get("law_id"), r.get("provision")
         res = None
         if not law_id:
-            if r.get("instrument_key") or r.get("law_note") in ("federal_not_in_current_list", "constitution_not_in_list", "not_federal") or r.get("result") == "not_federal":
+            key = r.get("instrument_key") or ""
+            if key in OUTSIDE_KEYS or key.startswith("international.") or r.get("law_note") in ("federal_not_in_current_list", "constitution_not_in_list", "not_federal") or r.get("result") == "not_federal":
                 tier = "outside_justice"
+            elif key:
+                tier = "law_id_missing"
             else:
                 tier = "no_law"
         elif not prov:
@@ -106,7 +116,7 @@ def main() -> int:
     lines: list[str] = []
     P = lines.append
     P(f"law link coverage run, link version {law_link.LAW_LINK_VERSION}, {len(rows)} rows from {len({r['decision_id'] for r in rows})} decisions, laws read {sum(1 for v in store._laws.values() if v is not None)}")
-    order = ["linked", "law_only", "outside_justice", "no_law", "not_linked"]
+    order = ["linked", "law_only", "outside_justice", "law_id_missing", "no_law", "not_linked"]
     P("\nCoverage of statute references by tier, per court (share of ALL rows):")
     for court in ["ALL", "FC", "FCA", "SCC"]:
         sub = [i for i, r in enumerate(rows) if court == "ALL" or r["court"] == court]
@@ -134,6 +144,9 @@ def main() -> int:
         sub = [i for i, r in enumerate(rows) if r.get("status") == st and r.get("law_id") and r.get("provision")]
         ok = sum(1 for i in sub if tiers[i] == "linked")
         P(f"  {st:8} {len(sub):7} rows, linked {pct(ok, len(sub))}")
+    P("\nLaw known but no Justice id (extraction gap), by instrument key (top 12):")
+    for k, n in Counter(rows[i].get("instrument_key") for i in range(len(rows)) if tiers[i] == "law_id_missing").most_common(12):
+        P(f"  {k:36} {n}")
     P("\nOutside the Justice list, by named law (top 12):")
     for k, n in Counter((rows[i].get("instrument_key") or rows[i].get("law_note") or "?") for i in range(len(rows)) if tiers[i] == "outside_justice").most_common(12):
         P(f"  {k:36} {n}")

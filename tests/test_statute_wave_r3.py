@@ -74,3 +74,20 @@ def test_colon_in_an_earlier_paragraph_does_not_make_a_quote():
     )
     r = _get(_rows(t), "section 97")
     assert (r.result_rule, r.law_id) == ("context:6", "acts/I-2.5")
+
+
+def test_rule_6_never_gives_the_charter_by_a_nearby_mention():
+    # TEST_13 n=30: a grievance "section 29" (National Defence Act) after a Charter mention
+    t = "[1] Section 7 of the Charter was raised.\n[2] He filed a grievance under section 29 before the Chief of the Defence Staff."
+    assert _get(_rows(t), "section 29").law_id is None
+
+
+def test_rule_6_no_regulation_when_a_named_act_has_the_section():
+    # TEST_13 n=59: IRPR named in a pinpoint near a PRRA "section 97" harm (IRPA s. 97)
+    t = (
+        "[1] Section 96 of IRPA and section 3 of the Citizenship Act were argued.\n[2] x.\n[3] y.\n"
+        "[4] The officer applied subsection 230(1) of the Immigration and Refugee Protection Regulations.\n"
+        "[5] The PRRA found no section 97 risk."
+    )
+    r = _get(_rows(t), "section 97")
+    assert r.law_id != "regulations/SOR-2002-227"

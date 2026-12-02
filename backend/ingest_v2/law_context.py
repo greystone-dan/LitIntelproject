@@ -567,6 +567,14 @@ def resolve_context(rows, text: str, decision_year: int | None = None, find=None
         # 6. (R3) of the laws named in this paragraph and the two before, the only one that has the section
         if chosen is None:
             law = anchored(r, None)
+            if law is not None and law.key == CHARTER:
+                law = None  # the Charter only by its shape (context:charter): a Charter mention nearby is not enough (TEST_13 n=30)
+            if law is not None and law.kind == "reg" and any(
+                m[1] is not None and m[1].kind == "act" and _fits(ix, m[1], r) is True
+                for x in statute
+                if (m := mention(x)) is not None and m[0] != "ref"
+            ):
+                law = None  # a regulation named nearby while an Act the decision names has the section (IRPR pinpoint near IRPA s. 97)
             if law is not None:
                 chosen, rule = law, "context:6"
         if chosen is None:

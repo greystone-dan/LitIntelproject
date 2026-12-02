@@ -80,3 +80,17 @@ def test_manifest_names_26_laws_at_the_pinned_commit():
         assert len(e["sha256"]) == 64 and e["path"].startswith("eng/") and e["path"].endswith(".xml")
         assert e["path"] == f"eng/{e['law_id']}.xml"
         assert e["instrument_key"].startswith("canada.")
+
+
+def test_manifests_do_not_overlap_and_share_one_source_commit():
+    import json
+    from pathlib import Path
+
+    d = Path(__file__).resolve().parents[1] / "data" / "law_text"
+    first = json.loads((d / "first26_manifest.json").read_text(encoding="utf-8"))
+    second = json.loads((d / "batch2_manifest.json").read_text(encoding="utf-8"))
+    assert first["source_commit"] == second["source_commit"]
+    ids = [l["law_id"] for l in first["laws"]] + [l["law_id"] for l in second["laws"]]
+    keys = [l["instrument_key"] for l in first["laws"]] + [l["instrument_key"] for l in second["laws"]]
+    assert len(ids) == len(set(ids)) and len(keys) == len(set(keys))
+    assert all(len(l["sha256"]) == 64 for l in second["laws"])

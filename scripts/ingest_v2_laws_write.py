@@ -53,8 +53,8 @@ class Tee:
             Path(self.path).write_text("\n".join(self.lines) + "\n", encoding="utf-8")
 
 
-def build_all(justice_root: Path, out: Tee) -> tuple[list[laws_store.LawRows], dict, str]:
-    manifest_bytes = MANIFEST.read_bytes()
+def build_all(justice_root: Path, out: Tee, manifest_path: Path = MANIFEST) -> tuple[list[laws_store.LawRows], dict, str]:
+    manifest_bytes = manifest_path.read_bytes()
     manifest = json.loads(manifest_bytes)
     manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
     index = laws.load_index(INDEX)["laws"] if INDEX.exists() else {}
@@ -87,6 +87,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--justice-root", required=True, help="checkout of justicecanada/laws-lois-xml at the manifest's commit")
     ap.add_argument("--code-commit", required=True, help="git commit this code runs from (recorded in the run)")
+    ap.add_argument("--manifest", default=str(MANIFEST), help="manifest of the laws to load (default: the first 26)")
     ap.add_argument("--apply", action="store_true", help="insert (default: dry run)")
     ap.add_argument("--expect-laws", type=int)
     ap.add_argument("--expect-parts", type=int)
@@ -99,7 +100,7 @@ def main() -> int:
     args = ap.parse_args()
     out = Tee(args.dry_run_file)
 
-    built, manifest, manifest_sha = build_all(Path(args.justice_root), out)
+    built, manifest, manifest_sha = build_all(Path(args.justice_root), out, Path(args.manifest))
     tot = totals(built)
     out(f"manifest sha256 {manifest_sha}; source commit {manifest['source_commit']}; reader {laws.READER_VERSION}; code {args.code_commit}")
     out(f"{'law':28} {'parts':>5} {'headings':>8} {'provisions':>10}  status  flags")
@@ -177,7 +178,7 @@ def main() -> int:
                 source_commit=manifest["source_commit"],
                 selection=f"manifest {manifest_sha}: {len(built)} laws",
                 laws_planned=len(built),
-                note="first law-text load: current text, 26 laws chosen by citation count",
+                note=f"law-text load: current text, {len(built)} laws from {Path(args.manifest).name}",
             )
             for b in write:
                 laws_store.write_law(conn, run_id, b)

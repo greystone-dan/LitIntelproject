@@ -248,6 +248,7 @@ _CAP_BEFORE_OK = {
 _OLD_RULE_BEFORE_RE = re.compile(r"\b(?:previously|formerly|former|old|then|what\s+was|what\s+is\s+now|was\s+then|ancien(?:ne)?)\s+(?:the\s+)?$", re.IGNORECASE)
 _OLD_RULE_AFTER_RE = re.compile(r"^\s*[,(]?\s*(?:now|currently|which\s+is\s+now|since\s+replaced|replaced\s+by|devenue?)\b", re.IGNORECASE)
 _STATUTE_LINE_RE = re.compile(r"^[ \t]*(?:\d+(?:\.\d+)*[ \t]*(?:\([\w.]+\))?[ \t]+[A-ZÀ-Ý]|\([\w.]{1,5}\)[ \t]+\S|[a-z]\)[ \t]+\S)")
+_PROVISION_LINE_RE = re.compile(r"^[ \t]*(\d+(?:\.\d+)*)[ \t]*\.?[ \t]*(?:\([\w.]+\)[ \t]*)?[A-ZÀ-Ý«“\"]")
 _FRENCH_LABEL_RE = re.compile(r"^\s*(?:l['’]\s*)?(?:articles?|paragraphes?|alinéas?|sous-alinéas?|art\.)\b", re.IGNORECASE)
 
 
@@ -293,6 +294,73 @@ def resolve_context(rows, text: str, decision_year: int | None = None, find=None
             if a is not None and b is not None and a != b:
                 return False
         return True
+
+    def quote_anchor(r) -> _Law | None:
+        """R4: a bare number inside quoted law text. In an enactment a bare "section N" is a section of that enactment, so the
+        number takes the law being quoted, found one of two ways, walking up the quoted block from the row:
+        - a heading line that names one law ("- Patent Act", "Règlement sur la santé des animaux") above the provisions;
+        - else a law reference just before the block whose section is one of the block's provision lines ("paragraph
+          172(3)(a.1) of the Income Tax Act" before "172. (3) Where the Minister ...").
+        The walk stops at the decision's own numbered paragraph, at a lead-in line ending with a colon, or at the top."""
+        secs: set[str] = set()
+        pos, start = r.start, None
+        for _ in range(400):
+            line0 = text.rfind("\n", 0, pos) + 1
+            e = text.find("\n", line0)
+            line = text[line0 : (len(text) if e < 0 else e)]
+            if line0 < r.start - 40000 or _NUMBERED_PARA_RE.search("\n" + line):
+                start = e + 1 if e >= 0 else line0
+                break
+            if line0 < r.start and re.search(r":\s*$", line) and not _PROVISION_LINE_RE.match(line):
+                start = e + 1
+                break  # the lead-in ("... reads as follows:")
+            heads = [x for x in statute if x.start >= line0 and x.end <= line0 + len(line) and x.start < r.start and not x.provision]
+            if heads and len(line.strip(" \t-–•*:.")) <= len(heads[0].text) + 15:
+                m = mention(heads[0])
+                law = m[1] if m is not None else None
+                if law is None or not law.law_id or not _label_ok(law, r) or _fits(ix, law, r) is not True or act_after(law, r):
+                    return None
+                return law  # the heading over the quoted provisions names the law
+            m = _PROVISION_LINE_RE.match(line)
+            if m and line0 < r.end:
+                if _paragraph_start(line0, m.group(1)) or (find is None and r.paragraph_number is not None and m.group(1) == str(r.paragraph_number)):
+                    start = line0
+                    break  # "21 The authority ...": the decision's own paragraph number, not a provision
+                secs.add(m.group(1))
+            if line0 == 0:
+                start = 0
+                break
+            pos = line0 - 1
+        if not secs or start is None:
+            return None
+        found: dict[str, _Law] = {}
+        for x in statute:
+            if x.start >= start:
+                break
+            if x.start < start - 3000 or not x.provision:
+                continue
+            xm = re.match(r"\d+(?:\.\d+)*", x.provision)
+            if not xm or xm.group(0) not in secs or in_quote(x):
+                continue
+            mm = mention(x)
+            if mm is None or mm[1] is None or mm[0] == "ref":
+                continue  # only a reference that names its law: a bare number resolved by context may be wrong
+            found[mm[1].law_id or mm[0]] = mm[1]
+        if len(found) != 1:
+            return None
+        law = next(iter(found.values()))
+        return law if law.law_id and _label_ok(law, r) and _fits(ix, law, r) is True and not act_after(law, r) else None
+
+    def act_after(law: _Law, r) -> bool:
+        """"section 19 or subsection 21(3) or 22(5) of the Act" quoted from regulations: the number is the Act's, not the quote's."""
+        tail = re.split(r"[.;:\n]", text[r.end : r.end + 120], maxsplit=1)[0]
+        return law.kind == "reg" and bool(re.search(r"\b(?:of|under)\s+(?:the|that|this)\s+Act\b|\bde\s+la\s+Loi\b", tail))
+
+    def _paragraph_start(line0: int, number: str) -> bool:
+        if find is None:
+            return False
+        _idx, num, ps, _pe = find(line0)
+        return num is not None and str(num) == number and ps is not None and abs(ps - line0) < 8
 
     # what each row is: a law name (settled or not), a generic term, or a bare number
     info = {}
@@ -521,6 +589,10 @@ def resolve_context(rows, text: str, decision_year: int | None = None, find=None
                     if _label_ok(law, r):
                         chosen, rule = law, "context:2"
         # 3. the previous law reference in the same paragraph is resolved, nothing named between
+        if chosen is None and quoted:
+            law = quote_anchor(r)
+            if law is not None:
+                chosen, rule = law, "context:quote"
         if chosen is None and quoted:
             _unresolved(r, "R2_inside_quoted_text")  # a quote whose lead-in does not name one law
             continue

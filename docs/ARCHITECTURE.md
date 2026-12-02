@@ -234,6 +234,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/law_cleanup.py` | Law references, extract step (statute wave E3): four cheap fixes for rows that are not law references as printed |
 | `backend/ingest_v2/law_context.py` | Wave R2 (resolve): "the Act" and bare numbers, by a short ladder instead of a guess |
 | `backend/ingest_v2/law_extract.py` | Law references, extract step repairs (statute wave E1). Pure functions on the rows the finder returns plus the |
+| `backend/ingest_v2/law_link.py` | Law links: tie a decision's law reference row to a stored provision (offline, no database, no network, no model) |
 | `backend/ingest_v2/law_resolve.py` | Law references, resolve step (statute wave R1): names. Which law do the row's own Act words name? |
 | `backend/ingest_v2/law_sweep.py` | Law references, extract step (statute wave E2): a row for every law reference, none for things that are not laws |
 | `backend/ingest_v2/laws.py` | Offline reader for the text of federal laws: Justice Laws XML in, headings and provisions out |

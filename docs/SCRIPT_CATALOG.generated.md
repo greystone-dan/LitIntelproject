@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 224
+Active scripts documented: 225
 
 ## Catalog
 
@@ -140,6 +140,7 @@ Active scripts documented: 224
 | `ingest_v2_create_schema.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_create_schema.py --help` |
 | `ingest_v2_fingerprints.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_fingerprints.py --help` |
 | `ingest_v2_laws_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_create_tables.py --help` |
+| `ingest_v2_laws_link_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_link_offline.py --help` |
 | `ingest_v2_laws_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_offline.py --help` |
 | `ingest_v2_laws_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_undo.py --help` |
 | `ingest_v2_laws_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_write.py --help` |
@@ -2053,6 +2054,20 @@ Active scripts documented: 224
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_laws_create_tables.py --help
+```
+
+## `scripts/ingest_v2_laws_link_offline.py`
+
+**Purpose:** Offline quality run for law links: read statute rows, link each to the stored law text, count what links and why not. Read only and offline: it reads a rows file (a .json or .json.gz list of rows with court, year, law_id, provision, text, before, after), the Justice XML at the pinned commit (--xml-root, folder with eng/acts and eng/regulations), and writes only the files named by --out-prefix. No database, no network, no model. python scripts/ingest_v2_laws_link_offline.py --rows ROWS.json.gz --xml-root FOLDER --out-prefix OUT/link_run # blind-read package: N rows picked by a fixed seed from the rows whose result is shown, never looked at before python scripts/ingest_v2_laws_link_offline.py --rows ROWS.json.gz --xml-root FOLDER --out-prefix OUT/link_run \ --blind-sample 160 --seed 20261202 --sample-sets DEV_open
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_laws_link_offline.py --help
 ```
 
 ## `scripts/ingest_v2_laws_offline.py`

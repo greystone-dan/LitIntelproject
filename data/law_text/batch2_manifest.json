@@ -1,0 +1,665 @@
+{
+ "source": "https://github.com/justicecanada/laws-lois-xml",
+ "source_commit": "855cdfc65207a6906c414e09a77d7f93267c5356",
+ "note": "Batch 2: the other federal laws that FC, SCC and FCA decisions cite (rank by distinct decisions in step 0b, 2026-12-01), every one that Justice serves in English at the pinned commit. Same rules as the first 26.",
+ "laws": [
+  {
+   "instrument_key": "canada.public_service_employment_act",
+   "law_id": "acts/P-33.01",
+   "path": "eng/acts/P-33.01.xml",
+   "sha256": "48716104d1bfd8ee16fa74972afe48d4078050b6b1378122530f750b00f958c5",
+   "rank_by_decisions": 31
+  },
+  {
+   "instrument_key": "canada.competition_act",
+   "law_id": "acts/C-34",
+   "path": "eng/acts/C-34.xml",
+   "sha256": "fc6c5f3a0760be1de2825ae337f7edc5650f8d781d89d004a296682378f996ae",
+   "rank_by_decisions": 32
+  },
+  {
+   "instrument_key": "canada.customs_act",
+   "law_id": "acts/C-52.6",
+   "path": "eng/acts/C-52.6.xml",
+   "sha256": "635d13793b6afd4aa4ed2d90aa028d6a38dbacd77e701a7cca112ce084eed9af",
+   "rank_by_decisions": 33
+  },
+  {
+   "instrument_key": "canada.national_defence_act",
+   "law_id": "acts/N-5",
+   "path": "eng/acts/N-5.xml",
+   "sha256": "5e2de6ba5b2ac6e98a568973502c4f658497abb4557071e2ea5fd2a3b23a2bda",
+   "rank_by_decisions": 34
+  },
+  {
+   "instrument_key": "canada.food_and_drug_regulations",
+   "law_id": "regulations/C.R.C.,_c._870",
+   "path": "eng/regulations/C.R.C.,_c._870.xml",
+   "sha256": "eea56f5d57b1307ed80d800a10ffc8e76b5df10bee33f737bb4f5cdc3138081f",
+   "rank_by_decisions": 35
+  },
+  {
+   "instrument_key": "canada.bankruptcy_insolvency_act",
+   "law_id": "acts/B-3",
+   "path": "eng/acts/B-3.xml",
+   "sha256": "4dabd032b1bfda6cd942834ce46732d7a7cbb74845d9058377bb93c2cb58dcc8",
+   "rank_by_decisions": 36
+  },
+  {
+   "instrument_key": "canada.controlled_drugs_substances_act",
+   "law_id": "acts/C-38.8",
+   "path": "eng/acts/C-38.8.xml",
+   "sha256": "c0ea945fbf2a7aa0a7af9f487e70c11e4e76bd1b160c4f18d4c855d94ab942f8",
+   "rank_by_decisions": 37
+  },
+  {
+   "instrument_key": "canada.ccr_regulations",
+   "law_id": "regulations/SOR-92-620",
+   "path": "eng/regulations/SOR-92-620.xml",
+   "sha256": "27b0d7d6f1fa6c18c9d47b7391681704ba085f0912e9a7f556389bb943af834a",
+   "rank_by_decisions": 38
+  },
+  {
+   "instrument_key": "canada.fisheries_act",
+   "law_id": "acts/F-14",
+   "path": "eng/acts/F-14.xml",
+   "sha256": "86e59550009eb0df72958bbd83ac2e93c0deca4da7e19afb4d2b2f73d037cb88",
+   "rank_by_decisions": 39
+  },
+  {
+   "instrument_key": "canada.crba",
+   "law_id": "acts/C-10.10",
+   "path": "eng/acts/C-10.10.xml",
+   "sha256": "bb1f4bd755dd2d7273de0a6cce29ea7248c0ddf1ec973a6795a47c4525d7044f",
+   "rank_by_decisions": 40
+  },
+  {
+   "instrument_key": "canada.rcmp_act",
+   "law_id": "acts/R-10",
+   "path": "eng/acts/R-10.xml",
+   "sha256": "f6ab9ad4b146fb99d4446c6876afca5576397c4cd521d8342cbb97d45a260dd8",
+   "rank_by_decisions": 41
+  },
+  {
+   "instrument_key": "canada.rad_rules",
+   "law_id": "regulations/SOR-2012-257",
+   "path": "eng/regulations/SOR-2012-257.xml",
+   "sha256": "168d3f6e788f8a0640816d5d82ed7ab9c035745a0f200f34c86e6fa423ccb37b",
+   "rank_by_decisions": 42
+  },
+  {
+   "instrument_key": "canada.esdc_act",
+   "law_id": "acts/H-5.7",
+   "path": "eng/acts/H-5.7.xml",
+   "sha256": "3708d0acfc0c0c1c848e594cb99771480d675713d0b3cf24e62f7d4147f7a928",
+   "rank_by_decisions": 43
+  },
+  {
+   "instrument_key": "canada.fc_cirp_rules",
+   "law_id": "regulations/SOR-93-22",
+   "path": "eng/regulations/SOR-93-22.xml",
+   "sha256": "916edf56320609f0f4ac9ea022732af47a1b303768711add798b30b2aea347f6",
+   "rank_by_decisions": 44
+  },
+  {
+   "instrument_key": "canada.pension_act",
+   "law_id": "acts/P-6",
+   "path": "eng/acts/P-6.xml",
+   "sha256": "3496db145f68b500b0105a393fec606d27b6f0605f27fce774073648de072365",
+   "rank_by_decisions": 45
+  },
+  {
+   "instrument_key": "canada.cahwca",
+   "law_id": "acts/C-45.9",
+   "path": "eng/acts/C-45.9.xml",
+   "sha256": "8ee1f540c674c27ba334e516d607e117bdad9be0a2a933cb95a063a13c3d9e8c",
+   "rank_by_decisions": 46
+  },
+  {
+   "instrument_key": "canada.food_and_drugs_act",
+   "law_id": "acts/F-27",
+   "path": "eng/acts/F-27.xml",
+   "sha256": "a8d4f5f28b767201a6d0192b65d2aca63fecda46f0b55dbfa7017913ca655cc7",
+   "rank_by_decisions": 47
+  },
+  {
+   "instrument_key": "canada.csis_act",
+   "law_id": "acts/C-23",
+   "path": "eng/acts/C-23.xml",
+   "sha256": "1764a00e4f06c854bca4bec7ef2f6515340d260ee02af36728628bb79b8f4a38",
+   "rank_by_decisions": 48
+  },
+  {
+   "instrument_key": "canada.vrab_act",
+   "law_id": "acts/V-1.6",
+   "path": "eng/acts/V-1.6.xml",
+   "sha256": "809de2ff13695c30424694c58d76bf38f41baf98edad11b8fc83b9d9b372e1e9",
+   "rank_by_decisions": 49
+  },
+  {
+   "instrument_key": "canada.tax_court_act",
+   "law_id": "acts/T-2",
+   "path": "eng/acts/T-2.xml",
+   "sha256": "99a0210370ef92dfa5a9483d90b7fe7720c83ac9c23f6b8b06c2be305850a748",
+   "rank_by_decisions": 50
+  },
+  {
+   "instrument_key": "canada.official_languages_act",
+   "law_id": "acts/O-3.01",
+   "path": "eng/acts/O-3.01.xml",
+   "sha256": "ea6589d1d7b2f6fc0398c45dba56fc1a378e801b17b851b2d92196ddb0b5adee",
+   "rank_by_decisions": 51
+  },
+  {
+   "instrument_key": "canada.oas_act",
+   "law_id": "acts/O-9",
+   "path": "eng/acts/O-9.xml",
+   "sha256": "33934f3746e0104ff258aeef4a95f9a9677b89213954e0fdd07bc88e2c7ecc2f",
+   "rank_by_decisions": 52
+  },
+  {
+   "instrument_key": "canada.tax_court_rules_general",
+   "law_id": "regulations/SOR-90-688a",
+   "path": "eng/regulations/SOR-90-688a.xml",
+   "sha256": "af83343b864de7e55541a8ec654c471c374ac34cb9f403943d3e1e56250e2e94",
+   "rank_by_decisions": 53
+  },
+  {
+   "instrument_key": "canada.ei_regulations",
+   "law_id": "regulations/SOR-96-332",
+   "path": "eng/regulations/SOR-96-332.xml",
+   "sha256": "22894df0eff7d48b4bd89f4917a68a342a561c55a8a0418daf16c76a4bf36bfa",
+   "rank_by_decisions": 54
+  },
+  {
+   "instrument_key": "canada.income_tax_regulations",
+   "law_id": "regulations/C.R.C.,_c._945",
+   "path": "eng/regulations/C.R.C.,_c._945.xml",
+   "sha256": "7cb4590c5d7070cd9f1c1afa1ceebd1545e562fdabcded39e9a262a29ae3cdc3",
+   "rank_by_decisions": 55
+  },
+  {
+   "instrument_key": "canada.transportation_act",
+   "law_id": "acts/C-10.4",
+   "path": "eng/acts/C-10.4.xml",
+   "sha256": "96e0e9b266b6dbdbb866f8a75731e89feee4b943c07721aa91f642b27f2722c1",
+   "rank_by_decisions": 56
+  },
+  {
+   "instrument_key": "canada.aeronautics_act",
+   "law_id": "acts/A-2",
+   "path": "eng/acts/A-2.xml",
+   "sha256": "7a35c14e7721a0935f0be35d2f6b19a2d01e040f1de798c9c679a3027c657a04",
+   "rank_by_decisions": 57
+  },
+  {
+   "instrument_key": "canada.cerba",
+   "law_id": "acts/C-3.7",
+   "path": "eng/acts/C-3.7.xml",
+   "sha256": "7ddba72da2cf7cb7eb9c7312c98bd9fe691c7e849fc623757e377d14707e495c",
+   "rank_by_decisions": 58
+  },
+  {
+   "instrument_key": "canada.extradition_act",
+   "law_id": "acts/E-23.01",
+   "path": "eng/acts/E-23.01.xml",
+   "sha256": "4f2e1828e61cd8ec6799a827a6c9f73a04a78dd2dd5ea46cf7e0a57f3e3bb55b",
+   "rank_by_decisions": 59
+  },
+  {
+   "instrument_key": "canada.pcmltfa",
+   "law_id": "acts/P-24.501",
+   "path": "eng/acts/P-24.501.xml",
+   "sha256": "354ea7c94e0bdc995c41365c664aaa0af085934ea6263451a38ee745999feab8",
+   "rank_by_decisions": 60
+  },
+  {
+   "instrument_key": "canada.marine_liability_act",
+   "law_id": "acts/M-0.7",
+   "path": "eng/acts/M-0.7.xml",
+   "sha256": "fd364d8e061e9a167ceb498880c1089de681b5067a4f72a9c9df8c6dcd125150",
+   "rank_by_decisions": 61
+  },
+  {
+   "instrument_key": "canada.divorce_act",
+   "law_id": "acts/D-3.4",
+   "path": "eng/acts/D-3.4.xml",
+   "sha256": "12f1d9a1654d608cdb34aa2e12d2a55d858910dd5d020c11bcd8e3e5f9231a67",
+   "rank_by_decisions": 62
+  },
+  {
+   "instrument_key": "canada.broadcasting_act",
+   "law_id": "acts/B-9.01",
+   "path": "eng/acts/B-9.01.xml",
+   "sha256": "5ea8117287755f97c076784166ac2ed66a54a945c0c510f957fa9bcc690000bd",
+   "rank_by_decisions": 63
+  },
+  {
+   "instrument_key": "canada.bank_act",
+   "law_id": "acts/B-1.01",
+   "path": "eng/acts/B-1.01.xml",
+   "sha256": "9ec83bb339cad13ad4ab2c9bc77c7a4ebfc2be073f94669fd17123aa2dce00a0",
+   "rank_by_decisions": 64
+  },
+  {
+   "instrument_key": "canada.pipeda",
+   "law_id": "acts/P-8.6",
+   "path": "eng/acts/P-8.6.xml",
+   "sha256": "4ffd5d846583ed3322b4de5819d97bd2e2f0c28fe50832e005946cb79c0f3ca3",
+   "rank_by_decisions": 65
+  },
+  {
+   "instrument_key": "canada.iad_rules",
+   "law_id": "regulations/SOR-2022-277",
+   "path": "eng/regulations/SOR-2022-277.xml",
+   "sha256": "a1a5af66237ea9f6c9b34c3dee635bb1f0940be932890ccecb47e35767425f8d",
+   "rank_by_decisions": 66
+  },
+  {
+   "instrument_key": "canada.criminal_records_act",
+   "law_id": "acts/C-47",
+   "path": "eng/acts/C-47.xml",
+   "sha256": "73c757a676843973ec6b9c9eadcaed1ed11921397d2fbb5d017d35ec657ecdb8",
+   "rank_by_decisions": 67
+  },
+  {
+   "instrument_key": "canada.citizenship_regulations",
+   "law_id": "regulations/SOR-93-246",
+   "path": "eng/regulations/SOR-93-246.xml",
+   "sha256": "dac7fca7e926a959c226631e2d62e2d3f633036a2fa194df742d7fcb80e60b7b",
+   "rank_by_decisions": 68
+  },
+  {
+   "instrument_key": "canada.youth_criminal_justice_act",
+   "law_id": "acts/Y-1.5",
+   "path": "eng/acts/Y-1.5.xml",
+   "sha256": "1316b66c4de3b0417e043506b2e1e1c4f522e437389591b7d505cad69981f3e4",
+   "rank_by_decisions": 69
+  },
+  {
+   "instrument_key": "canada.cbca",
+   "law_id": "acts/C-44",
+   "path": "eng/acts/C-44.xml",
+   "sha256": "698d6002af7b8d69aaa5c5820fd53c4fd4e9e2d627d92cdaae0f8e54628aa1f8",
+   "rank_by_decisions": 70
+  },
+  {
+   "instrument_key": "canada.patent_rules",
+   "law_id": "regulations/SOR-2019-251",
+   "path": "eng/regulations/SOR-2019-251.xml",
+   "sha256": "1c12a99d167b525b42d3f2946b01d1241645784828eed7b40c5a802c0ff169ae",
+   "rank_by_decisions": 71
+  },
+  {
+   "instrument_key": "canada.statutory_instruments_act",
+   "law_id": "acts/S-22",
+   "path": "eng/acts/S-22.xml",
+   "sha256": "4620d5311838d98f743a60cb4a9ca13e9cee2d6a42e14102fa1e642ce290a5cb",
+   "rank_by_decisions": 72
+  },
+  {
+   "instrument_key": "canada.elections_act",
+   "law_id": "acts/E-2.01",
+   "path": "eng/acts/E-2.01.xml",
+   "sha256": "4dfc0f1cbe0a06a0f4cbbe5c86da733e73a4c4c054dca309635fc59601c73846",
+   "rank_by_decisions": 73
+  },
+  {
+   "instrument_key": "canada.judges_act",
+   "law_id": "acts/J-1",
+   "path": "eng/acts/J-1.xml",
+   "sha256": "d91102d357f955325bd5795b74b18293ffeaa00626ed486fae2f4331d04b81ad",
+   "rank_by_decisions": 74
+  },
+  {
+   "instrument_key": "canada.telecommunications_act",
+   "law_id": "acts/T-3.4",
+   "path": "eng/acts/T-3.4.xml",
+   "sha256": "493f6e15477505b9eceea910ed1d07975e7d9c61de8fb2437a83c86e84093233",
+   "rank_by_decisions": 75
+  },
+  {
+   "instrument_key": "canada.firearms_act",
+   "law_id": "acts/F-11.6",
+   "path": "eng/acts/F-11.6.xml",
+   "sha256": "818e5ca0476805de05f2fa640299a1ec7eaafd75e3e54ad74b0693e44042ec91",
+   "rank_by_decisions": 76
+  },
+  {
+   "instrument_key": "canada.excise_act",
+   "law_id": "acts/E-14",
+   "path": "eng/acts/E-14.xml",
+   "sha256": "240a959054218d3ad64a783fedc6de96d7bec466d508e420dc30d3934a56ad59",
+   "rank_by_decisions": 77
+  },
+  {
+   "instrument_key": "canada.citt_act",
+   "law_id": "acts/C-18.3",
+   "path": "eng/acts/C-18.3.xml",
+   "sha256": "ad9f317d715dea0f54e6759e930212e6502e5a68b48156bc53cd7001512a625a",
+   "rank_by_decisions": 78
+  },
+  {
+   "instrument_key": "canada.sima",
+   "law_id": "acts/S-15",
+   "path": "eng/acts/S-15.xml",
+   "sha256": "174f4993fb73e121c7f6b85bf41ee928f92da4c2878453bb90f2f30e0277e0aa",
+   "rank_by_decisions": 79
+  },
+  {
+   "instrument_key": "canada.marine_act",
+   "law_id": "acts/C-6.7",
+   "path": "eng/acts/C-6.7.xml",
+   "sha256": "2676bae3fa43307eb8b91fb363971c2ed15367074a2a7d446db748197a1788b7",
+   "rank_by_decisions": 80
+  },
+  {
+   "instrument_key": "canada.interest_act",
+   "law_id": "acts/I-15",
+   "path": "eng/acts/I-15.xml",
+   "sha256": "fd3ac82926eb0baffb37a1dbc4cad9d74f1d16b6b9bb6bec081b18902eb12154",
+   "rank_by_decisions": 81
+  },
+  {
+   "instrument_key": "canada.pser",
+   "law_id": "regulations/SOR-2005-334",
+   "path": "eng/regulations/SOR-2005-334.xml",
+   "sha256": "a5c9f3533623041eb2ef228f93fdf6ce9bb24c032b59cb0a223e5456564fdbaf",
+   "rank_by_decisions": 82
+  },
+  {
+   "instrument_key": "canada.health_of_animals_act",
+   "law_id": "acts/H-3.3",
+   "path": "eng/acts/H-3.3.xml",
+   "sha256": "5b129fc68b8daaf62cd7da496309bd048c269c4fba4de09944f18f97eac5976d",
+   "rank_by_decisions": 83
+  },
+  {
+   "instrument_key": "canada.id_rules",
+   "law_id": "regulations/SOR-2002-229",
+   "path": "eng/regulations/SOR-2002-229.xml",
+   "sha256": "28ae97bfd0315997dfaee6b97a101985928abb9af7ca493b8598283b1f7a4eba",
+   "rank_by_decisions": 84
+  },
+  {
+   "instrument_key": "canada.pssa",
+   "law_id": "acts/P-36",
+   "path": "eng/acts/P-36.xml",
+   "sha256": "b7121e1de25771fc8e999d526e9c741939ba9acb7640db997a3e6a2f4c748a63",
+   "rank_by_decisions": 85
+  },
+  {
+   "instrument_key": "canada.bills_of_exchange_act",
+   "law_id": "acts/B-4",
+   "path": "eng/acts/B-4.xml",
+   "sha256": "85fcc24d10d264e7d566e8fdbdf624e8daca357f3990c76ba10aa06c291c11a9",
+   "rank_by_decisions": 86
+  },
+  {
+   "instrument_key": "canada.parliament_act",
+   "law_id": "acts/P-1",
+   "path": "eng/acts/P-1.xml",
+   "sha256": "8b7ce966dbf2c3eea58117fa8af508bb689fd4dfe1bf98c2e8cc2f5bdc24e94a",
+   "rank_by_decisions": 87
+  },
+  {
+   "instrument_key": "canada.cepa_1999",
+   "law_id": "acts/C-15.31",
+   "path": "eng/acts/C-15.31.xml",
+   "sha256": "2c9424d21b4e82a430c3dd4f108d3b733495744bf01f09cb4914eda078d5ae76",
+   "rank_by_decisions": 88
+  },
+  {
+   "instrument_key": "canada.radiocommunication_act",
+   "law_id": "acts/R-2",
+   "path": "eng/acts/R-2.xml",
+   "sha256": "82ddba0d77e677fb47dcf4cf044efb419b3b5298e5230f2d3b2204b526609ebe",
+   "rank_by_decisions": 89
+  },
+  {
+   "instrument_key": "canada.employment_equity_act",
+   "law_id": "acts/E-5.401",
+   "path": "eng/acts/E-5.401.xml",
+   "sha256": "527099a21b7bbb5553cf5b549fd483e4d7944f5bbe88aba31fde41e60064dbfd",
+   "rank_by_decisions": 91
+  },
+  {
+   "instrument_key": "canada.security_of_information_act",
+   "law_id": "acts/O-5",
+   "path": "eng/acts/O-5.xml",
+   "sha256": "94aa5d165a7805b69b6f43430756c7dacb5f691a8dbb4690ae1d77336c3a1b04",
+   "rank_by_decisions": 92
+  },
+  {
+   "instrument_key": "canada.prisons_reformatories_act",
+   "law_id": "acts/P-20",
+   "path": "eng/acts/P-20.xml",
+   "sha256": "9060bc1fec5e6a1f048a720d86e06fd856741855b970f1e0302dfa52476de5f0",
+   "rank_by_decisions": 93
+  },
+  {
+   "instrument_key": "canada.cra_act",
+   "law_id": "acts/C-10.11",
+   "path": "eng/acts/C-10.11.xml",
+   "sha256": "f7f7517e609b8ec219cce99cbfb34767cda42f88c545fb0d2b1bdb459dd477ab",
+   "rank_by_decisions": 94
+  },
+  {
+   "instrument_key": "canada.cpp",
+   "law_id": "acts/C-8",
+   "path": "eng/acts/C-8.xml",
+   "sha256": "8cf4d4049fa0dd74a9b372a4f89d59bcb59b9fd0318caf12e52f93614395f5b6",
+   "rank_by_decisions": 95
+  },
+  {
+   "instrument_key": "canada.impact_assessment_act",
+   "law_id": "acts/I-2.75",
+   "path": "eng/acts/I-2.75.xml",
+   "sha256": "06e49d24a63aa45fafa27b358349dd86778b7406ce4e374792cf9d807a229b69",
+   "rank_by_decisions": 96
+  },
+  {
+   "instrument_key": "canada.commercial_arbitration_act",
+   "law_id": "acts/C-34.6",
+   "path": "eng/acts/C-34.6.xml",
+   "sha256": "2b32db0f64baa3a1302f90beb0e46cac362d8dd62e57992556e88a78f05c34c7",
+   "rank_by_decisions": 97
+  },
+  {
+   "instrument_key": "canada.export_import_permits_act",
+   "law_id": "acts/E-19",
+   "path": "eng/acts/E-19.xml",
+   "sha256": "081bab373cbd70213d9940403f3247cd3aea55885d760ce900c0a274b5839e84",
+   "rank_by_decisions": 98
+  },
+  {
+   "instrument_key": "canada.transfer_of_offenders_act",
+   "law_id": "acts/T-15",
+   "path": "eng/acts/T-15.xml",
+   "sha256": "39d4e0989a1b1ebdffad42f3b2eb9a90b70cae2b1df1718bba209ad30b07f8a4",
+   "rank_by_decisions": 99
+  },
+  {
+   "instrument_key": "canada.post_corporation_act",
+   "law_id": "acts/C-10",
+   "path": "eng/acts/C-10.xml",
+   "sha256": "9b60dfd35c73be978a98e23a32a9dce0e8118acff4dceb1f670d805337597800",
+   "rank_by_decisions": 100
+  },
+  {
+   "instrument_key": "canada.statistics_act",
+   "law_id": "acts/S-19",
+   "path": "eng/acts/S-19.xml",
+   "sha256": "2ff423ce38b4f68576d4a3e2d5d4abaadfb29e27a84a2ab79ab64d2aa7031402",
+   "rank_by_decisions": 101
+  },
+  {
+   "instrument_key": "canada.cfsa",
+   "law_id": "acts/C-17",
+   "path": "eng/acts/C-17.xml",
+   "sha256": "06eb223b022942a552d5343efe3e7b404d11c4b45fabb44cd1a383bfcf0ca7d5",
+   "rank_by_decisions": 102
+  },
+  {
+   "instrument_key": "canada.cultural_property_act",
+   "law_id": "acts/C-51",
+   "path": "eng/acts/C-51.xml",
+   "sha256": "bf0014e8009cb2c42302487652407f348564c52e8612ac937dd53326e92dd6e2",
+   "rank_by_decisions": 103
+  },
+  {
+   "instrument_key": "canada.gec_act",
+   "law_id": "acts/G-5",
+   "path": "eng/acts/G-5.xml",
+   "sha256": "3d67a5ef70ea52c7983cf7bc5886f2b72256925054af18253808f27519583cc7",
+   "rank_by_decisions": 104
+  },
+  {
+   "instrument_key": "canada.cbsa_act",
+   "law_id": "acts/C-1.4",
+   "path": "eng/acts/C-1.4.xml",
+   "sha256": "803c267db01fe406c8efcc8fa631786235605953ab3e1092aa7cd3b0c3a3ee0f",
+   "rank_by_decisions": 105
+  },
+  {
+   "instrument_key": "canada.state_immunity_act",
+   "law_id": "acts/S-18",
+   "path": "eng/acts/S-18.xml",
+   "sha256": "fa666a875cf92ce13b1b06a21368791b585d1aa5460fadba3579d659a3ef2ab8",
+   "rank_by_decisions": 106
+  },
+  {
+   "instrument_key": "canada.seized_property_act",
+   "law_id": "acts/S-8.3",
+   "path": "eng/acts/S-8.3.xml",
+   "sha256": "f67962525321bcc90fb967e5a964f735b6b34162293d0b6c33f0ddc3902f5d8e",
+   "rank_by_decisions": 107
+  },
+  {
+   "instrument_key": "canada.sema",
+   "law_id": "acts/S-14.5",
+   "path": "eng/acts/S-14.5.xml",
+   "sha256": "5a2945832238fa693d25a8cebafcd77e9da536c1c47e3d3b195579446b957809",
+   "rank_by_decisions": 108
+  },
+  {
+   "instrument_key": "canada.railway_safety_act",
+   "law_id": "acts/R-4.2",
+   "path": "eng/acts/R-4.2.xml",
+   "sha256": "0c78437ce3b21dc491378256f7f1f103788249ea797421ca99fe76a371b5694b",
+   "rank_by_decisions": 109
+  },
+  {
+   "instrument_key": "canada.emergencies_act",
+   "law_id": "acts/E-4.5",
+   "path": "eng/acts/E-4.5.xml",
+   "sha256": "6faa3176390bc18e391b4420fab80962f19a4107cfc46aa35d1962c68287ae55",
+   "rank_by_decisions": 110
+  },
+  {
+   "instrument_key": "canada.plant_protection_act",
+   "law_id": "acts/P-14.8",
+   "path": "eng/acts/P-14.8.xml",
+   "sha256": "b7ac296e73fbb36b97e05d385f9a0ed8dd446ef4882b5b94be73059fee8c104b",
+   "rank_by_decisions": 111
+  },
+  {
+   "instrument_key": "canada.quarantine_act",
+   "law_id": "acts/Q-1.1",
+   "path": "eng/acts/Q-1.1.xml",
+   "sha256": "447297dacc6bcf49a15b8d4964a2caf1f2106dadc2dcd9dccd8001e8631e9ce3",
+   "rank_by_decisions": 112
+  },
+  {
+   "instrument_key": "canada.bill_of_rights",
+   "law_id": "acts/C-12.3",
+   "path": "eng/acts/C-12.3.xml",
+   "sha256": "dc5cb4ab6e00a863a4fabd866998dd4ca35bc4fd0f20407eee644585ff3a1657",
+   "rank_by_decisions": 113
+  },
+  {
+   "instrument_key": "canada.cicc_act",
+   "law_id": "acts/C-33.6",
+   "path": "eng/acts/C-33.6.xml",
+   "sha256": "b15db9a5712927bcd549ca6cff6ab5a9596be939e2a2f2e1a70d321cb8b16061",
+   "rank_by_decisions": 114
+  },
+  {
+   "instrument_key": "canada.coastal_fisheries_protection_act",
+   "law_id": "acts/C-33",
+   "path": "eng/acts/C-33.xml",
+   "sha256": "a8fca6b6d5e7b1c1d0ff3ecc252ff45ce7fc861b39467eacf75cde308b7b5b1d",
+   "rank_by_decisions": 115
+  },
+  {
+   "instrument_key": "canada.csfaa",
+   "law_id": "acts/S-22.7",
+   "path": "eng/acts/S-22.7.xml",
+   "sha256": "054743466a7c1ce97dd33421ae8cc8be9404b9d7e4e5f22c0dc41e9160537279",
+   "rank_by_decisions": 116
+  },
+  {
+   "instrument_key": "canada.identification_of_criminals_act",
+   "law_id": "acts/I-1",
+   "path": "eng/acts/I-1.xml",
+   "sha256": "3cea7a6e6c1922e68c2d45e929e42f6424c1a3fefce5029599b65af0768b6e66",
+   "rank_by_decisions": 117
+  },
+  {
+   "instrument_key": "canada.multiculturalism_act",
+   "law_id": "acts/C-18.7",
+   "path": "eng/acts/C-18.7.xml",
+   "sha256": "0b8a4927d69ab83dcd459b4654de1177c8ccd148160b16b169af941754722d20",
+   "rank_by_decisions": 118
+  },
+  {
+   "instrument_key": "canada.reporting_imported_goods_regs",
+   "law_id": "regulations/SOR-86-873",
+   "path": "eng/regulations/SOR-86-873.xml",
+   "sha256": "dc9337344a869e55573a6187cc1d6b1eb61340ae43015991285719126b64701a",
+   "rank_by_decisions": 119
+  },
+  {
+   "instrument_key": "canada.customs_tariff",
+   "law_id": "acts/C-54.011",
+   "path": "eng/acts/C-54.011.xml",
+   "sha256": "43df38774748a9f8321bdedf841b28b31e90ea30d33566d6916f0a80f6730d80",
+   "rank_by_decisions": 120
+  },
+  {
+   "instrument_key": "canada.magnitsky_act",
+   "law_id": "acts/J-2.3",
+   "path": "eng/acts/J-2.3.xml",
+   "sha256": "2ddf9b90a706164bb4ab457ff062b087877232f6104422175af570d40c62552c",
+   "rank_by_decisions": 121
+  },
+  {
+   "instrument_key": "canada.wappriita",
+   "law_id": "acts/W-8.5",
+   "path": "eng/acts/W-8.5.xml",
+   "sha256": "c47d2bca0e122f34b413927e752166d4606a2e28bf39caacecc45fa21bcdefea",
+   "rank_by_decisions": 122
+  },
+  {
+   "instrument_key": "canada.security_offences_act",
+   "law_id": "acts/S-7",
+   "path": "eng/acts/S-7.xml",
+   "sha256": "5bd7d96f614efbb9305212eb916e79d4746abbc0537b6e8a587d22f8345b3b6d",
+   "rank_by_decisions": 123
+  },
+  {
+   "instrument_key": "canada.carriage_by_air_act",
+   "law_id": "acts/C-26",
+   "path": "eng/acts/C-26.xml",
+   "sha256": "c51f20bfbe7af5bfe270a83a01f3034913b1621c868915a547048fd47f86224d",
+   "rank_by_decisions": 124
+  },
+  {
+   "instrument_key": "canada.scida",
+   "law_id": "acts/S-6.9",
+   "path": "eng/acts/S-6.9.xml",
+   "sha256": "b563f2480264b00014e12056f7460804bc905f116c76c8bb690c5dfb2b405130",
+   "rank_by_decisions": 125
+  }
+ ]
+}

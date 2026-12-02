@@ -88,9 +88,9 @@ def test_manifests_do_not_overlap_and_share_one_source_commit():
 
     d = Path(__file__).resolve().parents[1] / "data" / "law_text"
     first = json.loads((d / "first26_manifest.json").read_text(encoding="utf-8"))
-    second = json.loads((d / "batch2_manifest.json").read_text(encoding="utf-8"))
-    assert first["source_commit"] == second["source_commit"]
-    ids = [l["law_id"] for l in first["laws"]] + [l["law_id"] for l in second["laws"]]
-    keys = [l["instrument_key"] for l in first["laws"]] + [l["instrument_key"] for l in second["laws"]]
-    assert len(ids) == len(set(ids)) and len(keys) == len(set(keys))
-    assert all(len(l["sha256"]) == 64 for l in second["laws"])
+    manifests = [first] + [json.loads((d / f"batch{n}_manifest.json").read_text(encoding="utf-8")) for n in range(2, 9)]
+    assert len({m["source_commit"] for m in manifests}) == 1
+    ids = [l["law_id"] for m in manifests for l in m["laws"]]
+    keys = [l["instrument_key"] for m in manifests for l in m["laws"] if l["instrument_key"]]
+    assert len(ids) == len(set(ids)) == 5874 and len(keys) == len(set(keys))
+    assert all(len(l["sha256"]) == 64 for m in manifests for l in m["laws"])

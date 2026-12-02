@@ -391,6 +391,18 @@ def _set(row, result: str, rule: str, law_id: str | None, note: str | None = Non
     row.law_candidates = candidates
 
 
+# R3: a short fixed list of abbreviations that name one law only (Quebec's codes; "Cr. C." for the Criminal Code)
+_KNOWN_ABBR_RE = re.compile(
+    r"(?:^|\s|^(?:para\.?|al\.?|par\.?)\s*\d+\s+)(?:(?P<qc>C\.\s?C\.\s?Q\.?|C\.\s?c\.\s?Q\.?|CCQ|C\.\s?C\.\s?P\.?|C\.\s?p\.\s?c\.?|C\.\s?C\.\s?L\.\s?C\.?)"
+    r"|(?P<cc>Cr\.\s?C\.?|Cr\.\s?Code|C\.\s?cr\.?))$"
+)
+
+
+def sn_absent(names, title: str) -> bool:
+    """The decision does not define this abbreviation itself (its own definition wins)."""
+    return title.strip("\"“”'‘’«» .") not in names and title.strip("\"“”'‘’«» ") not in names
+
+
 def resolve_names(rows, text: str) -> None:
     """Wave R1. Set `result`, `result_rule` and `law_id` on the statute rows that the Act words settle (see the module
     docstring). Rows these rules do not settle are left alone (result None) for the older labeller."""
@@ -430,6 +442,13 @@ def resolve_names(rows, text: str) -> None:
             kind_here = _kind(m) if m else None
             if m and m.group("prov") and m.group("prov").startswith("(") and _CASE_REPORT_RE.match(text[r.end + m.end() : r.end + m.end() + 30]):
                 kind_here = None  # "Reference re ss. 193 and 195.1(1)(c) of the Criminal Code (Man.), [1990] 1 S.C.R. 1123": a case name
+        known = _KNOWN_ABBR_RE.search(" ".join(title.split()))
+        if known and sn_absent(names, title):
+            if known.group("qc"):
+                _set(r, "not_federal", "R3_quebec_code", None)  # "art. 1457 C.C.Q.", "art. 20 C.C.P.": Quebec's codes
+            else:
+                _set(r, "named", "R3_known_abbreviation", "acts/C-46")  # "s. 525(1)(b) Cr. C."
+            continue
         term = title.strip("\"“”'‘’«» ")
         sn = names.get(term)
         if sn is not None and term.lower() in _GENERIC_TERMS and sn.offset > r.start:
@@ -499,7 +518,7 @@ def resolve_names(rows, text: str) -> None:
 
 def wave_rule(rule: str | None) -> bool:
     """The row's answer was set by a resolve wave (R1, R2), not by the older labeller."""
-    return (rule or "").startswith(("R1_", "R2_", "context:"))
+    return (rule or "").startswith(("R1_", "R2_", "R3_", "context:"))
 
 
 _WORDS_AFTER_RE = re.compile(
@@ -512,6 +531,9 @@ _WORDS_AFTER_RE = re.compile(
 def words_after(text: str, end: int) -> str:
     """The Act words printed right after a bare section row that stops before them: "section 242(2)" + " of the Code"
     -> "Code", "subsection 83(12)" + " of the Plan" -> "Plan". Empty when no name follows."""
+    k = re.match(r"^[ \t]*,?[ \t]*(C\.\s?C\.\s?Q\.|C\.\s?c\.\s?Q\.|C\.\s?C\.\s?P\.|C\.\s?p\.\s?c\.|C\.\s?C\.\s?L\.\s?C\.|Cr\.\s?C\.|Cr\.\s?Code)(?![\w.])", text[end : end + 30])
+    if k:
+        return k.group(1)  # R3: "s. 525(1)(b) Cr. C.", "art. 1457 C.C.Q." printed right after the number
     m = _WORDS_AFTER_RE.match(text[end : end + 160])
     if not m:
         b = re.match(r"^[ \t]*,?[ \t]*(?:of|under|in)[ \t]+(?:the[ \t]+)?\[([A-Z][\w’'\-. ]{1,40})\]", text[end : end + 60])

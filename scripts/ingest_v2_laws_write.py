@@ -59,6 +59,7 @@ def build_all(justice_root: Path, out: Tee, manifest_path: Path = MANIFEST) -> t
     manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
     index = laws.load_index(INDEX)["laws"] if INDEX.exists() else {}
     built: list[laws_store.LawRows] = []
+    id_from_file_name: list[str] = []
     for entry in manifest["laws"]:
         path = justice_root / entry["path"]
         if not path.exists():
@@ -69,9 +70,18 @@ def build_all(justice_root: Path, out: Tee, manifest_path: Path = MANIFEST) -> t
             raise SystemExit(f"STOP: {entry['path']} has hash {got}, the manifest says {entry['sha256']}. Is the checkout at commit {manifest['source_commit']}?")
         law = laws.read_law(data, path.stem)
         if law.law_id != entry["law_id"]:
-            raise SystemExit(f"STOP: {entry['path']} reads as {law.law_id}, the manifest says {entry['law_id']}.")
+            # The file's own name is the Justice id. A few files print a different number inside (an en dash in
+            # SI/2006-16, "P.C. 1945-7421" in file SI-45-7421), so the manifest's id (from the file path) is kept,
+            # but only when its file name is exactly this file's and its folder agrees with the law's kind.
+            folder = "acts" if law.kind == "Act" else "regulations"
+            if entry["law_id"] != f"{folder}/{path.stem}":
+                raise SystemExit(f"STOP: {entry['path']} reads as {law.law_id}, the manifest says {entry['law_id']}.")
+            law.law_id = entry["law_id"]
+            id_from_file_name.append(entry["law_id"])
         ix = index.get(law.law_id)
         built.append(laws_store.build_law_rows(law, data, instrument_key=entry["instrument_key"], index_sections=list(ix["s"]) if ix else None))
+    if id_from_file_name:
+        out(f"note: {len(id_from_file_name)} laws take their id from the file name because the number printed inside differs: {id_from_file_name[:10]}")
     return built, manifest, manifest_sha
 
 

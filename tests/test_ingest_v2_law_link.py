@@ -51,6 +51,14 @@ def test_causes_when_not_linked(store):
     assert law_link.link_row("acts/I-2.5", "99999", store).status == "not_linked"
 
 
+def test_letter_glued_to_the_number_links_only_when_the_spelled_label_exists(store):
+    for glued in ("74d)", "74d"):
+        r = law_link.link_row("acts/I-2.5", glued, store)
+        assert (r.status, r.address) == ("linked", "74(d)") and "letter_glued" in r.flags
+    assert law_link.link_row("acts/I-2.5", "99999b", store).status == "not_linked"
+    assert law_link.link_row("acts/I-2.5", "34(1)b", store).status == "not_linked"  # has a bracket: not the glued shape
+
+
 def test_range_and_list_link_the_first_stored_label(store):
     r = law_link.link_row("acts/I-2.5", "34 to 37", store)  # the whole string is not an address, the labels are
     assert r.status == "linked" and r.address == "34" and "range_first" in r.flags

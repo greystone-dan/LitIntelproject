@@ -716,6 +716,17 @@ def resolve_thread(rows, text: str, court: str | None = None) -> None:
         {"text": r.text, "provision": r.provision, "result": r.result, "law_id": r.law_id, "instrument_key": r.instrument_key, "normalized": r.normalized}
         for r in statute
     ]
+    from .constitution import _OTHER_CHARTER
+
+    for r, v in zip(statute, views):
+        # a row keyed to the federal Charter whose own words name the Quebec Charter or a provincial rights code
+        # (blind read C1, item 61) carries the wrong key: it ties nothing and gives its key to nothing
+        if r.instrument_key != CHARTER:
+            continue
+        own = r.text or ""
+        after = "" if re.search(r"Canadian\s+Charter|Charte\s+canadienne", own, re.IGNORECASE) else text[r.end : r.end + 45]
+        if "province_in_title" in (r.result_rule or "") or _OTHER_CHARTER.search(own) or _OTHER_CHARTER.search(after):
+            v["result"] = "unresolved"
     donor: dict[str, object] = {}
     for r, v in zip(statute, views):
         key = law_thread.law_key(v)

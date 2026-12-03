@@ -132,3 +132,27 @@ def test_reader_leaves_a_number_alone_when_its_words_point_elsewhere():
     plain = "the officer relied on paragraph 34(1)(f) in refusing the claim"
     d = plain.index("paragraph")
     assert not law_context._points_elsewhere(R(d, d + len("paragraph 34(1)(f)"), "paragraph 34(1)(f)"), plain)
+
+
+def test_thread_never_copies_a_charter_key_from_words_that_name_the_quebec_charter():
+    from backend.ingest_v2 import law_context
+    from backend.ingest_v2.citations import read_citations
+
+    def run(charter_words):
+        text = (
+            "[1] The claim turns on s. 10.\n\n[2] The parties joined issue.\n\n[3] Costs were argued.\n\n[4] Two days.\n\n"
+            f"[5] The applicant relies on s. 10 of the {charter_words}. Discrimination under s. 10 of the {charter_words} "
+            f"requires a distinction. She also cites s. 10 of the {charter_words}.\n"
+        )
+        rows = [r for r in read_citations(text, "SCC", decision_year=2010).rows if r.kind == "statute"]
+        bare = rows[0]
+        assert bare.text == "s. 10"
+        for r in rows[1:]:  # the key error the blind read found: a federal Charter key on the three naming rows
+            r.result, r.instrument_key, r.law_id = "named", law_context.CHARTER, None
+        law_context._unresolved(bare, "R2_no_rule")
+        law_context.resolve_thread(rows, text, "SCC")
+        return bare
+
+    assert run("Quebec Charter").result == "unresolved"
+    got = run("Canadian Charter of Rights and Freedoms")
+    assert got.result_rule == "context:thread" and got.instrument_key == law_context.CHARTER

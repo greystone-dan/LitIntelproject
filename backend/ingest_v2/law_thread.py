@@ -128,7 +128,10 @@ def store_fit(store) -> Callable[[str, str], str]:
 def index_fit(index) -> Callable[[str, str], str]:
     """A cached ``fit`` over the pinned Justice section index (statute_check.StatuteIndex), the test the reader can run
     without the law XML: the section and its first sub-level must exist in the law. Coarser than ``store_fit`` (it does
-    not see deeper sub-levels), which makes rivals more likely and the rule more cautious, never less."""
+    not see deeper sub-levels), and that cuts both ways: rivals are more likely (more cautious), but the tied law also
+    passes when only the section and first sub-level are in it, so a row can grade tight although its full label is
+    not stored (measured 2026-12-03 on 458 decisions: 192 of 3,927 thread rows, mostly repealed sub-paragraphs and
+    French labels). Those rows carry the right law more often than the right stored wording."""
     from .statute_check import _section_exists
 
     cache: dict[tuple[str, str], str] = {}

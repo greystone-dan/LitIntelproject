@@ -84,6 +84,21 @@ def test_gap_in_numbering_and_other_zone_and_stub_law(store, tmp_path):
     assert (r.status, r.cause) == ("not_linked", "law_has_no_body")
 
 
+def test_repealed_stub_shows_the_notice(tmp_path):
+    d = tmp_path / "xml" / "eng" / "acts"
+    d.mkdir(parents=True)
+    (d / "N-7.xml").write_text(
+        '<?xml version="1.0"?><Statute><Identification><Chapter><ConsolidatedNumber>N-7</ConsolidatedNumber></Chapter></Identification>'
+        "<Repealed>[Repealed, 2019, c. 28, s. 44]</Repealed></Statute>",
+        encoding="utf-8",
+    )
+    st = law_link.LawStore(tmp_path / "xml")
+    r = law_link.link_row("acts/N-7", "12", st)
+    assert (r.status, r.cause) == ("not_linked", "law_repealed_stub")
+    assert st.law_notice("acts/N-7") == law_link.REPEALED_NOTICE
+    assert st.law_notice(None) is None and st.law_notice("acts/Z-999") is None
+
+
 def test_missing_member_of_a_cited_range_gets_its_own_cause(store):
     r = law_link.link_row("acts/I-2.5", "204", store, words="ss. 200 to 210 of the Act")
     assert (r.status, r.cause) == ("not_linked", "range_member_not_stored")

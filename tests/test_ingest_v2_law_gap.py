@@ -9,18 +9,23 @@ def row(**kw):
     return base
 
 
-def test_former_immigration_act_by_key_and_by_name():
+def test_former_immigration_act_by_key_and_by_name(monkeypatch):
     g = law_gap.classify(row(instrument_key="canada.immigration_act", result="named", normalized="Immigration Act, R.S.C. 1985, c. I-2 s. 19(1)(a)"))
     assert g.group == law_gap.FORMER_ACT and g.certain and "repealed in 2002" in g.notice and "permissions issues" in g.notice
+    monkeypatch.setattr(law_gap, "INCLUDE_INFERRED_OLD_ACT", True)
     g = law_gap.classify(row(law_note="federal_not_in_current_list", normalized="Immigration Act s. 3(2)", flags=["instrument_not_named"]))
     assert g.group == law_gap.FORMER_ACT and not g.certain
 
 
-def test_inferred_old_act_rows_are_one_switch(monkeypatch):
+def test_inferred_old_act_rows_are_held_out_by_default_and_one_switch(monkeypatch):
     r = row(instrument_key="canada.immigration_act", flags=["instrument_not_named"])
+    assert law_gap.INCLUDE_INFERRED_OLD_ACT is False
+    assert law_gap.classify(r) is None  # held out: falls to "outside Justice", not "source not available"
+    monkeypatch.setattr(law_gap, "INCLUDE_INFERRED_OLD_ACT", True)
     assert law_gap.classify(r) is not None
+    # a row whose own words name the Act stays in either way
     monkeypatch.setattr(law_gap, "INCLUDE_INFERRED_OLD_ACT", False)
-    assert law_gap.classify(r) is None
+    assert law_gap.classify(row(instrument_key="canada.immigration_act", normalized="Immigration Act s. 3")).certain
 
 
 def test_regulations_1978_quebec_provincial_and_securities():

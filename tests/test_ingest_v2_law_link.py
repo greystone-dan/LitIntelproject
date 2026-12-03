@@ -81,3 +81,30 @@ def test_missing_member_of_a_cited_range_gets_its_own_cause(store):
     assert (r.status, r.cause) == ("not_linked", "range_member_not_stored")
     assert law_link.link_row("acts/I-2.5", "204", store, words="section 204 of the Act").cause == "section_gap"
     assert law_link.link_row("acts/I-2.5", "204", store, words="ss. 60, 204 and 71").cause == "range_member_not_stored"
+
+
+def test_coverage_script_tiers(tmp_path):
+    import gzip
+    import json
+    import subprocess
+    import sys
+
+    xml = tmp_path / "xml" / "eng" / "acts"
+    xml.mkdir(parents=True)
+    shutil.copy(IRPA, xml / "I-2.5.xml")
+    base = {"decision_id": 1, "court": "FC", "date": "2020-01-01", "paragraph": 1, "start": 0, "end": 5, "text": "s. 34", "result": "named", "status": "sure", "law_note": None}
+    rows = [
+        dict(base, law_id="acts/I-2.5", provision="34(1)(b.1)"),          # linked
+        dict(base, law_id="acts/I-2.5", provision="99999"),               # not linked
+        dict(base, law_id="acts/I-2.5", provision=None),                  # law only
+        dict(base, law_id=None, instrument_key="canada.charter", provision="7"),   # outside Justice
+        dict(base, law_id=None, instrument_key="canada.criminal_code", provision="265"),  # extraction gap
+        dict(base, law_id=None, instrument_key=None, provision="5"),      # no law
+    ]
+    f = tmp_path / "rows.jsonl.gz"
+    with gzip.open(f, "wt", encoding="utf-8") as fh:
+        fh.write("\n".join(json.dumps(r) for r in rows))
+    script = Path(__file__).resolve().parents[1] / "scripts" / "ingest_v2_laws_link_coverage.py"
+    subprocess.run([sys.executable, str(script), "--rows", str(f), "--xml-root", str(tmp_path / "xml"), "--out-prefix", str(tmp_path / "out" / "cov")], check=True, capture_output=True)
+    tiers = [line.split(",")[5] for line in (tmp_path / "out" / "cov_rows.csv").read_text(encoding="utf-8").splitlines()[1:]]
+    assert tiers == ["linked", "not_linked", "law_only", "outside_justice", "law_id_missing", "no_law"]

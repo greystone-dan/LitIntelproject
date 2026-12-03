@@ -98,6 +98,6 @@ def test_french_la_section_is_a_division_not_a_section():
 
 
 def test_every_result_carries_its_courts_evidence_line():
-    assert "W3" in law_wording.status_for("FC") and "1 wrong law in 117" in law_wording.status_for("FC")
+    assert "W3" in law_wording.status_for("FC") and "1 wrong law in 117 rows read" in law_wording.status_for("FC")
     for court in ("FCA", "SCC", None):
         assert law_wording.status_for(court).startswith("NOT BLIND-READ")

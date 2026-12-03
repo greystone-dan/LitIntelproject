@@ -22,7 +22,7 @@ FCA 24 right, 2 wrong; SCC 5 right, 1 wrong. So the default is FC only (``COURTS
 answer sheet and the author's own scoring, NOT a blind read. Two Reviewer blind reads of earlier filter sets failed (8 of
 80, then 4 of 80 wrong) and FC alone had 3 of 32 wrong in each; filters 3 to 8 come from those failures and the full set
 had no blind read of its own until W3 (2026-12-03, Reviewer, 117 rows from 65 fresh FC decisions): 1 wrong law, pass.
-So FC results may be used with that figure ("no more than 1 wrong in 117 read"); FCA and SCC are NOT BLIND-READ: do not
+So FC results may be used with that figure (1 wrong law in 117 rows read); FCA and SCC are NOT BLIND-READ: do not
 store them or count them toward link coverage (``status_for``). A result means the right law, not the same wording: the stored text can be a newer version.
 """
 
@@ -47,7 +47,7 @@ STATUS_NOT_READ = "NOT BLIND-READ: failed two blind reads in earlier forms; do n
 STATUS_BY_COURT = {
     # Reviewer blind read W3, 2026-12-03: 117 rows from 65 fresh FC decisions, at most 2 per decision, graded before the
     # key was opened; 1 wrong law, 1 cannot tell; pass mark set beforehand at 2. Text rebuilt from stored paragraphs.
-    "FC": "FC blind read W3 (2026-12-03): 1 wrong law in 117 rows, so no more than about 1 in 100 expected wrong; right law, not always the same wording",
+    "FC": "FC blind read W3 (2026-12-03): 1 wrong law in 117 rows read (about 1 in 100 in that sample, and it could be a few in 100 elsewhere); right law, not always the same wording",
 }
 STATUS = STATUS_NOT_READ  # kept for callers of 0.1.0
 

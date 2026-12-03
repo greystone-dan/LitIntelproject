@@ -19,7 +19,9 @@ from dataclasses import dataclass
 
 LAW_GAP_VERSION = "0.2.0"
 
-INCLUDE_INFERRED_OLD_ACT = True
+# Daniel, 2026-12-03 (after the blind read: 3 wrong of 94, all inferred rows): hold the guessed former-Act rows out for now.
+# Rows whose own words name the Act stay in. Re-examine on the next pass.
+INCLUDE_INFERRED_OLD_ACT = False
 
 FORMER_ACT = "former_immigration_act"
 FORMER_REGS = "immigration_regs_1978"

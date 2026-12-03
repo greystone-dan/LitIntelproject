@@ -20,9 +20,16 @@ Causes of not_linked (so the failures can be counted, not only the successes):
                          that member is not in the current law (e.g. repealed); the rest of the range links on its own rows
   section_gap            the number is inside the law's numbering but no such section is stored (repealed and removed,
                          renumbered, or a misread label)
+  inferred_law_dropped   the row's law was inferred by the section thread or library habit (result rule context:thread
+                         or context:habit) and the label is absent from that law (section_gap, beyond_last_section or
+                         not_in_body_other_zone): the inference is not trusted, so the result carries no law at all
+                         (``law_id`` None). A stored run must treat such a row as having no law.
 Flags on a linked row (information, not failure):
   target_repealed        the stored provision is a "[Repealed]" placeholder: the decision cited wording that is gone
   parent_fallback        same as linked_parent
+  inferred_parent_only   the law was inferred (context:thread, context:habit) and only a parent label is stored. Blind
+                         read T2 (2026-12-03, 33 rows) found 2 wrong laws and about a third older versions in this
+                         group, so a stored run must hold these rows out until a later read passes.
   range_first            the provision was a range or list ("626 to 644", "58, 60, 63 and 64"); the first label that is
                          stored was linked (the others are not looked up). Tried only when the whole string did not link.
 """
@@ -35,7 +42,7 @@ from pathlib import Path
 
 from backend.ingest_v2 import laws
 
-LAW_LINK_VERSION = "0.2.2"
+LAW_LINK_VERSION = "0.3.0"  # 0.3.0: an inferred law (context:thread, context:habit) is dropped when its label is absent from that law
 
 # Shown as the body of a reference to a repealed law whose text is not stored (Daniel's wording, 2026-12-03, apostrophe and capital fixed with his yes).
 REPEALED_NOTICE = "Data suggests this law has since been repealed, iLit does not currently store its text"
@@ -202,9 +209,26 @@ def member_of_cited_range(provision: str | None, words: str | None) -> bool:
     return False
 
 
-def link_row(law_id: str | None, provision: str | None, store: LawStore, words: str | None = None) -> LinkResult:
+INFERRED_RULES = ("context:thread", "context:habit")
+_LABEL_ABSENT = ("section_gap", "beyond_last_section", "not_in_body_other_zone", "range_member_not_stored")
+
+
+def link_row(law_id: str | None, provision: str | None, store: LawStore, words: str | None = None, result_rule: str | None = None) -> LinkResult:
     """Link one (law id, provision) pair to the stored text. Pure and deterministic. ``words`` (the reference as the
-    decision printed it) is used only to say that a missing label was one member of a cited range or list."""
+    decision printed it) is used only to say that a missing label was one member of a cited range or list.
+    ``result_rule`` (the reader's rule for the row): when the law was inferred by the section thread or library habit
+    and the label is absent from that law, the result is ``inferred_law_dropped`` with no law (the reader tested the
+    label against the coarser section index only; measured 2026-12-03: 8 such rows in 458 decisions, all misread labels
+    such as "alinéa 40k" or "742.1of")."""
+    got = _link_row(law_id, provision, store, words)
+    if result_rule in INFERRED_RULES and got.status == "not_linked" and got.cause in _LABEL_ABSENT:
+        return LinkResult("not_linked", "inferred_law_dropped", None, None, None, "inferred_law_label_absent:" + got.cause)
+    if result_rule in INFERRED_RULES and got.status == "linked_parent":
+        got.flags = got.flags + ["inferred_parent_only"]  # hold out of a stored run: blind read T2 failed on this group
+    return got
+
+
+def _link_row(law_id: str | None, provision: str | None, store: LawStore, words: str | None = None) -> LinkResult:
     if not law_id:
         return LinkResult("not_linked", "no_law", None, None, None, "row_names_no_law")
     if not store.has(law_id):

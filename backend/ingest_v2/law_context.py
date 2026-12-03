@@ -716,6 +716,74 @@ def other_document_after(after: str) -> bool:
     return bool(_OTHER_DOCUMENT_AFTER_RE.match(after[:110]))
 
 
+# ---- the words after the number name a different law (blind read T4, 2026-12-03: 10 of its 14 wrong laws) ----------
+_NAME_WORD = r"(?:[A-ZÀ-Ý0-9][\w'’.\-]*|of|and|for|the|on|to|de|des|du|la|le|les|sur|et|l['’]\w+|d['’]\w+)"
+_OTHER_NAME_AFTER_RE = re.compile(
+    r"^\s*(?:\([\w.]+\)\s*)*"
+    r"(?:,?\s*(?:(?:and|or|et|ou|to|à|au|aux)\s+)?(?:(?:paragraphe?s?|articles?|sections?|subsections?|alinéas?|ss?\.|para\.)\s*)?\(?\d[\w.()]*\s*){0,6}"
+    r",?\s*(?:of|under|de|du|des)\s+(?:the\s+|la\s+|le\s+|les\s+|l['’]\s*)?"
+    r"(?P<name>(?:[A-ZÀ-Ý0-9][\w'’.\-]*)(?:,?\s+" + _NAME_WORD + r"){0,9})"
+)
+_NAME_KIND_RE = re.compile(r"\b(Regulations?|R[èe]glements?|Rules|R[èe]gles|Act|Loi|Code|Convention|Protocol|Ordinance|Tariff)\b")
+_NAME_SMALL = {"of", "and", "for", "the", "in", "on", "to", "de", "des", "du", "la", "le", "les", "sur", "et", "an", "a", "respecting"}
+_NAME_GENERIC = {"act", "loi", "regulations", "regulation", "règlement", "reglement", "rules", "règles", "regles", "code"}
+_LABEL_HEAD_RE = re.compile(r"\s*(?:[A-Za-zéèàç.]+\s+)?\(?\d[\w.()]*")
+
+
+def _name_words(s: str) -> list[str]:
+    return [w for w in re.findall(r"[A-Za-zÀ-ÿ]+|\d{4}", s) if w.lower() not in _NAME_SMALL]
+
+
+def names_other_instrument(tail: str, law_id: str | None, titles) -> str | None:
+    """Why the words after a section number name an instrument that is not the law about to be inferred, or None.
+
+    ``tail`` is what follows the number: the rest of the reference's own words, then the text after it ("of the
+    Regulations", "of the PLTA", "of the 1947 Act", "of the National Transportation Act, 1987"). ``titles`` are the
+    inferred law's titles (English, French). It answers a reason when: the words say Regulations or Rules and the
+    inferred law is an Act; they say "the Act" and it is a regulation; they give a year or name words the titles do not
+    hold; they give initials that are not the titles' initials; they say Code, Convention, Protocol, Ordinance or
+    Tariff and no title holds that word. It only ever stops an inferred link, and it is conservative: a misspelt name
+    of the right law ("IPRA", "Canadian Criminal Code") also stops it."""
+    m = _OTHER_NAME_AFTER_RE.match((tail or "")[:170])
+    if not m:
+        return None
+    name = m.group("name")
+    k = _NAME_KIND_RE.search(name)
+    if k:
+        year = re.match(r",?\s*(?:19|20)\d\d\b", name[k.end() :])
+        name = name[: k.end()] + (year.group(0) if year else "")
+    else:
+        first = name.split()[0].strip(".,")
+        if not re.fullmatch(r"[A-Z]{3,8}", first):
+            return None
+        name = first
+    titles = [t for t in (titles or ()) if t]
+    if not k:
+        for t in titles:
+            if name == "".join(w[0] for w in _name_words(t) if w[0].isupper()):
+                return None
+        return "initials:" + name
+    kind = k.group(1).lower()
+    is_regulation = (law_id or "").startswith("regulations/")
+    if kind.startswith(("regul", "règl", "regl", "rule", "règle", "regle")) and (law_id or "").startswith("acts/"):
+        return "regulations_not_act:" + name
+    if kind in ("act", "loi") and is_regulation:
+        return "act_not_regulations:" + name
+    joined = " | ".join(titles).lower()
+    if kind in ("code", "convention", "protocol", "ordinance", "tariff") and kind not in joined:
+        return "other_kind:" + name
+    have = {w.lower() for w in _name_words(joined)}
+    if titles and any(w.lower() not in have for w in _name_words(name) if w.lower() not in _NAME_GENERIC):
+        return "other_name:" + name
+    return None
+
+
+def _tail_of(r, text: str) -> str:
+    own = r.text or ""
+    m = _LABEL_HEAD_RE.match(own)
+    return (own[m.end() :] if m else "") + text[r.end : r.end + 170]
+
+
 def _points_elsewhere(r, text: str) -> bool:
     before, after = text[max(0, r.start - 40) : r.start], text[r.end : r.end + 90]
     if _ELSEWHERE_AFTER_RE.match(after) or other_document_after(after):
@@ -775,6 +843,9 @@ def resolve_thread(rows, text: str, court: str | None = None) -> None:
         law = _law_of(ix, src, src.text or "")
         if law is None or not _label_ok(law, r):
             continue
+        entry = ix.laws.get(law.law_id or "") or {}
+        if names_other_instrument(_tail_of(r, text), law.law_id, (entry.get("t"), entry.get("tf")) if entry else (law.title,)):
+            continue  # "87(3) of the Regulations" is not the Act, "of the PLTA" is not these Regulations (blind read T4)
         title = law_thread._TRAILING_PROVISION.sub("", src.normalized or "").strip()
         if title:
             law.title = title  # the law as the naming row normalised it, not that row's own words

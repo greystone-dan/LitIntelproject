@@ -53,7 +53,7 @@ def main() -> int:
     store = law_link.LawStore(args.xml_root)
     results = []
     for r in rows:
-        res = law_link.link_row(r.get("law_id"), r.get("provision"), store, r.get("text"))
+        res = law_link.link_row(r.get("law_id"), r.get("provision"), store, r.get("text"), r.get("result_rule") or r.get("rule"))
         results.append((r, res))
 
     out = Path(args.out_prefix)
@@ -69,6 +69,10 @@ def main() -> int:
     P = lines.append
     P(f"law link offline run, link version {law_link.LAW_LINK_VERSION}, rows file {Path(args.rows).name}")
     P(f"rows {len(results)}; laws read {sum(1 for v in store._laws.values() if v is not None)}")
+    inferred = [(r, x) for r, x in results if (r.get("result_rule") or r.get("rule")) in law_link.INFERRED_RULES]
+    P(f"rows whose law was inferred (context:thread, context:habit; 0 means the rows file carries no rule and nothing can be dropped): {len(inferred)}; "
+      f"dropped for an absent label: {sum(1 for _, x in inferred if x.cause == 'inferred_law_dropped')}; "
+      f"held out as parent only: {sum(1 for _, x in inferred if 'inferred_parent_only' in x.flags)}")
     both = [(r, x) for r, x in results if x.cause not in ("no_law",) and r.get("provision")]
     P("\nAll rows by outcome:")
     c = Counter((x.status, x.cause) for _, x in results)

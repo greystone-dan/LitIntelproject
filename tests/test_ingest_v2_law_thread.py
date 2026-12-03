@@ -74,3 +74,102 @@ def test_context_rows_are_not_ties_and_no_number_means_none():
 def test_provincial_title_is_a_law_key():
     r = row("s. 4 of the Class Proceedings Act", "4", "not_federal", normalized="Class Proceedings Act s. 4")
     assert law_thread.law_key(r) == "NF:Class Proceedings Act"
+
+
+def test_habit_needs_the_only_fitting_named_law_to_be_the_usual_law():
+    named = row("section 3 of the IRPA", "3", "defined", "acts/I-2.5")
+    bare = row("paragraph 34(1)(f)", "34(1)(f)")
+    habit = {law_thread.habit_key("FC", False, "34(1)(f)"): "acts/I-2.5"}
+    assert law_thread.habit_law(bare, [named, bare], fit, habit, "FC") == "acts/I-2.5"
+    assert law_thread.habit_law(bare, [named, bare], fit, habit, "SCC") is None  # another court's habit is not used
+    assert law_thread.habit_law(bare, [named, bare], fit, {}, "FC") is None
+    other = row("section 2 of the Federal Courts Act", "2", "named", "acts/F-7")
+    assert law_thread.habit_law(row("s. 18.1", "18.1"), [named, other], fit, habit, "FC") is None  # label has no habit
+
+
+def test_habit_refuses_when_two_named_laws_fit():
+    a = row("section 3 of the IRPA", "3", "defined", "acts/I-2.5")
+    b = row("section 3 of the Regulations", "3", "defined", "regulations/SOR-2002-227")
+    habit = {law_thread.habit_key("FC", False, "25(1)"): "acts/I-2.5"}
+    assert law_thread.habit_law(row("s. 25(1)", "25(1)"), [a, b], fit, habit, "FC") is None
+
+
+def test_build_habit_counts_each_decision_once_and_needs_share_and_size():
+    rows = [{"decision_id": d, "court": "FC", "text": "s. 72(1) of the IRPA", "provision": "72(1)", "result": "named", "law_id": "acts/I-2.5"} for d in range(40)]
+    rows += [dict(rows[0])] * 50  # repeats inside one decision do not count again
+    rows += [{"decision_id": 100, "court": "FC", "text": "s. 72(1) of the Act", "provision": "72(1)", "result": "defined", "law_id": "acts/F-7"}]
+    rows += [{"decision_id": d, "court": "FC", "text": "s. 8", "provision": "8", "result": "named", "law_id": "acts/C-46" if d % 2 else "acts/I-2.5"} for d in range(60)]
+    table = law_thread.build_habit(rows)
+    assert table == {law_thread.habit_key("FC", False, "72(1)"): "acts/I-2.5"}
+
+
+def test_reader_gives_a_bare_number_the_law_its_decision_ties_it_to():
+    from backend.ingest_v2.citations import read_citations
+
+    # the number comes before either law is named, which the ladder (earlier-named laws only) leaves alone
+    text = (
+        "[1] The only question is whether the reassessment was open under subparagraph 152(4)(a)(i).\n\n"
+        "[2] The parties joined issue on several points.\n\n[3] Costs were also argued.\n\n[4] The hearing took two days.\n\n"
+        "[5] The Court's jurisdiction rests on section 12 of the Tax Court of Canada Act, RSC 1985, c T-2.\n\n"
+        "[6] The Minister relies on paragraph 152(4)(a) of the Income Tax Act, RSC 1985, c 1 (5th Supp).\n"
+    )
+    rows = [r for r in read_citations(text, "FCA", decision_year=2010).rows if r.kind == "statute" and r.provision == "152(4)(a)(i)"]
+    assert rows and rows[0].law_id == "acts/I-3.3" and rows[0].result_rule == "context:thread"
+
+
+def test_reader_leaves_a_number_alone_when_its_words_point_elsewhere():
+    from backend.ingest_v2 import law_context
+
+    class R:
+        def __init__(self, start, end, text):
+            self.start, self.end, self.text = start, end, text
+
+    text = "relying on ss. 7, 12, or 15 of the Charter; see 2014, ch. 22, art. 8 and paragraph 10(1)(b) of the former Regulations"
+    a = text.index("12"); b = text.index("art. 8"); c = text.index("paragraph 10")
+    assert law_context._points_elsewhere(R(a, a + 2, "12"), text)
+    assert law_context._points_elsewhere(R(b, b + 6, "art. 8"), text)
+    assert law_context._points_elsewhere(R(c, c + len("paragraph 10(1)(b)"), "paragraph 10(1)(b)"), text)
+    plain = "the officer relied on paragraph 34(1)(f) in refusing the claim"
+    d = plain.index("paragraph")
+    assert not law_context._points_elsewhere(R(d, d + len("paragraph 34(1)(f)"), "paragraph 34(1)(f)"), plain)
+
+
+def test_thread_never_copies_a_charter_key_from_words_that_name_the_quebec_charter():
+    from backend.ingest_v2 import law_context
+    from backend.ingest_v2.citations import read_citations
+
+    def run(charter_words):
+        text = (
+            "[1] The claim turns on s. 10.\n\n[2] The parties joined issue.\n\n[3] Costs were argued.\n\n[4] Two days.\n\n"
+            f"[5] The applicant relies on s. 10 of the {charter_words}. Discrimination under s. 10 of the {charter_words} "
+            f"requires a distinction. She also cites s. 10 of the {charter_words}.\n"
+        )
+        rows = [r for r in read_citations(text, "SCC", decision_year=2010).rows if r.kind == "statute"]
+        bare = rows[0]
+        assert bare.text == "s. 10"
+        for r in rows[1:]:  # the key error the blind read found: a federal Charter key on the three naming rows
+            r.result, r.instrument_key, r.law_id = "named", law_context.CHARTER, None
+        law_context._unresolved(bare, "R2_no_rule")
+        law_context.resolve_thread(rows, text, "SCC")
+        return bare
+
+    assert run("Quebec Charter").result == "unresolved"
+    got = run("Canadian Charter of Rights and Freedoms")
+    assert got.result_rule == "context:thread" and got.instrument_key == law_context.CHARTER
+
+
+def test_reader_leaves_a_number_of_the_same_act_alone():
+    from backend.ingest_v2 import law_context
+
+    class R:
+        def __init__(self, start, end, text):
+            self.start, self.end, self.text = start, end, text
+
+    for text, words in (
+        ("ou des paragraphes 110(8.1) ou (8.2) de la même loi", "paragraphes 110(8.1)"),
+        ("under subsection 12(3) of the same Act", "subsection 12(3)"),
+        ("under subsection 12(3) of that Act", "subsection 12(3)"),
+        ("au sens du paragraphe 5(1) de cette loi", "paragraphe 5(1)"),
+    ):
+        a = text.index(words)
+        assert law_context._points_elsewhere(R(a, a + len(words), words), text), text

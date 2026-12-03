@@ -34,7 +34,7 @@ from pathlib import Path
 
 from backend.ingest_v2 import laws
 
-LAW_LINK_VERSION = "0.2.0"
+LAW_LINK_VERSION = "0.2.1"
 
 
 @dataclass
@@ -57,6 +57,7 @@ class LawStore:
         self._body: dict[str, dict[str, laws.Provision]] = {}
         self._other: dict[str, dict[str, laws.Provision]] = {}
         self._max_section: dict[str, float] = {}
+        self._kids: dict[str, dict[int, list[laws.Provision]]] = {}
 
     def has(self, law_id: str | None) -> bool:
         return bool(law_id) and self.get(law_id) is not None
@@ -88,6 +89,30 @@ class LawStore:
     def max_section(self, law_id: str) -> float:
         self.get(law_id)
         return self._max_section.get(law_id, 0.0)
+
+    def display_provisions(self, law_id: str, address: str) -> list[laws.Provision]:
+        """What a reader shows for a linked address: the provision itself when it has words, otherwise the provisions
+        below it (document order) that have words. Empty only when nothing at or below the address has any."""
+        p = self.body_index(law_id).get(address)
+        if p is None:
+            return []
+        if p.text.strip():
+            return [p]
+        kids = self._kids.get(law_id)
+        if kids is None:
+            kids = {}
+            for q in self._laws[law_id].provisions:
+                if q.zone == "body" and q.parent_index is not None:
+                    kids.setdefault(q.parent_index, []).append(q)
+            self._kids[law_id] = kids
+        out: list[laws.Provision] = []
+        stack = list(reversed(kids.get(p.provision_index, [])))
+        while stack:
+            q = stack.pop()
+            if q.text.strip():
+                out.append(q)
+            stack.extend(reversed(kids.get(q.provision_index, [])))
+        return out
 
     def resolved_text(self, law_id: str, address: str) -> str:
         p = self.body_index(law_id).get(address)
@@ -128,6 +153,8 @@ def _one(law_id: str, provision: str | None, store: LawStore) -> LinkResult:
             flags.append("target_repealed")
         if res.status == "found_parent":
             flags.append("parent_fallback")
+        if not p.text.strip() and p.status != "repealed":
+            flags.append("own_text_empty")  # the link is right; show the subsections (LawStore.display_provisions)
         return LinkResult("linked" if res.status == "found" else "linked_parent", None, law_id, res.address, res.provision_index, res.rule, flags)
     # section_missing: say why
     addr = laws.normalize_address(provision)

@@ -30,6 +30,14 @@ def test_deeper_label_falls_back_to_parent(store):
     assert "parent_fallback" in r.flags
 
 
+def test_empty_own_text_is_flagged_and_subsections_are_shown(store):
+    r = law_link.link_row("acts/I-2.5", "34", store)
+    assert r.address == "34" and "own_text_empty" in r.flags
+    shown = store.display_provisions("acts/I-2.5", "34")
+    assert shown and shown[0].address.startswith("34(1)") and all(q.text.strip() for q in shown)
+    assert store.display_provisions("acts/I-2.5", "2(1)")[0].address == "2(1)"
+
+
 def test_repealed_target_is_flagged_not_failed(store):
     r = law_link.link_row("acts/I-2.5", "34(2)", store)
     assert r.status == "linked" and "target_repealed" in r.flags

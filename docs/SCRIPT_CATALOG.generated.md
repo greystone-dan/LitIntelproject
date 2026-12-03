@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 231
+Active scripts documented: 232
 
 ## Catalog
 
@@ -149,6 +149,7 @@ Active scripts documented: 231
 | `ingest_v2_laws_link_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_link_offline.py --help` |
 | `ingest_v2_laws_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_offline.py --help` |
 | `ingest_v2_laws_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_undo.py --help` |
+| `ingest_v2_laws_wording_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_wording_offline.py --help` |
 | `ingest_v2_laws_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_write.py --help` |
 | `ingest_v2_measures.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help` |
 | `ingest_v2_metadata_all_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_all_write.py --help` |
@@ -2186,6 +2187,20 @@ Active scripts documented: 231
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_laws_undo.py --help
+```
+
+## `scripts/ingest_v2_laws_wording_offline.py`
+
+**Purpose:** Offline run of the quoted wording match (law_wording.py): numbers inside quoted law text take the law whose stored words the quote repeats. FC only unless --courts says otherwise (FCA and SCC were not clean on the answer sheets). Read only and offline: reads a statute-reference export (jsonl.gz parts; rows with decision_id, court, start, end, text, provision, result, rule, law_id, instrument_key, normalized), a decision-text file (jsonl or jsonl.gz, one object per line with decision_id and text; offsets must be the export's), and the Justice XML (--xml-root, folder with eng/acts and eng/regulations). Writes only the files named by --out-prefix (and --index when it does not exist yet). No database, no network, no model. Nothing is stored: the output is a list of proposed laws for a later gated step. python scripts/ingest_v2_laws_wording_offline.py --rows EXPORT_part*.jsonl.gz --texts TEXTS.jsonl.gz \ --xml-root FOLDER --index OUT/wording_index.npz --out-prefix OUT/wording_run
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_laws_wording_offline.py --help
 ```
 
 ## `scripts/ingest_v2_laws_write.py`

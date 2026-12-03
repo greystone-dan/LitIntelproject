@@ -53,7 +53,7 @@ def main() -> int:
     store = law_link.LawStore(args.xml_root)
     results = []
     for r in rows:
-        res = law_link.link_row(r.get("law_id"), r.get("provision"), store, r.get("text"))
+        res = law_link.link_row(r.get("law_id"), r.get("provision"), store, r.get("text"), r.get("result_rule") or r.get("rule"))
         results.append((r, res))
 
     out = Path(args.out_prefix)

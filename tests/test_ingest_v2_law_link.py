@@ -131,3 +131,15 @@ def test_coverage_script_tiers(tmp_path):
     subprocess.run([sys.executable, str(script), "--rows", str(f), "--xml-root", str(tmp_path / "xml"), "--out-prefix", str(tmp_path / "out" / "cov")], check=True, capture_output=True)
     tiers = [line.split(",")[5] for line in (tmp_path / "out" / "cov_rows.csv").read_text(encoding="utf-8").splitlines()[1:]]
     assert tiers == ["linked", "not_linked", "law_only", "outside_justice", "law_id_missing", "no_law"]
+
+
+def test_an_inferred_law_is_dropped_when_its_label_is_absent(store):
+    # the reader's thread and habit rules test the label against the section index only; the law text has the last word
+    got = law_link.link_row("acts/I-2.5", "99999", store, None, "context:thread")
+    assert (got.status, got.cause, got.law_id) == ("not_linked", "inferred_law_dropped", None)
+    assert law_link.link_row("acts/I-2.5", "99999", store, None, "context:habit").cause == "inferred_law_dropped"
+    # a law the decision named itself keeps its law and its own cause; an inferred law whose label is stored links
+    assert law_link.link_row("acts/I-2.5", "99999", store, None, "R1_justice_title").law_id == "acts/I-2.5"
+    assert law_link.link_row("acts/I-2.5", "34(1)", store, None, "context:thread").status == "linked"
+    # a deeper label with a stored parent is version drift, not a misread: kept as linked_parent
+    assert law_link.link_row("acts/I-2.5", "34(1)(zz)", store, None, "context:thread").status == "linked_parent"

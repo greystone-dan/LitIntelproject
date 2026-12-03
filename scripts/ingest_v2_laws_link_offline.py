@@ -25,7 +25,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from backend.ingest_v2 import law_link  # noqa: E402
+from backend.ingest_v2 import constitution, law_link  # noqa: E402
 
 
 def load_rows(path: str) -> list[dict]:
@@ -51,9 +51,20 @@ def main() -> int:
 
     rows = load_rows(args.rows)
     store = law_link.LawStore(args.xml_root)
+    # laws each decision names itself (rows whose law was not inferred), for the parent-twin check on inferred rows;
+    # rows without a decision_id get no such check
+    named: dict = defaultdict(set)
+    for r in rows:
+        if r.get("decision_id") is None or (r.get("result_rule") or r.get("rule")) in law_link.INFERRED_RULES or r.get("result") == "unresolved":
+            continue
+        law = r.get("law_id") or constitution.law_for_key(r.get("instrument_key"), r.get("provision"), r.get("text"))
+        if law:
+            named[r["decision_id"]].add(law)
     results = []
     for r in rows:
-        res = law_link.link_row(r.get("law_id"), r.get("provision"), store, r.get("text"), r.get("result_rule") or r.get("rule"))
+        res = law_link.link_row(
+            r.get("law_id"), r.get("provision"), store, r.get("text"), r.get("result_rule") or r.get("rule"), named.get(r.get("decision_id"))
+        )
         results.append((r, res))
 
     out = Path(args.out_prefix)
@@ -71,7 +82,8 @@ def main() -> int:
     P(f"rows {len(results)}; laws read {sum(1 for v in store._laws.values() if v is not None)}")
     inferred = [(r, x) for r, x in results if (r.get("result_rule") or r.get("rule")) in law_link.INFERRED_RULES]
     P(f"rows whose law was inferred (context:thread, context:habit; 0 means the rows file carries no rule and nothing can be dropped): {len(inferred)}; "
-      f"dropped for an absent label: {sum(1 for _, x in inferred if x.cause == 'inferred_law_dropped')}; "
+      f"dropped for an absent label: {sum(1 for _, x in inferred if x.cause == 'inferred_law_dropped' and 'inferred_parent_twin' not in x.flags)}; "
+      f"dropped because another named law holds the full label: {sum(1 for _, x in inferred if 'inferred_parent_twin' in x.flags)}; "
       f"held out as parent only: {sum(1 for _, x in inferred if 'inferred_parent_only' in x.flags)}")
     both = [(r, x) for r, x in results if x.cause not in ("no_law",) and r.get("provision")]
     P("\nAll rows by outcome:")

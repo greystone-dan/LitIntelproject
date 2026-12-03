@@ -671,3 +671,85 @@ def resolve_context(rows, text: str, decision_year: int | None = None, find=None
         else:
             _apply(r, chosen, rule)
             settled[id(r)] = chosen
+
+
+# ---- section thread and library habit (0.14.0): a last pass over the rows the ladder left unresolved -------------------
+
+# Left alone on purpose: the row's own words already say it belongs elsewhere or is not a plain section of a current law.
+_THREAD_SKIP = ("R2_charter_shape", "R2_earlier_version", "R2_article_not_a_section", "R2_held")
+# Words beside the number that point to another instrument (blind reads W1 and W2): never overridden by the thread.
+_ELSEWHERE_AFTER_RE = re.compile(
+    r"^\s*(?:\([\w.]+\)\s*)*(?:,?\s*(?:and|or|et|ou)\s+[\w.()]+\s*)*,?\s*(?:of|de|du)\s+(?:the\s+|la\s+|l['’]\s*)?"
+    r"(?:Canadian\s+)?(?:Charter|Charte|Convention|Protocol|former|ancien|old|previous|said\s+Act|Part\b|partie\b|Division\b)",
+    re.IGNORECASE,
+)
+_ELSEWHERE_BEFORE_RE = re.compile(
+    r"(?:\b(?:former|formerly|ancien(?:ne)?|old|previous)\s+(?:the\s+)?|(?:19|20)\d\d,\s*(?:ch?\.|chap\.?)\s*[\w.\-‑]+,\s*|\b(?:de\s+)?la\s+)$",
+    re.IGNORECASE,
+)
+
+
+def _points_elsewhere(r, text: str) -> bool:
+    before, after = text[max(0, r.start - 40) : r.start], text[r.end : r.end + 70]
+    if _ELSEWHERE_AFTER_RE.match(after):
+        return True
+    m = _ELSEWHERE_BEFORE_RE.search(before)
+    if not m:
+        return False
+    if re.search(r"la\s+$", m.group(0), re.IGNORECASE):  # French "la section 2 de la partie 9" is a Division
+        return bool(re.match(r"\s*section\b", r.text or "", re.IGNORECASE))
+    return True
+
+
+def resolve_thread(rows, text: str, court: str | None = None) -> None:
+    """Section thread, then library habit (law_thread.py), for statute rows still unresolved after the ladder. A row
+    takes a law only at the thread's tight grades or when the habit agrees with the only fitting named law; the row's
+    fields are copied from a row of the same decision that names that law. Never reads beyond the rows and the words
+    beside the number, never changes a settled row."""
+    from . import law_thread
+
+    ix = load_index()
+    fit = law_thread.index_fit(ix)
+    habit = law_thread.load_habit()
+    statute = [r for r in rows if r.kind == "statute"]
+    views = [
+        {"text": r.text, "provision": r.provision, "result": r.result, "law_id": r.law_id, "instrument_key": r.instrument_key, "normalized": r.normalized}
+        for r in statute
+    ]
+    from .constitution import _OTHER_CHARTER
+
+    for r, v in zip(statute, views):
+        # a row keyed to the federal Charter whose own words name the Quebec Charter or a provincial rights code
+        # (blind read C1, item 61) carries the wrong key: it ties nothing and gives its key to nothing
+        if r.instrument_key != CHARTER:
+            continue
+        own = r.text or ""
+        after = "" if re.search(r"Canadian\s+Charter|Charte\s+canadienne", own, re.IGNORECASE) else text[r.end : r.end + 45]
+        if "province_in_title" in (r.result_rule or "") or _OTHER_CHARTER.search(own) or _OTHER_CHARTER.search(after):
+            v["result"] = "unresolved"
+    donor: dict[str, object] = {}
+    for r, v in zip(statute, views):
+        key = law_thread.law_key(v)
+        if key and key not in donor:
+            donor[key] = r
+    todo = [
+        (r, v)
+        for r, v in zip(statute, views)
+        if r.result == "unresolved" and r.provision and r.result_rule not in _THREAD_SKIP and not _points_elsewhere(r, text)
+    ]
+    for r, v in todo:  # decided against the rows as the ladder left them: one thread row never ties another
+        got = law_thread.thread_law(v, views, fit)
+        law_key, rule = (got.law, "context:thread") if got.assign else (None, None)
+        if law_key is None and got.grade == "none":
+            law_key, rule = law_thread.habit_law(v, views, fit, habit, court), "context:habit"
+        src = donor.get(law_key) if law_key else None
+        if src is None:
+            continue
+        law = _law_of(ix, src, src.text or "")
+        if law is None or not _label_ok(law, r):
+            continue
+        title = law_thread._TRAILING_PROVISION.sub("", src.normalized or "").strip()
+        if title:
+            law.title = title  # the law as the naming row normalised it, not that row's own words
+        _apply(r, law, rule)
+        r.instrument_key = src.instrument_key  # keep the key of laws that have no Justice id (Charter, repealed Acts)

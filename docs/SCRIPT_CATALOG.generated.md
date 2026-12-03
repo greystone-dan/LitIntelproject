@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 236
+Active scripts documented: 237
 
 ## Catalog
 
@@ -163,6 +163,7 @@ Active scripts documented: 236
 | `ingest_v2_outcome_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_undo.py --help` |
 | `ingest_v2_outcome_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_write.py --help` |
 | `ingest_v2_side_by_side.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help` |
+| `ingest_v2_statute_check.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_check.py --help` |
 | `ingest_v2_statute_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_create_tables.py --help` |
 | `ingest_v2_statute_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_undo.py --help` |
 | `ingest_v2_statute_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_write.py --help` |
@@ -2387,6 +2388,20 @@ Active scripts documented: 236
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help
+```
+
+## `scripts/ingest_v2_statute_check.py`
+
+**Purpose:** Read-only checks before a statute-reference write (SELECT only; the connection is opened read-only; nothing is written). 1. every decision of the plan with no current stored copy: who it is, why (what the database holds about it), its references and, with --xml-root, their planned status, so the written counts without them can be worked out; 2. the references that do not sit inside one stored paragraph, by where they sit (crossing a paragraph boundary, in a heading, before the first or after the last paragraph, between paragraphs inside a part, outside every part), with reference and decision counts, and a random sample checked against the decision's source text (words at the offsets). python scripts/ingest_v2_statute_check.py --rows "EXPORT_part*.jsonl.gz" --site-dir C:\ilit\app --out check.txt [--xml-root DIR --xml-root DIR2] [--sample-size 300 --seed 20261203 --expect-outside 120130]
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_statute_check.py --help
 ```
 
 ## `scripts/ingest_v2_statute_create_tables.py`

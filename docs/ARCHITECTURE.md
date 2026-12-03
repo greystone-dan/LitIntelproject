@@ -257,6 +257,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/outcome_store.py` | Store how each decision ended (outcome reader 3.1.0) in ingest_v2, one row per decision, and undo a run |
 | `backend/ingest_v2/schema.sql` | Creates the ingest_v2 section (runs, versions, parts, headings, paragraphs, fixes). Not a migration: applied by hand once, with Daniel's yes |
 | `backend/ingest_v2/statute_check.py` | Offline checker for statute references: which federal Act, and does the cited section exist? |
+| `backend/ingest_v2/statute_checks.py` | Read-only checks on a planned statute-reference run (SELECT only: no write, no temporary object, no key reading) |
 | `backend/ingest_v2/statute_known_answers.json` | TODO: describe this file |
 | `backend/ingest_v2/statute_loader.py` | Plan, check, write and undo a run of ingest_v2.statute_refs (insert-only; the only deletes are the undo of a run's own rows) |
 | `backend/ingest_v2/statute_rows.py` | Turn statute-reference export rows into the rows of ingest_v2.statute_refs (pure, offline: no database, no network) |

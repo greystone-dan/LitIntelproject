@@ -1,0 +1,25 @@
+{
+ "source": "https://laws-lois.justice.gc.ca/eng/const/FullText.html",
+ "source_commit": "fetched 2026-12-03 (page, not the Justice XML repository)",
+ "note": "Batch 9: Constitution Acts 1867 and 1982 and Canada Act 1982, converted from the official Justice Laws page by backend/ingest_v2/constitution.py. The Charter is Part I of acts/CONST-1982 (instrument key canada.charter also maps here, sections 1 to 34).",
+ "laws": [
+  {
+   "instrument_key": "canada.constitution_act_1982",
+   "law_id": "acts/CONST-1982",
+   "path": "eng/acts/CONST-1982.xml",
+   "sha256": "1b87e1a61bbedb51b795e3f357b4c3d92b2aafb8595f2458ec5207e674b9d830"
+  },
+  {
+   "instrument_key": "canada.constitution_act_1867",
+   "law_id": "acts/CONST-1867",
+   "path": "eng/acts/CONST-1867.xml",
+   "sha256": "57c8daaba9836ba46d278121bd44fa99b1f1817a72a7d30809373852a946051e"
+  },
+  {
+   "instrument_key": null,
+   "law_id": "acts/CANADA-1982",
+   "path": "eng/acts/CANADA-1982.xml",
+   "sha256": "154556680f2bf6f7c95ade9a4d71bd6e8ff7717492f264df4691299a416708cf"
+  }
+ ]
+}

@@ -76,6 +76,7 @@ def main() -> int:
             return 2
         needed = ("runs", "case_versions", "law_versions")  # the tables the new ones refer to
         have = {r[0] for r in conn.execute(text("SELECT table_name FROM information_schema.tables WHERE table_schema = 'ingest_v2'"))}
+        conn.rollback()  # the query above opened a transaction; conn.begin() below needs none open
         if not set(needed) <= have:
             print(f"STOP: ingest_v2 lacks {', '.join(sorted(set(needed) - have))}, which the new tables refer to. Nothing created.")
             return 2

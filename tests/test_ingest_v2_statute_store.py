@@ -59,6 +59,65 @@ def test_no_overwrite_design_one_run_id_on_every_row_and_a_unique_reference_per_
     assert re.search(r"CREATE UNIQUE INDEX statute_refs_ref_uniq ON ingest_v2\.statute_refs \(run_id, source_case_id, offset_start, offset_end", SQL)
 
 
+def throwaway_database_ok(url: str) -> bool:
+    """The throwaway tests drop the ingest_v2 schema, so only a database with 'test' in its name may be used."""
+    from sqlalchemy.engine import make_url
+
+    name = make_url(url).database or ""
+    return "test" in name.lower()
+
+
+def test_throwaway_guard_refuses_a_database_without_test_in_its_name():
+    assert throwaway_database_ok("postgresql://u:p@localhost:5432/ilit_test")
+    assert throwaway_database_ok("postgresql://u:p@localhost/TEST_ilit")
+    assert not throwaway_database_ok("postgresql://u:p@localhost:5432/caselibrary")
+    assert not throwaway_database_ok("postgresql://u:p@localhost:5432/")
+
+
+def _throwaway_url():
+    import os
+
+    import pytest
+
+    url = os.environ.get("INGEST_V2_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("INGEST_V2_TEST_DATABASE_URL not set (a throwaway Postgres database is needed)")
+    if not throwaway_database_ok(url):
+        pytest.fail("INGEST_V2_TEST_DATABASE_URL must name a database with 'test' in its name: this test drops the ingest_v2 schema")
+    return url
+
+
+def test_create_script_apply_path_on_a_throwaway_database():
+    import subprocess
+    import sys
+
+    from sqlalchemy import create_engine, text
+
+    url = _throwaway_url()
+    d = ROOT / "backend" / "ingest_v2"
+    digest = __import__("hashlib").sha256((d / "statute_schema.sql").read_bytes()).hexdigest()
+    engine = create_engine(url)
+    with engine.connect() as conn:
+        conn.execute(text("DROP SCHEMA IF EXISTS ingest_v2 CASCADE"))
+        for f in ("schema.sql", "laws_schema.sql"):
+            conn.exec_driver_sql((d / f).read_text(encoding="utf-8"))
+        conn.commit()
+    try:
+        cmd = [sys.executable, str(ROOT / "scripts" / "ingest_v2_statute_create_tables.py"), "--database-url", url]
+        dry = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        assert dry.returncode == 0, dry.stdout + dry.stderr
+        applied = subprocess.run(cmd + ["--apply", "--expect-sha256", digest], cwd=ROOT, capture_output=True, text=True)
+        assert applied.returncode == 0, applied.stdout + applied.stderr
+        assert "created 2 tables" in applied.stdout
+        again = subprocess.run(cmd + ["--apply", "--expect-sha256", digest], cwd=ROOT, capture_output=True, text=True)
+        assert again.returncode == 2 and "already exist" in again.stdout
+    finally:
+        with engine.connect() as conn:
+            conn.execute(text("DROP SCHEMA IF EXISTS ingest_v2 CASCADE"))
+            conn.commit()
+        engine.dispose()
+
+
 def test_tables_work_on_a_throwaway_database_and_keep_every_unlinked_row():
     import os
 
@@ -66,9 +125,7 @@ def test_tables_work_on_a_throwaway_database_and_keep_every_unlinked_row():
     from sqlalchemy import create_engine, text
     from sqlalchemy.exc import IntegrityError
 
-    url = os.environ.get("INGEST_V2_TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("INGEST_V2_TEST_DATABASE_URL not set (a throwaway Postgres database is needed)")
+    url = _throwaway_url()
     d = ROOT / "backend" / "ingest_v2"
     engine = create_engine(url)
     with engine.connect() as conn:

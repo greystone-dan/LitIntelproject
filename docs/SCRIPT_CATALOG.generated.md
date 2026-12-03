@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 231
+Active scripts documented: 232
 
 ## Catalog
 
@@ -149,6 +149,7 @@ Active scripts documented: 231
 | `ingest_v2_laws_link_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_link_offline.py --help` |
 | `ingest_v2_laws_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_offline.py --help` |
 | `ingest_v2_laws_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_undo.py --help` |
+| `ingest_v2_laws_wording_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_wording_offline.py --help` |
 | `ingest_v2_laws_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_write.py --help` |
 | `ingest_v2_measures.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help` |
 | `ingest_v2_metadata_all_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_all_write.py --help` |
@@ -162,6 +163,7 @@ Active scripts documented: 231
 | `ingest_v2_outcome_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_undo.py --help` |
 | `ingest_v2_outcome_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_write.py --help` |
 | `ingest_v2_side_by_side.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help` |
+| `ingest_v2_treaty_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_treaty_offline.py --help` |
 | `ingest_v2_undo_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help` |
 | `ingest_v2_widen_courts.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_widen_courts.py --help` |
 | `ingest_v2_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_write.py --help` |
@@ -2188,6 +2190,20 @@ Active scripts documented: 231
 .\venv\Scripts\python.exe scripts\ingest_v2_laws_undo.py --help
 ```
 
+## `scripts/ingest_v2_laws_wording_offline.py`
+
+**Purpose:** Offline run of the quoted wording match (law_wording.py): numbers inside quoted law text take the law whose stored words the quote repeats. FC only unless --courts says otherwise (FCA and SCC were not clean on the answer sheets). Read only and offline: reads a statute-reference export (jsonl.gz parts; rows with decision_id, court, start, end, text, provision, result, rule, law_id, instrument_key, normalized), a decision-text file (jsonl or jsonl.gz, one object per line with decision_id and text; offsets must be the export's), and the Justice XML (--xml-root, folder with eng/acts and eng/regulations). Writes only the files named by --out-prefix (and --index when it does not exist yet). No database, no network, no model. Nothing is stored: the output is a list of proposed laws for a later gated step. python scripts/ingest_v2_laws_wording_offline.py --rows EXPORT_part*.jsonl.gz --texts TEXTS.jsonl.gz \ --xml-root FOLDER --index OUT/wording_index.npz --out-prefix OUT/wording_run
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_laws_wording_offline.py --help
+```
+
 ## `scripts/ingest_v2_laws_write.py`
 
 **Purpose:** Write the text of laws (current text only) into ingest_v2: law, parts, headings and provisions. DRY RUN BY DEFAULT. It reads the XML files named in the manifest from a checkout of the Justice XML repository (--justice-root), checks every file's SHA-256 against the manifest, cuts each law with backend/ingest_v2/laws.py, runs the checks, and prints what it WOULD insert: counts per law and in total, the 20 largest provisions, 20 fixed random provisions, the shortest, and the laws that carry a flag. With no database login it is fully offline; with --site-dir or --database-url (the read-only login is enough) it also says which laws are already stored. Nothing is written. --dry-run-file saves the output. --apply inserts, insert-only, into ingest_v2.law_runs, law_versions, law_parts, law_headings and law_provisions only (never public.*, never an existing row), in ONE transaction. It needs the five tables (scripts/ingest_v2_laws_create_tables.py) and Daniel's typed yes to a post naming this command, the commit and the predicted counts. It stops before writing unless --expect-laws, --expect-parts, --expect-headings and --expect-provisions all equal the predicted counts, and after writing it counts the run's rows and rolls everything back if any count differs. Undo: scripts/ingest_v2_laws_undo.py --run-id R. Usage: python scripts/ingest_v2_laws_write.py --justice-root PATH_TO_laws-lois-xml --code-commit SHA --dry-run-file out.txt python scripts/ingest_v2_laws_write.py --justice-root PATH --code-commit SHA --site-dir C:\ilit\app --apply \ --expect-laws N --expect-parts N --expect-headings N --expect-provisions N
@@ -2368,6 +2384,20 @@ Active scripts documented: 231
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help
+```
+
+## `scripts/ingest_v2_treaty_offline.py`
+
+**Purpose:** Refugee Convention and Protocol as stored laws, offline: split the OCR text, write Justice-style XML and a manifest, and measure how many export references would link. python scripts/ingest_v2_treaty_offline.py --source-dir data/reference_library/non_xml_authorities --out-dir OUT [--vocab-root JUSTICE_XML_ROOT] [--rows 'EXPORT_part*.jsonl.gz'] Writes OUT/eng/treaties/UNTS-189.xml, UNTS-606.xml, OUT/batch_treaty_manifest.json and OUT/treaty_join_log.txt (every word rejoined across a line break and every OCR repair applied). --vocab-root (a Justice XML checkout, folder holding eng/) is the word list used to decide whether a line-end split is one word. Read only: no database, no network, no model.
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_treaty_offline.py --help
 ```
 
 ## `scripts/ingest_v2_undo_run.py`

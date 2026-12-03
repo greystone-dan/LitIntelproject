@@ -242,6 +242,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/law_resolve.py` | Law references, resolve step (statute wave R1): names. Which law do the row's own Act words name? |
 | `backend/ingest_v2/law_sweep.py` | Law references, extract step (statute wave E2): a row for every law reference, none for things that are not laws |
 | `backend/ingest_v2/law_thread.py` | Section thread: a bare section number takes the law its own decision ties that number to (offline, no database) |
+| `backend/ingest_v2/law_wording.py` | Quoted wording match: give a number inside quoted law text the law whose stored words the quote repeats |
 | `backend/ingest_v2/laws.py` | Offline reader for the text of federal laws: Justice Laws XML in, headings and provisions out |
 | `backend/ingest_v2/laws_schema.sql` | Draft of five new empty tables in ingest_v2 for the text of laws (runs, versions, parts, headings, provisions). Not a migration: applied by hand once, only with Daniel's yes |
 | `backend/ingest_v2/laws_store.py` | Store the text of laws (laws.py output) in ingest_v2, one law at a time, and undo a run |
@@ -258,6 +259,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/statute_check.py` | Offline checker for statute references: which federal Act, and does the cited section exist? |
 | `backend/ingest_v2/store.py` | Write chunker v2 output into the ingest_v2 database section, and undo a run (plan: chunking-v2, section 2.6) |
 | `backend/ingest_v2/title_check.py` | Compare a case name the citation reader extracted with the library's own title for the same decision |
+| `backend/ingest_v2/treaty.py` | Treaties as stored laws (offline): the Refugee Convention (UNTS 189) and its 1967 Protocol (UNTS 606) |
 | `backend/ingestion.py` | Canonical create/merge policy and source provenance |
 | `backend/instrument_resolver.py` | Map the act name in a stored statute reference to a registered instrument key, deterministically |
 | `backend/intelligence.py` | Derives case outcomes, roles, issues, and related metadata |

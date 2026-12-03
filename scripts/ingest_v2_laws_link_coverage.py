@@ -10,6 +10,10 @@ Coverage tiers (every row falls in exactly one):
   law_only            the law is named and stored but the row has no provision (a whole-Act reference)
   outside_justice     the row names a law that Justice's current list does not hold on purpose (Charter, Constitution Acts,
                       repealed federal Acts such as the Immigration Act, treaties, provincial law); nothing to link to
+  source_not_available the law is identified for certain but iLit does not have its text (former Immigration Act and
+                      Regulations 1978, Quebec codes, provincial laws, bare "Securities Act", and the Refugee
+                      Convention/Protocol, which iLit may not use for permission reasons); counted apart, a source gap
+                      and not a linking failure (backend/ingest_v2/law_gap.py)
   law_id_missing      the row names a law (instrument key set) that Justice holds and the library stores, but the extraction
                       gave no Justice id (an extraction gap, not a gap in the law text)
   no_law              the extraction found no law for the row
@@ -36,7 +40,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from backend.ingest_v2 import law_link  # noqa: E402
+from backend.ingest_v2 import law_gap, law_link  # noqa: E402
 
 
 # Laws that Justice's current list does not hold (the Charter and Constitution Acts are not in the Justice XML; the
@@ -66,6 +70,7 @@ def main() -> int:
     ap.add_argument("--out-prefix", required=True)
     ap.add_argument("--blind-sample", type=int, default=0)
     ap.add_argument("--seed", type=int, default=20261203)
+    ap.add_argument("--gap-sample", action="store_true", help="also write a fixed-seed blind-read sample of the source_not_available rows")
     ap.add_argument("--exclude-decisions", default="", help="file of decision ids (one per line) the blind sample must not use")
     args = ap.parse_args()
 
@@ -84,6 +89,7 @@ def main() -> int:
         return res
 
     tiers: list[str] = []
+    gaps: dict[int, law_gap.Gap] = {}
     results: list[law_link.LinkResult | None] = []
     ends: list[str] = []  # for ranges: did the range end link too
     for r in rows:
@@ -91,7 +97,11 @@ def main() -> int:
         res = None
         if not law_id:
             key = r.get("instrument_key") or ""
-            if key in OUTSIDE_KEYS or key.startswith("international.") or r.get("law_note") in ("federal_not_in_current_list", "constitution_not_in_list", "not_federal") or r.get("result") == "not_federal":
+            gap = law_gap.classify(r)
+            if gap is not None:
+                tier = "source_not_available"
+                gaps[len(tiers)] = gap
+            elif key in OUTSIDE_KEYS or key.startswith("international.") or r.get("law_note") in ("federal_not_in_current_list", "constitution_not_in_list", "not_federal") or r.get("result") == "not_federal":
                 tier = "outside_justice"
             elif key:
                 tier = "law_id_missing"
@@ -116,7 +126,7 @@ def main() -> int:
     lines: list[str] = []
     P = lines.append
     P(f"law link coverage run, link version {law_link.LAW_LINK_VERSION}, {len(rows)} rows from {len({r['decision_id'] for r in rows})} decisions, laws read {sum(1 for v in store._laws.values() if v is not None)}")
-    order = ["linked", "law_only", "outside_justice", "law_id_missing", "no_law", "not_linked"]
+    order = ["linked", "law_only", "source_not_available", "outside_justice", "law_id_missing", "no_law", "not_linked"]
     P("\nCoverage of statute references by tier, per court (share of ALL rows):")
     for court in ["ALL", "FC", "FCA", "SCC"]:
         sub = [i for i, r in enumerate(rows) if court == "ALL" or r["court"] == court]
@@ -147,6 +157,11 @@ def main() -> int:
     P("\nLaw known but no Justice id (extraction gap), by instrument key (top 12):")
     for k, n in Counter(rows[i].get("instrument_key") for i in range(len(rows)) if tiers[i] == "law_id_missing").most_common(12):
         P(f"  {k:36} {n}")
+    P("\nSource not available (identified law, text not stored; a source gap, not a linking failure), by group:")
+    for g in (law_gap.FORMER_ACT, law_gap.FORMER_REGS, law_gap.QUEBEC, law_gap.PROVINCIAL, law_gap.SECURITIES, law_gap.REFUGEE_TREATY):
+        idx = [i for i, x in gaps.items() if x.group == g]
+        P(f"  {g:34} {len(idx):7} rows ({pct(len(idx), len(rows))}); named {sum(1 for i in idx if gaps[i].certain)}, inferred from context {sum(1 for i in idx if not gaps[i].certain)}")
+    P(f"  {'total':34} {len(gaps):7} rows ({pct(len(gaps), len(rows))}), counted apart from linked and from no_law")
     P("\nOutside the Justice list, by named law (top 12):")
     for k, n in Counter((rows[i].get("instrument_key") or rows[i].get("law_note") or "?") for i in range(len(rows)) if tiers[i] == "outside_justice").most_common(12):
         P(f"  {k:36} {n}")
@@ -192,6 +207,26 @@ def main() -> int:
                 wq.writerow([k, r["court"], r["text"], r["law_id"], law.title if law else "", x.address or "", text[:300], x.status, "", "", "", ""])
                 wa.writerow([k, r["decision_id"], r.get("paragraph"), r.get("start"), r.get("end"), r.get("result"), r.get("rule"), r.get("status"), r.get("provision"), r.get("provision_to"), x.status, x.cause or "", x.address or "", "|".join(x.flags)])
         P(f"\nBlind sample: {len(pick)} rows, seed {args.seed}; strata {Counter(k for k, _ in pick)}; courts {Counter(rows[i]['court'] for _, i in pick)}")
+
+    if args.gap_sample:
+        excl = set(Path(args.exclude_decisions).read_text().split()) if args.exclude_decisions else set()
+        rnd = random.Random(args.seed)
+        strata = [("former_act_inferred", law_gap.FORMER_ACT, False, 20), ("former_act_named", law_gap.FORMER_ACT, True, 10), ("regs_1978", law_gap.FORMER_REGS, None, 10),
+                  ("quebec", law_gap.QUEBEC, None, 20), ("provincial", law_gap.PROVINCIAL, None, 20), ("securities", law_gap.SECURITIES, None, 20)]
+        pick = []
+        for name, group, certain, n in strata:
+            pool = [i for i, x in gaps.items() if x.group == group and (certain is None or x.certain == certain) and str(rows[i]["decision_id"]) not in excl]
+            pick += [(name, i) for i in rnd.sample(pool, min(n, len(pool)))]
+        rnd.shuffle(pick)
+        with open(f"{out}_gap_questions.csv", "w", newline="", encoding="utf-8") as fq, open(f"{out}_gap_answers.csv", "w", newline="", encoding="utf-8") as fa:
+            wq, wa = csv.writer(fq), csv.writer(fa)
+            wq.writerow(["item", "court", "words_in_decision", "shown_as_law", "notice_shown", "context_paragraph", "law_ok?", "note"])
+            wa.writerow(["item", "decision_id", "paragraph", "start", "end", "stratum", "group", "named_in_row", "instrument_key", "law_note", "normalized"])
+            for k, (name, i) in enumerate(pick, 1):
+                r, g = rows[i], gaps[i]
+                wq.writerow([k, r["court"], r["text"], g.group, g.notice, "", "", ""])
+                wa.writerow([k, r["decision_id"], r.get("paragraph"), r.get("start"), r.get("end"), name, g.group, g.certain, r.get("instrument_key") or "", r.get("law_note") or "", r.get("normalized") or ""])
+        P(f"\nGap sample: {len(pick)} rows, seed {args.seed}; strata {Counter(n for n, _ in pick)}")
 
     with open(f"{out}_rows.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)

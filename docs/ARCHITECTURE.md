@@ -236,6 +236,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/law_cleanup.py` | Law references, extract step (statute wave E3): four cheap fixes for rows that are not law references as printed |
 | `backend/ingest_v2/law_context.py` | Wave R2 (resolve): "the Act" and bare numbers, by a short ladder instead of a guess |
 | `backend/ingest_v2/law_extract.py` | Law references, extract step repairs (statute wave E1). Pure functions on the rows the finder returns plus the |
+| `backend/ingest_v2/law_gap.py` | References to a law that is identified but whose text iLit does not have (offline, pure) |
 | `backend/ingest_v2/law_guess.py` | Law guess from the whole decision (offline, pure, no database, no network, no model) |
 | `backend/ingest_v2/law_link.py` | Law links: tie a decision's law reference row to a stored provision (offline, no database, no network, no model) |
 | `backend/ingest_v2/law_resolve.py` | Law references, resolve step (statute wave R1): names. Which law do the row's own Act words name? |

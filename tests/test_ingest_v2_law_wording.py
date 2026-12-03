@@ -85,7 +85,7 @@ def test_index_round_trip_and_offline_script(index, tmp_path):
     tf.write_text(json.dumps({"decision_id": 7, "text": text}) + "\n", encoding="utf-8")
     picks, counts = script.run([str(rf)], str(tf), again, ("FC",))
     assert [(r["provision"], law) for r, law in picks] == [("34(1)(f)", "acts/I-2.5")] and counts["given_a_law"] == 1
-    assert script.run([str(rf)], str(tf), again, ("FCA",))[0] == []  # FC only unless asked
+    assert script.run([str(rf)], str(tf), again, ("SCC",))[0] == []  # only the courts asked for
     tf.write_text(json.dumps({"decision_id": 7, "text": "x" + text}) + "\n", encoding="utf-8")
     assert script.run([str(rf)], str(tf), again, ("FC",))[1]["offset_mismatch"] == 1  # shifted text: never guess
 
@@ -99,5 +99,7 @@ def test_french_la_section_is_a_division_not_a_section():
 
 def test_every_result_carries_its_courts_evidence_line():
     assert "W3" in law_wording.status_for("FC") and "1 wrong law in 117 rows read" in law_wording.status_for("FC")
-    for court in ("FCA", "SCC", None):
+    assert "W5" in law_wording.status_for("FCA") and "0 wrong law in 120 rows read" in law_wording.status_for("FCA")
+    assert law_wording.COURTS == ("FC", "FCA")
+    for court in ("SCC", None):
         assert law_wording.status_for(court).startswith("NOT BLIND-READ")

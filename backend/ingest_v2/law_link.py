@@ -37,8 +37,8 @@ from backend.ingest_v2 import laws
 
 LAW_LINK_VERSION = "0.2.2"
 
-# Shown as the body of a reference to a repealed law whose text is not stored (Daniel's wording, 2026-12-03).
-REPEALED_NOTICE = "data suggests this law has since been repealed, iLit does not currently store it's text"
+# Shown as the body of a reference to a repealed law whose text is not stored (Daniel's wording, 2026-12-03, apostrophe and capital fixed with his yes).
+REPEALED_NOTICE = "Data suggests this law has since been repealed, iLit does not currently store its text"
 
 
 @dataclass

@@ -71,3 +71,12 @@ def test_defined_term_marginal_note_is_a_note_not_text():
     addr = {p.address: p for p in c82.provisions}
     assert addr["35(2)"].marginal_note == "Definition of aboriginal peoples"
     assert not any(p.address.startswith("35(2)~") for p in c82.provisions)
+
+
+def test_quebec_charter_words_are_never_mapped_to_the_federal_charter():
+    f = constitution.law_for_key
+    assert f("canada.charter", "10", "s. 10 of the Quebec Charter") is None
+    assert f("canada.charter", "10", "article 10 de la Charte des droits et libertés de la personne") is None
+    assert f("canada.charter", "7", "Alberta Human Rights Act") is None
+    assert f("canada.charter", "10", "section 10 of the Charter") == "acts/CONST-1982"
+    assert f("canada.charter", "24(2)", None) == "acts/CONST-1982"

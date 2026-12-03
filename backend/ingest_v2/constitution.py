@@ -284,13 +284,24 @@ KEY_TO_LAW = {
 }
 
 
-def law_for_key(instrument_key: str | None, provision: str | None) -> str | None:
+_OTHER_CHARTER = re.compile(
+    r"qu[eé]bec(?:'s|’s)?\s+(?:human\s+rights\s+)?charter|charter\s+of\s+human\s+rights\s+and\s+freedoms"
+    r"|charte\s+des\s+droits\s+et\s+libert[eé]s\s+de\s+la\s+personne|charte\s+qu[eé]b[eé]coise|(?:ontario|alberta|manitoba|saskatchewan|b\.?c\.?|yukon|nunavut)\s+human\s+rights\s+(?:code|act)",
+    re.I,
+)
+
+
+def law_for_key(instrument_key: str | None, provision: str | None, words: str | None = None) -> str | None:
     """Stored instrument for a reference that carries an instrument key but no Justice id, or None.
 
     The Charter is Part I (sections 1 to 34) of the Constitution Act, 1982: a Charter reference whose number is not a whole
     number from 1 to 34 (for example 18.1 or 24.1, which are Quebec Charter numbers) is not mapped. A reference to a
     section that is not stored still gets the instrument, and the link step then says why it did not link.
+    ``words`` (the reference as printed): when it names the Quebec Charter (or another province's rights code) the key
+    canada.charter is wrong for it (blind read C1, item 61), so nothing is mapped.
     """
+    if words and _OTHER_CHARTER.search(words):
+        return None
     law = KEY_TO_LAW.get(instrument_key or "")
     if law is None:
         return None

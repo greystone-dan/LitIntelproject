@@ -30,6 +30,10 @@ Flags on a linked row (information, not failure):
   inferred_parent_only   the law was inferred (context:thread, context:habit) and only a parent label is stored. Blind
                          read T2 (2026-12-03, 33 rows) found 2 wrong laws and about a third older versions in this
                          group, so a stored run must hold these rows out until a later read passes.
+  inferred_parent_twin   (on an ``inferred_law_dropped`` row) the law was inferred, only a parent label is stored in it,
+                         and another law the decision names holds the full label exactly (the twin Regulations, the
+                         Charter). Blind read T3 (2026-12-03, 80 rows): 2 of the 3 wrong laws were of this kind
+                         ("117(1)(h)" is the Regulations, "2(a)" is the Charter). The inferred law is not taken.
   letter_glued           the label was written with the paragraph letter glued to the number ("109b", "74d)", French
                          compact style); it did not resolve as written, and "109(b)" did, so that was linked. Blind read G3 (2026-12-03,
                          all 63 label forms): the letter conversion was right every time; 2 rows reached the wrong law through
@@ -46,7 +50,7 @@ from pathlib import Path
 
 from backend.ingest_v2 import laws
 
-LAW_LINK_VERSION = "0.3.1"  # 0.3.1: a letter glued to the number ("109b", "74d)") links to 109(b) when stored. 0.3.0: an inferred law (context:thread, context:habit) is dropped when its label is absent from that law
+LAW_LINK_VERSION = "0.3.2"  # 0.3.2: an inferred parent-only law is dropped when another named law holds the full label. 0.3.1: a letter glued to the number ("109b", "74d)") links to 109(b) when stored. 0.3.0: an inferred law (context:thread, context:habit) is dropped when its label is absent from that law
 
 # Shown as the body of a reference to a repealed law whose text is not stored (Daniel's wording, 2026-12-03, apostrophe and capital fixed with his yes).
 REPEALED_NOTICE = "Data suggests this law has since been repealed, iLit does not currently store its text"
@@ -220,19 +224,38 @@ _LABEL_ABSENT = ("section_gap", "beyond_last_section", "not_in_body_other_zone",
 _GLUED_RE = re.compile(r"^(\d+(?:\.\d+)*)([A-Za-z])\)?$")
 
 
-def link_row(law_id: str | None, provision: str | None, store: LawStore, words: str | None = None, result_rule: str | None = None) -> LinkResult:
+def link_row(
+    law_id: str | None, provision: str | None, store: LawStore, words: str | None = None, result_rule: str | None = None, named_laws=None
+) -> LinkResult:
     """Link one (law id, provision) pair to the stored text. Pure and deterministic. ``words`` (the reference as the
     decision printed it) is used only to say that a missing label was one member of a cited range or list.
     ``result_rule`` (the reader's rule for the row): when the law was inferred by the section thread or library habit
     and the label is absent from that law, the result is ``inferred_law_dropped`` with no law (the reader tested the
     label against the coarser section index only; measured 2026-12-03: 8 such rows in 458 decisions, all misread labels
-    such as "alinéa 40k" or "742.1of")."""
+    such as "alinéa 40k" or "742.1of"). ``named_laws`` (ids of the laws the same decision names itself, optional): when
+    the inferred law holds only a parent of the label and one of those laws holds the full label, the inferred law is
+    dropped the same way (flag ``inferred_parent_twin``)."""
     got = _link_row(law_id, provision, store, words)
     if result_rule in INFERRED_RULES and got.status == "not_linked" and got.cause in _LABEL_ABSENT:
         return LinkResult("not_linked", "inferred_law_dropped", None, None, None, "inferred_law_label_absent:" + got.cause)
     if result_rule in INFERRED_RULES and got.status == "linked_parent":
-        got.flags = got.flags + ["inferred_parent_only"]  # hold out of a stored run: blind read T2 failed on this group
+        twin = parent_twin(law_id, provision, named_laws, store)
+        if twin:
+            return LinkResult("not_linked", "inferred_law_dropped", None, None, None, "inferred_parent_twin:" + twin, ["inferred_parent_twin"])
+        got.flags = got.flags + ["inferred_parent_only"]  # hold out of a stored run: blind reads T2 and T3 failed on this group
     return got
+
+
+def parent_twin(law_id: str | None, provision: str | None, named_laws, store: LawStore) -> str | None:
+    """The first other law among ``named_laws`` (laws the same decision names itself) whose stored body holds the full
+    label exactly, or None. Used only for an inferred law where just a parent label is stored."""
+    addr = laws.normalize_address(provision)
+    if not addr:
+        return None
+    for other in sorted(set(named_laws or ())):
+        if other and other != law_id and store.has(other) and addr in store.body_index(other):
+            return other
+    return None
 
 
 def _link_row(law_id: str | None, provision: str | None, store: LawStore, words: str | None = None) -> LinkResult:

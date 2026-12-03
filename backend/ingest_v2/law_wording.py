@@ -41,8 +41,9 @@ from typing import Iterable
 import numpy as np
 
 from . import law_thread, laws
+from .law_context import other_document_after
 
-WORDING_VERSION = "0.1.2"  # 0.1.2: FCA passed blind read W5 and joins the default courts;  # 0.1.1: status per court (FC passed blind read W3); the rule itself is unchanged
+WORDING_VERSION = "0.1.3"  # 0.1.3 adds the shared report, manual, guideline and Statute stop; 0.1.2 added FCA to the default courts after blind read W5; 0.1.1 gave a status per court after blind read W3
 INDEX_VERSION = "0.1.0"  # the saved run table; changes only when ``runs`` or what is indexed changes
 RULE = "context:wording"
 STATUS_NOT_READ = "NOT BLIND-READ: failed two blind reads in earlier forms; do not store these results or count them toward link coverage"
@@ -212,6 +213,7 @@ def _points_elsewhere(words: str, before: str, after: str) -> bool:
         or _ELSEWHERE_SECTION_DE.match(words + after)
         or (_LA_BEFORE.search(before) and _SECTION_WORD.match(words))  # French "la section 2" is Division 2 (blind read W2, item 15)
         or _ELSEWHERE_AFTER.match(after)
+        or other_document_after(after)  # "articles 6 et 7 du Statut de Rome" (blind read W3, item 108)
     )
 
 

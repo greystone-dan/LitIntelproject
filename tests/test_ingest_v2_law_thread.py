@@ -173,3 +173,32 @@ def test_reader_leaves_a_number_of_the_same_act_alone():
     ):
         a = text.index(words)
         assert law_context._points_elsewhere(R(a, a + len(words), words), text), text
+
+
+def test_a_number_of_a_report_manual_guideline_or_named_statute_is_not_given_a_law():
+    # wrong rows of three blind reads: glued letters item 47, former Act item 21, W3 item 108
+    from backend.ingest_v2 import law_context
+
+    stop = law_context.other_document_after
+    for after in (
+        ", 14a, 21a of the Allen Report",
+        " of the Immigration Manual",
+        " of the OP6 Manual is also relevant",
+        " et 7 du Statut de Rome",
+        " et du paragraphe 2 de l’article 8 du Statut de Rome",
+        " et au paragraphe 2 de l’article 8 du Statut de Rome sont, au 17 juillet 1998",
+        " and 7 and paragraph 2 of Article 8 of the Rome Statute",
+        " of the Ministerial Guidelines",
+        " du Guide, qui sont destinées",
+    ):
+        assert stop(after), after
+    for after in (
+        " of the Act provides that the Report",
+        " and 15 of the Act. The report says",
+        " of the Statute Revision Act",
+        " of the statute, which stated in clear terms",
+        "(1) of the Regulations",
+        " of the Federal Courts Rules",
+        " requires the officer to consider the guidelines",
+    ):
+        assert not stop(after), after

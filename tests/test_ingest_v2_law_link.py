@@ -153,3 +153,20 @@ def test_an_inferred_law_is_dropped_when_its_label_is_absent(store):
     held = law_link.link_row("acts/I-2.5", "34(1)(zz)", store, None, "context:thread")
     assert held.status == "linked_parent" and "inferred_parent_only" in held.flags  # held out of a stored run
     assert "inferred_parent_only" not in law_link.link_row("acts/I-2.5", "34(1)(zz)", store, None, "R1_justice_title").flags
+
+
+def test_an_inferred_parent_only_law_is_dropped_when_another_named_law_holds_the_full_label(store, tmp_path):
+    # blind read T3: "117(1)(h)" given the Act (which stores only 117(1)) while the decision names the Regulations,
+    # which hold 117(1)(h) exactly. A second copy of the Act under another id stands in for the twin law here.
+    root = tmp_path / "xml"
+    (root / "eng" / "acts").mkdir(parents=True)
+    shutil.copy(IRPA, root / "eng" / "acts" / "I-2.5.xml")
+    shutil.copy(IRPA, root / "eng" / "acts" / "TWIN.xml")
+    two = law_link.LawStore(root)
+    assert law_link.parent_twin("acts/I-2.5", "34(1)(b.1)", ["acts/TWIN"], two) == "acts/TWIN"
+    assert law_link.parent_twin("acts/I-2.5", "34(1)(zz)", ["acts/TWIN", "acts/I-2.5"], two) is None
+    # no twin named: held out as before; the law itself in the list is not its own twin
+    held = law_link.link_row("acts/I-2.5", "34(1)(zz)", store, None, "context:thread", ["acts/I-2.5"])
+    assert held.status == "linked_parent" and held.flags.count("inferred_parent_only") == 1
+    # a row the decision named itself is never dropped for a twin
+    assert law_link.link_row("acts/I-2.5", "34(1)(zz)", two, None, "R1_justice_title", ["acts/TWIN"]).status == "linked_parent"

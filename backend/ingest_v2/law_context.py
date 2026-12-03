@@ -690,9 +690,35 @@ _ELSEWHERE_BEFORE_RE = re.compile(
 )
 
 
+# A number that belongs to a document that is not a law, or to a treaty named right after it: "paragraphs 12a, 14a of the
+# Allen Report" (glued-letter read, item 47), "Section 8.5 of the Immigration Manual" (former-Act read, item 21),
+# "articles 6 et 7 du Statut de Rome" (blind read W3, item 108). Up to four words may sit between "of the" and the
+# document word, capitalised and not a law word. A reference that names the Federal Child Support Guidelines is resolved by the ladder
+# by name and never reaches an inferring rule; a bare number "of the Guidelines" is left without a law on purpose; the two Acts with "Statute" in the title are spared.
+_OTHER_DOCUMENT_AFTER_RE = re.compile(
+    # more numbers of the same list: ", 14a, 21a", " et 7", " et du paragraphe 2 de l'article 8"
+    r"^\s*(?:\([\w.]+\)\s*)*"
+    r"(?:,?\s*(?:(?:and|or|et|ou|to|à|au|aux|of|de|du|des)\s+){0,2}(?:l['’]\s*)?(?:(?:paragraphe?s?|articles?|sections?|alinéas?)\s+)?\(?\d[\w.()]*\s*){0,6}"
+    r",?\s*(?:of|in|from|de|du|des|dans)\s+(?:the\s+|la\s+|le\s+|les\s+|l['’]\s*)?"
+    # up to three capitalised name words ("Allen", "Immigration", "Rome"), never a word that names a law
+    r"(?-i:(?:(?!Act\b|Loi\b|Regulations?\b|Règlement\b|Rules?\b|Règles\b|Code\b|Charter\b|Charte\b)[A-ZÀ-Ý][\w'’.\-]*\s+){0,3})"
+    r"(?:Reports?|Rapports?|Manuals?|Manuels?|Guidelines?|Guides?|Lignes\s+directrices|Directives?|Handbook|Bulletins?|"
+    r"(?-i:Statute(?!\s+(?:Revision|Law))|Statut\b))\b",  # capital S only: "the statute" is the Act itself
+    re.IGNORECASE,
+)
+
+
+def other_document_after(after: str) -> bool:
+    """True when the words right after a section number say it belongs to a report, manual, guideline or a named
+    Statute (Rome Statute), not to a law the context could supply. Shared by every rule that infers a law for a bare
+    number (section thread, library habit, quoted wording; the link step may call it too). It only ever stops an
+    inferred link: a row the ladder resolved by name is never passed here."""
+    return bool(_OTHER_DOCUMENT_AFTER_RE.match(after[:110]))
+
+
 def _points_elsewhere(r, text: str) -> bool:
-    before, after = text[max(0, r.start - 40) : r.start], text[r.end : r.end + 70]
-    if _ELSEWHERE_AFTER_RE.match(after):
+    before, after = text[max(0, r.start - 40) : r.start], text[r.end : r.end + 90]
+    if _ELSEWHERE_AFTER_RE.match(after) or other_document_after(after):
         return True
     m = _ELSEWHERE_BEFORE_RE.search(before)
     if not m:

@@ -257,6 +257,8 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/outcome_store.py` | Store how each decision ended (outcome reader 3.1.0) in ingest_v2, one row per decision, and undo a run |
 | `backend/ingest_v2/schema.sql` | Creates the ingest_v2 section (runs, versions, parts, headings, paragraphs, fixes). Not a migration: applied by hand once, with Daniel's yes |
 | `backend/ingest_v2/statute_check.py` | Offline checker for statute references: which federal Act, and does the cited section exist? |
+| `backend/ingest_v2/statute_schema.sql` | TODO: describe this file |
+| `backend/ingest_v2/statute_store.py` | Where statute references and their link results will be stored in ingest_v2 (names only, for now) |
 | `backend/ingest_v2/store.py` | Write chunker v2 output into the ingest_v2 database section, and undo a run (plan: chunking-v2, section 2.6) |
 | `backend/ingest_v2/title_check.py` | Compare a case name the citation reader extracted with the library's own title for the same decision |
 | `backend/ingest_v2/treaty.py` | Treaties as stored laws (offline): the Refugee Convention (UNTS 189) and its 1967 Protocol (UNTS 606) |

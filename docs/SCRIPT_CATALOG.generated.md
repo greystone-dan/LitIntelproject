@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 233
+Active scripts documented: 234
 
 ## Catalog
 
@@ -163,6 +163,7 @@ Active scripts documented: 233
 | `ingest_v2_outcome_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_undo.py --help` |
 | `ingest_v2_outcome_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_write.py --help` |
 | `ingest_v2_side_by_side.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help` |
+| `ingest_v2_statute_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_create_tables.py --help` |
 | `ingest_v2_treaty_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_treaty_offline.py --help` |
 | `ingest_v2_undo_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help` |
 | `ingest_v2_widen_courts.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_widen_courts.py --help` |
@@ -2384,6 +2385,20 @@ Active scripts documented: 233
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help
+```
+
+## `scripts/ingest_v2_statute_create_tables.py`
+
+**Purpose:** Create the two empty ingest_v2 statute-reference tables from backend/ingest_v2/statute_schema.sql. DRY RUN BY DEFAULT, read only: prints the login it would use (never the password), whether the ingest_v2 section exists, whether the tables already exist, and the SHA-256 of statute_schema.sql. --apply runs statute_schema.sql in ONE transaction (all of it or nothing) and lists the tables created. It needs Daniel's typed yes, and --expect-sha256 equal to the file hash named in that post. It creates new, empty objects only, in ingest_v2 only; nothing in public.*. Undo (also needs his yes, while the tables are empty or after undoing their runs), in this order: DROP TABLE ingest_v2.statute_refs; DROP TABLE ingest_v2.statute_runs; Usage: python scripts/ingest_v2_statute_create_tables.py --site-dir C:\ilit\app [--apply --expect-sha256 HASH]
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_statute_create_tables.py --help
 ```
 
 ## `scripts/ingest_v2_treaty_offline.py`

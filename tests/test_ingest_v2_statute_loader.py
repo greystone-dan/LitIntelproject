@@ -59,7 +59,7 @@ def test_plan_counts_fingerprint_and_checks(xml_root):
     changed[0]["provision"] = "34(1)(a)"
     assert L.Plan(changed, store, known_path=None).fingerprint != plan.fingerprint
     lines = "\n".join(L.report_lines(plan, [], {"FC": 3, "SCC": 2}))
-    for needle in ("PREDICTED rows 5", "20 largest decisions", "20 random rows", "First and last row", "Known-answer"):
+    for needle in ("PREDICTED rows 5", "20 largest decisions", "20 random rows", "First and last row", "Known-answer", "By extract rule", "Reader versions", "inferred rules"):
         assert needle in lines
 
 
@@ -91,7 +91,7 @@ def test_known_answers_catch_a_wrong_link(xml_root, tmp_path):
 
 def test_the_repo_known_answers_file_is_well_formed():
     data = json.loads(L.KNOWN_ANSWERS.read_text(encoding="utf-8"))
-    assert len(data["items"]) == 40
+    assert len(data["items"]) == 48
     for it in data["items"]:
         assert {"decision_id", "start", "end", "pinpoint", "expect"} <= set(it)
 

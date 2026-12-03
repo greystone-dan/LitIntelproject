@@ -13,6 +13,8 @@ counts the run's rows by status and rolls everything back on any difference from
 UPDATE and no DELETE. It stops unless --expect-refs, --expect-counts and --expect-fingerprint all equal the dry run's
 numbers, and unless the dry run's checks pass. Decisions with no current ingest_v2 version cannot be written yet; their
 references are counted and listed (--expect-no-version N says how many are expected, default 0).
+Operational: the plan holds every row in memory (about 4 GB for the first run) and the write is one transaction of that size; the
+site can keep running; free disk (about 0.7 to 1.2 GB, an estimate) is stated before the write.
 Undo: scripts/ingest_v2_statute_undo.py --run-id R --expect-rows N (its own typed yes: it deletes the run's rows).
 
     python scripts/ingest_v2_statute_write.py --rows 'EXPORT_part*.jsonl.gz' --xml-root DIR [--xml-root DIR2] --code-commit SHA --dry-run-file out.txt

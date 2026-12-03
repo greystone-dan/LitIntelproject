@@ -104,6 +104,9 @@ class Plan:
         self.by_reason: Counter = Counter()
         self.by_court: dict[str, Counter] = defaultdict(Counter)
         self.held: Counter = Counter()
+        self.by_rule: dict[str, Counter] = defaultdict(Counter)
+        self.held_by_rule: Counter = Counter()
+        self.reader_versions: Counter = Counter()
         self.per_decision: Counter = Counter()
         self.bad_offsets = 0
         self.problems: list[str] = []
@@ -138,8 +141,11 @@ class Plan:
             self.by_reason[(b["link_status"], b["reason_code"])] += 1
             self.by_court[r["court"]][b["link_status"]] += 1
             self.per_decision[b["source_case_id"]] += 1
+            self.by_rule[b["extract_rule"] or "(none)"][b["link_status"]] += 1
+            self.reader_versions[r.get("reader_version")] += 1
             if b["held_out"]:
                 self.held[b["hold_out_reason"]] += 1
+                self.held_by_rule[(b["extract_rule"] or "(none)", b["hold_out_reason"])] += 1
             if b["offset_start"] > b["offset_end"] or b["offset_start"] < 0 or not b["reference_text"]:
                 self.bad_offsets += 1
             self.index.setdefault((b["source_case_id"], b["offset_start"], b["offset_end"], b["pinpoint"]), b)
@@ -188,8 +194,9 @@ class Plan:
             got = (b["link_status"], b["law_id"], b["address"])
             want = (e["link_status"], e["law_id"], e["address"])
             level_ok = e["link_level"] is None or b["link_level"] == e["link_level"]
-            if got != want or not level_ok:
-                wrong.append(f"{it['source']}#{it['item']}: got {got} {b['link_level']}, want {want} {e['link_level']}")
+            extra_ok = all(b[k] == e[k] for k in ("reason_code", "held_out") if k in e)
+            if got != want or not level_ok or not extra_ok:
+                wrong.append(f"{it['source']}#{it['item']}: got {got} {b['link_level']} {b['reason_code']} held={b['held_out']}, want {want} {e['link_level']} {e.get('reason_code')} held={e.get('held_out')}")
         n = len(data["items"])
         return [
             (f"known answers present in this export ({n} hand-checked references)", not missing, f"missing {missing[:5]}" if missing else f"{n - len(missing)} found"),
@@ -226,6 +233,16 @@ def report_lines(plan: Plan, files: list[str], seen_courts: Counter, db_lines: l
         P(f"  {s:22} {rc or '-':32} {n}")
     P("By court: " + "; ".join(f"{c} " + ", ".join(f"{k} {v}" for k, v in sorted(cnt.items())) for c, cnt in sorted(plan.by_court.items())))
     P("Held out (written, flagged): " + (", ".join(f"{k} {v}" for k, v in plan.held.most_common()) or "none"))
+    P(f"Reader versions in the export: {dict(plan.reader_versions)}")
+    P("\nBy extract rule and link status (rule: linked / source_not_available / could_not_determine; held out):")
+    for rule, cnt in sorted(plan.by_rule.items(), key=lambda t: -sum(t[1].values())):
+        held = sum(n for (r_, _), n in plan.held_by_rule.items() if r_ == rule)
+        P(f"  {rule:34} {cnt.get('linked', 0):8} {cnt.get('source_not_available', 0):7} {cnt.get('could_not_determine', 0):8}  held {held}")
+    inferred = [r_ for r_ in plan.by_rule if r_ in law_link.INFERRED_RULES]
+    inferred_linked = sum(plan.by_rule[r_].get("linked", 0) for r_ in inferred)
+    inferred_held = sum(n for (r_, _), n in plan.held_by_rule.items() if r_ in law_link.INFERRED_RULES)
+    P(f"Rows by the inferred rules {list(law_link.INFERRED_RULES)}: {sum(sum(plan.by_rule[r_].values()) for r_ in inferred)}; linked {inferred_linked}; of those held out {inferred_held}")
+    P("Held out by rule and reason: " + (", ".join(f"{r_}/{h} {n}" for (r_, h), n in plan.held_by_rule.most_common()) or "none"))
     P("\nKnown-answer and consistency checks:")
     for name, ok, detail in plan.checks():
         P(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" ({detail})" if detail else ""))

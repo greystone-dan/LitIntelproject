@@ -34,6 +34,10 @@ Flags on a linked row (information, not failure):
                          and another law the decision names holds the full label exactly (the twin Regulations, the
                          Charter). Blind read T3 (2026-12-03, 80 rows): 2 of the 3 wrong laws were of this kind
                          ("117(1)(h)" is the Regulations, "2(a)" is the Charter). The inferred law is not taken.
+  letter_glued           the label was written with the paragraph letter glued to the number ("109b", "74d)", French
+                         compact style); it did not resolve as written, and "109(b)" did, so that was linked. Blind read G3 (2026-12-03,
+                         all 63 label forms): the letter conversion was right every time; 2 rows reached the wrong law through
+                         the older context rules (context:quote, context:3). A stored run can hold the context:quote rows out.
   range_first            the provision was a range or list ("626 to 644", "58, 60, 63 and 64"); the first label that is
                          stored was linked (the others are not looked up). Tried only when the whole string did not link.
 """
@@ -46,7 +50,7 @@ from pathlib import Path
 
 from backend.ingest_v2 import laws
 
-LAW_LINK_VERSION = "0.3.2"  # 0.3.2: an inferred parent-only law is dropped when another named law holds the full label (0.3.1 is kept for the glued-letter fix); 0.3.0: an inferred law (context:thread, context:habit) is dropped when its label is absent from that law
+LAW_LINK_VERSION = "0.3.2"  # 0.3.2: an inferred parent-only law is dropped when another named law holds the full label. 0.3.1: a letter glued to the number ("109b", "74d)") links to 109(b) when stored. 0.3.0: an inferred law (context:thread, context:habit) is dropped when its label is absent from that law
 
 # Shown as the body of a reference to a repealed law whose text is not stored (Daniel's wording, 2026-12-03, apostrophe and capital fixed with his yes).
 REPEALED_NOTICE = "Data suggests this law has since been repealed, iLit does not currently store its text"
@@ -217,6 +221,9 @@ INFERRED_RULES = ("context:thread", "context:habit")
 _LABEL_ABSENT = ("section_gap", "beyond_last_section", "not_in_body_other_zone", "range_member_not_stored")
 
 
+_GLUED_RE = re.compile(r"^(\d+(?:\.\d+)*)([A-Za-z])\)?$")
+
+
 def link_row(
     law_id: str | None, provision: str | None, store: LawStore, words: str | None = None, result_rule: str | None = None, named_laws=None
 ) -> LinkResult:
@@ -265,6 +272,13 @@ def _link_row(law_id: str | None, provision: str | None, store: LawStore, words:
     first = _one(law_id, provision, store)
     if first.status != "not_linked" or first.cause == "no_provision":
         return first
+    glued = _GLUED_RE.match(laws.normalize_address(provision))
+    if glued:  # "109b" or "74d)" -> 109(b), only when the label as written did not resolve and the spelled-out one does
+        got = _one(law_id, f"{glued.group(1)}({glued.group(2)})", store)
+        if got.status == "linked":
+            got.flags = got.flags + ["letter_glued"]
+            got.rule = "letter_glued_to_number"
+            return got
     labels = _compound_labels(provision)  # a range or list: the whole string did not link, try its labels in order
     for lab in labels:
         got = _one(law_id, lab, store)

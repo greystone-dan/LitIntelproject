@@ -96,10 +96,11 @@ def main() -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(f"{out}_picks.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["decision_id", "court", "start", "end", "words", "provision", "law_id", "rule"])
+        w.writerow(["decision_id", "court", "start", "end", "words", "provision", "law_id", "rule", "status"])
         for r, law in picks:
-            w.writerow([r["decision_id"], r.get("court"), r["start"], r["end"], r.get("text"), r["provision"], law, law_wording.RULE])
+            w.writerow([r["decision_id"], r.get("court"), r["start"], r["end"], r.get("text"), r["provision"], law, law_wording.RULE, law_wording.STATUS])
     lines = [
+        law_wording.STATUS,
         f"quoted wording match offline run, version {law_wording.WORDING_VERSION}, courts {','.join(courts)}",
         f"laws in the run table {len(index.law_ids)}; run-law pairs {len(index.hashes)}",
     ] + [f"  {k:45} {n}" for k, n in sorted(counts.items())]

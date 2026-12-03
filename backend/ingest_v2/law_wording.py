@@ -18,9 +18,11 @@ and each run that at most three laws contain votes for those laws. The reference
 The section thread (law_thread.py) goes first: a row it grades tight is left to it.
 
 Evidence (2026-12-03, answer sheets read blind by Sonnet readers, part re-read by the Reviewer): FC 32 right, 0 wrong;
-FCA 25 right, 2 wrong; SCC 5 right, 1 wrong. So the default is FC only (``COURTS``). Two Reviewer blind reads of earlier
-filter sets failed (8 of 80, then 4 of 80 wrong); filters 3 to 8 come from those failures and the full set has had no
-blind read of its own. A result means the right law, not the same wording: the stored text can be a newer version.
+FCA 24 right, 2 wrong; SCC 5 right, 1 wrong. So the default is FC only (``COURTS``). That figure is from a Sonnet
+answer sheet and the author's own scoring, NOT a blind read. Two Reviewer blind reads of earlier filter sets failed (8 of
+80, then 4 of 80 wrong) and FC alone had 3 of 32 wrong in each; filters 3 to 8 come from those failures and the full set
+has had no blind read of its own. NOT BLIND-READ: do not store these results or count them toward link coverage until an
+FC-only blind read on fresh decisions passes (``STATUS``). A result means the right law, not the same wording: the stored text can be a newer version.
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ from . import law_thread, laws
 
 WORDING_VERSION = "0.1.0"
 RULE = "context:wording"
+STATUS = "NOT BLIND-READ: failed two blind reads in earlier forms; do not store these results or count them toward link coverage"
 COURTS = ("FC",)
 RUN = 5  # words in a run
 MAX_LAWS_PER_RUN = 3  # a run more laws share says nothing about which law is quoted

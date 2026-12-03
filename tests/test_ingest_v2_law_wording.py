@@ -95,3 +95,9 @@ def test_french_la_section_is_a_division_not_a_section():
     assert f("section 2", "a demandé un permis de travail conformément à la ", "; b) il quittera le Canada")
     assert not f("section 2", "pursuant to ", " and the officer")
     assert not f("article 2", "conformément à l’", "; b)")
+
+
+def test_every_result_carries_its_courts_evidence_line():
+    assert "W3" in law_wording.status_for("FC") and "1 wrong law in 117 rows read" in law_wording.status_for("FC")
+    for court in ("FCA", "SCC", None):
+        assert law_wording.status_for(court).startswith("NOT BLIND-READ")

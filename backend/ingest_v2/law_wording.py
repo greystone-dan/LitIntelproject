@@ -21,8 +21,9 @@ Evidence (2026-12-03, answer sheets read blind by Sonnet readers, part re-read b
 FCA 24 right, 2 wrong; SCC 5 right, 1 wrong. So the default is FC only (``COURTS``). That figure is from a Sonnet
 answer sheet and the author's own scoring, NOT a blind read. Two Reviewer blind reads of earlier filter sets failed (8 of
 80, then 4 of 80 wrong) and FC alone had 3 of 32 wrong in each; filters 3 to 8 come from those failures and the full set
-has had no blind read of its own. NOT BLIND-READ: do not store these results or count them toward link coverage until an
-FC-only blind read on fresh decisions passes (``STATUS``). A result means the right law, not the same wording: the stored text can be a newer version.
+had no blind read of its own until W3 (2026-12-03, Reviewer, 117 rows from 65 fresh FC decisions): 1 wrong law, pass.
+So FC results may be used with that figure (1 wrong law in 117 rows read); FCA and SCC are NOT BLIND-READ: do not
+store them or count them toward link coverage (``status_for``). A result means the right law, not the same wording: the stored text can be a newer version.
 """
 
 from __future__ import annotations
@@ -39,9 +40,21 @@ import numpy as np
 
 from . import law_thread, laws
 
-WORDING_VERSION = "0.1.0"
+WORDING_VERSION = "0.1.1"  # 0.1.1: status per court (FC passed blind read W3); the rule itself is unchanged
+INDEX_VERSION = "0.1.0"  # the saved run table; changes only when ``runs`` or what is indexed changes
 RULE = "context:wording"
-STATUS = "NOT BLIND-READ: failed two blind reads in earlier forms; do not store these results or count them toward link coverage"
+STATUS_NOT_READ = "NOT BLIND-READ: failed two blind reads in earlier forms; do not store these results or count them toward link coverage"
+STATUS_BY_COURT = {
+    # Reviewer blind read W3, 2026-12-03: 117 rows from 65 fresh FC decisions, at most 2 per decision, graded before the
+    # key was opened; 1 wrong law, 1 cannot tell; pass mark set beforehand at 2. Text rebuilt from stored paragraphs.
+    "FC": "FC blind read W3 (2026-12-03): 1 wrong law in 117 rows read (about 1 in 100 in that sample, and it could be a few in 100 elsewhere); right law, not always the same wording",
+}
+STATUS = STATUS_NOT_READ  # kept for callers of 0.1.0
+
+
+def status_for(court: str | None) -> str:
+    """The evidence line that must travel with every result for that court."""
+    return STATUS_BY_COURT.get(court or "", STATUS_NOT_READ)
 COURTS = ("FC",)
 RUN = 5  # words in a run
 MAX_LAWS_PER_RUN = 3  # a run more laws share says nothing about which law is quoted
@@ -130,13 +143,13 @@ class WordingIndex:
         return cls(root, kept, h[order], n[order])
 
     def save(self, path: str | Path) -> None:
-        np.savez_compressed(path, hashes=self.hashes, law_no=self.law_no, law_ids=np.array(self.law_ids), version=WORDING_VERSION)
+        np.savez_compressed(path, hashes=self.hashes, law_no=self.law_no, law_ids=np.array(self.law_ids), version=INDEX_VERSION)
 
     @classmethod
     def load(cls, path: str | Path, xml_root: str | Path) -> "WordingIndex":
         z = np.load(path, allow_pickle=False)
-        if str(z["version"]) != WORDING_VERSION:
-            raise ValueError(f"wording index was built by version {z['version']}, this is {WORDING_VERSION}: rebuild it")
+        if str(z["version"]) != INDEX_VERSION:
+            raise ValueError(f"wording run table was built as version {z['version']}, this is {INDEX_VERSION}: rebuild it")
         return cls(xml_root, [str(x) for x in z["law_ids"]], z["hashes"], z["law_no"])
 
     def body(self, law_id: str) -> _LawBody | None:

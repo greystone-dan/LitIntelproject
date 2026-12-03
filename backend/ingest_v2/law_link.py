@@ -12,7 +12,8 @@ Causes of not_linked (so the failures can be counted, not only the successes):
   no_law                 the row names no law (extraction side; nothing to link)
   law_not_stored         the row names a law that is not in the stored set (Charter, repealed Acts, foreign or provincial law)
   no_provision           the row names a law but no provision (a whole-Act reference)
-  law_has_no_body        the law is stored but has no body provisions (repealed, spent or stub text): nothing to link to
+  law_repealed_stub      the law is stored as a Justice stub that only says "[Repealed, ...]": nothing to link to; a reader shows REPEALED_NOTICE
+  law_has_no_body        the law is stored but has no body provisions and is not a repealed stub: nothing to link to
   not_in_body_other_zone the label exists only in an amending, not-in-force or schedule zone of the stored law
   beyond_last_section    the number is higher than the highest numbered section of the law (misread number, or wrong law)
   range_member_not_stored the row is one member of a cited range or list ("ss. 626 to 644" gives one row per section) and
@@ -34,7 +35,10 @@ from pathlib import Path
 
 from backend.ingest_v2 import laws
 
-LAW_LINK_VERSION = "0.2.0"
+LAW_LINK_VERSION = "0.2.2"
+
+# Shown as the body of a reference to a repealed law whose text is not stored (Daniel's wording, 2026-12-03, apostrophe and capital fixed with his yes).
+REPEALED_NOTICE = "Data suggests this law has since been repealed, iLit does not currently store its text"
 
 
 @dataclass
@@ -57,6 +61,8 @@ class LawStore:
         self._body: dict[str, dict[str, laws.Provision]] = {}
         self._other: dict[str, dict[str, laws.Provision]] = {}
         self._max_section: dict[str, float] = {}
+        self._kids: dict[str, dict[int, list[laws.Provision]]] = {}
+        self._stub: dict[str, bool] = {}
 
     def has(self, law_id: str | None) -> bool:
         return bool(law_id) and self.get(law_id) is not None
@@ -71,6 +77,7 @@ class LawStore:
                 law = laws.read_law(data, path.stem)
                 law.law_id = law_id  # the file name is the Justice id
                 self._laws[law_id] = law
+                self._stub[law_id] = b"<Repealed" in data
                 self._body[law_id] = laws.build_address_index(law.provisions)
                 self._other[law_id] = {p.address: p for p in law.provisions if p.zone != "body"}
                 nums = [_section_number(p.address) for p in law.provisions if p.zone == "body" and p.level == "section"]
@@ -88,6 +95,38 @@ class LawStore:
     def max_section(self, law_id: str) -> float:
         self.get(law_id)
         return self._max_section.get(law_id, 0.0)
+
+    def is_repealed_stub(self, law_id: str) -> bool:
+        """Stored with no body and Justice marks it "[Repealed, ...]" (a stub file with only the title)."""
+        return self.has(law_id) and not self.body_index(law_id) and self._stub.get(law_id, False)
+
+    def law_notice(self, law_id: str | None) -> str | None:
+        """The line a reader shows as the body of any reference to this law, or None when the law has its own text."""
+        return REPEALED_NOTICE if law_id and self.is_repealed_stub(law_id) else None
+
+    def display_provisions(self, law_id: str, address: str) -> list[laws.Provision]:
+        """What a reader shows for a linked address: the provision itself when it has words, otherwise the provisions
+        below it (document order) that have words. Empty only when nothing at or below the address has any."""
+        p = self.body_index(law_id).get(address)
+        if p is None:
+            return []
+        if p.text.strip():
+            return [p]
+        kids = self._kids.get(law_id)
+        if kids is None:
+            kids = {}
+            for q in self._laws[law_id].provisions:
+                if q.zone == "body" and q.parent_index is not None:
+                    kids.setdefault(q.parent_index, []).append(q)
+            self._kids[law_id] = kids
+        out: list[laws.Provision] = []
+        stack = list(reversed(kids.get(p.provision_index, [])))
+        while stack:
+            q = stack.pop()
+            if q.text.strip():
+                out.append(q)
+            stack.extend(reversed(kids.get(q.provision_index, [])))
+        return out
 
     def resolved_text(self, law_id: str, address: str) -> str:
         p = self.body_index(law_id).get(address)
@@ -128,6 +167,8 @@ def _one(law_id: str, provision: str | None, store: LawStore) -> LinkResult:
             flags.append("target_repealed")
         if res.status == "found_parent":
             flags.append("parent_fallback")
+        if not p.text.strip() and p.status != "repealed":
+            flags.append("own_text_empty")  # the link is right; show the subsections (LawStore.display_provisions)
         return LinkResult("linked" if res.status == "found" else "linked_parent", None, law_id, res.address, res.provision_index, res.rule, flags)
     # section_missing: say why
     addr = laws.normalize_address(provision)
@@ -171,6 +212,8 @@ def link_row(law_id: str | None, provision: str | None, store: LawStore, words: 
     if not store.body_index(law_id):
         if not laws.normalize_address(provision):
             return LinkResult("not_linked", "no_provision", law_id, None, None, "no_provision_in_row")
+        if store.is_repealed_stub(law_id):
+            return LinkResult("not_linked", "law_repealed_stub", law_id, None, None, "law_is_repealed_stub")
         return LinkResult("not_linked", "law_has_no_body", law_id, None, None, "law_stored_without_body_text")
     first = _one(law_id, provision, store)
     if first.status != "not_linked" or first.cause == "no_provision":

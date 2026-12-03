@@ -30,6 +30,14 @@ def test_deeper_label_falls_back_to_parent(store):
     assert "parent_fallback" in r.flags
 
 
+def test_empty_own_text_is_flagged_and_subsections_are_shown(store):
+    r = law_link.link_row("acts/I-2.5", "34", store)
+    assert r.address == "34" and "own_text_empty" in r.flags
+    shown = store.display_provisions("acts/I-2.5", "34")
+    assert shown and shown[0].address.startswith("34(1)") and all(q.text.strip() for q in shown)
+    assert store.display_provisions("acts/I-2.5", "2(1)")[0].address == "2(1)"
+
+
 def test_repealed_target_is_flagged_not_failed(store):
     r = law_link.link_row("acts/I-2.5", "34(2)", store)
     assert r.status == "linked" and "target_repealed" in r.flags
@@ -74,6 +82,21 @@ def test_gap_in_numbering_and_other_zone_and_stub_law(store, tmp_path):
     assert st.has("regulations/SOR-2000-1")
     r = law_link.link_row("regulations/SOR-2000-1", "5", st)
     assert (r.status, r.cause) == ("not_linked", "law_has_no_body")
+
+
+def test_repealed_stub_shows_the_notice(tmp_path):
+    d = tmp_path / "xml" / "eng" / "acts"
+    d.mkdir(parents=True)
+    (d / "N-7.xml").write_text(
+        '<?xml version="1.0"?><Statute><Identification><Chapter><ConsolidatedNumber>N-7</ConsolidatedNumber></Chapter></Identification>'
+        "<Repealed>[Repealed, 2019, c. 28, s. 44]</Repealed></Statute>",
+        encoding="utf-8",
+    )
+    st = law_link.LawStore(tmp_path / "xml")
+    r = law_link.link_row("acts/N-7", "12", st)
+    assert (r.status, r.cause) == ("not_linked", "law_repealed_stub")
+    assert st.law_notice("acts/N-7") == law_link.REPEALED_NOTICE
+    assert st.law_notice(None) is None and st.law_notice("acts/Z-999") is None
 
 
 def test_missing_member_of_a_cited_range_gets_its_own_cause(store):

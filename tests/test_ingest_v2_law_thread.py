@@ -202,3 +202,21 @@ def test_a_number_of_a_report_manual_guideline_or_named_statute_is_not_given_a_l
         " requires the officer to consider the guidelines",
     ):
         assert not stop(after), after
+
+
+def test_words_after_the_number_that_name_a_different_law_stop_an_inferred_law():
+    # blind read T4 (2026-12-03): 10 of the 14 wrong laws had the other law's name right after the number
+    from backend.ingest_v2.law_context import names_other_instrument as other
+
+    irpa = ("Immigration and Refugee Protection Act", "Loi sur l’immigration et la protection des réfugiés")
+    assert other(" of the Regulations, where the fact", "acts/I-2.5", irpa) == "regulations_not_act:Regulations"
+    assert other(" du Règlement prévoit", "acts/I-2.5", irpa)
+    assert other(" of the Plan Regulations (the “CRDO Provisions”)", "acts/C-8", ("Canada Pension Plan",))
+    assert other(" of the PLTA, which grants", "regulations/SOR-81-1030", ("Crown Corporation Payments Regulations",)) == "initials:PLTA"
+    assert other(" of the 1947 Act (i.e. those born", "acts/C-29", ("Citizenship Act",))
+    assert other(" of the National Transportation Act, 1987 used", "acts/C-10.4", ("Canada Transportation Act",))
+    assert other(" of the Act, the officer", "regulations/SOR-2002-227", ("Immigration and Refugee Protection Regulations",))
+    # the inferred law's own name, its initials, a bare "the Act" for an Act, or no name at all: nothing to stop
+    for tail in (" of the Act provides", " of the IRPA.", " of the Immigration and Refugee Protection Act, SC 2001, c 27", " de la Loi prévoit", " requires that the claimant"):
+        assert other(tail, "acts/I-2.5", irpa) is None, tail
+    assert other(" of the Code. The central question", "acts/L-2", ("Canada Labour Code",)) is None

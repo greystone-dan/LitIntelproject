@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 231
+Active scripts documented: 232
 
 ## Catalog
 
@@ -162,6 +162,7 @@ Active scripts documented: 231
 | `ingest_v2_outcome_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_undo.py --help` |
 | `ingest_v2_outcome_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_write.py --help` |
 | `ingest_v2_side_by_side.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help` |
+| `ingest_v2_treaty_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_treaty_offline.py --help` |
 | `ingest_v2_undo_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help` |
 | `ingest_v2_widen_courts.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_widen_courts.py --help` |
 | `ingest_v2_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_write.py --help` |
@@ -2368,6 +2369,20 @@ Active scripts documented: 231
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help
+```
+
+## `scripts/ingest_v2_treaty_offline.py`
+
+**Purpose:** Refugee Convention and Protocol as stored laws, offline: split the OCR text, write Justice-style XML and a manifest, and measure how many export references would link. python scripts/ingest_v2_treaty_offline.py --source-dir data/reference_library/non_xml_authorities --out-dir OUT [--vocab-root JUSTICE_XML_ROOT] [--rows 'EXPORT_part*.jsonl.gz'] Writes OUT/eng/treaties/UNTS-189.xml, UNTS-606.xml, OUT/batch_treaty_manifest.json and OUT/treaty_join_log.txt (every word rejoined across a line break and every OCR repair applied). --vocab-root (a Justice XML checkout, folder holding eng/) is the word list used to decide whether a line-end split is one word. Read only: no database, no network, no model.
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_treaty_offline.py --help
 ```
 
 ## `scripts/ingest_v2_undo_run.py`

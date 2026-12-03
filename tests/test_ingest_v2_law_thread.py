@@ -156,3 +156,20 @@ def test_thread_never_copies_a_charter_key_from_words_that_name_the_quebec_chart
     assert run("Quebec Charter").result == "unresolved"
     got = run("Canadian Charter of Rights and Freedoms")
     assert got.result_rule == "context:thread" and got.instrument_key == law_context.CHARTER
+
+
+def test_reader_leaves_a_number_of_the_same_act_alone():
+    from backend.ingest_v2 import law_context
+
+    class R:
+        def __init__(self, start, end, text):
+            self.start, self.end, self.text = start, end, text
+
+    for text, words in (
+        ("ou des paragraphes 110(8.1) ou (8.2) de la même loi", "paragraphes 110(8.1)"),
+        ("under subsection 12(3) of the same Act", "subsection 12(3)"),
+        ("under subsection 12(3) of that Act", "subsection 12(3)"),
+        ("au sens du paragraphe 5(1) de cette loi", "paragraphe 5(1)"),
+    ):
+        a = text.index(words)
+        assert law_context._points_elsewhere(R(a, a + len(words), words), text), text

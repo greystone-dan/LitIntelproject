@@ -680,7 +680,8 @@ _THREAD_SKIP = ("R2_charter_shape", "R2_earlier_version", "R2_article_not_a_sect
 # Words beside the number that point to another instrument (blind reads W1 and W2): never overridden by the thread.
 _ELSEWHERE_AFTER_RE = re.compile(
     r"^\s*(?:\([\w.]+\)\s*)*(?:,?\s*(?:and|or|et|ou)\s+[\w.()]+\s*)*,?\s*(?:of|de|du)\s+(?:the\s+|la\s+|l['’]\s*)?"
-    r"(?:Canadian\s+)?(?:Charter|Charte|Convention|Protocol|former|ancien|old|previous|said\s+Act|Part\b|partie\b|Division\b)",
+    r"(?:Canadian\s+)?(?:Charter|Charte|Convention|Protocol|former|ancien|old|previous|said\s+Act|same\s+Act|that\s+Act|m[eê]me\s+loi|"
+    r"dite\s+loi|ladite\s+loi|cette\s+loi|Part\b|partie\b|Division\b)",
     re.IGNORECASE,
 )
 _ELSEWHERE_BEFORE_RE = re.compile(

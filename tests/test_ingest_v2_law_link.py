@@ -142,4 +142,6 @@ def test_an_inferred_law_is_dropped_when_its_label_is_absent(store):
     assert law_link.link_row("acts/I-2.5", "99999", store, None, "R1_justice_title").law_id == "acts/I-2.5"
     assert law_link.link_row("acts/I-2.5", "34(1)", store, None, "context:thread").status == "linked"
     # a deeper label with a stored parent is version drift, not a misread: kept as linked_parent
-    assert law_link.link_row("acts/I-2.5", "34(1)(zz)", store, None, "context:thread").status == "linked_parent"
+    held = law_link.link_row("acts/I-2.5", "34(1)(zz)", store, None, "context:thread")
+    assert held.status == "linked_parent" and "inferred_parent_only" in held.flags  # held out of a stored run
+    assert "inferred_parent_only" not in law_link.link_row("acts/I-2.5", "34(1)(zz)", store, None, "R1_justice_title").flags

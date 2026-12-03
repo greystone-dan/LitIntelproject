@@ -27,6 +27,9 @@ Causes of not_linked (so the failures can be counted, not only the successes):
 Flags on a linked row (information, not failure):
   target_repealed        the stored provision is a "[Repealed]" placeholder: the decision cited wording that is gone
   parent_fallback        same as linked_parent
+  inferred_parent_only   the law was inferred (context:thread, context:habit) and only a parent label is stored. Blind
+                         read T2 (2026-12-03, 33 rows) found 2 wrong laws and about a third older versions in this
+                         group, so a stored run must hold these rows out until a later read passes.
   range_first            the provision was a range or list ("626 to 644", "58, 60, 63 and 64"); the first label that is
                          stored was linked (the others are not looked up). Tried only when the whole string did not link.
 """
@@ -220,6 +223,8 @@ def link_row(law_id: str | None, provision: str | None, store: LawStore, words: 
     got = _link_row(law_id, provision, store, words)
     if result_rule in INFERRED_RULES and got.status == "not_linked" and got.cause in _LABEL_ABSENT:
         return LinkResult("not_linked", "inferred_law_dropped", None, None, None, "inferred_law_label_absent:" + got.cause)
+    if result_rule in INFERRED_RULES and got.status == "linked_parent":
+        got.flags = got.flags + ["inferred_parent_only"]  # hold out of a stored run: blind read T2 failed on this group
     return got
 
 

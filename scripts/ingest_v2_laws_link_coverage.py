@@ -11,7 +11,8 @@ Coverage tiers (every row falls in exactly one):
   outside_justice     the row names a law that Justice's current list does not hold on purpose (Charter, Constitution Acts,
                       repealed federal Acts such as the Immigration Act, treaties, provincial law); nothing to link to
   source_not_available the law is identified for certain but iLit does not have its text (former Immigration Act and
-                      Regulations 1978, Quebec codes, provincial laws, bare "Securities Act"); counted apart, a source gap
+                      Regulations 1978, Quebec codes, provincial laws, bare "Securities Act", and the Refugee
+                      Convention/Protocol, which iLit may not use for permission reasons); counted apart, a source gap
                       and not a linking failure (backend/ingest_v2/law_gap.py)
   law_id_missing      the row names a law (instrument key set) that Justice holds and the library stores, but the extraction
                       gave no Justice id (an extraction gap, not a gap in the law text)
@@ -157,7 +158,7 @@ def main() -> int:
     for k, n in Counter(rows[i].get("instrument_key") for i in range(len(rows)) if tiers[i] == "law_id_missing").most_common(12):
         P(f"  {k:36} {n}")
     P("\nSource not available (identified law, text not stored; a source gap, not a linking failure), by group:")
-    for g in (law_gap.FORMER_ACT, law_gap.FORMER_REGS, law_gap.QUEBEC, law_gap.PROVINCIAL, law_gap.SECURITIES):
+    for g in (law_gap.FORMER_ACT, law_gap.FORMER_REGS, law_gap.QUEBEC, law_gap.PROVINCIAL, law_gap.SECURITIES, law_gap.REFUGEE_TREATY):
         idx = [i for i, x in gaps.items() if x.group == g]
         P(f"  {g:34} {len(idx):7} rows ({pct(len(idx), len(rows))}); named {sum(1 for i in idx if gaps[i].certain)}, inferred from context {sum(1 for i in idx if not gaps[i].certain)}")
     P(f"  {'total':34} {len(gaps):7} rows ({pct(len(gaps), len(rows))}), counted apart from linked and from no_law")

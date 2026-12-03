@@ -11,7 +11,7 @@ def row(**kw):
 
 def test_former_immigration_act_by_key_and_by_name():
     g = law_gap.classify(row(instrument_key="canada.immigration_act", result="named", normalized="Immigration Act, R.S.C. 1985, c. I-2 s. 19(1)(a)"))
-    assert g.group == law_gap.FORMER_ACT and g.certain and "repealed in 2002" in g.notice
+    assert g.group == law_gap.FORMER_ACT and g.certain and "repealed in 2002" in g.notice and "permissions issues" in g.notice
     g = law_gap.classify(row(law_note="federal_not_in_current_list", normalized="Immigration Act s. 3(2)", flags=["instrument_not_named"]))
     assert g.group == law_gap.FORMER_ACT and not g.certain
 
@@ -35,6 +35,11 @@ def test_regulations_1978_quebec_provincial_and_securities():
 def test_not_in_the_state():
     assert law_gap.classify(row(law_id="acts/I-2.5", normalized="Immigration and Refugee Protection Act")) is None
     assert law_gap.classify(row(instrument_key="canada.charter", result="not_federal", normalized="Charter s. 7 Quebec")) is None
-    assert law_gap.classify(row(instrument_key="international.refugee_convention", normalized="Refugee Convention art. 1")) is None
     assert law_gap.classify(row(result="not_federal", normalized="Labour Code s. 5")) is None  # bare title, province unknown: stays "no law"
     assert law_gap.classify(row(normalized="Securities Act s. 5")) is None  # not flagged as not federal
+
+
+def test_refugee_convention_and_protocol_are_a_permission_gap():
+    for key in ("international.refugee_convention", "international.refugee_protocol"):
+        g = law_gap.classify(row(instrument_key=key, normalized="Refugee Convention art. 1F(b)"))
+        assert g.group == law_gap.REFUGEE_TREATY and g.certain and "permissions issues" in g.notice

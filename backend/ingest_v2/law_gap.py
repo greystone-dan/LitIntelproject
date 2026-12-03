@@ -5,8 +5,9 @@ A reference that names no stored law is not always a linking failure. Some point
 stored. They are counted apart, as "source not available" (a source gap), not as "no law" and not as linked. Each group has
 a plain notice that a reader shows as the body of the reference.
 
-Daniel, 2026-12-03: the former Immigration Act and Regulations, Quebec codes and provincial laws are in this state; the
-Refugee Convention is not (its text is being stored separately); bare-title "Securities Act" rows are included with a notice
+Daniel, 2026-12-03: the former Immigration Act and Regulations, Quebec codes and provincial laws are in this state. Later the
+same day (after the UN terms and the HeinOnline terms were read) the Refugee Convention and Protocol and the former Immigration
+Act were set to a "unable to use the content because of permissions issues" notice: "better safe than sorry". Bare-title "Securities Act" rows are included with a notice
 that the province is not identified. Whether rows where the Act is only inferred from context ("the Act") are included is one
 switch (INCLUDE_INFERRED_OLD_ACT).
 """
@@ -16,7 +17,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-LAW_GAP_VERSION = "0.1.0"
+LAW_GAP_VERSION = "0.2.0"
 
 INCLUDE_INFERRED_OLD_ACT = True
 
@@ -25,12 +26,14 @@ FORMER_REGS = "immigration_regs_1978"
 QUEBEC = "quebec"
 PROVINCIAL = "provincial"
 SECURITIES = "securities_act_province_unknown"
+REFUGEE_TREATY = "refugee_convention_protocol"
 
 NOTICES = {
-    FORMER_ACT: "This reference is to the former Immigration Act (R.S.C. 1985, c. I-2, repealed in 2002). iLit does not have this text yet.",
+    FORMER_ACT: "This reference is to the former Immigration Act (R.S.C. 1985, c. I-2, repealed in 2002). iLit is unable to use the text of this law because of permissions issues.",
     FORMER_REGS: "This reference is to the former Immigration Regulations, 1978 (SOR/78-172). iLit does not have this text yet.",
     QUEBEC: "This reference is to a Quebec law. iLit does not store provincial law text.",
     PROVINCIAL: "This reference is to a provincial law. iLit does not store provincial law text.",
+    REFUGEE_TREATY: "This reference is to the 1951 Refugee Convention or its 1967 Protocol. iLit is unable to use the text of these instruments because of permissions issues.",
     SECURITIES: "This reference is to a provincial Securities Act. The province is not identified. iLit does not store provincial law text.",
 }
 
@@ -72,6 +75,8 @@ def classify(row: dict) -> Gap | None:
         if not certain and not INCLUDE_INFERRED_OLD_ACT:
             return None
         return Gap(FORMER_ACT, NOTICES[FORMER_ACT], certain)
+    if key in ("international.refugee_convention", "international.refugee_protocol"):
+        return Gap(REFUGEE_TREATY, NOTICES[REFUGEE_TREATY], True)  # named by key; the UN terms do not allow iLit to store or show the text
     if key or _CONSTITUTION_OR_TREATY.search(words):
         return None  # Charter, Constitution Acts, treaties and every other keyed law are handled elsewhere
     if not (row.get("result") == "not_federal" or note == "not_federal"):

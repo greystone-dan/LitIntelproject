@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 225
+Active scripts documented: 226
 
 ## Catalog
 
@@ -46,6 +46,7 @@ Active scripts documented: 225
 | `build_fc_citation_seed.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_fc_citation_seed.py --help` |
 | `build_fc_metadata_gold_set.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_fc_metadata_gold_set.py --help` |
 | `build_five_case_citation_gold_candidate.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_five_case_citation_gold_candidate.py --help` |
+| `build_label_habit.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_label_habit.py --help` |
 | `build_mason_argument_citation_fixture.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_mason_argument_citation_fixture.py --help` |
 | `build_mason_citation_review_ledger.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_mason_citation_review_ledger.py --help` |
 | `build_paragraph_cited_by.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_paragraph_cited_by.py --help` |
@@ -738,6 +739,20 @@ Active scripts documented: 225
 
 ```powershell
 .\venv\Scripts\python.exe scripts\build_five_case_citation_gold_candidate.py --help
+```
+
+## `scripts/build_label_habit.py`
+
+**Purpose:** Build the library-habit table for law links (offline, read only: no database, no network, no model). Reads a statute-reference export (jsonl.gz parts) and writes data/statute_index/label_habit.json.gz: for each exact section label (per court, rule labels apart), the one law that label goes to in at least 97% of at least 20 decisions that name the law in their own words. Used by backend/ingest_v2/law_thread.py (habit_law). python scripts/build_label_habit.py --rows 'statute_refs_ce60a6df_part*.jsonl.gz' --export-name statute_refs_ce60a6df
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_label_habit.py --help
 ```
 
 ## `scripts/build_mason_argument_citation_fixture.py`

@@ -24,11 +24,15 @@ number that point elsewhere ("of the Act" inside a quoted regulation) are the ca
 
 from __future__ import annotations
 
+import gzip
+import json
 import re
+from functools import lru_cache
+from pathlib import Path
 from dataclasses import dataclass
 from typing import Callable, Iterable
 
-THREAD_VERSION = "0.1.0"
+THREAD_VERSION = "0.2.0"  # 0.2.0 = 0.1.0 + library habit (habit_law) and index_fit
 
 _TOP = re.compile(r"\d+(?:\.\d+)*")
 _RULE_LABEL = re.compile(r"\s*(?:(?:rules?|r[èe]gles?)\b|rr?\.)", re.I)
@@ -119,3 +123,87 @@ def store_fit(store) -> Callable[[str, str], str]:
         return got
 
     return fit
+
+
+def index_fit(index) -> Callable[[str, str], str]:
+    """A cached ``fit`` over the pinned Justice section index (statute_check.StatuteIndex), the test the reader can run
+    without the law XML: the section and its first sub-level must exist in the law. Coarser than ``store_fit`` (it does
+    not see deeper sub-levels), which makes rivals more likely and the rule more cautious, never less."""
+    from .statute_check import _section_exists
+
+    cache: dict[tuple[str, str], str] = {}
+
+    def fit(law: str, provision: str) -> str:
+        got = cache.get((law, provision))
+        if got is None:
+            entry = index.laws.get(law)
+            if not entry or not entry.get("s"):
+                got = "unstored"
+            else:
+                got = "exact" if _section_exists(entry, "s. " + provision) else "absent"
+            cache[(law, provision)] = got
+        return got
+
+    return fit
+
+
+# ---- library habit: what a label means across the whole library ------------------------------------------------------
+
+HABIT_PATH = Path(__file__).resolve().parents[2] / "data" / "statute_index" / "label_habit.json.gz"
+HABIT_MIN_DECISIONS = 20
+HABIT_MIN_SHARE = 0.97
+
+
+def habit_key(court: str | None, rule_label: bool, provision: str) -> str:
+    return f"{court or ''}|{'R' if rule_label else 'S'}|{provision}"
+
+
+@lru_cache(maxsize=1)
+def load_habit(path: str | None = None) -> dict[str, str]:
+    """label key -> the one law that label goes to in at least HABIT_MIN_SHARE of at least HABIT_MIN_DECISIONS decisions
+    of that court that name the label's law in their own words (built by scripts/build_label_habit.py)."""
+    target = Path(path) if path else HABIT_PATH
+    if not target.exists():
+        return {}
+    with gzip.open(target, "rt", encoding="utf-8") as fh:
+        return json.load(fh)["labels"]
+
+
+def habit_law(row: dict, decision_rows: Iterable[dict], fit: Callable[[str, str], str], habit: dict[str, str], court: str | None) -> str | None:
+    """For a row the thread leaves at ``none``: the law, when exactly one law the decision names stores the label AND the
+    library-wide habit of that exact label (same court, same kind of label) is that same law. One named law fitting is
+    not enough on its own (measured 17 to 49% wrong); the habit is what makes it safe ("s. 8" fails it, "72(1)" passes)."""
+    provision = row.get("provision")
+    if not provision or not habit:
+        return None
+    usual = habit.get(habit_key(court, is_rule_label(row.get("text")), provision))
+    if not usual:
+        return None
+    named = {k for k in (law_key(x) for x in decision_rows if x is not row) if k}
+    fitting = [k for k in named if fit(k, provision) == "exact"]
+    return usual if fitting == [usual] else None
+
+
+def build_habit(rows: Iterable[dict], min_decisions: int = HABIT_MIN_DECISIONS, min_share: float = HABIT_MIN_SHARE) -> dict[str, str]:
+    """The habit table from reference rows (dicts with decision_id, court, text, provision, result, law_id): each
+    decision counts once per (label, law); only rows that name a Justice law in the decision's own words count."""
+    from collections import Counter, defaultdict
+
+    seen: set[tuple] = set()
+    counts: dict[str, Counter] = defaultdict(Counter)
+    for r in rows:
+        if r.get("result") not in ("named", "defined") or not r.get("law_id") or not r.get("provision"):
+            continue
+        key = habit_key(r.get("court"), is_rule_label(r.get("text")), r["provision"])
+        mark = (r.get("decision_id"), key, r["law_id"])
+        if mark in seen:
+            continue
+        seen.add(mark)
+        counts[key][r["law_id"]] += 1
+    out: dict[str, str] = {}
+    for key, c in counts.items():
+        law, n = c.most_common(1)[0]
+        total = sum(c.values())
+        if total >= min_decisions and n / total >= min_share:
+            out[key] = law
+    return out

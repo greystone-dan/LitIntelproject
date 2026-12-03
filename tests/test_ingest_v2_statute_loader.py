@@ -63,6 +63,28 @@ def test_plan_counts_fingerprint_and_checks(xml_root):
         assert needle in lines
 
 
+def test_union_root_copies_files_and_never_makes_a_symbolic_link(xml_root, tmp_path, monkeypatch):
+    other = tmp_path / "other"
+    (other / "eng" / "acts").mkdir(parents=True)
+    (other / "eng" / "acts" / "CONST-1982.xml").write_text("<x/>")
+    (other / "eng" / "acts" / "I-2.5.xml").write_text("<second/>")  # same name as the first root's file: the first wins
+
+    def refuse(*a, **k):
+        raise OSError("A required privilege is not held by the client")  # what Windows says
+
+    monkeypatch.setattr(os, "symlink", refuse)
+    tmp = L.union_root([str(xml_root), str(other)])
+    try:
+        acts = Path(tmp.name) / "eng" / "acts"
+        names = sorted(f.name for f in acts.iterdir())
+        assert names == ["CONST-1982.xml", "I-2.5.xml"]
+        assert not any(f.is_symlink() for f in acts.iterdir())
+        assert (acts / "I-2.5.xml").read_bytes() == (xml_root / "eng" / "acts" / "I-2.5.xml").read_bytes()
+        assert law_link.LawStore(tmp.name).has("acts/I-2.5")
+    finally:
+        tmp.cleanup()
+
+
 def test_an_identical_repeat_is_folded_into_the_first_and_counted(xml_root):
     store = law_link.LawStore(xml_root)
     rows = export_rows()

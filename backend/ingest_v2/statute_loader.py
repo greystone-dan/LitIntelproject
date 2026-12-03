@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import random
+import shutil
 import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -65,7 +66,8 @@ def read_export(files: list[str], courts: tuple[str, ...] = SCOPE_COURTS) -> tup
 
 
 def union_root(roots: list[str]) -> tempfile.TemporaryDirectory:
-    """One folder with eng/acts and eng/regulations holding links to every law file of all the given roots (the link step reads one root)."""
+    """One temporary folder with eng/acts and eng/regulations holding COPIES of every law file of all the given roots (the link step reads one
+    root). Copies, not symbolic links: Windows refuses links without extra rights. The first root wins when two have the same file name."""
     tmp = tempfile.TemporaryDirectory(prefix="statute_xml_")
     for root in roots:
         for sub in ("acts", "regulations"):
@@ -77,7 +79,7 @@ def union_root(roots: list[str]) -> tempfile.TemporaryDirectory:
             for f in src.glob("*.xml"):
                 target = dst / f.name
                 if not target.exists():
-                    os.symlink(f.resolve(), target)
+                    shutil.copyfile(f, target)  # a copy, not a link: Windows refuses links without extra rights
     return tmp
 
 

@@ -58,6 +58,8 @@ OCR_FIXES: list[tuple[str, str, str]] = [
     ("1", "Organ ization", "Organization"),
     ("31", "a reason able period", "a reasonable period"),
     ("33", "OK RETURN", "OR RETURN"),
+    ("II", "(6) The implementation of the present Protocol", "(b) The implementation of the present Protocol"),
+    ("pre", "28 July 195P", "28 July 1951"),
     ("19", "staying in theii territory", "staying in their territory"),
     ("41", "provisions shaJl apply", "provisions shall apply"),
     ("17", "three years© residence", "three years' residence"),
@@ -71,13 +73,14 @@ OCR_FIXES: list[tuple[str, str, str]] = [
     ("46", "(/) Of denunciations", "(f) Of denunciations"),
 ]
 
-_HDR = re.compile(r"^\s*(No\. \d+\s*$|\d+\s+United Nations\b|United Nations\s+—?\s*Treaty Series\s+\d{4}\s+\d+\s*$)")
-_FOOT = re.compile(r"^\S{1,3}\s+(League of Nations|United Nations), Treaty Series")
-_FOOT_CONT = re.compile(r"^(Vol\.|p\.|pp\.)\s")
+_HDR = re.compile(r"^\s*(No\. \d+\s*$|\d+_*\s+United Nations\b|United Nations\s+—?\s*Treaty Series\s+\d{4}\s+\d+\s*$)")
+_FOOT = re.compile(r"^(\S{1,3}\s+(League of Nations|United Nations), Treaty Series|\d\s+On the recommendation of the Executive Committee)")
+_TAIL_MARKERS = ("and each Contracting State shall make a declaration",)
 _ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
 
 
 def _clean(lines: list[str]) -> list[str]:
+    """Drop page headers and footnotes. Footnotes sit at the foot of a page, so a footnote block runs to the next page header."""
     out: list[str] = []
     in_foot = False
     for l in lines:
@@ -89,10 +92,8 @@ def _clean(lines: list[str]) -> list[str]:
             continue
         if _FOOT.match(s):
             in_foot = True
+        if in_foot:
             continue
-        if in_foot and _FOOT_CONT.match(s):
-            continue
-        in_foot = False
         out.append(s.strip())
     return out
 
@@ -133,6 +134,8 @@ class _Unit:
         self.kind, self.label = kind, label
         self.parts = [first] if first else []
         self.children: list[_Unit] = []
+        self.tail: list[str] = []  # words printed after this unit's list of items (they belong to the unit, not the last item)
+        self.in_tail = False
 
 
 def _match(kind: str, line: str):
@@ -199,10 +202,13 @@ def _parse_units(lines: list[str], article1: bool) -> _Unit:
                 if placed:
                     break
         if not placed:
-            # continuation: belongs to the deepest open unit that has no children yet, else to the last unit
             tgt = stack[-1]
-            if tgt.kind == "ROOT":
-                tgt.parts.append(line)
+            if tgt.kind == "PALPHA" and len(stack) >= 2 and line.startswith(_TAIL_MARKERS) and stack[-2].kind != "ROOT":
+                tgt.in_tail = False
+                stack[-2].in_tail = True  # "and each Contracting State shall make a declaration ..." closes article 1 B (1)
+                stack[-2].tail.append(line)
+            elif any(u.in_tail for u in stack):
+                next(u for u in reversed(stack) if u.in_tail).tail.append(line)
             else:
                 tgt.parts.append(line)
     return root
@@ -215,6 +221,9 @@ def _emit(parent: ET.Element, unit: _Unit, level_tags: list[str], is_word, log, 
         ET.SubElement(e, "Label").text = ch.label
         ET.SubElement(e, "Text").text = _join(ch.parts, is_word, log, f"{where}({ch.label})")
         _emit(e, ch, level_tags[1:] or ["Subsubclause"], is_word, log, f"{where}({ch.label})")
+        if ch.tail:
+            c = ET.SubElement(e, "Continued" + tag)
+            ET.SubElement(c, "Text").text = _join(ch.tail, is_word, log, f"{where}({ch.label})")
 
 
 def _fix(article: str, lines: list[str]) -> list[str]:
@@ -278,7 +287,11 @@ def convert(instrument_key: str, text: str, is_word=None) -> tuple[bytes, list[s
     ET.SubElement(note, "Note").text = UNOFFICIAL_NOTICE.format(name=spec["name"], vol=spec["vol"])
     if pre_start is not None and pre_start < start:
         pre = _clean(lines[pre_start:start + 1])
-        ET.SubElement(root, "Introduction").text = _join(pre, is_word, log, "preamble")
+        intro = _join(pre, is_word, log, "preamble")
+        for art, bad, good in OCR_FIXES:
+            if art == "pre" and bad in intro:
+                intro = intro.replace(bad, good)
+        ET.SubElement(root, "Introduction").text = intro
     body = ET.SubElement(root, "Body")
     chap_re = re.compile(r"^CHAPTER\s+([IVX]+)\s*$")
     arts = _articles(clean, spec["roman"])

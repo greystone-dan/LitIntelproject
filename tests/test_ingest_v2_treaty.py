@@ -35,6 +35,17 @@ def test_article_1_sections_and_items(store):
     assert addr["1(E)"].text.startswith("This Convention shall not apply to a person who is recognized")
 
 
+def test_closing_words_of_1b1_and_protocol_footnotes(store):
+    conv = store.body_index("treaties/UNTS-189")
+    assert conv["1(B)(1)~continued"].text.startswith("and each Contracting State shall make a declaration")
+    assert not conv["1(B)(1)(b)"].text.endswith("Convention.")
+    prot = store.get("treaties/UNTS-606")
+    flat = " ".join(p.text for p in prot.provisions)
+    assert "On the recommendation of the Executive Committee" not in flat and "Holy See" not in flat
+    assert "28 July 1951" in flat and "195P" not in flat
+    assert store.body_index("treaties/UNTS-606")["II(2)(b)"].text.startswith("The implementation of the present Protocol")
+
+
 def test_ocr_repairs_are_applied(store):
     flat = " ".join(p.text for p in store.body_index("treaties/UNTS-189").values())
     for bad in ("avl himself", "agnst", "reason able", "theii", "shaJl", "(V) ", "Internationa]"):

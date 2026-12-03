@@ -89,7 +89,7 @@ def main() -> int:
                 n += 1
                 if r.get("law_id") or not r.get("instrument_key"):
                     continue
-                law = constitution.law_for_key(r["instrument_key"], r.get("provision"))
+                law = constitution.law_for_key(r["instrument_key"], r.get("provision"), r.get("text"))
                 if not law:
                     if r["instrument_key"] in constitution.KEY_TO_LAW:
                         c[r["instrument_key"], "not_mapped_charter_number"] += 1

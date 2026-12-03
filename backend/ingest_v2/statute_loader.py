@@ -1,0 +1,497 @@
+"""Plan, check, write and undo a run of ingest_v2.statute_refs (insert-only; the only deletes are the undo of a run's own rows).
+
+Pure parts (no database): read the export, build every row (statute_rows.py), count, fingerprint, known-answer checks,
+the dry-run report. Database parts: look up the current decision version and paragraph of each reference and the stored
+law version of each linked law (read only), then insert the run and its rows in ONE transaction, or undo a run.
+
+Nothing here reads or writes public.*; the writes go to ingest_v2.statute_runs and ingest_v2.statute_refs only.
+"""
+
+from __future__ import annotations
+
+import bisect
+import glob
+import gzip
+import hashlib
+import json
+import os
+import random
+import tempfile
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Iterable, Iterator
+
+from sqlalchemy import text
+from sqlalchemy.engine import Connection
+
+from backend.ingest_v2 import law_gap, law_link, statute_rows
+
+SCHEMA = "ingest_v2"
+SCOPE_COURTS = ("FC", "FCA", "SCC")  # RPD and RAD stay out (Daniel's scope rule)
+KNOWN_ANSWERS = Path(__file__).with_name("statute_known_answers.json")
+INSERT_COLUMNS = ("run_id", "case_version_id", "paragraph_index", "law_version_id") + statute_rows.COLUMNS
+JSON_COLUMNS = ("extract_flags", "link_flags")
+
+
+# ---- reading ------------------------------------------------------------------------------------------------------
+
+def export_files(patterns: Iterable[str]) -> list[str]:
+    return sorted({f for pat in patterns for f in (glob.glob(pat) or [pat])})
+
+
+def file_sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def read_export(files: list[str], courts: tuple[str, ...] = SCOPE_COURTS) -> tuple[list[dict], Counter]:
+    """(rows in scope, counts of every court seen). Rows of other courts are counted and left out."""
+    rows: list[dict] = []
+    seen: Counter = Counter()
+    for path in files:
+        opener = gzip.open if path.endswith(".gz") else open
+        with opener(path, "rt", encoding="utf-8") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                r = json.loads(line)
+                seen[r.get("court")] += 1
+                if r.get("court") in courts:
+                    rows.append(r)
+    return rows, seen
+
+
+def union_root(roots: list[str]) -> tempfile.TemporaryDirectory:
+    """One folder with eng/acts and eng/regulations holding links to every law file of all the given roots (the link step reads one root)."""
+    tmp = tempfile.TemporaryDirectory(prefix="statute_xml_")
+    for root in roots:
+        for sub in ("acts", "regulations"):
+            src = Path(root) / "eng" / sub
+            if not src.is_dir():
+                continue
+            dst = Path(tmp.name) / "eng" / sub
+            dst.mkdir(parents=True, exist_ok=True)
+            for f in src.glob("*.xml"):
+                target = dst / f.name
+                if not target.exists():
+                    os.symlink(f.resolve(), target)
+    return tmp
+
+
+# ---- planning -----------------------------------------------------------------------------------------------------
+
+def row_fingerprint_update(h, b: dict) -> None:
+    h.update(json.dumps([b[c] for c in statute_rows.COLUMNS], sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    h.update(b"\n")
+
+
+class Plan:
+    """Everything the dry run and the write need to agree on, computed once from the export."""
+
+    def __init__(self, rows: list[dict], store: law_link.LawStore, seed: int = 20261203, known_path: Path | None = KNOWN_ANSWERS):
+        self.known_path = known_path
+        self.rows = rows
+        self.seed = seed
+        self.export_rows = len(rows)
+        self.total = 0
+        self.folded: list[tuple[dict, dict]] = []  # (kept row, the identical repeat folded into it)
+        self.folded_differs = 0
+        self.by_status: Counter = Counter()
+        self.by_level: Counter = Counter()
+        self.by_reason: Counter = Counter()
+        self.by_court: dict[str, Counter] = defaultdict(Counter)
+        self.held: Counter = Counter()
+        self.by_rule: dict[str, Counter] = defaultdict(Counter)
+        self.held_by_rule: Counter = Counter()
+        self.reader_versions: Counter = Counter()
+        self.per_decision: Counter = Counter()
+        self.bad_offsets = 0
+        self.problems: list[str] = []
+        self.index: dict = {}  # (decision, start, end, pinpoint) -> built row, for the known answers
+        self._built_first: dict | None = None
+        self._built_last: dict | None = None
+        h = hashlib.sha256()
+        sample_rows: list[tuple[int, dict]] = []
+        rnd = random.Random(seed)
+        named = statute_rows.named_laws_by_decision(rows)
+        cache: dict = {}
+        self.built: list[dict] = []
+        kept: dict = {}
+        for r in rows:
+            b = statute_rows.build_row(r, store, named, cache)
+            b["_court"] = r["court"]
+            k = (b["source_case_id"], b["offset_start"], b["offset_end"], b["pinpoint"] or "", b["provision_to"] or "")
+            if k in kept:
+                # the same words, offsets, label and range end twice (a list that repeats a number: "arts. 1112, 1112"): one reference
+                first = kept[k]
+                self.folded.append((first, b))
+                if (first["link_status"], first["law_id"], first["address"], first["reference_text"]) != (b["link_status"], b["law_id"], b["address"], b["reference_text"]):
+                    self.folded_differs += 1
+                continue
+            kept[k] = b
+            i = self.total
+            self.total += 1
+            self.built.append(b)
+            row_fingerprint_update(h, b)
+            self.by_status[b["link_status"]] += 1
+            self.by_level[(b["link_status"], b["link_level"])] += 1
+            self.by_reason[(b["link_status"], b["reason_code"])] += 1
+            self.by_court[r["court"]][b["link_status"]] += 1
+            self.per_decision[b["source_case_id"]] += 1
+            self.by_rule[b["extract_rule"] or "(none)"][b["link_status"]] += 1
+            self.reader_versions[r.get("reader_version")] += 1
+            if b["held_out"]:
+                self.held[b["hold_out_reason"]] += 1
+                self.held_by_rule[(b["extract_rule"] or "(none)", b["hold_out_reason"])] += 1
+            if b["offset_start"] > b["offset_end"] or b["offset_start"] < 0 or not b["reference_text"]:
+                self.bad_offsets += 1
+            self.index.setdefault((b["source_case_id"], b["offset_start"], b["offset_end"], b["pinpoint"]), b)
+            if len(sample_rows) < 20:
+                sample_rows.append((i, b))
+            else:
+                j = rnd.randint(0, i)
+                if j < 20:
+                    sample_rows[j] = (i, b)
+        self.fingerprint = h.hexdigest()
+        self.random_rows = [b for _, b in sorted(sample_rows)]
+        ordered_first = min(self.built, key=lambda b: (b["source_case_id"], b["offset_start"]))
+        ordered_last = max(self.built, key=lambda b: (b["source_case_id"], b["offset_start"]))
+        self.first_row, self.last_row = ordered_first, ordered_last
+
+    def status_counts(self) -> dict[str, int]:
+        return {s: self.by_status.get(s, 0) for s in (statute_rows.LINKED, statute_rows.SOURCE_NA, statute_rows.UNDETERMINED)}
+
+    def checks(self) -> list[tuple[str, bool, str]]:
+        """Checks that need no database. Each is (name, passed, detail)."""
+        out = [
+            ("statuses add up to the total", sum(self.by_status.values()) == self.total, f"{sum(self.by_status.values())} of {self.total}"),
+            ("rows folded into an identical earlier one are really identical", self.folded_differs == 0, f"{len(self.folded)} folded, {self.folded_differs} differ"),
+            ("rows planned plus rows folded equal the export rows", self.total + len(self.folded) == self.export_rows, f"{self.total} + {len(self.folded)} = {self.export_rows}"),
+            ("every row has text and offsets in order", self.bad_offsets == 0, f"{self.bad_offsets} bad"),
+            ("only linked rows have a level and a law; linked rows have both", all(
+                (b["link_status"] == "linked") == (b["link_level"] is not None) and (b["link_status"] != "linked" or b["law_id"]) for b in self.built), ""),
+            ("a held-out row says why", all(b["hold_out_reason"] for b in self.built if b["held_out"]), ""),
+            ("a provision- or parent-level row has an address and index", all(
+                b["address"] is not None and b["provision_index"] is not None for b in self.built if b["link_level"] in ("provision", "parent")), ""),
+            ("only FC, FCA and SCC rows", {b["_court"] for b in self.built} <= set(SCOPE_COURTS), ",".join(sorted({b["_court"] for b in self.built}))),
+        ]
+        if self.known_path is not None:
+            out += self.known_answer_checks()
+        return out
+
+    def known_answer_checks(self) -> list[tuple[str, bool, str]]:
+        data = json.loads(Path(self.known_path).read_text(encoding="utf-8"))
+        wrong, missing = [], []
+        for it in data["items"]:
+            b = self.index.get((it["decision_id"], it["start"], it["end"], it["pinpoint"]))
+            if b is None:
+                missing.append(f"{it['source']}#{it['item']}")
+                continue
+            e = it["expect"]
+            got = (b["link_status"], b["law_id"], b["address"])
+            want = (e["link_status"], e["law_id"], e["address"])
+            level_ok = e["link_level"] is None or b["link_level"] == e["link_level"]
+            extra_ok = all(b[k] == e[k] for k in ("reason_code", "held_out") if k in e)
+            if got != want or not level_ok or not extra_ok:
+                wrong.append(f"{it['source']}#{it['item']}: got {got} {b['link_level']} {b['reason_code']} held={b['held_out']}, want {want} {e['link_level']} {e.get('reason_code')} held={e.get('held_out')}")
+        n = len(data["items"])
+        return [
+            (f"known answers present in this export ({n} hand-checked references)", not missing, f"missing {missing[:5]}" if missing else f"{n - len(missing)} found"),
+            ("known answers give the same law and address", not wrong and not missing, "; ".join(wrong[:5]) if wrong else "all match"),
+        ]
+
+
+def largest_decisions(plan: Plan, n: int = 20) -> list[tuple[int, int]]:
+    return sorted(plan.per_decision.items(), key=lambda t: (-t[1], t[0]))[:n]
+
+
+def short(b: dict) -> str:
+    return (f"case {b['source_case_id']} [{b['offset_start']}:{b['offset_end']}] {b['reference_text'][:50]!r} -> {b['link_status']}"
+            f"/{b['link_level'] or '-'} {b['law_id'] or '-'} {b['address'] or '-'} reason={b['reason_code'] or '-'}"
+            + (f" HELD({b['hold_out_reason']})" if b["held_out"] else ""))
+
+
+def report_lines(plan: Plan, files: list[str], seen_courts: Counter, db_lines: list[str] | None = None) -> list[str]:
+    L: list[str] = []
+    P = L.append
+    P(f"statute refs run plan: row builder {statute_rows.ROW_BUILDER_VERSION}, link {law_link.LAW_LINK_VERSION}, law gap {law_gap.LAW_GAP_VERSION}")
+    for f in files:
+        P(f"  source {os.path.basename(f)} sha256 {file_sha256(f)}")
+    P(f"  courts seen in the export {dict(seen_courts)}; in scope {SCOPE_COURTS}")
+    P(f"PREDICTED rows {plan.total} from {len(plan.per_decision)} decisions ({plan.export_rows} export rows; {len(plan.folded)} folded into an identical earlier one); row fingerprint {plan.fingerprint}")
+    for first, dup in plan.folded[:5]:
+        P("  folded: " + short(dup))
+    P("By status: " + ", ".join(f"{k} {v}" for k, v in plan.status_counts().items()))
+    P("By status and level:")
+    for (s, lv), n in sorted(plan.by_level.items(), key=lambda t: -t[1]):
+        P(f"  {s:22} {lv or '-':10} {n}")
+    P("By status and reason (top 40):")
+    for (s, rc), n in plan.by_reason.most_common(40):
+        P(f"  {s:22} {rc or '-':32} {n}")
+    P("By court: " + "; ".join(f"{c} " + ", ".join(f"{k} {v}" for k, v in sorted(cnt.items())) for c, cnt in sorted(plan.by_court.items())))
+    P("Held out (written, flagged): " + (", ".join(f"{k} {v}" for k, v in plan.held.most_common()) or "none"))
+    P(f"Reader versions in the export: {dict(plan.reader_versions)}")
+    P("\nBy extract rule and link status (rule: linked / source_not_available / could_not_determine; held out):")
+    for rule, cnt in sorted(plan.by_rule.items(), key=lambda t: -sum(t[1].values())):
+        held = sum(n for (r_, _), n in plan.held_by_rule.items() if r_ == rule)
+        P(f"  {rule:34} {cnt.get('linked', 0):8} {cnt.get('source_not_available', 0):7} {cnt.get('could_not_determine', 0):8}  held {held}")
+    inferred = [r_ for r_ in plan.by_rule if r_ in law_link.INFERRED_RULES]
+    inferred_linked = sum(plan.by_rule[r_].get("linked", 0) for r_ in inferred)
+    inferred_held = sum(n for (r_, _), n in plan.held_by_rule.items() if r_ in law_link.INFERRED_RULES)
+    P(f"Rows by the inferred rules {list(law_link.INFERRED_RULES)}: {sum(sum(plan.by_rule[r_].values()) for r_ in inferred)}; linked {inferred_linked}; of those held out {inferred_held}")
+    P("Held out by rule and reason: " + (", ".join(f"{r_}/{h} {n}" for (r_, h), n in plan.held_by_rule.most_common()) or "none"))
+    P("\nKnown-answer and consistency checks:")
+    for name, ok, detail in plan.checks():
+        P(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" ({detail})" if detail else ""))
+    P("\n20 largest decisions (most references):")
+    for case, n in largest_decisions(plan):
+        P(f"  case {case}: {n}")
+    P(f"\n20 random rows (seed {plan.seed}):")
+    for b in plan.random_rows:
+        P("  " + short(b))
+    P("\nFirst and last row by (case, offset):")
+    P("  " + short(plan.first_row))
+    P("  " + short(plan.last_row))
+    min_n = min(plan.per_decision.values()) if plan.per_decision else 0
+    max_n = max(plan.per_decision.values()) if plan.per_decision else 0
+    P(f"Decisions: fewest references {min_n}, most {max_n}; lowest case id {min(plan.per_decision, default=None)}, highest {max(plan.per_decision, default=None)}")
+    if db_lines:
+        P("\nDatabase checks (read only):")
+        L.extend(db_lines)
+    return L
+
+
+# ---- database (read only lookups) ---------------------------------------------------------------------------------
+
+def tables_ready(conn: Connection) -> list[str]:
+    have = {r[0] for r in conn.execute(text("SELECT table_name FROM information_schema.tables WHERE table_schema = 'ingest_v2'"))}
+    return sorted({"statute_runs", "statute_refs", "case_current", "case_versions", "paragraphs", "law_versions", "law_runs", "law_provisions"} - have)
+
+
+def current_case_versions(conn: Connection, case_ids: list[int]) -> dict[int, tuple[int, str, int]]:
+    """case id -> (version id in use, court, decision run)."""
+    out: dict[int, tuple[int, str, int]] = {}
+    for i in range(0, len(case_ids), 5000):
+        rows = conn.execute(
+            text(f"SELECT cc.case_id, cc.version_id, cv.court, cv.run_id FROM {SCHEMA}.case_current cc JOIN {SCHEMA}.case_versions cv ON cv.version_id = cc.version_id WHERE cc.case_id = ANY(:ids)"),
+            {"ids": case_ids[i:i + 5000]},
+        )
+        for case_id, version_id, court, run_id in rows:
+            out[case_id] = (version_id, court, run_id)
+    return out
+
+
+def law_versions_in_use(conn: Connection, law_ids: list[str]) -> dict[str, int]:
+    """law id -> version id of the latest law run that is not undone (the rule the law writer uses)."""
+    out: dict[str, int] = {}
+    if not law_ids:
+        return out
+    for law_id, version_id in conn.execute(
+        text(
+            f"SELECT DISTINCT ON (v.law_id) v.law_id, v.version_id FROM {SCHEMA}.law_versions v JOIN {SCHEMA}.law_runs r ON r.run_id = v.run_id "
+            "WHERE r.state <> 'undone' AND v.law_id = ANY(:ids) ORDER BY v.law_id, v.run_id DESC"
+        ),
+        {"ids": law_ids},
+    ):
+        out[law_id] = version_id
+    return out
+
+
+def paragraph_lookup(conn: Connection, version_ids: list[int]) -> dict[int, tuple[list[int], list[tuple[int, int, str]]]]:
+    """version id -> (starts, [(paragraph_index, end, text)]) ordered by start offset."""
+    out: dict[int, tuple[list[int], list]] = {}
+    rows = conn.execute(
+        text(f"SELECT version_id, paragraph_index, start_offset, end_offset, text FROM {SCHEMA}.paragraphs WHERE version_id = ANY(:v) ORDER BY version_id, start_offset"),
+        {"v": version_ids},
+    )
+    for v, idx, a, b, t in rows:
+        starts, items = out.setdefault(v, ([], []))
+        starts.append(a)
+        items.append((idx, b, t, a))
+    return out
+
+
+def locate(par, start: int, end: int, reference_text: str) -> tuple[int | None, str]:
+    """(paragraph index or None, 'inside' | 'outside' | 'text_differs') for a reference."""
+    if not par:
+        return None, "outside"
+    starts, items = par
+    k = bisect.bisect_right(starts, start) - 1
+    if k < 0:
+        return None, "outside"
+    idx, pend, t, pstart = items[k]
+    if end > pend:
+        return None, "outside"
+    if t[start - pstart:end - pstart] != reference_text:
+        return None, "text_differs"
+    return idx, "inside"
+
+
+class Resolved:
+    """Database ids for each planned row, and what could not be resolved. Built by resolve(); read only."""
+
+    def __init__(self):
+        self.rows: list[tuple[dict, int, int | None]] = []  # (built row, case_version_id, paragraph_index)
+        self.no_version: Counter = Counter()  # decisions with no current version: their references cannot be written yet
+        self.no_version_rows = 0
+        self.court_mismatch = 0
+        self.outside = 0
+        self.text_differs = 0
+        self.missing_law_version: Counter = Counter()
+        self.address_mismatch = 0
+        self.case_runs: set[int] = set()
+        self.law_version_ids: dict[str, int] = {}
+        self.law_run_ids: list[int] = []
+        self.lines: list[str] = []
+
+
+def resolve(conn: Connection, plan: Plan, batch_decisions: int = 400) -> Resolved:
+    res = Resolved()
+    case_ids = sorted(plan.per_decision)
+    cur = current_case_versions(conn, case_ids)
+    laws_used = sorted({b["law_id"] for b in plan.built if b["law_id"]})
+    res.law_version_ids = law_versions_in_use(conn, laws_used)
+    if res.law_version_ids:
+        res.law_run_ids = sorted(r[0] for r in conn.execute(text(f"SELECT DISTINCT run_id FROM {SCHEMA}.law_versions WHERE version_id = ANY(:v)"), {"v": sorted(res.law_version_ids.values())}))
+    linked_by_law = Counter(b["law_id"] for b in plan.built if b["link_status"] == "linked" and b["law_id"])
+    for law, n in linked_by_law.items():
+        if law not in res.law_version_ids:
+            res.missing_law_version[law] = n  # a linked row needs a stored law version; others (law not stored) keep none
+    by_case: dict[int, list[dict]] = defaultdict(list)
+    for b in plan.built:
+        by_case[b["source_case_id"]].append(b)
+    for i in range(0, len(case_ids), batch_decisions):
+        chunk = case_ids[i:i + batch_decisions]
+        par = paragraph_lookup(conn, [cur[c][0] for c in chunk if c in cur])
+        for c in chunk:
+            rows = by_case[c]
+            if c not in cur:
+                res.no_version[c] = len(rows)
+                res.no_version_rows += len(rows)
+                continue
+            vid, court, run_id = cur[c]
+            res.case_runs.add(run_id)
+            for b in rows:
+                if court != b["_court"]:
+                    res.court_mismatch += 1
+                p, how = locate(par.get(vid), b["offset_start"], b["offset_end"], b["reference_text"])
+                if how == "outside":
+                    res.outside += 1
+                elif how == "text_differs":
+                    res.text_differs += 1
+                res.rows.append((b, vid, p))
+    # linked provision/parent rows must land on a stored provision with the same address and index
+    need: dict[str, set[tuple[str, int]]] = defaultdict(set)
+    for b, _, _ in res.rows:
+        if b["link_level"] in ("provision", "parent") and b["law_id"] in res.law_version_ids:
+            need[b["law_id"]].add((b["address"], b["provision_index"]))
+    for law, pairs in need.items():
+        have = {(a, ix) for a, ix in conn.execute(text(f"SELECT address, provision_index FROM {SCHEMA}.law_provisions WHERE version_id = :v AND zone = 'body'"), {"v": res.law_version_ids[law]})}
+        res.address_mismatch += len(pairs - have)
+    res.lines = [
+        f"  decisions in the plan {len(case_ids)}; with a current version {len(case_ids) - len(res.no_version)}; WITHOUT one {len(res.no_version)} ({res.no_version_rows} references, not written by this run)",
+        f"  decision versions come from decision runs {sorted(res.case_runs)}",
+        f"  court of the stored decision differs from the export on {res.court_mismatch} rows",
+        f"  references outside every stored paragraph (paragraph index left empty) {res.outside}; inside a paragraph but text differs {res.text_differs}",
+        f"  laws named {len(laws_used)}; linked laws without a stored law version {len(res.missing_law_version)}; (law, address, index) not found in the stored law text {res.address_mismatch}",
+    ]
+    return res
+
+
+def resolve_problems(res: Resolved) -> list[str]:
+    out = []
+    if res.court_mismatch:
+        out.append(f"{res.court_mismatch} rows whose stored decision has another court")
+    if res.text_differs:
+        out.append(f"{res.text_differs} references whose words differ from the stored paragraph at those offsets")
+    if res.missing_law_version:
+        out.append(f"linked laws with no stored law version: {dict(list(res.missing_law_version.items())[:5])}")
+    if res.address_mismatch:
+        out.append(f"{res.address_mismatch} (law, address, index) pairs not in the stored law text")
+    return out
+
+
+# ---- the write ----------------------------------------------------------------------------------------------------
+
+def insert_run_and_rows(conn: Connection, plan: Plan, res: Resolved, *, code_commit: str, source: str, scope: str, note: str | None,
+                        rules: dict, chunk: int = 5000) -> dict:
+    """INSERT only, in the caller's transaction: the run row (already 'finished', with the predicted counts) and every row.
+    Nothing is updated. If the caller does not commit, nothing exists."""
+    counts = Counter(b["link_status"] for b, _, _ in res.rows)
+    held = sum(1 for b, _, _ in res.rows if b["held_out"])
+    run_id = conn.execute(
+        text(
+            f"INSERT INTO {SCHEMA}.statute_runs (finished_at, state, code_commit, extractor_version, link_version, gap_version, rules, case_run_id, law_run_ids, "
+            "source, scope, note, refs_planned, refs_written, counts, rows_written) "
+            "VALUES (now(), 'finished', :code_commit, :extractor, :link, :gap, CAST(:rules AS jsonb), :case_run, :law_runs, :source, :scope, :note, :planned, :written, CAST(:counts AS jsonb), CAST(:rows AS jsonb)) "
+            "RETURNING run_id"
+        ),
+        {
+            "code_commit": code_commit, "extractor": rules.get("extractor_version", "unknown"), "link": law_link.LAW_LINK_VERSION, "gap": law_gap.LAW_GAP_VERSION,
+            "rules": json.dumps(rules, sort_keys=True), "case_run": max(res.case_runs) if res.case_runs else None, "law_runs": res.law_run_ids,
+            "source": source, "scope": scope, "note": note, "planned": plan.total, "written": len(res.rows),
+            "counts": json.dumps({**dict(counts), "held_out": held}), "rows": json.dumps({"statute_refs": len(res.rows)}),
+        },
+    ).scalar_one()
+    cols = INSERT_COLUMNS
+    stmt = text(
+        f"INSERT INTO {SCHEMA}.statute_refs ({', '.join(cols)}) VALUES (" + ", ".join(
+            f"CAST(:{c} AS jsonb)" if c in JSON_COLUMNS else f":{c}" for c in cols) + ")"
+    )
+    batch: list[dict] = []
+    for b, vid, p in res.rows:
+        d = {c: b[c] for c in statute_rows.COLUMNS}
+        for c in JSON_COLUMNS:
+            d[c] = json.dumps(d[c])
+        d["law_version_id"] = res.law_version_ids.get(b["law_id"]) if b["law_id"] else None
+        d.update(run_id=run_id, case_version_id=vid, paragraph_index=p)
+        batch.append(d)
+        if len(batch) >= chunk:
+            conn.execute(stmt, batch)
+            batch = []
+    if batch:
+        conn.execute(stmt, batch)
+    return {"run_id": run_id}
+
+
+# ---- undo ---------------------------------------------------------------------------------------------------------
+
+def undo_plan(conn: Connection, run_id: int) -> dict:
+    """Read only. {'stop': reason or None, 'rows': n, 'text': report}."""
+    row = conn.execute(text(f"SELECT state, refs_written FROM {SCHEMA}.statute_runs WHERE run_id = :r"), {"r": run_id}).one_or_none()
+    if row is None:
+        return {"stop": f"run {run_id} does not exist", "rows": 0, "text": ""}
+    state, written = row
+    counts = {s: n for s, n in conn.execute(text(f"SELECT link_status, count(*) FROM {SCHEMA}.statute_refs WHERE run_id = :r GROUP BY 1 ORDER BY 1"), {"r": run_id})}
+    n = sum(counts.values())
+    newer = [r[0] for r in conn.execute(text(f"SELECT run_id FROM {SCHEMA}.statute_runs WHERE run_id > :r AND state <> 'undone' ORDER BY 1"), {"r": run_id})]
+    fks = [f"{a} -> {b}" for a, b in conn.execute(text(
+        "SELECT c.conrelid::regclass::text, c.confrelid::regclass::text FROM pg_constraint c "
+        "WHERE c.contype = 'f' AND c.confrelid IN ('ingest_v2.statute_refs'::regclass, 'ingest_v2.statute_runs'::regclass)"))]
+    stop = None
+    if state == "undone":
+        stop = "that run is already undone"
+    elif newer:
+        stop = f"newer runs that are not undone exist ({newer}); only the newest can be undone"
+    elif set(fks) - {"ingest_v2.statute_refs -> ingest_v2.statute_runs"}:
+        stop = f"unexpected foreign keys point at the statute tables: {fks}"
+    txt = (f"run {run_id}: state {state}; refs_written {written}; rows now {n} by status {counts}\n"
+           f"foreign keys pointing at the statute tables: {fks or 'none'}; newer runs not undone: {newer or 'none'}")
+    if not stop and n != written:
+        stop = f"the run says it wrote {written} rows but {n} are there"
+    return {"stop": stop, "rows": n, "text": txt}
+
+
+def undo_run(conn: Connection, run_id: int, expect_rows: int) -> dict:
+    """In the caller's transaction: delete the run's rows (count must equal expect_rows) and mark the run undone."""
+    deleted = conn.execute(text(f"DELETE FROM {SCHEMA}.statute_refs WHERE run_id = :r"), {"r": run_id}).rowcount
+    if deleted != expect_rows:
+        raise SystemExit(f"STOP: deleted {deleted}, expected {expect_rows}. Rolled back, nothing kept.")
+    conn.execute(text(f"UPDATE {SCHEMA}.statute_runs SET state = 'undone' WHERE run_id = :r"), {"r": run_id})
+    left = conn.execute(text(f"SELECT count(*) FROM {SCHEMA}.statute_refs WHERE run_id = :r"), {"r": run_id}).scalar_one()
+    if left:
+        raise SystemExit("STOP: rows of the run are left. Rolled back, nothing kept.")
+    return {"deleted": deleted, "left": left}

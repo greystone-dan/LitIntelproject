@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 234
+Active scripts documented: 236
 
 ## Catalog
 
@@ -164,6 +164,8 @@ Active scripts documented: 234
 | `ingest_v2_outcome_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_write.py --help` |
 | `ingest_v2_side_by_side.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help` |
 | `ingest_v2_statute_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_create_tables.py --help` |
+| `ingest_v2_statute_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_undo.py --help` |
+| `ingest_v2_statute_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_write.py --help` |
 | `ingest_v2_treaty_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_treaty_offline.py --help` |
 | `ingest_v2_undo_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help` |
 | `ingest_v2_widen_courts.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_widen_courts.py --help` |
@@ -2399,6 +2401,34 @@ Active scripts documented: 234
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_statute_create_tables.py --help
+```
+
+## `scripts/ingest_v2_statute_undo.py`
+
+**Purpose:** Undo one run of ingest_v2.statute_refs: delete that run's rows and mark the run undone. DRY RUN BY DEFAULT (read only): shows the run, its row count by status, whether a newer run exists, and the foreign keys that point at the two tables (only statute_refs -> statute_runs may). --apply (needs Daniel's own typed yes: it DELETES the run's rows) needs --expect-rows N equal to the run's count, deletes in one transaction, checks nothing of the run is left, and marks the run 'undone'. A run is never edited. Only the newest run that is not undone can be undone. python scripts/ingest_v2_statute_undo.py --site-dir C:\ilit\app --run-id R python scripts/ingest_v2_statute_undo.py --site-dir C:\ilit\app --run-id R --apply --expect-rows N
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_statute_undo.py --help
+```
+
+## `scripts/ingest_v2_statute_write.py`
+
+**Purpose:** Write EVERY statute reference of FC, FCA and SCC into ingest_v2.statute_refs (linked, source not available, or could not determine, with the reason), as one new run in ingest_v2.statute_runs. Insert-only. DRY RUN BY DEFAULT. Without a database login it is fully offline: it reads the reference export and the Justice law XML, builds every row (backend/ingest_v2/statute_rows.py) and prints the PREDICTED counts, the row fingerprint, the known-answer checks, the 20 largest decisions, 20 random rows and the first and last row. With a read-only login to the database it also resolves each reference to its current decision version and paragraph and each linked law to its stored law version, and checks that every linked (law, address, index) exists in the stored law text. Nothing is written. --apply (needs the login, the two tables from ingest_v2_statute_create_tables.py and Daniel's typed yes to a post naming this command, the commit and the predicted numbers) writes in ONE transaction: the run row and every reference row, then counts the run's rows by status and rolls everything back on any difference from the prediction. The script holds no UPDATE and no DELETE. It stops unless --expect-refs, --expect-counts and --expect-fingerprint all equal the dry run's numbers, and unless the dry run's checks pass. Decisions with no current ingest_v2 version cannot be written yet; their references are counted and listed (--expect-no-version N says how many are expected, default 0). Operational: the plan holds every row in memory (about 4 GB for the first run) and the write is one transaction of that size; the site can keep running; free disk (about 0.7 to 1.2 GB, an estimate) is stated before the write. Undo: scripts/ingest_v2_statute_undo.py --run-id R --expect-rows N (its own typed yes: it deletes the run's rows). python scripts/ingest_v2_statute_write.py --rows 'EXPORT_part*.jsonl.gz' --xml-root DIR [--xml-root DIR2] --code-commit SHA --dry-run-file out.txt python scripts/ingest_v2_statute_write.py ... --site-dir C:\ilit\app --apply --expect-refs N --expect-counts linked=A,source_not_available=B,could_not_determine=C --expect-fingerprint H --undo-file undo.txt
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_statute_write.py --help
 ```
 
 ## `scripts/ingest_v2_treaty_offline.py`

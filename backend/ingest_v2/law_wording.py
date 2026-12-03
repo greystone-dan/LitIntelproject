@@ -18,12 +18,14 @@ and each run that at most three laws contain votes for those laws. The reference
 The section thread (law_thread.py) goes first: a row it grades tight is left to it.
 
 Evidence (2026-12-03, answer sheets read blind by Sonnet readers, part re-read by the Reviewer): FC 32 right, 0 wrong;
-FCA 24 right, 2 wrong; SCC 5 right, 1 wrong. So the default is FC only (``COURTS``). That figure is from a Sonnet
+FCA 24 right, 2 wrong; SCC 5 right, 1 wrong. So the first default was FC only. That figure is from a Sonnet
 answer sheet and the author's own scoring, NOT a blind read. Two Reviewer blind reads of earlier filter sets failed (8 of
 80, then 4 of 80 wrong) and FC alone had 3 of 32 wrong in each; filters 3 to 8 come from those failures and the full set
 had no blind read of its own until W3 (2026-12-03, Reviewer, 117 rows from 65 fresh FC decisions): 1 wrong law, pass.
-So FC results may be used with that figure (1 wrong law in 117 rows read); FCA and SCC are NOT BLIND-READ: do not
-store them or count them toward link coverage (``status_for``). A result means the right law, not the same wording: the stored text can be a newer version.
+FCA then passed W5 (2026-12-03, Reviewer, 120 rows from 71 fresh FCA decisions, about 70 distinct passages): 0 wrong law.
+So FC and FCA results may be used with those figures (FC 1 wrong law in 117 rows read, FCA 0 in 120); SCC is NOT
+BLIND-READ (too few fresh SCC decisions to test): do not store SCC results or count them toward link coverage
+(``status_for``). A result means the right law, not the same wording: the stored text can be a newer version.
 """
 
 from __future__ import annotations
@@ -40,7 +42,7 @@ import numpy as np
 
 from . import law_thread, laws
 
-WORDING_VERSION = "0.1.1"  # 0.1.1: status per court (FC passed blind read W3); the rule itself is unchanged
+WORDING_VERSION = "0.1.2"  # 0.1.2: FCA passed blind read W5 and joins the default courts;  # 0.1.1: status per court (FC passed blind read W3); the rule itself is unchanged
 INDEX_VERSION = "0.1.0"  # the saved run table; changes only when ``runs`` or what is indexed changes
 RULE = "context:wording"
 STATUS_NOT_READ = "NOT BLIND-READ: failed two blind reads in earlier forms; do not store these results or count them toward link coverage"
@@ -48,6 +50,10 @@ STATUS_BY_COURT = {
     # Reviewer blind read W3, 2026-12-03: 117 rows from 65 fresh FC decisions, at most 2 per decision, graded before the
     # key was opened; 1 wrong law, 1 cannot tell; pass mark set beforehand at 2. Text rebuilt from stored paragraphs.
     "FC": "FC blind read W3 (2026-12-03): 1 wrong law in 117 rows read (about 1 in 100 in that sample, and it could be a few in 100 elsewhere); right law, not always the same wording",
+    # Reviewer blind read W5, 2026-12-03: 120 rows from 71 fresh FCA decisions, at most 2 per decision; 0 wrong law, 0 cannot
+    # tell; pass mark 2. About 70 distinct passages (English and French, or the same quote in two decisions); a third are
+    # the Income Tax Act. Laws with short generic wording (Citizenship Act, Criminal Code) were not tested in FCA.
+    "FCA": "FCA blind read W5 (2026-12-03): 0 wrong law in 120 rows read, from about 70 distinct quoted passages, mostly tax and court-rules law; could be a few in 100 elsewhere",
 }
 STATUS = STATUS_NOT_READ  # kept for callers of 0.1.0
 
@@ -55,7 +61,7 @@ STATUS = STATUS_NOT_READ  # kept for callers of 0.1.0
 def status_for(court: str | None) -> str:
     """The evidence line that must travel with every result for that court."""
     return STATUS_BY_COURT.get(court or "", STATUS_NOT_READ)
-COURTS = ("FC",)
+COURTS = ("FC", "FCA")  # the courts whose blind read passed (STATUS_BY_COURT); SCC was not read and stays off
 RUN = 5  # words in a run
 MAX_LAWS_PER_RUN = 3  # a run more laws share says nothing about which law is quoted
 MIN_RUNS, TIMES_NEXT = 10, 4

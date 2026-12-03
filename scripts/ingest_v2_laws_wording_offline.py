@@ -1,5 +1,5 @@
 """Offline run of the quoted wording match (law_wording.py): numbers inside quoted law text take the law whose stored
-words the quote repeats. FC only unless --courts says otherwise (FCA and SCC were not clean on the answer sheets).
+words the quote repeats. FC and FCA unless --courts says otherwise (the courts whose blind read passed; SCC was not read).
 
 Read only and offline: reads a statute-reference export (jsonl.gz parts; rows with decision_id, court, start, end,
 text, provision, result, rule, law_id, instrument_key, normalized), a decision-text file (jsonl or jsonl.gz, one object

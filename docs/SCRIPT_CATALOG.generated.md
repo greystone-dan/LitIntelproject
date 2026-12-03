@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 226
+Active scripts documented: 231
 
 ## Catalog
 
@@ -138,9 +138,14 @@ Active scripts documented: 226
 | `ingest_synthetic_cases.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_synthetic_cases.py --help` |
 | `ingest_v2_citations_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_citations_offline.py --help` |
 | `ingest_v2_compare_stored.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_compare_stored.py --help` |
+| `ingest_v2_constitution_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_constitution_offline.py --help` |
 | `ingest_v2_create_schema.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_create_schema.py --help` |
 | `ingest_v2_fingerprints.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_fingerprints.py --help` |
+| `ingest_v2_laws_alias_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_alias_offline.py --help` |
 | `ingest_v2_laws_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_create_tables.py --help` |
+| `ingest_v2_laws_guess_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_guess_offline.py --help` |
+| `ingest_v2_laws_guess_sample.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_guess_sample.py --help` |
+| `ingest_v2_laws_link_coverage.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_link_coverage.py --help` |
 | `ingest_v2_laws_link_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_link_offline.py --help` |
 | `ingest_v2_laws_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_offline.py --help` |
 | `ingest_v2_laws_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_undo.py --help` |
@@ -2029,6 +2034,20 @@ Active scripts documented: 226
 .\venv\Scripts\python.exe scripts\ingest_v2_compare_stored.py --help
 ```
 
+## `scripts/ingest_v2_constitution_offline.py`
+
+**Purpose:** Offline build and check of the Constitution Acts text from the Justice Laws page. No database, no network, no model. python scripts/ingest_v2_constitution_offline.py --html FullText.html --out-dir OUT [--rows 'EXPORT_part*.jsonl.gz'] Writes OUT/eng/acts/CONST-1867.xml, CANADA-1982.xml and CONST-1982.xml (Justice-style XML for the law reader; OUT is a valid --xml-root for the link step) and prints counts and checks. With --rows, also counts how many export references would link to these texts (references that carry an instrument key but no Justice id).
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_constitution_offline.py --help
+```
+
 ## `scripts/ingest_v2_create_schema.py`
 
 **Purpose:** Create the ingest_v2 database section from backend/ingest_v2/schema.sql (plan: chunking-v2, step 4). DRY RUN BY DEFAULT, read only: prints the login it would use (never the password), whether that login may create a schema in this database, whether ingest_v2 already exists, and the SHA-256 of schema.sql. --apply runs schema.sql in ONE transaction (all of it or nothing) and lists the tables created. It needs Daniel's typed yes, and --expect-sha256 equal to the schema file hash named in that post. It creates new objects only and touches no other schema. Undo (also needs his yes, while the section is empty or after undoing its runs): DROP SCHEMA ingest_v2 CASCADE; Usage: python scripts/ingest_v2_create_schema.py --site-dir C:\ilit\app [--apply --expect-sha256 HASH]
@@ -2057,6 +2076,20 @@ Active scripts documented: 226
 .\venv\Scripts\python.exe scripts\ingest_v2_fingerprints.py --help
 ```
 
+## `scripts/ingest_v2_laws_alias_offline.py`
+
+**Purpose:** Offline measure of the short-name table and the key-to-id table over a statute-reference export. Read only. * alias table: unresolved rows (legacy_no_law, R2_name_not_resolved) whose printed name is in the learned table take that law when the section then links exactly; * key table: rows with an instrument key but no law id take the id the key almost always has (law_id_missing); * hide test for the alias table: for ``named`` rows, would the table give back the known law from the printed name. Optional sealed blind sample (--blind-sample).
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_laws_alias_offline.py --help
+```
+
 ## `scripts/ingest_v2_laws_create_tables.py`
 
 **Purpose:** Create the five empty ingest_v2 law-text tables from backend/ingest_v2/laws_schema.sql. DRY RUN BY DEFAULT, read only: prints the login it would use (never the password), whether the ingest_v2 section exists, whether the tables already exist, and the SHA-256 of laws_schema.sql. --apply runs laws_schema.sql in ONE transaction (all of it or nothing) and lists the tables created. It needs Daniel's typed yes, and --expect-sha256 equal to the file hash named in that post. It creates new, empty objects only, in ingest_v2 only; nothing in public.*. Undo (also needs his yes, while the tables are empty or after undoing their runs), in this order: DROP TABLE ingest_v2.law_provisions; DROP TABLE ingest_v2.law_headings; DROP TABLE ingest_v2.law_parts; DROP TABLE ingest_v2.law_versions; DROP TABLE ingest_v2.law_runs; Usage: python scripts/ingest_v2_laws_create_tables.py --site-dir C:\ilit\app [--apply --expect-sha256 HASH]
@@ -2069,6 +2102,48 @@ Active scripts documented: 226
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_laws_create_tables.py --help
+```
+
+## `scripts/ingest_v2_laws_guess_offline.py`
+
+**Purpose:** Offline measure of the whole-decision law guess over a statute-reference export (jsonl parts). Read only. For rows that name a section but no law, test the laws the same decision names in its own words (law_guess.py). Two measures: * coverage: how many unresolved section rows get exactly one fitting law, several, or none (per court); * hide-and-guess: take rows whose law is already known from the decision's own words, hide it, and see whether the rule gives it back. This flatters the rule, so it only decides which tags deserve a blind read. Optional sealed blind sample (--blind-sample) of rows the rule would assign, for the Reviewer. python scripts/ingest_v2_laws_guess_offline.py --rows 'EXPORT_part*.jsonl.gz' --xml-root FOLDER --out-prefix OUT/guess
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_laws_guess_offline.py --help
+```
+
+## `scripts/ingest_v2_laws_guess_sample.py`
+
+**Purpose:** Sealed blind sample for the whole-decision guess, round 2: reads the variant picks written by ingest_v2_laws_guess_offline.py and draws N rows of one variant by a fixed seed (40/30/30 FC/FCA/SCC). Offline, read only. python scripts/ingest_v2_laws_guess_sample.py --picks OUT/guess_variant_picks.jsonl.gz --xml-root FOLDER --out-prefix OUT/g2 \ --variant V_cited --n 80 --exclude-decisions FILE
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_laws_guess_sample.py --help
+```
+
+## `scripts/ingest_v2_laws_link_coverage.py`
+
+**Purpose:** Offline coverage and quality run for law links over a statute-reference export (jsonl or jsonl.gz parts). Reads the export (one JSON row per reference: decision_id, court, date, paragraph, start, end, text, result, law_id, instrument_key, provision, provision_to, status, flags, ...), links every row to the stored Justice law text (backend/ingest_v2/law_link.py) and writes counts and, when asked, a fixed-seed blind-read sample. Read only and offline: no database, no network, no model. Output files only go to --out-prefix. Coverage tiers (every row falls in exactly one): linked law and provision found in the stored text (exact or parent) law_only the law is named and stored but the row has no provision (a whole-Act reference) outside_justice the row names a law that Justice's current list does not hold on purpose (Charter, Constitution Acts, repealed federal Acts such as the Immigration Act, treaties, provincial law); nothing to link to law_id_missing the row names a law (instrument key set) that Justice holds and the library stores, but the extraction gave no Justice id (an extraction gap, not a gap in the law text) no_law the extraction found no law for the row not_linked law and provision present but the provision is not in the stored text (cause counted) python scripts/ingest_v2_laws_link_coverage.py --rows 'EXPORT_part*.jsonl.gz' --xml-root FOLDER --out-prefix OUT/cov [--blind-sample 200 --seed 20261203]
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_laws_link_coverage.py --help
 ```
 
 ## `scripts/ingest_v2_laws_link_offline.py`

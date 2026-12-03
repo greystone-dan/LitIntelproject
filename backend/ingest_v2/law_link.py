@@ -144,7 +144,7 @@ def _one(law_id: str, provision: str | None, store: LawStore) -> LinkResult:
 _RANGE_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:to|à|-|\u2013|\u2014)\s*(\d+(?:\.\d+)?)", re.I)
 
 
-def _member_of_cited_range(provision: str | None, words: str | None) -> bool:
+def member_of_cited_range(provision: str | None, words: str | None) -> bool:
     """The decision's own words cite a range ("626 to 644") or a list ("58, 60, 63 and 71") that includes this label."""
     if not words:
         return False
@@ -182,6 +182,6 @@ def link_row(law_id: str | None, provision: str | None, store: LawStore, words: 
             got.flags = got.flags + ["range_first"]
             got.rule = "range_or_list_first_stored_label"
             return got
-    if first.cause in ("section_gap", "beyond_last_section", "not_in_body_other_zone") and _member_of_cited_range(provision, words):
+    if first.cause in ("section_gap", "beyond_last_section", "not_in_body_other_zone") and member_of_cited_range(provision, words):
         return LinkResult("not_linked", "range_member_not_stored", law_id, None, None, "member_of_cited_range_not_in_current_law")
     return first

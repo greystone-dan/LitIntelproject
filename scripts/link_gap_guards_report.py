@@ -131,8 +131,8 @@ def report(texts, picks, after, why, mine, ref, rd, findings, grades_dir):
     return "\n".join(o) + "\n"
 
 
-def year_sweep_report(texts, picks):
-    sw = G.year_sweep(texts, picks)
+def year_sweep_report(texts, picks, try_years=None):
+    sw = G.year_sweep(texts, picks, try_years)
     lines = ["\n## Rows that depend on each hand-listed enactment year (guard 8 cues; picks of that law only)",
              "Columns: picks of the law; removed by any guard with the run's year; with the fixed year; with no year;",
              "picks whose kept/removed result differs between run year and fixed year; between run year and no year.\n",
@@ -146,6 +146,9 @@ def year_sweep_report(texts, picks):
         lines.append(f"| {law} | {G.YEAR_RUN[law]} | {G.YEAR_FIXES.get(law, '-')} | {o['picks']} | {o['removed_run']} | "
                      f"{o['removed_fixed'] if o['removed_fixed'] is not None else '-'} | {o['removed_noyear']} | "
                      f"{o['changed_run_vs_fixed'] if o['changed_run_vs_fixed'] is not None else '-'} | {o['changed_run_vs_noyear']} |")
+    for law in sorted(try_years or {}):
+        for y, t in sorted(((sw.get(law) or {}).get("try") or {}).items()):
+            lines.append(f"\nTried year for {law}: {y}: picks of the law removed {t['removed']}; picks whose result differs from the run year {G.YEAR_RUN[law]}: {t['changed_run_vs_try']}.")
     lines.append("\nExamples (up to 5 per law where the setting changes the result):")
     for law in sorted(sw):
         for k, rule, res in sw[law]["examples"]:
@@ -161,12 +164,14 @@ def main():
     ap.add_argument("--grades-dir")
     ap.add_argument("--no-findings", action="store_true")
     ap.add_argument("--year-sweep", action="store_true", help="append, per hand-listed law, how many picks depend on its year")
+    ap.add_argument("--year-try", action="append", default=[], metavar="LAW=Y1,Y2", help="with --year-sweep: also count the picks that change if LAW's year were Y (e.g. acts/E-15=1915,1953)")
     a = ap.parse_args()
+    try_years = {x.split("=")[0]: [int(y) for y in x.split("=")[1].split(",")] for x in a.year_try}
     f = not a.no_findings
     texts, picks, after, why, mine, ref, rd = run(a.run_dir, a.decisions, f, a.grades_dir)
     text = report(texts, picks, after, why, mine, ref, rd, f, a.grades_dir)
     if a.year_sweep:
-        text += year_sweep_report(texts, picks)
+        text += year_sweep_report(texts, picks, try_years)
     Path(a.out).write_text(text, encoding="utf-8")
     print("wrote", a.out)
 

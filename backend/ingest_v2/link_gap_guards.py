@@ -432,12 +432,14 @@ def _list_members_agree(after, why):
 
 
 # ---------------------------------------------------------------- how many rows depend on each hand-listed year
-def year_sweep(texts, picks):
+def year_sweep(texts, picks, try_years=None):
     """For each law in the hand list of enactment years: how many picks of that law are kept or removed by the guards
     when that ONE law's year is (a) the run's value, (b) the fixed value (where one exists), (c) absent (the guards'
     no-year branch). Returns {law: {"picks": n, "removed_run": n, "removed_fixed": n|None, "removed_noyear": n,
     "changed_run_vs_fixed": n|None, "changed_run_vs_noyear": n}}. Counts are picks removed by ANY guard under that
-    setting, so a pick removed for another reason in every setting does not count as a change."""
+    setting, so a pick removed for another reason in every setting does not count as a change.
+    try_years={law: [year, ...]} adds one setting per year (result key "try": {year: {"removed": n, "changed_run_vs_try": n}})."""
+    try_years = try_years or {}
     saved = dict(YEAR)
     out = {}
     try:
@@ -456,7 +458,9 @@ def year_sweep(texts, picks):
                     cache[k[:4]] = _row_ctx(D, k)
                 rn, fw, fl = cache[k[:4]]
                 res = {}
-                for name, val in (("run", YEAR_RUN[law]), ("fixed", YEAR_FIXES.get(law)), ("noyear", None)):
+                settings = [("run", YEAR_RUN[law]), ("fixed", YEAR_FIXES.get(law)), ("noyear", None)]
+                settings += [(f"try{y}", y) for y in try_years.get(law, ())]
+                for name, val in settings:
                     if name == "fixed" and law not in YEAR_FIXES:
                         continue
                     YEAR.clear()
@@ -473,11 +477,15 @@ def year_sweep(texts, picks):
     for law, k, x, res in rows:
         o = out.setdefault(law, {"picks": 0, "removed_run": 0, "removed_fixed": None if law not in YEAR_FIXES else 0,
                                  "removed_noyear": 0, "changed_run_vs_fixed": None if law not in YEAR_FIXES else 0,
-                                 "changed_run_vs_noyear": 0, "examples": []})
+                                 "changed_run_vs_noyear": 0, "examples": [], "try": {}})
         o["picks"] += 1
         o["removed_run"] += res["run"]
         o["removed_noyear"] += res["noyear"]
         o["changed_run_vs_noyear"] += res["run"] != res["noyear"]
+        for y in try_years.get(law, ()):
+            t = o["try"].setdefault(y, {"removed": 0, "changed_run_vs_try": 0})
+            t["removed"] += res[f"try{y}"]
+            t["changed_run_vs_try"] += res["run"] != res[f"try{y}"]
         if "fixed" in res:
             o["removed_fixed"] += res["fixed"]
             o["changed_run_vs_fixed"] += res["run"] != res["fixed"]

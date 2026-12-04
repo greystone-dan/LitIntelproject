@@ -66,13 +66,14 @@ def sha(path):
 
 
 def excluded_decisions(patterns):
-    ids, files = set(), []
+    ids, files, skipped = set(), [], []
     for pat in patterns:
         for f in sorted(glob.glob(pat, recursive=True)):
             delim = "\t" if f.endswith(".tsv") else ","
             with open(f, encoding="utf-8-sig", newline="") as fh:
                 rd = csv.DictReader(fh, delimiter=delim)
                 if not rd.fieldnames or "decision_id" not in rd.fieldnames:
+                    skipped.append(f)
                     continue
                 n = 0
                 for r in rd:
@@ -82,7 +83,7 @@ def excluded_decisions(patterns):
                     except ValueError:
                         pass
             files.append((f, n, sha(f)))
-    return ids, files
+    return ids, files, skipped
 
 
 def main():
@@ -97,7 +98,7 @@ def main():
     ap.add_argument("--small-n", type=int, default=30)
     a = ap.parse_args()
     texts, picks, after, why, mine, ref, rd = R.run(a.run_dir, a.decisions, True)
-    excl, files = excluded_decisions(a.exclude)
+    excl, files, skipped = excluded_decisions(a.exclude)
     items, counts = draw(mine, excl, a.seed, a.n, a.small_n)
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -117,6 +118,7 @@ def main():
     for t, c in counts.items():
         L.append(f"- {t}: candidates {c['candidates']}, main {c['main']}, small-family rows {c['small']} from families {c['small_families']}")
     L += ["", "Exclusion files (path, decisions read, sha256):"] + [f"- {f} {n} {h}" for f, n, h in files]
+    L += ["", "Files matched by --exclude that have NO decision_id column and so could not be read (their decisions are NOT excluded): " + (", ".join(skipped) if skipped else "none")]
     L += ["", f"blind_questions.tsv sha256 {sha(q)}", f"blind_key_SEALED.tsv sha256 {sha(k_)}"]
     m.write_text("\n".join(L) + "\n", encoding="utf-8")
     print("\n".join(L))

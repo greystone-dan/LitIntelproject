@@ -105,3 +105,30 @@ def test_read_overlay_rejects_other_tiers_and_duplicates(tmp_path):
         f.write(json.dumps(pick(r)) + "\n" + json.dumps(pick(r)) + "\n")
     with pytest.raises(ValueError):
         L.read_overlay(str(p))
+
+
+def test_charter_pick_is_mapped_like_other_charter_rows(store):
+    r = row(1, "2(b)")
+    plan = L.Plan([r], store, known_path=None, overlay=overlay(pick(r, law="canada.charter")))
+    # mapped to the Constitution Act 1982 (not stored in this test store), so the loss is visible with its cause, not silent
+    assert list(plan.overlay_result) == ["not_linked:law_not_stored"]
+    assert list(plan.overlay_lost) == [("not_linked:law_not_stored", "canada.charter")]
+    r2 = row(2, "99")  # not a Charter section 1-34
+    p2 = L.Plan([r2], store, known_path=None, overlay=overlay(pick(r2, law="canada.charter")))
+    assert list(p2.overlay_result) == ["not_linked:law_not_mappable"]
+
+
+def test_only_rows_with_no_law_are_eligible(store):
+    outside = row(1, "34(1)(b.1)", instrument_key="canada.charter", provision="not a number")
+    missing = row(2, "34(1)(b.1)", instrument_key="canada.irpa")
+    plan = L.Plan([outside, missing], store, known_path=None, overlay=overlay(pick(outside), pick(missing)))
+    assert plan.overlay_result["skipped_reason:outside_justice"] == 1 and plan.overlay_result["linked"] == 1
+    assert plan.built[0]["link_status"] == "could_not_determine" and plan.built[0]["reason_code"] == "outside_justice"
+
+
+def test_report_shows_before_after_and_changed_rows(store):
+    rs = [row(i, "34(1)(b.1)") for i in range(1, 4)]
+    plan = L.Plan(rs, store, known_path=None, overlay=overlay(*[pick(r) for r in rs]))
+    txt = "\n".join(L.report_lines(plan, [], {"FC": 3}))
+    assert "could_not_determine 3 -> 0" in txt and "linked 0 -> 3" in txt and "changed random" in txt and "changed min" in txt
+    assert len(plan.changed) == 3

@@ -178,6 +178,9 @@ def duplicate_keys(built: list[dict]) -> int:
 
 # ---- link-gap overlay (T1/T2 picks of the overnight method, ported in backend/ingest_v2/link_gap_*.py) ----
 OVERLAY_TIERS = ("T1", "T2")
+# Only rows the reader gave no law at all (or only a key with no Justice id) can take a pick. Rows that are outside Justice or not
+# federal stay as they are.
+OVERLAY_ELIGIBLE_REASONS = ("no_law", "law_id_missing")
 
 
 def overlay_key(r: dict) -> tuple:
@@ -202,7 +205,15 @@ def apply_link_gap(b: dict, r: dict, entry: dict, store: law_link.LawStore, name
     or "not_linked:<cause>" (b untouched). Nothing is guessed: the same stored-text check as every other row."""
     if b["link_status"] != UNDETERMINED or b["held_out"]:
         return "not_eligible"
+    if b["reason_code"] not in OVERLAY_ELIGIBLE_REASONS:
+        return "skipped_reason:" + str(b["reason_code"])
     law_id, prov = entry["law"], (r.get("provision") or None)
+    if not law_id.startswith(("acts/", "regulations/")):
+        # the run names the Charter and the Constitution Acts by key; map them as every other row does (same Quebec-Charter and
+        # section 1-34 rules), so a key the store cannot hold is a visible "not linked", never a silent loss
+        law_id = constitution.law_for_key(law_id, prov, r.get("text"))
+        if not law_id:
+            return "not_linked:law_not_mappable"
     cache = cache if cache is not None else {}
     ck = ("gap", law_id, prov, r.get("text") if law_link.member_of_cited_range(prov, r.get("text")) else None)
     res = cache.get(ck)

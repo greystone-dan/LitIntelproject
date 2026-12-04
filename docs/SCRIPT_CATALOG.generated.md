@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 242
+Active scripts documented: 243
 
 ## Catalog
 
@@ -177,6 +177,7 @@ Active scripts documented: 242
 | `judge_reconciliation_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\judge_reconciliation_report.py --help` |
 | `link_citation_pinpoints.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_citation_pinpoints.py --help` |
 | `link_gap_blind_sample.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_gap_blind_sample.py --help` |
+| `link_gap_chain_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_gap_chain_report.py --help` |
 | `link_gap_guards_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_guards_report.py --list-jobs` |
 | `link_gap_worker_a_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_worker_a_report.py --list-jobs` |
 | `link_gap_worker_b_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_gap_worker_b_report.py --help` |
@@ -2589,6 +2590,20 @@ Active scripts documented: 242
 
 ```powershell
 .\venv\Scripts\python.exe scripts\link_gap_blind_sample.py --help
+```
+
+## `scripts/link_gap_chain_report.py`
+
+**Purpose:** FIXTURE-ONLY chain check of the link-gap port: workers A, B, C (ported) -> merge stage (ported) -> guards and tiers (ported), compared at each step with the run's own output (M/merged.pkl, N/final.jsonl.gz). Offline; writes one report file. python scripts/link_gap_chain_report.py --run-dir fx --decisions fx/fixture_decisions.jsonl.gz --reader-rows fx/fixture_reader_rows.jsonl.gz --planned-rows fx/fixture_planned_rows.jsonl.gz --out chain.md --run-dir (the fixture bundle from the PC) holds A/, B/, C/, M/, N/ files and constitution_labels.json. All pickles are the run's own. Not a full-data check: worker B's fit answers are replayed from the run's rows, the loose library habit for A's U2 is missing, and first.pkl/twin.pkl for C are the run's. Nothing here may be used to store anything.
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\link_gap_chain_report.py --help
 ```
 
 ## `scripts/link_gap_guards_report.py`

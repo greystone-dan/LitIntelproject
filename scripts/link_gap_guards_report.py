@@ -131,6 +131,28 @@ def report(texts, picks, after, why, mine, ref, rd, findings, grades_dir):
     return "\n".join(o) + "\n"
 
 
+def year_sweep_report(texts, picks):
+    sw = G.year_sweep(texts, picks)
+    lines = ["\n## Rows that depend on each hand-listed enactment year (guard 8 cues; picks of that law only)",
+             "Columns: picks of the law; removed by any guard with the run's year; with the fixed year; with no year;",
+             "picks whose kept/removed result differs between run year and fixed year; between run year and no year.\n",
+             "| law | run year | fixed year | picks | removed run | removed fixed | removed no-year | changed run vs fixed | changed run vs no-year |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for law in sorted(G.YEAR_RUN):
+        o = sw.get(law)
+        if not o:
+            lines.append(f"| {law} | {G.YEAR_RUN[law]} | {G.YEAR_FIXES.get(law, '-')} | 0 | | | | | |")
+            continue
+        lines.append(f"| {law} | {G.YEAR_RUN[law]} | {G.YEAR_FIXES.get(law, '-')} | {o['picks']} | {o['removed_run']} | "
+                     f"{o['removed_fixed'] if o['removed_fixed'] is not None else '-'} | {o['removed_noyear']} | "
+                     f"{o['changed_run_vs_fixed'] if o['changed_run_vs_fixed'] is not None else '-'} | {o['changed_run_vs_noyear']} |")
+    lines.append("\nExamples (up to 5 per law where the setting changes the result):")
+    for law in sorted(sw):
+        for k, rule, res in sw[law]["examples"]:
+            lines.append(f"- {law} {k} {rule} {res}")
+    return "\n".join(lines) + "\n"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run-dir", required=True)
@@ -138,10 +160,14 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--grades-dir")
     ap.add_argument("--no-findings", action="store_true")
+    ap.add_argument("--year-sweep", action="store_true", help="append, per hand-listed law, how many picks depend on its year")
     a = ap.parse_args()
     f = not a.no_findings
     texts, picks, after, why, mine, ref, rd = run(a.run_dir, a.decisions, f, a.grades_dir)
-    Path(a.out).write_text(report(texts, picks, after, why, mine, ref, rd, f, a.grades_dir), encoding="utf-8")
+    text = report(texts, picks, after, why, mine, ref, rd, f, a.grades_dir)
+    if a.year_sweep:
+        text += year_sweep_report(texts, picks)
+    Path(a.out).write_text(text, encoding="utf-8")
     print("wrote", a.out)
 
 

@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 243
+Active scripts documented: 244
 
 ## Catalog
 
@@ -179,6 +179,7 @@ Active scripts documented: 243
 | `link_gap_blind_sample.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_gap_blind_sample.py --help` |
 | `link_gap_chain_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_gap_chain_report.py --help` |
 | `link_gap_guards_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_guards_report.py --list-jobs` |
+| `link_gap_old_act_count.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_gap_old_act_count.py --help` |
 | `link_gap_worker_a_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_worker_a_report.py --list-jobs` |
 | `link_gap_worker_b_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_gap_worker_b_report.py --help` |
 | `link_gap_worker_c_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_worker_c_report.py --list-jobs` |
@@ -2618,6 +2619,20 @@ Active scripts documented: 243
 
 ```powershell
 .\venv\Scripts\python.exe scripts\link_gap_guards_report.py --list-jobs
+```
+
+## `scripts/link_gap_old_act_count.py`
+
+**Purpose:** Count T1/T2 rows that could be the "old Act matched to its successor" kind of error (blind-read item 245: the Unemployment Insurance Act read as the Employment Insurance Act). Offline, read-only; writes one report. Same inputs as scripts/link_gap_guards_report.py. python scripts/link_gap_old_act_count.py --run-dir D:/ilit_gap_2026-12-04 --decisions wide_cases.csv --out old_act_count.md For each successor law below, among the port's T1/T2 rows (reviewer findings on) that pick it, counts the rows by how close the old Act's title is: (a) the decision text names the old Act anywhere; (b) within 3,000 characters before the row; (c) within 400 characters of the row (the window guard 8 looks at). Lists 20 random (b) rows per law for reading. This is a count of exposure (rows that COULD be this error), not of errors. It does not change any pick.
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\link_gap_old_act_count.py --help
 ```
 
 ## `scripts/link_gap_worker_a_report.py`

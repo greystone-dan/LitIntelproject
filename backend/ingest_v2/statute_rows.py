@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2 import constitution, law_gap, law_link
 
-ROW_BUILDER_VERSION = "0.1.0"
+ROW_BUILDER_VERSION = "0.2.0"  # 0.2.0: optional link-gap overlay (apply_link_gap); without an overlay the rows are those of 0.1.0
 
 # Laws Justice's current list does not hold on purpose (same set the coverage run uses).
 OUTSIDE_KEYS = {"canada.charter", "canada.immigration_act", "canada.constitution_act_1867", "canada.constitution_act_1982"}
@@ -174,3 +174,63 @@ def duplicate_keys(built: list[dict]) -> int:
             dup += 1
         seen.add(k)
     return dup
+
+
+# ---- link-gap overlay (T1/T2 picks of the overnight method, ported in backend/ingest_v2/link_gap_*.py) ----
+OVERLAY_TIERS = ("T1", "T2")
+# Only rows the reader gave no law at all (or only a key with no Justice id) can take a pick. Rows that are outside Justice or not
+# federal stay as they are.
+OVERLAY_ELIGIBLE_REASONS = ("no_law", "law_id_missing")
+
+
+def overlay_key(r: dict) -> tuple:
+    """The key a link-gap pick carries: (decision, start, end, pinpoint or None, group_index or None)."""
+    return (int(r["decision_id"]), int(r["start"]), int(r["end"]), (r.get("provision") or None), r.get("group_index"))
+
+
+def overlay_entry(line: dict) -> tuple[tuple, dict]:
+    """One overlay record -> (key, entry). Record: decision_id, start, end, provision, group_index, tier, law, rules."""
+    if line.get("tier") not in OVERLAY_TIERS:
+        raise ValueError(f"overlay tier must be one of {OVERLAY_TIERS}, got {line.get('tier')!r}")
+    law = line.get("law") or ""
+    law = law[2:] if law.startswith("K:") else law
+    if not law:
+        raise ValueError("overlay record without a law")
+    return overlay_key(line), {"tier": line["tier"], "law": law, "rules": sorted(line.get("rules") or [])}
+
+
+def apply_link_gap(b: dict, r: dict, entry: dict, store: law_link.LawStore, named: dict, cache: dict | None = None) -> str:
+    """Try to link one could_not_determine row (b, built from export row r) with a link-gap pick. Changes b only when the
+    pick's law holds the label in the stored text; returns what happened: "linked", "linked_whole_law", "held_parent",
+    or "not_linked:<cause>" (b untouched). Nothing is guessed: the same stored-text check as every other row."""
+    if b["link_status"] != UNDETERMINED or b["held_out"]:
+        return "not_eligible"
+    if b["reason_code"] not in OVERLAY_ELIGIBLE_REASONS:
+        return "skipped_reason:" + str(b["reason_code"])
+    law_id, prov = entry["law"], (r.get("provision") or None)
+    if not law_id.startswith(("acts/", "regulations/")):
+        # the run names the Charter and the Constitution Acts by key; map them as every other row does (same Quebec-Charter and
+        # section 1-34 rules), so a key the store cannot hold is a visible "not linked", never a silent loss
+        law_id = constitution.law_for_key(law_id, prov, r.get("text"))
+        if not law_id:
+            return "not_linked:law_not_mappable"
+    cache = cache if cache is not None else {}
+    ck = ("gap", law_id, prov, r.get("text") if law_link.member_of_cited_range(prov, r.get("text")) else None)
+    res = cache.get(ck)
+    if res is None:
+        res = law_link.link_row(law_id, prov, store, r.get("text"), None, None)
+        cache[ck] = res
+    tag = ["link_gap", "link_gap_" + entry["tier"]] + ["gap_rule:" + x for x in entry["rules"]]
+    if res.status in ("linked", "linked_parent"):
+        b.update(link_status=LINKED, link_level="provision" if res.status == "linked" else "parent", law_id=res.law_id, address=res.address,
+                 provision_index=res.provision_index, link_rule="link_gap:" + entry["tier"], link_flags=list(res.flags) + tag,
+                 reason_code=None, notice_key="repealed_law" if store.law_notice(law_id) else None)
+        if res.status == "linked_parent":
+            b.update(held_out=True, hold_out_reason="link_gap_parent_only")
+            return "held_parent"
+        return "linked"
+    if res.cause == "no_provision":
+        b.update(link_status=LINKED, link_level="law", law_id=law_id, reason_code="whole_law_reference", link_rule="link_gap:" + entry["tier"],
+                 link_flags=tag, notice_key="repealed_law" if store.law_notice(law_id) else None)
+        return "linked_whole_law"
+    return "not_linked:" + str(res.cause)

@@ -156,12 +156,23 @@ def year_sweep_report(texts, picks, try_years=None):
     return "\n".join(lines) + "\n"
 
 
+def overlay_records(mine):
+    """mine: key -> (tier, law, picks) as run() gives it -> the overlay lines the statute-run writer reads (T1 and T2 only)."""
+    out = []
+    for k in sorted(mine, key=lambda k: (k[0], k[1], k[2], str(k[3]), -1 if k[4] is None else k[4])):
+        tier, law, v = mine[k]
+        out.append({"decision_id": k[0], "start": k[1], "end": k[2], "provision": k[3], "group_index": k[4], "tier": tier, "law": law,
+                    "rules": sorted({x[1] for x in v}), "workers": sorted({x[0] for x in v})})
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run-dir", required=True)
     ap.add_argument("--decisions", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--grades-dir")
+    ap.add_argument("--overlay-out", help="also write the T1/T2 picks as jsonl.gz for scripts/ingest_v2_statute_write.py --overlay")
     ap.add_argument("--no-findings", action="store_true")
     ap.add_argument("--year-sweep", action="store_true", help="append, per hand-listed law, how many picks depend on its year")
     ap.add_argument("--year-try", action="append", default=[], metavar="LAW=Y1,Y2", help="with --year-sweep: also count the picks that change if LAW's year were Y (e.g. acts/E-15=1915,1953)")
@@ -174,6 +185,12 @@ def main():
         text += year_sweep_report(texts, picks, try_years)
     Path(a.out).write_text(text, encoding="utf-8")
     print("wrote", a.out)
+    if a.overlay_out:
+        recs = overlay_records(mine)
+        with gzip.open(a.overlay_out, "wt", encoding="utf-8") as fh:
+            for r in recs:
+                fh.write(json.dumps(r, sort_keys=True) + "\n")
+        print("wrote", a.overlay_out, len(recs), "picks")
 
 
 if __name__ == "__main__":

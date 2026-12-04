@@ -65,6 +65,22 @@ def read_export(files: list[str], courts: tuple[str, ...] = SCOPE_COURTS) -> tup
     return rows, seen
 
 
+def read_overlay(path: str) -> dict:
+    """The link-gap picks (jsonl or jsonl.gz, one record per line with decision_id, start, end, provision, group_index, tier T1/T2,
+    law, rules) -> {key: entry}. Two records with one key, or a tier other than T1/T2, stop the run."""
+    opener = gzip.open if str(path).endswith(".gz") else open
+    out: dict = {}
+    with opener(path, "rt", encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            k, e = statute_rows.overlay_entry(json.loads(line))
+            if k in out:
+                raise ValueError(f"overlay has the key {k} twice")
+            out[k] = e
+    return out
+
+
 def union_root(roots: list[str]) -> tempfile.TemporaryDirectory:
     """One temporary folder with eng/acts and eng/regulations holding COPIES of every law file of all the given roots (the link step reads one
     root). Copies, not symbolic links: Windows refuses links without extra rights. The first root wins when two have the same file name."""
@@ -93,8 +109,17 @@ def row_fingerprint_update(h, b: dict) -> None:
 class Plan:
     """Everything the dry run and the write need to agree on, computed once from the export."""
 
-    def __init__(self, rows: list[dict], store: law_link.LawStore, seed: int = 20261203, known_path: Path | None = KNOWN_ANSWERS):
+    def __init__(self, rows: list[dict], store: law_link.LawStore, seed: int = 20261203, known_path: Path | None = KNOWN_ANSWERS,
+                 overlay: dict | None = None):
         self.known_path = known_path
+        self.overlay = overlay or {}
+        self.overlay_result: Counter = Counter()  # what each overlay pick did
+        self.overlay_by_tier: Counter = Counter()  # (tier, outcome)
+        self._overlay_seen: set = set()
+        self.overlay_by_reason: Counter = Counter()  # (reason before the pick, outcome)
+        self.overlay_lost: Counter = Counter()  # (not_linked:cause, law)
+        changed_rows: list = []
+        self.status_before: Counter = Counter()
         self.rows = rows
         self.seed = seed
         self.export_rows = len(rows)
@@ -125,6 +150,20 @@ class Plan:
         for r in rows:
             b = statute_rows.build_row(r, store, named, cache)
             b["_court"] = r["court"]
+            status_before = b["link_status"]
+            if self.overlay:
+                ent = self.overlay.get(statute_rows.overlay_key(r))
+                if ent is not None:
+                    self._overlay_seen.add(statute_rows.overlay_key(r))
+                    reason_before = b["reason_code"]
+                    out = statute_rows.apply_link_gap(b, r, ent, store, named, cache)
+                    self.overlay_result[out] += 1
+                    self.overlay_by_tier[(ent["tier"], out)] += 1
+                    self.overlay_by_reason[(reason_before, out)] += 1
+                    if out.startswith("not_linked"):
+                        self.overlay_lost[(out, ent["law"])] += 1
+                    elif out.startswith(("linked", "held")):
+                        changed_rows.append(b)
             k = (b["source_case_id"], b["offset_start"], b["offset_end"], b["pinpoint"] or "", b["provision_to"] or "")
             if k in kept:
                 # the same words, offsets, label and range end twice (a list that repeats a number: "arts. 1112, 1112"): one reference
@@ -134,6 +173,7 @@ class Plan:
                     self.folded_differs += 1
                 continue
             kept[k] = b
+            self.status_before[status_before] += 1
             i = self.total
             self.total += 1
             self.built.append(b)
@@ -157,6 +197,8 @@ class Plan:
                 j = rnd.randint(0, i)
                 if j < 20:
                     sample_rows[j] = (i, b)
+        self.changed = [b for b in changed_rows if kept.get((b["source_case_id"], b["offset_start"], b["offset_end"], b["pinpoint"] or "", b["provision_to"] or "")) is b]
+        self.overlay_unmatched = sorted(set(self.overlay) - self._overlay_seen, key=str)
         self.fingerprint = h.hexdigest()
         self.random_rows = [b for _, b in sorted(sample_rows)]
         ordered_first = min(self.built, key=lambda b: (b["source_case_id"], b["offset_start"]))
@@ -180,6 +222,10 @@ class Plan:
                 b["address"] is not None and b["provision_index"] is not None for b in self.built if b["link_level"] in ("provision", "parent")), ""),
             ("only FC, FCA and SCC rows", {b["_court"] for b in self.built} <= set(SCOPE_COURTS), ",".join(sorted({b["_court"] for b in self.built}))),
         ]
+        if self.overlay:
+            n = len(self.overlay)
+            out.append(("every link-gap pick matched an export row", not self.overlay_unmatched, f"{n - len(self.overlay_unmatched)} of {n} matched; unmatched {self.overlay_unmatched[:3]}"))
+            out.append(("a link-gap pick only touched a could_not_determine row", not self.overlay_result.get("not_eligible"), f"{self.overlay_result.get('not_eligible', 0)} not eligible"))
         if self.known_path is not None:
             out += self.known_answer_checks()
         return out
@@ -234,6 +280,26 @@ def report_lines(plan: Plan, files: list[str], seen_courts: Counter, db_lines: l
     for (s, rc), n in plan.by_reason.most_common(40):
         P(f"  {s:22} {rc or '-':32} {n}")
     P("By court: " + "; ".join(f"{c} " + ", ".join(f"{k} {v}" for k, v in sorted(cnt.items())) for c, cnt in sorted(plan.by_court.items())))
+    if plan.overlay:
+        P(f"LINK-GAP OVERLAY: {len(plan.overlay)} picks (T1 {sum(1 for e in plan.overlay.values() if e['tier'] == 'T1')}, T2 {sum(1 for e in plan.overlay.values() if e['tier'] == 'T2')}); outcome by tier:")
+        for (t, o), n in sorted(plan.overlay_by_tier.items()):
+            P(f"  {t} {o:28} {n}")
+        P("  outcome by the row's reason before the pick (outside_justice and not_federal rows must show only skipped_reason):")
+        for (rc, o), n in sorted(plan.overlay_by_reason.items(), key=lambda t: str(t[0])):
+            P(f"    {str(rc):20} {o:30} {n}")
+        P("  not linked by cause and law (top 20):")
+        for (o, law), n in plan.overlay_lost.most_common(20):
+            P(f"    {o:40} {law:28} {n}")
+        P("  link_status before the overlay (run-1 rules) -> after: " + ", ".join(f"{k} {plan.status_before.get(k, 0)} -> {plan.by_status.get(k, 0)}" for k in (statute_rows.LINKED, statute_rows.SOURCE_NA, statute_rows.UNDETERMINED)))
+        ch = plan.changed
+        P(f"  changed rows (kept, linked by a pick): {len(ch)}")
+        by_law = Counter(b["law_id"] for b in ch)
+        P("  20 largest laws among changed rows: " + ", ".join(f"{k} {v}" for k, v in by_law.most_common(20)))
+        if ch:
+            rr = random.Random(plan.seed)
+            for tag, rows_ in (("random", rr.sample(ch, min(20, len(ch)))), ("min", [min(ch, key=lambda b: (b["source_case_id"], b["offset_start"]))]), ("max", [max(ch, key=lambda b: (b["source_case_id"], b["offset_start"]))])):
+                for b in rows_:
+                    P(f"  changed {tag}: " + short(b))
     P("Held out (written, flagged): " + (", ".join(f"{k} {v}" for k, v in plan.held.most_common()) or "none"))
     P(f"Reader versions in the export: {dict(plan.reader_versions)}")
     P("\nBy extract rule and link status (rule: linked / source_not_available / could_not_determine; held out):")

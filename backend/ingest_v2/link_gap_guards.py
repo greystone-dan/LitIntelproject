@@ -8,7 +8,9 @@ Ported verbatim from N/guards.py of the run (logic unchanged), with these delibe
   - tables (titles, acronyms) and decision text are passed in, not read from D:/ pickles;
   - reviewer finding 1 (guards 27, 28): the "words after the number name another instrument" check now applies to
     EVERY pick, topic-word picks included, and list members of one reference must agree;
-  - reviewer finding 3: the hand list of enactment years (YEAR) is checked against the law XML (see tests).
+  - reviewer finding 3: seven of the 25 hand-listed enactment years (YEAR) are changed (YEAR_FIXES). ALL 25 years are
+    from memory and NOT yet checked against the law XML; no test reads any XML. Do not trust the output until the PC
+    thread's table (law id, first S.C. citation year in the XML, year in the list) has been posted and read.
 Set ``apply_findings=False`` in ``run_guards`` to reproduce the run exactly.
 """
 from __future__ import annotations
@@ -246,7 +248,7 @@ YEAR_RUN={"acts/I-2.5":2001,"acts/F-7":1970,"acts/I-3.3":1970,"acts/C-46":1953,"
 # of assent instead of the first year printed in its S.C. citation ("S.C. 1974-75-76, c. 108" is the Citizenship Act
 # of 1976). SCITE reads the FIRST year of a citation, so a correct citation of the current Act was called "older".
 # Seven corrected below; each is from memory of the enacting citation and MUST be checked against the law XML
-# (open item: the PC thread prints the enactment citation for each key; see tests/test_link_gap_guards.py).
+# (open item: the PC thread prints the enactment citation year for all 25 keys).
 YEAR_FIXES={"acts/C-29":1974,"acts/P-21":1980,"acts/A-1":1980,"acts/C-8":1964,"acts/U-1":1970,"acts/P-35":1966,"acts/C-50":1952}
 YEAR=dict(YEAR_RUN)
 def use_year_fixes(on=True):

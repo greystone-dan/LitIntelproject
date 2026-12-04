@@ -97,7 +97,8 @@ def test_citizenship_act_cited_by_its_session_years_is_not_an_older_version():
     assert not run and fixed
 
 
-def test_year_fixes_are_the_first_year_of_the_session_citation():
+def test_year_fix_table_shape_not_a_check_against_the_law_xml():
+    # Shape only: the fixes lower the run's year and name Acts in the run's list. The years themselves are unchecked.
     assert G.YEAR_FIXES == {"acts/C-29": 1974, "acts/P-21": 1980, "acts/A-1": 1980, "acts/C-8": 1964,
                             "acts/U-1": 1970, "acts/P-35": 1966, "acts/C-50": 1952}
     assert set(G.YEAR_FIXES) <= set(G.YEAR_RUN)

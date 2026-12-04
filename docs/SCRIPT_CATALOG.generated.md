@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 241
+Active scripts documented: 242
 
 ## Catalog
 
@@ -176,6 +176,7 @@ Active scripts documented: 241
 | `judge_alias_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\judge_alias_report.py --help` |
 | `judge_reconciliation_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\judge_reconciliation_report.py --help` |
 | `link_citation_pinpoints.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_citation_pinpoints.py --help` |
+| `link_gap_blind_sample.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_gap_blind_sample.py --help` |
 | `link_gap_guards_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_guards_report.py --list-jobs` |
 | `link_gap_worker_a_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_worker_a_report.py --list-jobs` |
 | `link_gap_worker_b_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_gap_worker_b_report.py --help` |
@@ -2574,6 +2575,20 @@ Active scripts documented: 241
 
 ```powershell
 .\venv\Scripts\python.exe scripts\link_citation_pinpoints.py --help
+```
+
+## `scripts/link_gap_blind_sample.py`
+
+**Purpose:** Draw the fresh blind-read sample for the link-gap T1/T2 output (Reviewer's gate). Offline; writes files only. python scripts/link_gap_blind_sample.py --run-dir D:/ilit_gap_2026-12-04 --decisions wide_cases.csv --out-dir OUT --exclude "D:/ilit_gap_2026-12-04/**/sample_*.csv" --exclude "D:/ilit_gap_2026-12-04/**/answers_*.csv" --exclude REVIEWER_T1_GRADES_blind.tsv ... Rows come from the ported guards and tiers WITH the reviewer findings on (same call as scripts/link_gap_guards_report.py), restricted to holdout decisions (decision_id % 10 in 6..9) that appear in no earlier sample (--exclude: any csv/tsv with a decision_id column; the sheet answer keys have it too). Main draw: N rows of T1 and N rows of T2 (default 120 each), random with the recorded seed. Extra draw: M rows (default 30) of each tier from the smallest rule families, not counted in the pass mark. Items are shuffled across both tiers. Outputs in --out-dir: blind_questions.tsv item, decision_id, start, end, reference_text, context (no run answer, no tier, no rule) blind_key_SEALED.tsv item, decision_id, start, end, provision, group_index, law, rules, tier, draw, topic_words (post its sha256 first, open after grading) blind_manifest.md seed, candidate counts, exclusions with their sha256, hashes of the two files The sha256 values are printed at the end.
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\link_gap_blind_sample.py --help
 ```
 
 ## `scripts/link_gap_guards_report.py`

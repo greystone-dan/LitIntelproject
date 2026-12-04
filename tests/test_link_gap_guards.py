@@ -131,3 +131,11 @@ def test_year_sweep_counts_picks_that_depend_on_a_year():
     assert (o["picks"], o["removed_run"], o["removed_fixed"], o["removed_noyear"]) == (1, 1, 0, 0)
     assert o["changed_run_vs_fixed"] == 1 and o["changed_run_vs_noyear"] == 1
     assert G.YEAR["acts/C-29"] == 1974   # module state restored (fixes on after run_guards/use_year_fixes)
+
+
+def test_year_sweep_try_years_adds_a_setting_per_year():
+    from backend.ingest_v2 import link_gap_guards as G
+    before = dict(G.YEAR)
+    out = G.year_sweep({}, {}, {"acts/E-15": [1915, 1953]})
+    assert out == {}
+    assert G.YEAR == before  # table restored

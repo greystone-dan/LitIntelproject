@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 238
+Active scripts documented: 239
 
 ## Catalog
 
@@ -177,6 +177,7 @@ Active scripts documented: 238
 | `judge_reconciliation_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\judge_reconciliation_report.py --help` |
 | `link_citation_pinpoints.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_citation_pinpoints.py --help` |
 | `link_gap_guards_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_guards_report.py --list-jobs` |
+| `link_gap_worker_b_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_gap_worker_b_report.py --help` |
 | `link_refined_citations.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_refined_citations.py --help` |
 | `load_case_frames.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\load_case_frames.py --help` |
 | `load_core150_layers.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\load_core150_layers.py --help` |
@@ -2585,6 +2586,20 @@ Active scripts documented: 238
 
 ```powershell
 .\venv\Scripts\python.exe scripts\link_gap_guards_report.py --list-jobs
+```
+
+## `scripts/link_gap_worker_b_report.py`
+
+**Purpose:** Compare the worker B port with the run's own output (rules_b.pkl) on the fixture decisions. Offline. python scripts/link_gap_worker_b_report.py --b-dir fx/B --decisions fx/fixture_decisions.jsonl.gz --out report.md Inputs come only from the run on the PC (rules_b.pkl, lib.pkl, key2id.json, longtitles.json). The pickles are loaded because the run produced them; never point this at other pickles. The fit of a label in the stored law needs the Justice XML, which is not in the fixture: the run's own answers are replayed from its rows (law, provision -> fit); a fit asked for that the run never made is counted as "fit_not_in_run".
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\link_gap_worker_b_report.py --help
 ```
 
 ## `scripts/link_refined_citations.py`

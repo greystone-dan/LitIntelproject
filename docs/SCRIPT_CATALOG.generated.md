@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 238
+Active scripts documented: 239
 
 ## Catalog
 
@@ -177,6 +177,7 @@ Active scripts documented: 238
 | `judge_reconciliation_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\judge_reconciliation_report.py --help` |
 | `link_citation_pinpoints.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_citation_pinpoints.py --help` |
 | `link_gap_guards_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_guards_report.py --list-jobs` |
+| `link_gap_worker_c_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_worker_c_report.py --list-jobs` |
 | `link_refined_citations.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_refined_citations.py --help` |
 | `load_case_frames.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\load_case_frames.py --help` |
 | `load_core150_layers.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\load_core150_layers.py --help` |
@@ -2585,6 +2586,20 @@ Active scripts documented: 238
 
 ```powershell
 .\venv\Scripts\python.exe scripts\link_gap_guards_report.py --list-jobs
+```
+
+## `scripts/link_gap_worker_c_report.py`
+
+**Purpose:** Offline check of the ported link-gap worker C rules against the overnight run's own assign*.pkl files. python scripts/link_gap_worker_c_report.py --run-dir D:/ilit_gap_2026-12-04/C --out report.md [--refs refs.pkl] [--texts texts.pkl] --run-dir holds lawidx.pkl, titles.pkl, defs.pkl, mentions.pkl, annual.pkl, annual2.pkl and the run's assign.pkl, assign2b.pkl, assign3.pkl, assign4.pkl, assign5.pkl; refs and texts default to refs.pkl / texts.pkl there (the fixture names refs_fixture_subset.pkl / texts_fixture_subset.pkl can be given). Optional first.pkl and twin.pkl in --run-dir (pickled dicts: FIRST = first year each law is named in the whole library, TWIN = Act -> its Regulations) give the full-library values when refs is only a part of the library; without them both are computed from the refs given. Only reads local files and writes one report file. The pickles are the run's own: never point this at anything else.
+
+**Operational class:** Orchestration
+
+**Write/network risk:** database/network job runner
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\link_gap_worker_c_report.py --list-jobs
 ```
 
 ## `scripts/link_refined_citations.py`

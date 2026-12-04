@@ -41,6 +41,7 @@ def main():
     texts, picks, after, why, mine, ref, rd = R.run(a.run_dir, a.decisions, True)
     cnt = collections.defaultdict(collections.Counter)
     rows = collections.defaultdict(list)
+    cue_rows = []  # every row with a repealed/replaced cue or inside guard 8's window, listed in full
     for k, (tier, law, v) in mine.items():
         pat = OLD.get(law)
         if not pat:
@@ -55,8 +56,11 @@ def main():
         if near:
             cnt[law]["b_within_3000_before"] += 1
             rows[law].append((k, tier, v[0][1], bool(REPEAL.search(t[max(0, near[-1].start() - 200):near[-1].end() + 200]))))
-            if any(k[1] - 400 <= x.start() < k[2] + 110 for x in m):
+            in_win = any(k[1] - 400 <= x.start() < k[2] + 110 for x in m)
+            if in_win:
                 cnt[law]["c_within_guard8_window"] += 1
+            if in_win or rows[law][-1][3]:
+                cue_rows.append((law, k, tier, v[0][1], rows[law][-1][3], in_win))
             if rows[law][-1][3]:
                 cnt[law]["b_with_repealed_or_replaced_cue"] += 1
     L = ["# Old Act matched to its successor: exposure count (T1/T2 rows, findings on)", "",
@@ -72,6 +76,10 @@ def main():
         for k, tier, rule, rep in random.sample(rs, min(20, len(rs))):
             t = texts[k[0]]
             L.append(f"- {law} {k} {tier} {rule} repealed-cue={rep}\n  ...{t[max(0, k[1]-200):k[1]]!r} [[{t[k[1]:k[2]]!r}]] {t[k[2]:k[2]+80]!r}")
+    L += ["", "## ALL rows with a repealed/replaced cue or inside guard 8's window (every one, not a sample)"]
+    for law, k, tier, rule, rep, win in sorted(cue_rows):
+        t = texts[k[0]]
+        L.append(f"- {law} {k} {tier} {rule} repealed-cue={rep} in-guard8-window={win}\n  ...{t[max(0, k[1]-600):k[1]]!r} [[{t[k[1]:k[2]]!r}]] {t[k[2]:k[2]+120]!r}")
     Path(a.out).write_text("\n".join(L) + "\n", encoding="utf-8")
     print("\n".join(L[:12]))
 

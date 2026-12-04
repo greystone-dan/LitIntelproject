@@ -118,3 +118,16 @@ def test_tiers():
     assert G.tier_of([("C", "C:B2t_x", "acts/I-2.5", None)], "acts/I-2.5") == "T3"
     assert G.tier_of([("A", "A:G1_x", "acts/I-2.5", "exact"), ("C", "C:D1_defined", "acts/C-29", None)], tl) == "conflict"
     assert G.same("canada.charter", "acts/CONST-1982") and not G.same("acts/C-50", "canada.charter")
+
+
+def test_year_sweep_counts_picks_that_depend_on_a_year():
+    # 'Citizenship Act, S.C. 1974-75-76' next to a pick of the Citizenship Act: removed with the run's year 1976,
+    # kept with the fixed year 1974 and with no year.
+    text = "The Citizenship Act, S.C. 1974-75-76, c. 108, provides at s. 5(1)(e) of the Act that the applicant must know Canada."
+    picks = _picks(text, "s. 5(1)(e)", "5(1)(e)", "acts/C-29", rule="A:B2_thread+contextthread")
+    G.use_year_fixes(True)
+    out = G.year_sweep({1: text}, picks)
+    o = out["acts/C-29"]
+    assert (o["picks"], o["removed_run"], o["removed_fixed"], o["removed_noyear"]) == (1, 1, 0, 0)
+    assert o["changed_run_vs_fixed"] == 1 and o["changed_run_vs_noyear"] == 1
+    assert G.YEAR["acts/C-29"] == 1974   # module state restored (fixes on after run_guards/use_year_fixes)

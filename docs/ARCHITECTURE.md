@@ -247,6 +247,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/laws_schema.sql` | Draft of five new empty tables in ingest_v2 for the text of laws (runs, versions, parts, headings, provisions). Not a migration: applied by hand once, only with Daniel's yes |
 | `backend/ingest_v2/laws_store.py` | Store the text of laws (laws.py output) in ingest_v2, one law at a time, and undo a run |
 | `backend/ingest_v2/link_gap_guards.py` | Link-gap guards and tiers (T1/T2): the second stage of the 2026-12-04 overnight run, ported from research scripts |
+| `backend/ingest_v2/link_gap_worker_a.py` | Link-gap worker A (bare section numbers with no law named), ported from the 2026-12-04 overnight run (A/lib.py and |
 | `backend/ingest_v2/link_gap_worker_c.py` | Link-gap worker C (short forms and bare numbers from decision-wide evidence), ported from the 2026-12-04 |
 | `backend/ingest_v2/metadata.py` | Metadata reader v2: decision-level facts (dates, file numbers, judges, parties, counsel and more) read by rules from FC, FCA, SCC, RPD and RAD decisions; no database, no model calls |
 | `backend/ingest_v2/metadata_all_schema.sql` | Creates the two all-fields metadata tables in ingest_v2 (runs, one row per decision). Not a migration: applied by hand once, with Daniel's yes |

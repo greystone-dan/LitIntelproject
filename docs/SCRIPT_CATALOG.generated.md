@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 237
+Active scripts documented: 238
 
 ## Catalog
 
@@ -176,6 +176,7 @@ Active scripts documented: 237
 | `judge_alias_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\judge_alias_report.py --help` |
 | `judge_reconciliation_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\judge_reconciliation_report.py --help` |
 | `link_citation_pinpoints.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_citation_pinpoints.py --help` |
+| `link_gap_guards_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_guards_report.py --list-jobs` |
 | `link_refined_citations.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_refined_citations.py --help` |
 | `load_case_frames.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\load_case_frames.py --help` |
 | `load_core150_layers.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\load_core150_layers.py --help` |
@@ -2570,6 +2571,20 @@ Active scripts documented: 237
 
 ```powershell
 .\venv\Scripts\python.exe scripts\link_citation_pinpoints.py --help
+```
+
+## `scripts/link_gap_guards_report.py`
+
+**Purpose:** Offline dry run of the link-gap guards and tiers (T1/T2) over the overnight run's picks. Only reads local files and writes one report file. python scripts/link_gap_guards_report.py --run-dir D:/ilit_gap_2026-12-04 --decisions fixture_decisions.jsonl.gz --out link_gap_dry_run.md [--grades-dir DIR] [--no-findings] --decisions: a .jsonl.gz of {id, full_text} (the fixture) or the wide_cases.csv export (id, court, citation, date, language, full_text). --run-dir holds M/merged.pkl, M/tight.pkl, C/titles.pkl, A/acr.pkl, N/final.jsonl.gz (and N/answers_T1.csv, N/answers_T2.csv for the Reviewer grades). The pickles come from the run: load only that run's files. Only decisions that have text are scored; rows are compared by (decision, start, end, provision, group_index).
+
+**Operational class:** Orchestration
+
+**Write/network risk:** database/network job runner
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\link_gap_guards_report.py --list-jobs
 ```
 
 ## `scripts/link_refined_citations.py`

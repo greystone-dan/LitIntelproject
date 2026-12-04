@@ -53,6 +53,8 @@ def main() -> int:
     ap.add_argument("--courts", default=",".join(L.SCOPE_COURTS))
     ap.add_argument("--code-commit", required=True)
     ap.add_argument("--known-answers", default=str(L.KNOWN_ANSWERS), help="JSON of hand-checked references (default: the file in the repo); 'none' only for tests")
+    ap.add_argument("--overlay", default=None, help="link-gap picks (jsonl.gz, tiers T1 and T2 only): could_not_determine rows they name are linked when the pick's law holds the label; everything else is as without it")
+    ap.add_argument("--expect-overlay-linked", type=int, default=None, help="with --overlay: how many picks the dry run linked (provision, whole-law and parent-held together)")
     ap.add_argument("--note", default=None)
     ap.add_argument("--seed", type=int, default=20261203)
     ap.add_argument("--dry-run-file", default=None)
@@ -70,6 +72,8 @@ def main() -> int:
         raise SystemExit("scope is FC, FCA and SCC only")
     if args.apply and not (args.expect_refs is not None and args.expect_counts and args.expect_fingerprint and args.undo_file):
         raise SystemExit("--apply needs --expect-refs, --expect-counts, --expect-fingerprint and --undo-file")
+    if args.apply and args.overlay and args.expect_overlay_linked is None:
+        raise SystemExit("--apply with --overlay needs --expect-overlay-linked")
     if args.apply and args.known_answers == "none":
         raise SystemExit("--apply never runs without the known-answer checks")
     if args.apply and not (args.database_url or args.site_dir):
@@ -79,9 +83,14 @@ def main() -> int:
     rows, seen = L.read_export(files, courts)
     tmp = L.union_root(args.xml_root)
     lstore = law_link.LawStore(tmp.name)
-    plan = L.Plan(rows, lstore, args.seed, None if args.known_answers == "none" else Path(args.known_answers))
+    overlay = L.read_overlay(args.overlay) if args.overlay else None
+    plan = L.Plan(rows, lstore, args.seed, None if args.known_answers == "none" else Path(args.known_answers), overlay=overlay)
     checks = plan.checks()
     problems = [f"{n} ({d})" for n, ok, d in checks if not ok]
+    if overlay and args.expect_overlay_linked is not None:
+        got_linked = sum(n for o, n in plan.overlay_result.items() if o.startswith("linked") or o == "held_parent")
+        if got_linked != args.expect_overlay_linked:
+            problems.append(f"overlay linked {got_linked}, expected {args.expect_overlay_linked}")
     db_lines: list[str] = []
     res = None
     engine = None
@@ -127,6 +136,9 @@ def main() -> int:
     rules = {"row_builder": statute_rows.ROW_BUILDER_VERSION, "fingerprint": plan.fingerprint, "xml_roots": [Path(r).name for r in args.xml_root],
              "extractor_version": next((r.get("reader_version") for r in rows if r.get("reader_version")), "unknown"),
              "no_version_decisions": len(res.no_version)}
+    if overlay:
+        rules["link_gap_overlay"] = {"file": Path(args.overlay).name, "sha256": L.file_sha256(args.overlay), "picks": len(overlay),
+                                     "outcomes": {f"{t}:{o}": n for (t, o), n in sorted(plan.overlay_by_tier.items())}}
     with engine.connect() as conn:
         dup = conn.execute(text("SELECT count(*) FROM ingest_v2.statute_runs WHERE state <> 'undone' AND rules ->> 'fingerprint' = :f"), {"f": plan.fingerprint}).scalar_one()
         conn.rollback()

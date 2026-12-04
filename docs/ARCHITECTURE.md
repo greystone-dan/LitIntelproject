@@ -247,6 +247,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/laws_schema.sql` | Draft of five new empty tables in ingest_v2 for the text of laws (runs, versions, parts, headings, provisions). Not a migration: applied by hand once, only with Daniel's yes |
 | `backend/ingest_v2/laws_store.py` | Store the text of laws (laws.py output) in ingest_v2, one law at a time, and undo a run |
 | `backend/ingest_v2/link_gap_guards.py` | Link-gap guards and tiers (T1/T2): the second stage of the 2026-12-04 overnight run, ported from research scripts |
+| `backend/ingest_v2/link_gap_merge.py` | Merge stage of the link-gap run (port of M/merge.py): join the picks of workers A, B and C to the planned rows that are |
 | `backend/ingest_v2/link_gap_worker_a.py` | Link-gap worker A (bare section numbers with no law named), ported from the 2026-12-04 overnight run (A/lib.py and |
 | `backend/ingest_v2/link_gap_worker_b.py` | Worker B of the link-gap run (port of B/rb.py and B/rules_b.py): rows that carry a printed title, short form or label but no stored law |
 | `backend/ingest_v2/link_gap_worker_c.py` | Link-gap worker C (short forms and bare numbers from decision-wide evidence), ported from the 2026-12-04 |

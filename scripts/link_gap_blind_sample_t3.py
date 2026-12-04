@@ -2,7 +2,9 @@
 
   python scripts/link_gap_blind_sample_t3.py --run-dir D:/ilit_gap_2026-12-04 --decisions wide_cases.csv --out-dir OUT \
       --exclude "D:/ilit_gap_2026-12-04/**/sample_*.csv" --exclude "D:/ilit_gap_2026-12-04/**/answers_*.csv" \
-      --exclude REVIEWER_T1_GRADES_blind.tsv --exclude <the T1/T2 fresh blind_questions.tsv> ...
+      --exclude <T1/T2 fresh blind_questions.tsv> --exclude <T1/T2 blind_key_SEALED.tsv (opened)> --exclude "LAW_SHEET_*_ANSWERS_KEY.csv" \
+      --exclude <N/sample_T3.csv> --exclude <N/answers_T3.csv> --exclude "JUDGE1/**/sample_*.csv" --exclude "JUDGE2/**/sample_*.csv" ...
+  (the Reviewer's grade files have no decision_id column: list the files they came from instead)
 
 Same rules as scripts/link_gap_blind_sample.py (Reviewer's conditions): rows come from the ported guards and tiers WITH the
 reviewer findings on; holdout decisions only (decision_id % 10 in 6..9); decisions in any earlier sample are excluded; one draw
@@ -90,6 +92,8 @@ def main():
     L += [f"- {n}: candidates {c['candidates']}, drawn {c['drawn']}" for n, c in counts.items()]
     L += ["", f"Pass rule (fixed before the draw): at most {PASS_MAX_WRONG} wrong in total (wrong law or wrong provision; a row the grader cannot decide counts as wrong "
           f"in the worst case). A stratum with {STRATUM_STOP_AT} or more wrong is dropped from any later store; storing the rest needs a new fresh draw.",
+          "", "Report after grading must also give: the weighted wrong rate (each stratum's wrong rate times its candidate count) with its interval, because the strata are "
+          "drawn at different rates; and the sentence that a passing stratum alone does not certify storage.",
           "", "Exclusion files (path, decisions read, sha256):"] + [f"- {f} {n} {h}" for f, n, h in files]
     L += ["", "Files matched by --exclude with NO decision_id column (their decisions are NOT excluded): " + (", ".join(skipped) if skipped else "none"),
           "", f"blind_questions.tsv sha256 {B.sha(q)}", f"blind_key_SEALED.tsv sha256 {B.sha(k_)}"]

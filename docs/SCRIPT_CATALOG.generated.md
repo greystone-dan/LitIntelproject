@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 239
+Active scripts documented: 240
 
 ## Catalog
 
@@ -177,6 +177,7 @@ Active scripts documented: 239
 | `judge_reconciliation_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\judge_reconciliation_report.py --help` |
 | `link_citation_pinpoints.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_citation_pinpoints.py --help` |
 | `link_gap_guards_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_guards_report.py --list-jobs` |
+| `link_gap_worker_a_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_worker_a_report.py --list-jobs` |
 | `link_gap_worker_b_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_gap_worker_b_report.py --help` |
 | `link_refined_citations.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_refined_citations.py --help` |
 | `load_case_frames.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\load_case_frames.py --help` |
@@ -2586,6 +2587,20 @@ Active scripts documented: 239
 
 ```powershell
 .\venv\Scripts\python.exe scripts\link_gap_guards_report.py --list-jobs
+```
+
+## `scripts/link_gap_worker_a_report.py`
+
+**Purpose:** Offline check of the ported link-gap worker A rules against the overnight run's own output. python scripts/link_gap_worker_a_report.py --run-dir D:/ilit_gap_2026-12-04 --decisions DECISIONS --reader-rows ROWS_OR_GLOB --planned-rows PLANNED_OR_GLOB --out report.md Inputs are files only; nothing is written except the report. --decisions: .jsonl.gz of {id, court, full_text} (the fixture) or wide_cases.csv. --reader-rows / --planned-rows: .jsonl.gz files (a glob is allowed) in the shape of the fixture's fixture_reader_rows / fixture_planned_rows (the reader export and planned_refs.jsonl.gz have the same fields). --run-dir needs A/fits.pkl, A/tables_dev.pkl, A/picks_all.jsonl.gz; optional A/ptext.pkl (topic words), A/lh.pkl (loose habit) and A/b9.pkl or constitution_labels.json (Charter and Constitution provision labels): without them the rules that need them (CH1, CO1, TP1-3, G5, U2) cannot fire and are reported as missing, not as errors. The pickles are the run's own files from Daniel's PC: never point this at pickles from anywhere else.
+
+**Operational class:** Orchestration
+
+**Write/network risk:** database/network job runner
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\link_gap_worker_a_report.py --list-jobs
 ```
 
 ## `scripts/link_gap_worker_b_report.py`

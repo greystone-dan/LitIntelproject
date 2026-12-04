@@ -431,6 +431,61 @@ def _list_members_agree(after, why):
                 del after[k]
 
 
+# ---------------------------------------------------------------- how many rows depend on each hand-listed year
+def year_sweep(texts, picks):
+    """For each law in the hand list of enactment years: how many picks of that law are kept or removed by the guards
+    when that ONE law's year is (a) the run's value, (b) the fixed value (where one exists), (c) absent (the guards'
+    no-year branch). Returns {law: {"picks": n, "removed_run": n, "removed_fixed": n|None, "removed_noyear": n,
+    "changed_run_vs_fixed": n|None, "changed_run_vs_noyear": n}}. Counts are picks removed by ANY guard under that
+    setting, so a pick removed for another reason in every setting does not count as a change."""
+    saved = dict(YEAR)
+    out = {}
+    try:
+        cache, D, cur = {}, None, None
+        rows = []
+        for k in sorted(picks, key=lambda k: (k[0], k[1], k[2], str(k[3]), k[4] if k[4] is not None else -1)):
+            if k[0] != cur:
+                cur, D, cache = k[0], Dec(texts.get(k[0]) or ""), {}
+            if not D.t:
+                continue
+            for x in picks[k]:
+                law = nid(x[2])
+                if law not in YEAR_RUN:
+                    continue
+                if k[:4] not in cache:
+                    cache[k[:4]] = _row_ctx(D, k)
+                rn, fw, fl = cache[k[:4]]
+                res = {}
+                for name, val in (("run", YEAR_RUN[law]), ("fixed", YEAR_FIXES.get(law)), ("noyear", None)):
+                    if name == "fixed" and law not in YEAR_FIXES:
+                        continue
+                    YEAR.clear()
+                    YEAR.update(YEAR_RUN)
+                    if val is None:
+                        YEAR.pop(law, None)
+                    else:
+                        YEAR[law] = val
+                    res[name] = bool(guard(D, k, x, rn, fw, fl))
+                rows.append((law, k, x, res))
+    finally:
+        YEAR.clear()
+        YEAR.update(saved)
+    for law, k, x, res in rows:
+        o = out.setdefault(law, {"picks": 0, "removed_run": 0, "removed_fixed": None if law not in YEAR_FIXES else 0,
+                                 "removed_noyear": 0, "changed_run_vs_fixed": None if law not in YEAR_FIXES else 0,
+                                 "changed_run_vs_noyear": 0, "examples": []})
+        o["picks"] += 1
+        o["removed_run"] += res["run"]
+        o["removed_noyear"] += res["noyear"]
+        o["changed_run_vs_noyear"] += res["run"] != res["noyear"]
+        if "fixed" in res:
+            o["removed_fixed"] += res["fixed"]
+            o["changed_run_vs_fixed"] += res["run"] != res["fixed"]
+        if (res["run"] != res["noyear"] or res.get("fixed", res["run"]) != res["run"]) and len(o["examples"]) < 5:
+            o["examples"].append((k, x[1], res))
+    return out
+
+
 # ---------------------------------------------------------------- tiers
 # Coordinator's blind reads of 40 HOLDOUT rows per rule, taken BEFORE guards 19-26 (right, wrong). Frozen from the run.
 BLIND = {'A:CH1': (39, 1), 'A:B2': (39, 1), 'A:B3': (37, 3), 'A:S1a': (38, 2), 'A:TP2': (40, 0), 'A:B1': (40, 0),

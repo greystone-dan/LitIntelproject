@@ -70,3 +70,13 @@ def test_fit_kind_and_generic_helpers():
     assert W.generic({"text": "section 5", "a": " of the Act, he said"}) == "act"
     assert W.generic({"text": "section 5", "a": " of the Regulations"}) == "reg"
     assert W.generic({"text": "section 5", "a": " of the CA"}) is None
+
+
+def test_defmap_fills_dpos_for_the_generic_rules():
+    """decide() calls defmap(d) only for its side effect: it must set d['dpos'] (read right after). Do not 'clean up' that call."""
+    from backend.ingest_v2 import link_gap_worker_a as A
+
+    d = {"E": [{"start": 0, "end": 10, "key": "acts/I-2.5"}], "defs": [(12, "the Act", " (the Act)")]}
+    A.defmap(d)
+    assert "dm" in d and "dpos" in d
+    assert d["dpos"]["the Act"] == [(12, "acts/I-2.5")]

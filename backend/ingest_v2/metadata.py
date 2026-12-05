@@ -366,16 +366,6 @@ def find_zones(text: str, cover_end: int | None = None, back_start: int | None =
     return Zones((0, header_end), (cover_start, cover_end), back, back[0] if back else len(text))
 
 
-def zones_from_chunks(text: str, chunk_result) -> Zones:
-    """Zones using chunker v2 output: the cover ends where the first set of reasons (or the order) starts."""
-    cover_end = None
-    for part in chunk_result.parts:
-        if part.kind in {"reasons", "order"}:
-            cover_end = part.start
-            break
-    return find_zones(text, cover_end=cover_end)
-
-
 # ---------------------------------------------------------------------------------------------------------------
 # The reader
 # ---------------------------------------------------------------------------------------------------------------
@@ -566,7 +556,6 @@ _TRIB_KEYWORD_WORD = re.compile(r"^(?:(?P<neg>N[A-ZÉ]{1,3}GATI[VF]E?)|(?P<pos>P
 # words before a result phrase that make it no result: "I do not accept the claim that...", "whether she is a Convention refugee"
 _TRIB_NOT_A_RESULT = re.compile(r"(?:\bnot|n't|\bcannot|\bunable to|\bnever|\bnor|\bneither|\bnone|\bwhether|\bif|\bne|\bpas)(?: (?:the |a )?\w+){0,3} ?$")
 _TRIB_SIGNED = re.compile(r"(?im)^\(?(?:signed|sign\w)\)?[ \t]*\n[ \t]*[\"“«]?[ \t]*(?P<v>[A-ZÀ-Ý][^\"”»\n]{2,60}?)[ \t]*[\"”»]?[ \t]*$")
-_TRIB_FILE = re.compile(r"\b[A-Z]{1,2}[A-Z0-9]\d?-\d{4,6}\b")
 _TRIB_FILE_LOOSE = re.compile(r"\b((?=[A-Z0-9]*\d)[A-Z]{1,2}[A-Z0-9]\d?|[A-Z]{1,2}[A-Z0-9]\d?(?=\s?-))(?:\s?-\s?|\s)(\d{4,6})\b((?:\s*/\s*\d{1,6}\b(?!-))*)")
 _TRIB_NONE = re.compile(r"(?i)^\W*(?:not attending|not present|absente?|no appearance|did not (?:participate|appear)|n\s?/\s?a|nil|none|s\s?[/.]\s?o\.?|aucune?|no one|personne|not applicable|sans objet|no counsel(?: identified| of record| present)?|none identified|no representative|unrepresented|self[- ]represented)\W*$")
 _TRIB_QUALIFIER = re.compile(r"(?i)^\(?(?:barristers?\b.*|solicitors?\b.*|application\b.*|redetermination\b.*|avocate?s?|counsel|lawyer|filing of documents|deposit of documents|documents only|by documents|in writing|original decision.*|written submissions?|by written submissions?|immigration consultant|consultante? en immigration|student[- ]at[- ]law|[^)]{0,60}\))\.?$")

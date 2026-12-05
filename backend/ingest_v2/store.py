@@ -16,7 +16,6 @@ How a run works:
 from __future__ import annotations
 
 import collections
-import hashlib
 import json
 import re
 from collections.abc import Iterable
@@ -41,6 +40,7 @@ from sqlalchemy.engine import Connection
 
 from backend.ingest_v2.checks import check_result
 from backend.ingest_v2.chunker import CHUNKER_VERSION, ChunkResult, chunk_decision
+from backend.ingest_v2.runlib import sha256_text
 
 SCHEMA = "ingest_v2"
 SCOPE = ("FC", "FCA", "SCC", "RPD", "RAD")
@@ -131,8 +131,7 @@ paragraphs = Table(
 )
 
 
-def sha256(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+sha256 = sha256_text  # kept under this name for the callers and tests that use it
 
 
 def output_fingerprint(result: ChunkResult) -> str:
@@ -355,6 +354,8 @@ def write_batch(
     written: collections.Counter = collections.Counter()
     if not batch:
         return written
+    if len({rows.case_id for rows in batch}) != len(batch):
+        raise RuntimeError("a decision appears twice in one batch")  # checked before anything is inserted
     returned = conn.execute(
         case_versions.insert().returning(
             case_versions.c.version_id,

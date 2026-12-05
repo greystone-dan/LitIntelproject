@@ -20,10 +20,8 @@ the latest run that is not undone. Undo deletes the run's rows; only the latest 
 from __future__ import annotations
 
 import datetime as dt
-import hashlib
 import json
 from dataclasses import dataclass
-from pathlib import Path
 
 from sqlalchemy import (
     BigInteger,
@@ -44,6 +42,7 @@ from sqlalchemy.engine import Connection
 
 from backend.ingest_v2 import metadata as reader
 from backend.ingest_v2.chunker import CHUNKER_VERSION, chunk_decision
+from backend.ingest_v2.runlib import distinct, module_file_sha256, sha256_text
 
 SCHEMA = "ingest_v2"
 TABLES = ("metadata_runs", "case_metadata")
@@ -97,19 +96,11 @@ case_metadata = Table(
 
 def reader_sha256() -> str:
     """SHA-256 of metadata.py as loaded, so a run records exactly which reader file it used."""
-    return hashlib.sha256(Path(reader.__file__).read_bytes()).hexdigest()
+    return module_file_sha256(reader)
 
 
-def _sha(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
-
-
-def _distinct(values: list[str]) -> list[str]:
-    seen: list[str] = []
-    for v in values:
-        if v not in seen:
-            seen.append(v)
-    return seen
+_sha = sha256_text
+_distinct = distinct
 
 
 @dataclass

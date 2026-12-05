@@ -996,7 +996,7 @@ class _Builder:
         )
 
     def _classify_gap(
-        self, first: int, last: int, extra_heading: tuple[int, int] | None
+        self, first: int, last: int
     ) -> tuple[int, list[tuple[str, int]]]:
         """Walk back from line ``last`` to ``first`` and label the lines that are not paragraph body.
 
@@ -1100,7 +1100,7 @@ class _Builder:
             glued_body, glued_heads = self._split_glued(
                 lines[first.line].start, first.pos
             )
-        _, pre_labels = self._classify_gap(0, first.line - 1, None)
+        _, pre_labels = self._classify_gap(0, first.line - 1)
         # Above paragraph 1, only what follows the first reasons title belongs to the reasons (the names and
         # "Respondent" of the style of cause sit above it). Without a title, keep only headings, and never
         # signatures (those belong to an order placed before the reasons).
@@ -1161,7 +1161,7 @@ class _Builder:
                 if not glued_heads:
                     body_end = nxt.pos
             else:
-                gap_first, labels = self._classify_gap(mk.line + 1, nxt.line - 1, None)
+                gap_first, labels = self._classify_gap(mk.line + 1, nxt.line - 1)
                 if glued_body is not None and nxt.midline:
                     # Body text sits on the same line as the glued heading, so the lines above are body too.
                     labels = []

@@ -26,14 +26,12 @@ MARK = re.compile(
 IN_PART = re.compile(r"(?i)\b(?:granted|allowed|succeeds?|accueillie?s?|accord[ée]e?s?)\s*,?\s+(?:only\s+)?(?:in\s+part|partly|partially|en\s+partie)\b|\b(?:in\s+part|partly|partially)\s+(?:granted|allowed)\b|\ben\s+partie\b")
 POS = re.compile(r"(?i)\b(?:granted|grants?|quash|allowed|allows?|set\s+aside|sets?\s+aside|quashed|quashes|remitted|remits?|referred\s+back|refers?\s+(?:the\s+matter\s+)?back|sent\s+back|returned\s+(?:to|for)|overturned|vacated|succeeds|accueillie?s?|accueille|accord[ée]e?s?|accorde|annul[ée]e?s?|annule|renvoy[ée]e?s?|infirm[ée]e?s?|cass[ée]e?s?|fait\s+droit)\b")
 NEG = re.compile(r"(?i)\b(?:dismissed|dismisses|dismiss|denied|denies|deny|refused|refuses|rejected|rejects|struck(?:\s+out)?|quashing\s+the\s+appeal|fails|rejet[ée]e?s?|rejette|refus[ée]e?s?|radi[ée]e?s?)\b")
-NEGATED = re.compile(r"(?i)\b(?:not|no|ne|n['’]est\s+pas|pas)\s+(?:be\s+|hereby\s+)?$")
 SUBJ_APPEAL = re.compile(r"(?i)(?<!cross-)(?<!cross\u2011)(?<!cross\s)(?<!of\s)\bappeals?\b(?!\s+(?:division|decision|board|tribunal|panel|officer))|\bappels?\b(?!\s+incident)|\bpourvois?\b(?!\s+incident)")
 SUBJ_CROSS = re.compile(r"(?i)\bcross[-\u2011\s]appeals?\b|\b(?:appels?|pourvois?)\s+incidents?\b")
 SUBJ_MAIN = re.compile(r"(?i)\bapplications?\b|\bstatement\s+of\s+claim\b|\bjudicial\s+review\b|\bactions?\b|\bclaims?\b|\bproceedings?\b|\bdemandes?\b|\bcontr[ôo]le\s+judiciaire\b|\bdecision\b|\bd[ée]cision\b|\bmatter\b|\baffaire\b|\bpetition\b|\breference\b")
 SUBJ_MOTION = re.compile(r"(?i)\bmotions?\b|\brequests?\b|\brelief\b|\brequ[êe]tes?\b|\bstay\b|\binjunction\b|\bsursis\b|\bsummary\s+(?:judgment|trial)\b")
 SUBJ_SIDE = re.compile(r"(?i)\bextension\s+of\s+time\b|\bprorogation\b|\bleave\s+to\s+(?:amend|file|intervene|appeal)\b|\bstyle\s+of\s+cause\b|\bintitul[ée]\b|\bconfidential\w*\b|\bquestions?\b|\bcertif\w+\b|\banonym\w+\b|\bconsolidat\w+\b|\bamicus\b|\bintervener?s?\b")
 COSTS = re.compile(r"(?i)\bcosts?\b|\bd[ée]pens\b")
-COSTS_SUBJECT = re.compile(r"(?i)^\W*(?:\d+[.)]\s*)?(?:(?:no|the|there|with|without|aucuns?|les|sans)\b[^.]{0,40})?\b(?:costs?|d[ée]pens)\b")
 SIG = re.compile(r"(?i)^\W*(?:judge|juge|prothonotary|protonotaire|blank|certified\s+true\s+translation|traduction\s+certifi[ée]e).*$")
 
 
@@ -333,8 +331,6 @@ def read_scc(text: str):
 
 # ---------- Refugee divisions ----------
 RPD_KEY = re.compile(r"(?i)(?:KEYWORDS?\b|REFUGEE\s+PROTECTION\s+DIVISION\s*/)[^\n]{0,600}?[/\-]\s*(POSITIVE|NEGATIVE)\b")
-T_NEG = re.compile(r"(?i)\b(?:claims?\s+(?:is|are|must\s+be|be)\s+(?:therefore\s+|hereby\s+|accordingly\s+)?(?:rejected|refused|denied|dismissed)|(?:rejects?|denies|refuses)\s+(?:the|his|her|their|this|your|these|both)\s+(?:refugee\s+protection\s+)?claims?|(?:is|are)\s+not\s+(?:a\s+)?convention\s+refugees?|(?:is|are)\s+neither\s+(?:a\s+)?convention\s+refugees?|appeals?\s+(?:is|are)\s+(?:therefore\s+|hereby\s+|accordingly\s+)?(?:dismissed|rejected|denied)|dismiss(?:es)?\s+(?:the|this|his|her|their)\s+appeals?|confirms?\s+the\s+(?:decision|determination)|no\s+credible\s+basis)")
-T_POS = re.compile(r"(?i)\b(?:claims?\s+(?:is|are)\s+(?:therefore\s+|hereby\s+|accordingly\s+)?(?:accepted|allowed|granted)|accepts?\s+(?:the|his|her|their|this|your|these|both)\s+(?:refugee\s+protection\s+)?claims?|(?<!not\s)(?<!not\sa\s)(?:is|are)\s+(?:a\s+)?convention\s+refugees?|(?:is|are)\s+(?:a\s+)?persons?\s+in\s+need\s+of\s+protection|appeals?\s+(?:is|are)\s+(?:therefore\s+|hereby\s+|accordingly\s+)?allowed|allows?\s+(?:the|this|his|her|their)\s+appeals?|sets?\s+aside\s+the\s+(?:decision|determination)|(?:decision|determination)\s+of\s+the\s+RPD\s+is\s+set\s+aside|refers?\s+the\s+matter\s+back)")
 T_END = re.compile(r"(?im)^[ \t]*(?:\(signed\)|-{5,}\s*REASONS\s+CONCLUDED|1\s+[A-Z][^\n]{5,}\n2\s+[A-Z]|KEYWORDS?\b)")
 
 

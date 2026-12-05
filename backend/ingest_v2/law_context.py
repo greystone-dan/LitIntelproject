@@ -241,9 +241,9 @@ def _not_a_section(r, text: str) -> bool:
 
 _REG_NUMBER_BEFORE_RE = re.compile(r"(?:SOR|DORS|SI|TR)\s*/\s*\d{2,4}\s*[-‑–]\s*\d+\s*,\s*$")
 _CAP_BEFORE_OK = {
-    "under", "see", "in", "and", "also", "the", "pursuant", "per", "while", "thus", "since", "by", "of", "to", "that", "whether",
+    "see", "in", "and", "also", "the", "pursuant", "per", "while", "thus", "since", "by", "of", "to", "that", "whether",
     "if", "as", "at", "with", "from", "for", "on", "or", "but", "nor", "both", "only", "under", "par", "selon", "voir", "et", "le",
-    "la", "l", "cf", "contra", "compare", "but", "act", "code", "regulations", "rules", "charter",
+    "la", "l", "cf", "contra", "compare", "act", "code", "regulations", "rules", "charter",
 }
 _OLD_RULE_BEFORE_RE = re.compile(r"\b(?:previously|formerly|former|old|then|what\s+was|what\s+is\s+now|was\s+then|ancien(?:ne)?)\s+(?:the\s+)?$", re.IGNORECASE)
 _OLD_RULE_AFTER_RE = re.compile(r"^\s*[,(]?\s*(?:now|currently|which\s+is\s+now|since\s+replaced|replaced\s+by|devenue?)\b", re.IGNORECASE)
@@ -367,9 +367,8 @@ def resolve_context(rows, text: str, decision_year: int | None = None, find=None
     info_tail: dict[int, bool] = {}
     for r in statute:
         words = act_words(r.text)
-        tail = False
         if not words and r.provision:
-            words, tail = words_after(text, r.end), True
+            words = words_after(text, r.end)
             info_tail[id(r)] = bool(words)
         if "inside_case_name" in r.flags:
             info[id(r)] = ("skip", words)

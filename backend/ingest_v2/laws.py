@@ -546,7 +546,6 @@ def independent_body_text(xml_bytes: bytes) -> str:
     body = root.find("Body")
     if body is None:
         return ""
-    drop = _SKIP_IN_TEXT | set(_ZONE_BLOCKS) | {"Schedule", "Heading", "Reserved"}
     # Headings nested in provisions stay (they are part of that provision's text); only Body's own children go.
     def prune(e: ET.Element, top: bool) -> None:
         for c in list(e):

@@ -669,12 +669,11 @@ def run_short_forms(ctx):
 
 def run_bare_numbers(ctx):
     """T1 and B1 bare-number rules (rules2b.py). ctx.assign = the output of run_short_forms"""
-    refs = ctx.refs; texts = ctx.texts; lawidx = ctx.lawidx; defs = ctx.defs; mentions = ctx.mentions; titles = ctx.titles
+    refs = ctx.refs; texts = ctx.texts; lawidx = ctx.lawidx; defs = ctx.defs; mentions = ctx.mentions
     C = collections.Counter
     F = Fit(lawidx)
     assign = ctx.assign
 
-    KEEP = ('D1_defined', 'G1_sole')
     F = Fit(lawidx)
     _fc = {}
 
@@ -786,7 +785,7 @@ def run_bare_numbers(ctx):
 
 def run_library_short_names(ctx):
     """D2 (rules3.py)"""
-    refs = ctx.refs; texts = ctx.texts; lawidx = ctx.lawidx; defs = ctx.defs; mentions = ctx.mentions; titles = ctx.titles
+    refs = ctx.refs; texts = ctx.texts; lawidx = ctx.lawidx; defs = ctx.defs; mentions = ctx.mentions
     C = collections.Counter
     F = Fit(lawidx)
     MIN_DEC = ctx.min_dec; SHARE = ctx.share
@@ -861,18 +860,17 @@ def run_library_short_names(ctx):
 
 def run_annex_heading(ctx):
     """A1 (a1.py). ctx.assign = output of run_short_forms"""
-    refs = ctx.refs; texts = ctx.texts; lawidx = ctx.lawidx; defs = ctx.defs; mentions = ctx.mentions; titles = ctx.titles
+    refs = ctx.refs; texts = ctx.texts; lawidx = ctx.lawidx; mentions = ctx.mentions
     C = collections.Counter
     F = Fit(lawidx)
     A0 = dict(ctx.assign)
 
     ANNEX = re.compile(r"\n\s*(?:ANNEX|Annex|APPENDIX|Appendix|ANNEXE|Annexe|SCHEDULE|Schedule)\b[^\n]{0,40}\n")
-    out = {}; gain = C(); score = C(); n_out = C()
+    out = {}; gain = C(); score = C()
     for d, rows in refs.items():
         if d not in texts: continue
         t = texts[d][4]
         split = 'DEV' if dev(d) else 'HOLD'
-        last_par = max((r['end'] for r in rows if 'outside_paragraphs' not in r['flags']), default=0)
         am = [m.start() for m in ANNEX.finditer(t) if m.start() > len(t) * 0.5]
         if not am: continue
         a0 = am[0]
@@ -906,7 +904,7 @@ def run_annex_heading(ctx):
 
 def run_id_from_citation(ctx):
     """K1 (k1.py): ctx.k1_results e.g. ("named", "context")"""
-    refs = ctx.refs; texts = ctx.texts; lawidx = ctx.lawidx; defs = ctx.defs; mentions = ctx.mentions; titles = ctx.titles
+    refs = ctx.refs; lawidx = ctx.lawidx
     C = collections.Counter
     F = Fit(lawidx)
     RES = tuple(ctx.k1_results)

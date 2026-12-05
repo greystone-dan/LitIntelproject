@@ -311,7 +311,6 @@ def convert(instrument_key: str, text: str, is_word=None) -> tuple[bytes, list[s
             if m:
                 chap = (m.group(1), blines[i + 1] if i + 1 < len(blines) else "")
                 keep = blines[:i]
-                rest = blines[i + 2 :]
                 blines = keep
                 pending_chapter = chap
                 break

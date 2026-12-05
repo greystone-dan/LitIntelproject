@@ -123,7 +123,6 @@ def main():
 
     pa, pb = {key(p) for p in picks}, {key(p) for p in ref}
     fam = lambda k: k[4].split("_")[0]  # noqa: E731
-    missing_tables = [n for n, v in opt.items() if v is None]
     out = ["# Link-gap worker A: port vs the run's picks_all.jsonl.gz\n",
            f"Decisions: {len(D)}. Port picks {len(pa)}, run picks on those decisions {len(pb)}, in both {len(pa & pb)}.",
            f"Only in port {len(pa - pb)}, only in run {len(pb - pa)}. Tables not supplied: {[n for n, v in opt.items() if v is None] or 'none'}.\n",

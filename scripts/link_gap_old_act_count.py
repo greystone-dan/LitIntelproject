@@ -19,7 +19,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from backend.ingest_v2 import link_gap_guards as G  # noqa: E402
 
 # successor law -> regex for the repealed Act it replaced (titles as printed)
 OLD = {

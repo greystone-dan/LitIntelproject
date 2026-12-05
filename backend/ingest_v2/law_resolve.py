@@ -415,12 +415,10 @@ def resolve_names(rows, text: str) -> None:
             continue
         words = act_words(r.text)
         rid = r.law_id
-        from_tail = False
         if not words and r.provision:
             words = words_after(text, r.end)  # wave R2: "section 242(2)" + " of the Code": the row stopped before its Act words
             if not words:
                 continue
-            from_tail = True
             tail_rows.append(r)
             from backend.ingest_v2.citations import _words_name_laws
 

@@ -45,7 +45,7 @@ def key_of(r):
     return (r["decision_id"], r["start"], r["end"], r["provision"], r["group_index"])
 
 
-def run(run_dir, decisions, findings, grades_dir=None):
+def run(run_dir, decisions, findings, grades_dir=None, keep=("T1", "T2")):
     rd = Path(run_dir)
     G.set_tables(pickle.load(open(rd / "C/titles.pkl", "rb")), pickle.load(open(rd / "A/acr.pkl", "rb")))
     texts = load_texts(decisions)
@@ -54,7 +54,7 @@ def run(run_dir, decisions, findings, grades_dir=None):
     picks = {k: v for k, v in merged["picks"].items() if k[0] in texts}
     after, why = G.run_guards(texts, picks, apply_findings=findings)
     tiers = {k: G.tier_of(v, tight.get(k[:4])) for k, v in after.items()}
-    mine = {k: (tiers[k], G.nid(v[0][2]), v) for k, v in after.items() if tiers[k] in ("T1", "T2")}
+    mine = {k: (tiers[k], G.nid(v[0][2]), v) for k, v in after.items() if tiers[k] in keep}
     ref = {}
     for line in gzip.open(rd / "N/final.jsonl.gz", "rt", encoding="utf-8"):
         r = json.loads(line)

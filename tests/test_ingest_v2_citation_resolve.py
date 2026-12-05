@@ -320,3 +320,18 @@ def test_key_exact_fit_relaxation():
     assert not _key_exact_fit("Yadav v. Canada (Minister of Citizenship and Immigration)", "Friends of the Canadian Wheat Board v. Canada")
     assert not _key_exact_fit("AstraZeneca AB v. Apotex Inc.", "Kaur v. Canada (Citizenship and Immigration)")
     assert not _key_exact_fit("Tsilhqot'in Nation v. British Columbia", "Taillon v. Donaldson")
+
+
+def test_short_form_name_prefixes_and_aliases():
+    from backend.ingest_v2.citation_resolve import _short_check, _short_name
+
+    for text, want in [("paragraph 57 in Dunsmuir", "Dunsmuir"), ("paragraphs 53 and 54 of Dunsmuir", "Dunsmuir"),
+                       ("Tourki, cited above, at paragraph 1", "Tourki"), ("(Imperial Oil, paragraph 30)", "Imperial Oil"),
+                       ("(Williams, pp. 891 et seq.)", "Williams")]:
+        assert _short_name({"citation_text": text}) == want
+    t = {"title": "Ont. Human Rights Comm. v. Simpsons-Sears", "court": "SCC"}
+    assert _short_check({"citation_text": "Simpson-Sears"}, t) == "match"
+    sanofi = {"title": "Sanofi-Aventis v. Apotex Inc.", "court": "FC"}
+    assert _short_check({"citation_text": "Plavix"}, sanofi) == "differs"
+    from backend.ingest_v2.title_check import _tokens
+    assert _short_check({"citation_text": "Plavix"}, sanofi, [_tokens("Plavix")]) == "match"

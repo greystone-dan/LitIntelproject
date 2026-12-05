@@ -156,7 +156,7 @@ def _ids(r: dict) -> list[str]:
 
 _PIN_WORDS = re.compile(
     r"(?:,?\s*\(?\b(?:at|au|aux|à)\s+(?:paras?\.?|paragraphs?|pp?\.?|pages?)\b.*$|,?\s*\b(?:supra|above|ibid|idem|précité[e]?)\b.*$"
-    r"|^\W*(?:(?:at|au)\s+)?(?:paras?\.?|paragraphs?|pp?\.?)\s*[\d,\s–-]+\s*(?:of|de|du)\s+|\bparas?\.?\s*\d.*$)",
+    r"|^\W*(?:(?:at|au)\s+)?(?:paras?\.?|paragraphs?|pp?\.?)\s*[\d,\s–-]+(?:(?:to|and|à|et)\s*[\d,\s–-]+)?\s*(?:of|de|du|in|from)\s+|\bparas?\.?\s*\d.*$|,?\s*\(?\bcited\s+(?:above|supra)\b.*$|,?\s*\(?\bcited\b\s*$|,?\s*\bparagraphs?\s*\d.*$|,?\s*\bpp?\.\s*\d.*$)",
     re.IGNORECASE,
 )
 
@@ -181,7 +181,7 @@ def _initials(title: str) -> str:
     return "".join(w[0].upper() for w in words if w.lower() not in ("of", "the", "and", "et", "de", "du", "la", "le", "des", "v", "for", "on", "in"))
 
 
-def _short_check(r: dict, target: dict | None) -> str | None:
+def _short_check(r: dict, target: dict | None, aliases: Iterable = ()) -> str | None:
     """Does the short form's own name fit the library title of the decision its anchor points to?
     generic = the name has no distinctive word; differs = a distinctive word of the short form is not in the title.
     A trailing court label ("Nasogaluak FCA") must be the target's court; a trailing "II" or year is dropped; an
@@ -202,6 +202,13 @@ def _short_check(r: dict, target: dict | None) -> str | None:
         return "differs"
     if toks <= _tokens(target["title"]):
         return "match"
+    if any(toks <= a for a in aliases if a):
+        return "match"                     # the decision itself defines the short name: ... ("Plavix")
+    tw = _norm_words(target["title"])
+    if all(_word_fits(w, tw) for w in _norm_words(name) if w not in _GENERIC_WORDS and len(w) > 1) and any(
+        w not in _GENERIC_WORDS and len(w) > 1 for w in _norm_words(name)
+    ):
+        return "match"                     # spelling slip or library abbreviation (Simpson-Sears, Hoffmann-La Roche)
     if re.fullmatch(r"[A-Z]{2,8}", name.strip()) and name.strip() in _initials(target["title"]):
         return "match"
     return "differs"
@@ -256,7 +263,8 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
             elif source_date and t.get("date") and t["date"] > source_date and not (key and _prints_own_key(r, t)):
                 part = _part(r, None, None, "target_dated_after_citing", key, candidate=target)             # fix 1
             elif r["kind"] == "case_short":
-                nc = _short_check(r, t)                                                                       # fix 3
+                al = [a for f in full if f["part"]["target_case_id"] == target for a in f["aliases"]]
+                nc = _short_check(r, t, al)                                                                       # fix 3
                 if nc == "generic":
                     part = _part(r, None, None, "short_form_generic_name", key)
                 elif nc == "differs":
@@ -341,4 +349,5 @@ def _prints_own_key(r: dict, target: dict) -> bool:
 def _full(r: dict, part: dict) -> dict:
     name = r.get("case_name") or r.get("normalized") or r.get("citation_text") or ""
     auth = part["target_case_id"] or part["matched_key"] or " ".join(sorted(_tokens(name)))
-    return {"row_seq": r["row_seq"], "tokens": _tokens(name), "part": part, "authority": auth}
+    return {"row_seq": r["row_seq"], "tokens": _tokens(name), "part": part, "authority": auth,
+            "aliases": [_tokens(a) for a in re.findall(r"[\u201c\"]([^\u201d\"]{2,40})[\u201d\"]", r.get("citation_text") or "")]}

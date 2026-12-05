@@ -172,17 +172,18 @@ def main() -> int:
         if sha != a.expect_plan_sha256.lower() or fp != a.expect_fingerprint.lower():
             say(f"STOP: plan sha256 {sha} / fingerprint {fp} differ from the approved ones. Nothing written.")
             return 2
-        records = list(rs.read_plan(a.plan_file))
         tally = rs.Tally()
-        for r in records:
+        cite_ids: set[int] = set()
+        for r in rs.read_plan(a.plan_file):   # streamed: the plan is read once for the counts and once for the insert, never held whole
             tally.add(r)
+            cite_ids.update(p["cite_id"] for p in r["parts"])
         if (tally.parts, tally.resolved) != (a.expect_parts, a.expect_resolved):
             say(f"STOP: plan holds {tally.parts} parts / {tally.resolved} resolved; approval says {a.expect_parts} / {a.expect_resolved}. Nothing written.")
             return 2
         if len(rs.tables_exist(conn)) != 2:
             say("STOP: the new tables do not exist. Nothing written.")
             return 2
-        missing = rs.check_cites_exist(conn, a.citation_run, sorted({p["cite_id"] for r in records for p in r["parts"]}))
+        missing = rs.check_cites_exist(conn, a.citation_run, sorted(cite_ids))
         dup = conn.execute(text("SELECT count(*) FROM ingest_v2.citation_resolve_runs WHERE state <> 'undone' AND source LIKE :s"), {"s": f"%{sha}%"}).scalar_one()
         conn.rollback()
         if missing or dup:
@@ -190,9 +191,9 @@ def main() -> int:
             return 2
         say(f"PREDICTED to write: {tally.parts} rows ({tally.resolved} resolved); by rung {dict(sorted(tally.by_rung.items()))}; by reason {dict(sorted(tally.by_reason.items()))}")
         with conn.begin():
-            run = rs.insert_run(conn, records, tally, citation_run_id=a.citation_run, code_commit=a.code_commit,
+            run = rs.insert_run(conn, rs.read_plan(a.plan_file), tally, citation_run_id=a.citation_run, code_commit=a.code_commit,
                                 source=f"{Path(a.plan_file).name} sha256 {sha} fingerprint {fp}", scope="FC, FCA, SCC citing decisions; targets FC, FCA, SCC",
-                                note=a.note, library_decisions=len(lib["info"]), citations_planned=sum(len(r["parts"]) for r in records),
+                                note=a.note, library_decisions=len(lib["info"]), citations_planned=tally.parts,
                                 resolver_sha=resolver_sha)
             n = rs.run_count(conn, run)
             outcomes = rs.run_outcomes(conn, run)

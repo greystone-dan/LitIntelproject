@@ -155,3 +155,127 @@ def test_schema_file_matches_the_store():
         assert col in sql
     for forbidden in ("ALTER TABLE", "DROP ", "DELETE", "UPDATE ", "INSERT "):
         assert forbidden not in sql.split("CREATE TABLE", 1)[1]
+
+
+# ---- throwaway Postgres: create, plan, apply, second apply refused, wrong-count undo refused, clean undo ----------------
+
+def _load_script():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / "ingest_v2_citation_resolve.py"
+    spec = importlib.util.spec_from_file_location("ingest_v2_citation_resolve_script", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_create_plan_apply_refusals_and_undo_on_a_throwaway_database(tmp_path, monkeypatch):
+    import os
+
+    import pytest
+
+    url = os.environ.get("INGEST_V2_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("INGEST_V2_TEST_DATABASE_URL not set (a throwaway Postgres database is needed)")
+    import hashlib
+    import re
+    from pathlib import Path
+
+    from sqlalchemy import create_engine, text
+
+    from backend.ingest_v2 import citation_store as cs, store
+
+    root = Path(__file__).resolve().parents[1] / "backend" / "ingest_v2"
+    texts = {
+        10: ("FC", "Smith v. Canada\nREASONS\n[1] Relies on Canada (Minister of Citizenship and Immigration) v. Vavilov, 2019 SCC 65, [2019] 4 SCR 653 at para 85.\n"
+                   "[2] See also Dunsmuir v. New Brunswick, 2008 SCC 9 and Vavilov applies. Also Zhang v. Canada, 2015 FC 100.\n"),
+        11: ("FC", "Wang v. Canada\nREASONS\n[1] See Dunsmuir v. New Brunswick, 2008 SCC 9 and Nobody v. Else, 2015 ONCA 538.\n"),
+    }
+    engine = create_engine(url)
+    script = _load_script()
+    with engine.connect() as conn:
+        conn.execute(text("DROP SCHEMA IF EXISTS ingest_v2 CASCADE"))
+        conn.execute(text("DROP TABLE IF EXISTS public.cases"))
+        conn.execute(text((root / "schema.sql").read_text(encoding="utf-8")))
+        conn.execute(text("CREATE TABLE public.cases (id bigint PRIMARY KEY, court text, citation text, secondary_citation text, title text, date date, docket_number text)"))
+        for i, c, cit, title, d in [(1, "SCC", "2019 SCC 65", "Canada (Minister of Citizenship and Immigration) v. Vavilov", "2019-12-19"),
+                                    (2, "SCC", "2008 SCC 9", "Dunsmuir v. New Brunswick", "2008-03-07"), (3, "FC", "2015 FC 100", "Zhang v. Canada", "2015-02-01"),
+                                    (10, "FC", "2020 FC 10", "Smith v. Canada", "2020-01-01"), (11, "FC", "2020 FC 11", "Wang v. Canada", "2020-01-02")]:
+            conn.execute(text("INSERT INTO public.cases VALUES (:i, :c, :cit, NULL, :t, :d, NULL)"), {"i": i, "c": c, "cit": cit, "t": title, "d": d})
+        conn.commit()
+        run = store.start_run(conn, mode="pilot", code_commit="t", selection="t", decisions_planned=2)
+        store.write_batch(conn, run, [store.build_rows(i, c, f"c{i}", t) for i, (c, t) in texts.items()])
+        conn.commit()
+        conn.exec_driver_sql(re.sub(r"--.*", "", (root / "citation_schema.sql").read_text(encoding="utf-8")))
+        conn.commit()
+        recs = [cs.read_decision(i, c, f"c{i}", "2020-01-01", "en", t) for i, (c, t) in texts.items()]
+        tally = cs.Tally()
+        for r in recs:
+            tally.add(r)
+        res = cs.resolve(conn, recs)
+        conn.rollback()
+        with conn.begin():
+            crun = cs.insert_run_and_rows(conn, recs, res, tally, code_commit="t", source="s", scope="FC,FCA,SCC", note=None, reader_version="v",
+                                          reader_sha="x", chunker_version="c", decisions_planned=2, citations_planned=tally.rows)["run_id"]
+        stored = cs.run_counts(conn, crun)["case_citations"]
+
+    def main(*argv) -> int:
+        monkeypatch.setattr("sys.argv", ["x", "--database-url", url, *argv])
+        return script.main()
+
+    try:
+        # create: dry run changes nothing, a wrong hash is refused, the right one creates two empty tables
+        schema_sha = hashlib.sha256((root / "citation_resolve_schema.sql").read_bytes()).hexdigest()
+        assert main("--step", "create") == 0
+        with engine.connect() as conn:
+            from backend.ingest_v2 import citation_resolve_store as rs
+            assert rs.tables_exist(conn) == []
+        assert main("--step", "create", "--apply", "--expect-sha256", "0" * 64) == 2
+        assert main("--step", "create", "--apply", "--expect-sha256", schema_sha) == 0
+        assert main("--step", "create", "--apply", "--expect-sha256", schema_sha) == 2   # already there
+        # plan
+        plan = tmp_path / "plan.jsonl.gz"
+        assert main("--step", "plan", "--citation-run", str(crun), "--plan-out", str(plan), "--dry-run-file", str(tmp_path / "out.txt")) == 0
+        records = list(rs.read_plan(plan))
+        t = rs.Tally()
+        for r in records:
+            t.add(r)
+        assert t.parts + t.skipped_kinds == stored, (t.parts, t.skipped_kinds, stored)
+        assert t.by_rung.get("neutral", 0) >= 3 and t.by_reason.get("other_court_neutral") == 1
+        sha, fp = rs.file_sha256(plan), rs.plan_fingerprint(plan)
+        common = ["--step", "apply", "--citation-run", str(crun), "--code-commit", "t", "--plan-file", str(plan), "--expect-plan-sha256", sha,
+                  "--expect-fingerprint", fp, "--expect-resolved", str(t.resolved), "--undo-file", str(tmp_path / "undo.txt")]
+        # apply with a wrong predicted count or a wrong hash is refused and writes nothing
+        assert main(*common, "--expect-parts", str(t.parts + 1)) == 2
+        bad_hash = list(common)
+        bad_hash[bad_hash.index(sha)] = "0" * 64
+        assert main(*bad_hash, "--expect-parts", str(t.parts)) == 2
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT count(*) FROM ingest_v2.case_citation_resolutions")).scalar_one() == 0
+        # the real apply, then the same plan again is refused
+        assert main(*common, "--expect-parts", str(t.parts)) == 0
+        assert main(*common, "--expect-parts", str(t.parts)) == 2
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT count(*) FROM ingest_v2.case_citation_resolutions")).scalar_one() == t.parts
+            assert conn.execute(text("SELECT count(*) FROM ingest_v2.case_citation_resolutions WHERE resolution='resolved'")).scalar_one() == t.resolved
+            assert conn.execute(text("SELECT count(*) FROM ingest_v2.case_citations")).scalar_one() == stored   # extraction untouched
+            run_id = conn.execute(text("SELECT resolve_run_id FROM ingest_v2.citation_resolve_runs WHERE state = 'finished'")).scalar_one()
+        # undo: dry run deletes nothing, a wrong count is refused, the right count removes exactly the run's rows
+        assert main("--step", "undo", "--resolve-run", str(run_id)) == 0
+        assert main("--step", "undo", "--resolve-run", str(run_id), "--apply", "--expect-rows", str(t.parts + 1)) == 2
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT count(*) FROM ingest_v2.case_citation_resolutions")).scalar_one() == t.parts
+        assert main("--step", "undo", "--resolve-run", str(run_id), "--apply", "--expect-rows", str(t.parts)) == 0
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT count(*) FROM ingest_v2.case_citation_resolutions")).scalar_one() == 0
+            assert conn.execute(text("SELECT state FROM ingest_v2.citation_resolve_runs WHERE resolve_run_id = :r"), {"r": run_id}).scalar_one() == "undone"
+            assert conn.execute(text("SELECT count(*) FROM ingest_v2.case_citations")).scalar_one() == stored
+        assert main("--step", "undo", "--resolve-run", str(run_id), "--apply", "--expect-rows", "0") == 2   # already undone
+    finally:
+        with engine.connect() as conn:
+            conn.rollback()
+            conn.execute(text("DROP SCHEMA IF EXISTS ingest_v2 CASCADE"))
+            conn.execute(text("DROP TABLE IF EXISTS public.cases"))
+            conn.commit()
+        engine.dispose()

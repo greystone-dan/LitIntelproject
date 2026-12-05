@@ -32,7 +32,7 @@ from backend.citation_refine.models import RefinedCitation
 from backend.citation_refine.resolution import build_case_index, resolve_case_rows
 from backend.ingest_v2.title_check import _tokens, compare_name
 
-RESOLVER_VERSION = "0.3.0"
+RESOLVER_VERSION = "0.4.0"
 SCOPE = ("FC", "FCA", "SCC")
 _COURT = {"FCT": "FC", "CF": "FC", "FC": "FC", "FCA": "FCA", "CAF": "FCA", "SCC": "SCC", "CSC": "SCC"}
 _OTHER_NEUTRAL = re.compile(r"^\d{4} [A-Z]{2,8} \d+$")
@@ -58,6 +58,71 @@ REASONS = (
     "no_citation",              # nothing resolvable in the row
 )
 KIND_RESOLVED = ("case", "case_short", "case_name", "neutral")
+
+
+_GENERIC_WORDS = frozenset(
+    "v c and et of the de du des la le les canada canadian minister citizenship immigration attorney general ministre "
+    "procureur ltd ltee inc corp company co limited limitee queen her his majesty crown commission board bd comm".split()
+)
+
+
+def _norm_words(s: str) -> list[str]:
+    import unicodedata
+
+    s = unicodedata.normalize("NFKD", s or "")
+    s = "".join(c for c in s if not unicodedata.combining(c)).lower().replace("&", " and ")
+    return re.findall(r"[a-z0-9]+", s)
+
+
+def _edit_le(a: str, b: str, k: int) -> bool:
+    if abs(len(a) - len(b)) > k:
+        return False
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1] <= k
+
+
+def _word_fits(w: str, others: list[str]) -> bool:
+    """One word of one name against the words of the other: same word, one-or-two-letter slip, library abbreviation
+    (prefix, or letters in order from the same first letter: Comm./Commission, Ins./Insurance) or an apostrophe-split part."""
+    for o in others:
+        if w == o:
+            return True
+        k = 1 if min(len(w), len(o)) >= 5 else 0
+        if min(len(w), len(o)) >= 9:
+            k = 2
+        if k and _edit_le(w, o, k):
+            return True
+        a, b = (w, o) if len(w) <= len(o) else (o, w)
+        if len(a) >= 2 and b.startswith(a):
+            return True
+        if len(a) >= 3 and a[0] == b[0] and _subseq(a, b):
+            return True
+    return False
+
+
+def _subseq(a: str, b: str) -> bool:
+    it = iter(b)
+    return all(c in it for c in a)
+
+
+def _key_exact_fit(name: str, title: str) -> bool:
+    """Fix 3 relaxed (Daniel, 2026-12-05, fix round): used ONLY where the printed key matched the library decision exactly and
+    the strict name check said "differs". Fits when the names share a distinctive word after spelling, accent, abbreviation
+    and French "c." allowances, and at least half of the distinctive words of the shorter name are matched. Names with no
+    distinctive word in common stay held: those are the real wrong-key cases (a key that belongs to another case)."""
+    a, b = _norm_words(name), _norm_words(title)
+    da = [w for w in a if w not in _GENERIC_WORDS and len(w) > 1 and not w.isdigit()]
+    db = [w for w in b if w not in _GENERIC_WORDS and len(w) > 1 and not w.isdigit()]
+    if not da or not db:
+        return False
+    short, long_ = (da, db) if len(da) <= len(db) else (db, da)
+    hits = sum(1 for w in short if _word_fits(w, long_))
+    return hits >= 1 and hits * 2 >= len(short)
 
 
 def build_library(rows: Iterable[dict]) -> dict:
@@ -200,6 +265,8 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
                     part = _part(r, target, _rung(method, key), None, key, name_check=nc)
             else:
                 nc = compare_name(r["case_name"], t["title"]) if r.get("case_name") and t.get("title") else None   # fix 3
+                if nc == "differs" and method == "identifier" and _key_exact_fit(r["case_name"], t["title"]):
+                    nc = "fits_key_exact"                                                                     # fix 3 relaxed
                 if nc == "differs":
                     part = _part(r, None, None, "name_differs_from_title", key, candidate=target, name_check=nc)
                 else:

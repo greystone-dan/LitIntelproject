@@ -307,3 +307,16 @@ def test_create_plan_apply_refusals_and_undo_on_a_throwaway_database(tmp_path, m
             conn.execute(text("DROP TABLE IF EXISTS public.cases"))
             conn.commit()
         engine.dispose()
+
+
+def test_key_exact_fit_relaxation():
+    from backend.ingest_v2.citation_resolve import _key_exact_fit
+
+    assert _key_exact_fit("Housen v. Nikolaison", "Housen v. Nikolaisen")
+    assert _key_exact_fit("Ontario Human Rights Commission v. Simpsons-Sears Ltd.", "Ont. Human Rights Comm. v. Simpsons-Sears")
+    assert _key_exact_fit("Vancouver (Ville) c. Ward", "Vancouver (City) v. Ward")
+    assert _key_exact_fit("Elsley v. J.G. Collins Insurance Agencies Ltd.", "Elsley v. J.G. Collins Ins. Agencies")
+    # a key that belongs to another case stays held
+    assert not _key_exact_fit("Yadav v. Canada (Minister of Citizenship and Immigration)", "Friends of the Canadian Wheat Board v. Canada")
+    assert not _key_exact_fit("AstraZeneca AB v. Apotex Inc.", "Kaur v. Canada (Citizenship and Immigration)")
+    assert not _key_exact_fit("Tsilhqot'in Nation v. British Columbia", "Taillon v. Donaldson")

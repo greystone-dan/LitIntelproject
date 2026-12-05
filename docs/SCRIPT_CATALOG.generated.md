@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 247
+Active scripts documented: 248
 
 ## Catalog
 
@@ -136,6 +136,7 @@ Active scripts documented: 247
 | `ingest_canlii_seed_cases.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_canlii_seed_cases.py --help` |
 | `ingest_hf_fc_activity.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_hf_fc_activity.py --help` |
 | `ingest_synthetic_cases.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_synthetic_cases.py --help` |
+| `ingest_v2_citation_resolve.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_citation_resolve.py --help` |
 | `ingest_v2_citations_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_citations_create_tables.py --help` |
 | `ingest_v2_citations_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_citations_offline.py --help` |
 | `ingest_v2_citations_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_citations_undo.py --help` |
@@ -2020,6 +2021,20 @@ Active scripts documented: 247
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_synthetic_cases.py --help
+```
+
+## `scripts/ingest_v2_citation_resolve.py`
+
+**Purpose:** Resolve the stored case citations to library decisions in ingest_v2 (new table beside case_citations), insert-only. Four steps (--step), all with the site's own login (--site-dir), because the stored citations live in ingest_v2: create DRY RUN by default; --apply --expect-sha256 HASH creates the two new empty tables from backend/ingest_v2/citation_resolve_schema.sql in one transaction. Needs Daniel's typed yes (DDL). plan read only (SELECT): reads the library (public.cases, FC/FCA/SCC) and the stored citations of --citation-run, resolves, writes the plan file (--plan-out, jsonl.gz) and prints PREDICTED counts, 20 random parts, the 20 most-cited targets, min/max, SHA-256 and fingerprint (--dry-run-file saves it). Needs Daniel's typed yes for the site login. apply needs the tables, the plan file and its hashes, the predicted counts, and Daniel's typed yes naming them: checks the hashes, that every planned cite id still exists in the extraction run, inserts the run and all rows in ONE transaction, counts, rolls back on any difference from the prediction. No UPDATE, no DELETE in this step. undo DRY RUN by default; --apply --expect-rows N deletes that run's rows (its own typed yes) and marks the run undone. python scripts/ingest_v2_citation_resolve.py --step plan --site-dir C:\ilit\app --citation-run 1 --plan-out PLAN.jsonl.gz --dry-run-file out.txt python scripts/ingest_v2_citation_resolve.py --step apply --site-dir C:\ilit\app --citation-run 1 --code-commit SHA --plan-file PLAN.jsonl.gz \ --expect-plan-sha256 H1 --expect-fingerprint H2 --expect-parts N --expect-resolved R --undo-file undo.txt
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_citation_resolve.py --help
 ```
 
 ## `scripts/ingest_v2_citations_create_tables.py`

@@ -117,11 +117,22 @@ def test_tables_ready_names_what_is_missing():
     assert "citation_runs" in cs.tables_ready(C()) and "runs" not in cs.tables_ready(C())
 
 
+def _throwaway_url_or_skip(url):
+    """These tests DROP SCHEMA ingest_v2 (and a stand-in public.cases): run only on a database whose name says it is a throwaway."""
+    from sqlalchemy.engine import make_url
+
+    name = (make_url(url).database or "").lower()
+    if "caselibrary" in name or not ("test" in name or "throwaway" in name):
+        pytest.skip(f"INGEST_V2_TEST_DATABASE_URL names database {name!r}: only a database whose name contains 'test' or 'throwaway' (never caselibrary) is used")
+    return url
+
+
 @pytest.fixture
 def pg_conn():
     url = os.environ.get("INGEST_V2_TEST_DATABASE_URL")
     if not url:
         pytest.skip("INGEST_V2_TEST_DATABASE_URL not set (a throwaway Postgres database is needed)")
+    _throwaway_url_or_skip(url)
     from sqlalchemy import create_engine, text
 
     engine = create_engine(url)

@@ -14,7 +14,10 @@ CaseIndex of the library's own citation fields) as it is, and apply on top of it
   fix 4  a bare name or short form with no key joins the ONE full citation in the same decision whose party words contain it,
          and takes that citation's answer (plan item E, 2026-11-02)
 
-The short-form weak-word rule (PR 336) stays parked. Rows holding two or more citations are not split here: the live code gives
+Fix 5 (Daniel, 2026-12-05): a short form linked through its anchor is not linked when its words also fit a different full
+citation of the same decision ("Apotex", "Moresby"); the candidate is kept. Fix 5 (Daniel, 2026-12-05, added after the first measure): a short form linked through its anchor is not linked when its words
+also fit a DIFFERENT full citation of the same decision ("Apotex", "Moresby"); the candidate is kept. The short-form weak-word
+rule (PR 336) stays parked. Rows holding two or more citations are not split here: the live code gives
 them "conflict" and so does this; they are reported with that reason.
 
 Targets are FC, FCA and SCC decisions only (scope rule): the index is built from those. Every part gets a target or a stated reason.
@@ -29,7 +32,7 @@ from backend.citation_refine.models import RefinedCitation
 from backend.citation_refine.resolution import build_case_index, resolve_case_rows
 from backend.ingest_v2.title_check import _tokens, compare_name
 
-RESOLVER_VERSION = "0.2.0"
+RESOLVER_VERSION = "0.3.0"
 SCOPE = ("FC", "FCA", "SCC")
 _COURT = {"FCT": "FC", "CF": "FC", "FC": "FC", "FCA": "FCA", "CAF": "FCA", "SCC": "SCC", "CSC": "SCC"}
 _OTHER_NEUTRAL = re.compile(r"^\d{4} [A-Z]{2,8} \d+$")
@@ -46,6 +49,7 @@ REASONS = (
     "no_key_name_only",         # a bare name with no key and no match to a full citation in the same decision
     "short_form_no_anchor",     # a short form with no key and no full citation to join in the same decision
     "short_form_ambiguous",     # a short form or name that fits two or more different full citations in the same decision
+    "short_form_competing_names",  # fix 5: a short form whose name also fits a different full citation in the same decision
     "short_form_generic_name",  # a short form made only of Crown and department words ("Queen", "Canada"): no case is named
     "name_differs_from_title",  # fix 3: the printed name does not fit the library title of the decision the key points to
     "target_dated_after_citing",  # fix 1: the cited decision is dated after the citing one
@@ -236,6 +240,18 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
             else:
                 reason = "short_form_no_anchor" if short else "no_key_name_only"
             out[n] = _part(r, None, None, reason, None)
+    # fix 5 (Daniel, 2026-12-05): a short form linked through its anchor is not linked when its own words also fit a DIFFERENT
+    # full citation of this decision ("Apotex", "Moresby" in a decision citing two such cases); the candidate stays visible
+    by_seq = {r["row_seq"]: r for r in rows}
+    for p in out:
+        r = by_seq[p["row_seq"]]
+        if r["kind"] == "case_short" and p["target_case_id"] and p["rung"] != "name_group":
+            toks = _tokens(_short_name(r))
+            others = {f["authority"] for f in full if toks and toks <= f["tokens"] and f["authority"] != p["target_case_id"]
+                      and f["part"]["target_case_id"] != p["target_case_id"]}
+            p["competing"] = len(others)
+            if others:
+                p.update(candidate_case_id=p["target_case_id"], target_case_id=None, rung=None, reason="short_form_competing_names")
     out.sort(key=lambda x: (x["row_seq"], x["part_seq"]))
     return out
 

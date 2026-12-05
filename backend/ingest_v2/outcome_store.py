@@ -16,15 +16,14 @@ and its run row; only the latest run can be undone.
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
-from pathlib import Path
 
 from sqlalchemy import BigInteger, Boolean, Column, Integer, MetaData, Table, Text, bindparam, text
 from sqlalchemy.engine import Connection
 
 from backend.ingest_v2 import outcome as base_reader
 from backend.ingest_v2 import outcome_ending as reader
+from backend.ingest_v2.runlib import module_file_sha256, sha256_text
 
 SCHEMA = "ingest_v2"
 TABLES = ("case_outcomes", "outcome_runs")
@@ -65,7 +64,7 @@ case_outcomes = Table(
 
 
 def file_sha256(module) -> str:
-    return hashlib.sha256(Path(module.__file__).read_bytes()).hexdigest()
+    return module_file_sha256(module)
 
 
 def reader_sha256() -> str:
@@ -105,7 +104,7 @@ def build_row(case_id: int, court: str, citation: str | None, full_text: str | N
             "case_id": int(case_id),
             "court": court,
             "citation": citation,
-            "source_sha256": hashlib.sha256(full_text.encode("utf-8")).hexdigest(),
+            "source_sha256": sha256_text(full_text),
             "source_length": len(full_text),
             "reader_version": reader.OUTCOME_VERSION,
             "outcome": answer,
@@ -125,7 +124,7 @@ def results_sha256(rows: list[OutcomeRow]) -> str:
         f"{m.case_id},{m.court},{m.row['outcome']},{1 if m.row['flagged'] else 0},{m.row['reason']}"
         for m in sorted(rows, key=lambda m: m.case_id)
     ]
-    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+    return sha256_text("\n".join(lines))
 
 
 # ---------------------------------------------------------------------------------------------------------------

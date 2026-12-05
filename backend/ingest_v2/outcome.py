@@ -32,7 +32,6 @@ _MOTION_NEAR = re.compile(
 _PROCEDURAL_HEAD = re.compile(
     r"(?i)\bmotions?\b|\bstay\b|\bcosts?\b|assessment|taxation|extension\s+of\s+time|requ[êe]te|sursis|d[ée]pens|[ée]valuation\s+des"
 )
-_FRENCH = re.compile(r"(?i)\b(?:la\s+demande|l['’]appel|contr[ôo]le\s+judiciaire)\b")
 
 
 @dataclass
@@ -155,7 +154,6 @@ _ORDER_NEG = re.compile(r"(?i)\b(?:dismissed|denied|refused|rejected|rejet[\w\u0
 _OTHERWISE = re.compile(r"(?i)\botherwise\s+(?:dismissed|denied)|\bdismissed\s+(?:in\s+all\s+other|otherwise)")
 
 
-_MAIN_ITEM = re.compile(r"(?i)\b(?:judicial\s+review|appeal|action|proceeding|claim|application\s+(?:is|be|shall|will)|control[e\u00e9]?)\b")
 _SIDE_ITEM = re.compile(r"(?i)\bextension\s+of\s+time\b|\bquestion\b|\bcertif|\bleave\s+to\s+(?:file|intervene)\b")
 
 

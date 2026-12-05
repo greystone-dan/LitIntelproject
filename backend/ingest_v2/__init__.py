@@ -1,4 +1,5 @@
-"""Second-generation ingestion for FC, FCA and SCC decisions (plan: chunking-v2, 2026-11-21).
+"""Second-generation ingestion (plan: chunking-v2, 2026-11-21). Scope is FC, FCA and SCC; the code and the first chunking
+run also accept RPD and RAD, which stay out of tests, numbers and structure work (Daniel's standing rule).
 
 The chunker and checks are pure functions: they never touch the database. The chunker turns a decision's text into
 parts (front matter, each set of reasons, order, signatures, appendix, back matter), headings (with level and

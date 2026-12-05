@@ -35,7 +35,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from sqlalchemy import text
 
 from backend.batch_safety import make_limited_engine
-from backend.ingest_v2 import law_link, statute_loader as L, statute_rows, statute_store, store
+from backend.ingest_v2 import law_link, statute_loader as L, statute_rows, store
 
 
 def parse_counts(s: str) -> dict[str, int]:

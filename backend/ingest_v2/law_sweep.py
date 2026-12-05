@@ -29,7 +29,7 @@ from backend.citation_refine.laws import (
     _build_row,
     split_provision_list,
 )
-from backend.citation_refine.models import ACTION_ADDED, ACTION_CORRECTED, RefinedStatuteReference
+from backend.citation_refine.models import ACTION_ADDED, RefinedStatuteReference
 from backend.ingest_v2.law_extract import _drop_reason, _extend_name_end
 
 # --------------------------------------------------------------------------- the pattern
@@ -73,7 +73,7 @@ _NOT_ACRONYMS = {
     "RPD", "RAD", "IAD", "ID", "IRB", "CBSA", "CRA", "RCMP", "CIC", "IRCC", "PRRA", "HC", "ETA", "UN", "UNHCR", "EU", "MP", "LLP", "CBA", "PR", "TRP",
     "TRV", "GCMS", "CAIPS", "FOSS", "ATIP", "OIC", "II", "III", "IV", "VI", "VII", "VIII", "IX", "XI", "XII", "OPC", "CSIS", "CSE", "FINTRAC", "ESDC", "HRSDC",
     "CPP", "OAS", "CCAA", "CRTC", "NAFTA", "CUSMA", "WTO", "ICC", "ICJ", "SIU", "OLA", "MOU", "MPP", "CPC", "RCAF", "DND", "PSAC", "TB", "ADM", "DG", "CEO",
-    "ESL", "IELTS", "LMIA", "TFWP", "IMP", "FC", "AG", "MCI", "MPSEP", "MCI", "ICCRC", "RCIC", "GAC", "OSC", "BCSC", "ASC", "NHL", "CBC", "TD", "RBC", "BMO",
+    "ESL", "IELTS", "LMIA", "TFWP", "IMP", "AG", "MCI", "MPSEP", "ICCRC", "RCIC", "GAC", "OSC", "BCSC", "ASC", "NHL", "CBC", "TD", "RBC", "BMO",
     "ITC", "CITT", "CIRB", "PSLRB", "FPSLREB", "WSIB", "WCB", "CPIC", "FPT", "SOR", "SI", "RSC", "SC", "RSO", "SO", "RSA", "SA", "SBC", "RSBC", "SS", "RSS",
     "RSQ", "SQ", "CQLR", "CCSM", "SNB", "RSNB", "RSNS", "SNS", "SPEI", "RSPEI", "SNL", "RSNL", "SY", "RSY", "SNWT", "RSNWT", "SNu", "RSNu", "AC", "WLR", "ALL",
     "ER", "ALR", "BCLR", "CCC", "CR", "DLR", "NR", "OR", "OAC", "OJ", "QB", "KB", "CJ", "JJ", "JA", "SCR", "FCR", "ACWS", "NSR", "NBR", "OTC", "TCC",
@@ -189,7 +189,6 @@ def sweep_missing_mentions(
 
     index = load_index()
     covered = [(r.offset_start, r.offset_end) for r in rows] + [(a, b) for a, b, _w, _why in not_laws]
-    taken_by_row = [(r.offset_start, r.offset_end, bool(r.provision)) for r in rows]
     row_objs = list(rows)
     new_rows: list[RefinedStatuteReference] = []
     drops: list[tuple[int, int, str, str]] = []
@@ -252,7 +251,6 @@ def sweep_missing_mentions(
         provisions = _split_provisions(prov_raw)
         if not provisions:
             continue
-        name_words = text[e:end].strip()
         found = identify_instrument(text[e:end]) if end > e else None
         instrument = found[0] if found else None
         fallback = None

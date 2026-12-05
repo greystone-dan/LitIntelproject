@@ -184,7 +184,7 @@ PROV=re.compile(r"\bN\.?L\.?\b(?!\s*R\b)|\bNewfoundland\b|\bof (?:New Brunswick|
 AMEND=re.compile(r"(?:\b(?:R\.?\s?S\.?|L\.?\s?R\.?)(?:\s?C\.?)?,?\s*\(?1985\)?|\b(?:1[89]|20)\d\d(?:[-‑]\d+)*),\s*(?:c|ch|chap)\.\s*[\w.\-‑]+(?:\s*\([^)]*\))?,\s*(?:(?:ss?|arts?)\.?\s*)?$")
 ENACT=re.compile(r"\b(?:S\.?\s?C\.?|L\.?\s?C\.?|R\.?\s?S\.?\s?C\.?|L\.?\s?R\.?\s?C\.?|S\.?\s?R\.?\s?C\.?)\s*,?\s*\(?(?:1[89]|20)\d\d\)?(?:[-‑]\d+)*,\s*(?:c|ch|chap)\.?\s*[\w.\-‑]+(?:\s*\([^)]*\))?,\s*(?:(?:ss?|arts?)\.?\s*)?$")
 DOCW=re.compile(r"\b(?:pages?|lines?|lignes?|lease|bail|affidavit|transcript|transcription|documents?|exhibit|pi[èe]ce)\b",re.I)
-NOLAWACR={"RPD","RAD","IAD","PRRA","CBSA","RCMP","CRA","CIC","IRCC","IRB","CRDD","SPR","SAR","ERAR","GRC","ARC","CISR","USA","FCA","SCC","SCR","FCR","DLR","CAF","CSC","CEO","PRA","TFWP","LMIA","CAIPS","FOSS","GCMS","NOC","PSLRB","PSC","CHRC","CHRT","CRTC","MNR","TCC","HRSDC","CPP","EI","NOA","NOC","ANDA","NOAs","WIPO","UNHCR","IFA","PRAA","MPSEP","MCI"}
+NOLAWACR={"RPD","RAD","IAD","PRRA","CBSA","RCMP","CRA","CIC","IRCC","IRB","CRDD","SPR","SAR","ERAR","GRC","ARC","CISR","USA","FCA","SCC","SCR","FCR","DLR","CAF","CSC","CEO","PRA","TFWP","LMIA","CAIPS","FOSS","GCMS","NOC","PSLRB","PSC","CHRC","CHRT","CRTC","MNR","TCC","HRSDC","CPP","EI","NOA","ANDA","NOAs","WIPO","UNHCR","IFA","PRAA","MPSEP","MCI"}
 def cite_disagrees(raw,pick):
     code=(nid(pick) or "").split("/")[-1]
     chs=re.findall(r"\b[A-Z]-\d+(?:\.\d+)?\b",raw)
@@ -503,10 +503,6 @@ BLIND_BAD = {'C:B2t', 'C:A1', 'B:B3'}
 # PORT: the run computed the T2 families from the DEV answer sheet (0 wrong, >=10 labels) at run time. Frozen here
 # to the families that appear in the run's T2 rows, so the tier does not depend on label files at run time.
 T2_FAMILIES = frozenset({'A:B1', 'A:B2', 'A:B4a', 'A:CH1', 'A:G1', 'A:TP1', 'A:TP2', 'A:TP3', 'C:B1', 'C:B2'})
-
-
-def fam(rule):
-    return rule.split("_")[0]
 
 
 def tier_of(v, tight_law, families=T2_FAMILIES):

@@ -85,7 +85,6 @@ def main() -> int:
       f"dropped for an absent label: {sum(1 for _, x in inferred if x.cause == 'inferred_law_dropped' and 'inferred_parent_twin' not in x.flags)}; "
       f"dropped because another named law holds the full label: {sum(1 for _, x in inferred if 'inferred_parent_twin' in x.flags)}; "
       f"held out as parent only: {sum(1 for _, x in inferred if 'inferred_parent_only' in x.flags)}")
-    both = [(r, x) for r, x in results if x.cause not in ("no_law",) and r.get("provision")]
     P("\nAll rows by outcome:")
     c = Counter((x.status, x.cause) for _, x in results)
     for (s, why), n in c.most_common():

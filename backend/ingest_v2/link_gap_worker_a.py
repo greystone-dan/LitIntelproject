@@ -188,7 +188,6 @@ def defmap(d):
     """term (as written in a definition bracket) -> Counter of laws, from the named row that ends just before the bracket"""
     if "dm" in d: return d["dm"]
     E=d["E"]; ends=[x["end"] for x in E]
-    import bisect
     dm=collections.defaultdict(collections.Counter); dpos=collections.defaultdict(list)
     for pos,term,before in d.get("defs",()):
         i=bisect.bisect_right(ends,pos+1)-1
@@ -449,7 +448,7 @@ def _decide(d, r, hidden=False, i=None):
         span=(r["start"],r["end"])
         c=collections.Counter(x["key"] for x in d["E"] if (x["start"],x["end"])!=span and kind_of(x["key"])==g)
         fits=[k for k in c if fit(k,prov)=="exact"]
-        dm=defmap(d); dlaw=None
+        defmap(d); dlaw=None   # called for its side effect: it fills d["dpos"], read just below
         if sl and sl[2]:
             before=[l for p,l in d["dpos"][sl[0]] if p<r["start"]]
             if before and len(set(before))==1 and len(sl[2])==1: dlaw=before[0]
@@ -476,7 +475,7 @@ def _decide(d, r, hidden=False, i=None):
         if ll and fit(ll,prov)=="exact" and tl in (None,ll): return ("L1_list_law_named_at_end",ll,None)
     if not hidden and short_after(r): return None   # some other capitalised name follows: leave
     quoted = r["rule"] in QUOTED or "outside_paragraphs" in (r.get("flags") or ())
-    if tl==CHARTER and not r["rl"] and r["top"] in CH_SECS and th0[CHARTER]>=3 and not (hidden and False):
+    if tl==CHARTER and not r["rl"] and r["top"] in CH_SECS and th0[CHARTER]>=3:
         if thread(d,r,True).get(CHARTER,0)>=2 and not (set(near(d,r,2,0))-{CHARTER}) and charter_fit(prov,r.get("text")):
             return ("CH1_charter_thread3_exact2_no_other_law_near",CHARTER,None)
         return None
@@ -488,7 +487,7 @@ def _decide(d, r, hidden=False, i=None):
     thr,cthr,ufit,hab=s.get("thr"),s.get("cthr"),s.get("ufit"),s.get("habit")
     if s.get("thr_conf"):
         x=s.get("thx2")
-        if x and s.get("near")==x and fit(x,prov)=="exact" and x.startswith(("acts/","regulations/")) and not (r["rule"] in QUOTED) and (hidden or not other_name(r,x)): return ("X1_conflict_exacttie2+only_law_near",x,None)
+        if x and s.get("near")==x and fit(x,prov)=="exact" and x.startswith(("acts/","regulations/")) and r["rule"] not in QUOTED and (hidden or not other_name(r,x)): return ("X1_conflict_exacttie2+only_law_near",x,None)
         return None
     old_imm = "canada.immigration_act" in d["dom"]
     def ok(l):

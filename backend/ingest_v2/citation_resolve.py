@@ -1,0 +1,261 @@
+"""Resolve the case citations the pipeline v3 reader found to the library decision each one points to.
+
+Pure functions: no database, no network, no model. The reader's output is not changed.
+
+Daniel, 2026-12-05: reuse the resolution code the live site uses (backend/citation_refine/resolution.py: resolve_case_rows over a
+CaseIndex of the library's own citation fields) as it is, and apply on top of it the fixes that were ready and never applied:
+
+  fix 1  date order and other-court rule: a link is refused when the cited decision is dated after the citing one (unless
+         the row prints the target's own citation, then the library date is the doubtful part and the link is kept, flagged),
+         and a name+year match is refused when the row prints a neutral citation of another court (ONCA, BCCA, ...), whose
+         decisions the library does not hold (finding of 2026-10-21, unlinked-study/wrong-existing-links-finding.md)
+  fix 3  the name must fit the title: a full citation links only when the printed name fits the library title of the decision
+         its key points to (or is a shorter form of it); a short form links only when its own words fit that title (PR 773 rule)
+  fix 4  a bare name or short form with no key joins the ONE full citation in the same decision whose party words contain it,
+         and takes that citation's answer (plan item E, 2026-11-02)
+
+The short-form weak-word rule (PR 336) stays parked. Rows holding two or more citations are not split here: the live code gives
+them "conflict" and so does this; they are reported with that reason.
+
+Targets are FC, FCA and SCC decisions only (scope rule): the index is built from those. Every part gets a target or a stated reason.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Iterable
+
+from backend.citation_refine.models import RefinedCitation
+from backend.citation_refine.resolution import build_case_index, resolve_case_rows
+from backend.ingest_v2.title_check import _tokens, compare_name
+
+RESOLVER_VERSION = "0.2.0"
+SCOPE = ("FC", "FCA", "SCC")
+_COURT = {"FCT": "FC", "CF": "FC", "FC": "FC", "FCA": "FCA", "CAF": "FCA", "SCC": "SCC", "CSC": "SCC"}
+_OTHER_NEUTRAL = re.compile(r"^\d{4} [A-Z]{2,8} \d+$")
+_OWN_COURT_KEY = re.compile(r"^\d{4} (FC|FCT|FCA|SCC|CF|CAF|CSC) \d+$")
+_NAME_ONLY_SUPRA = re.compile(r"\b(supra|above|ibid|idem|précité|précitée|op\. cit)\b", re.IGNORECASE)
+
+REASONS = (
+    "not_in_library",           # an FC, FCA or SCC neutral/SCR key is printed and the library holds no decision with it
+    "pre2001_not_held",         # same, FC or FCA decided before 2001 (the library holds none with text)
+    "ambiguous_key",            # the key is held by more than one library decision
+    "conflicting_keys",         # the row's keys point at different library decisions (a row holding two or more citations)
+    "other_court_neutral",      # a neutral citation of a provincial, tribunal or foreign court: outside the three courts
+    "other_reporter",           # only another reporter series is printed (NR, DLR, CPR, FTR, ...): no FC, FCA or SCC key
+    "no_key_name_only",         # a bare name with no key and no match to a full citation in the same decision
+    "short_form_no_anchor",     # a short form with no key and no full citation to join in the same decision
+    "short_form_ambiguous",     # a short form or name that fits two or more different full citations in the same decision
+    "short_form_generic_name",  # a short form made only of Crown and department words ("Queen", "Canada"): no case is named
+    "name_differs_from_title",  # fix 3: the printed name does not fit the library title of the decision the key points to
+    "target_dated_after_citing",  # fix 1: the cited decision is dated after the citing one
+    "other_court_cite_by_name", # fix 1: a name+year match refused because the row prints another court's neutral citation
+    "self_reference",           # points at the decision being read
+    "no_citation",              # nothing resolvable in the row
+)
+KIND_RESOLVED = ("case", "case_short", "case_name", "neutral")
+
+
+def build_library(rows: Iterable[dict]) -> dict:
+    """rows: dicts with id, court, citation, secondary_citation, title, date (iso text or date), docket_number."""
+    recs, info = [], {}
+    for r in rows:
+        if r.get("court") not in SCOPE:
+            continue
+        i = int(r["id"])
+        d = r.get("date")
+        d = d.isoformat() if hasattr(d, "isoformat") else (d or None)
+        info[i] = {**r, "date": d}
+        recs.append((i, r.get("citation"), r.get("secondary_citation"), r.get("title"), int(d[:4]) if d and d[:4].isdigit() else None, r.get("docket_number")))
+    return {"index": build_case_index(recs), "info": info}
+
+
+def _refined(r: dict) -> RefinedCitation:
+    return RefinedCitation(
+        kind=r["kind"], citation_text=r["citation_text"] or "", normalized_citation=r.get("normalized") or "",
+        offset_start=r.get("offset_start", r["row_seq"]), offset_end=r.get("offset_end", r["row_seq"]), step="stored", action="keep",
+        confidence=float(r.get("confidence") or 0), identifiers=tuple(_ids(r)), case_name=r.get("case_name"),
+    )
+
+
+def _ids(r: dict) -> list[str]:
+    ids = r.get("identifiers") or []
+    if isinstance(ids, str):
+        ids = [x for x in ids.split("|") if x]
+    return list(ids)
+
+
+_PIN_WORDS = re.compile(
+    r"(?:,?\s*\(?\b(?:at|au|aux|à)\s+(?:paras?\.?|paragraphs?|pp?\.?|pages?)\b.*$|,?\s*\b(?:supra|above|ibid|idem|précité[e]?)\b.*$"
+    r"|^\W*(?:(?:at|au)\s+)?(?:paras?\.?|paragraphs?|pp?\.?)\s*[\d,\s–-]+\s*(?:of|de|du)\s+|\bparas?\.?\s*\d.*$)",
+    re.IGNORECASE,
+)
+
+
+_LEAD_WORDS = re.compile(r"^(?:\W*(?:see(?:\s+also)?|also|cf\.?|e\.g\.,?|voir(?:\s+aussi)?|in|per|and|et)\s+)+", re.IGNORECASE)
+
+
+def _short_name(r: dict) -> str:
+    """The case words of a short form ("Smith, at p. 1072" -> "Smith")."""
+    words = r.get("citation_text") or ""  # case_name of a short form is its anchor's name, not the words printed
+    words = _PIN_WORDS.sub("", words)
+    words = words.strip(" ,;()[]\u201c\u201d\"'")
+    return _LEAD_WORDS.sub("", words).strip(" ,;()[]")
+
+
+_COURT_LABEL = re.compile(r"\s+(FCA|FCT|FC|SCC|CAF|CF|CSC|C\.A\.|T\.D\.)\b\s*(?:\d{4})?\s*$")
+_ROMAN_TAIL = re.compile(r"\s+(?:I{1,3}|IV|V|\d{4})\s*$")
+
+
+def _initials(title: str) -> str:
+    words = [w for w in re.split(r"[^\w]+", title.split(" v. ")[0] + " " + (title.split(" v. ")[1] if " v. " in title else "")) if w]
+    return "".join(w[0].upper() for w in words if w.lower() not in ("of", "the", "and", "et", "de", "du", "la", "le", "des", "v", "for", "on", "in"))
+
+
+def _short_check(r: dict, target: dict | None) -> str | None:
+    """Does the short form's own name fit the library title of the decision its anchor points to?
+    generic = the name has no distinctive word; differs = a distinctive word of the short form is not in the title.
+    A trailing court label ("Nasogaluak FCA") must be the target's court; a trailing "II" or year is dropped; an
+    all-capitals acronym ("COPA") fits when it is the initials of the title's words."""
+    name = _short_name(r)
+    label = None
+    m = _COURT_LABEL.search(name)
+    if m:
+        label = _COURT[m.group(1)] if m.group(1) in _COURT else None
+        name = name[: m.start()]
+    name = _ROMAN_TAIL.sub("", name).strip()
+    toks = _tokens(name)
+    if not toks:
+        return "generic"
+    if not target or not target.get("title"):
+        return None
+    if label and target.get("court") != label:
+        return "differs"
+    if toks <= _tokens(target["title"]):
+        return "match"
+    if re.fullmatch(r"[A-Z]{2,8}", name.strip()) and name.strip() in _initials(target["title"]):
+        return "match"
+    return "differs"
+
+
+def _classify_unheld(keys: list[str], others: list[str]) -> str:
+    for k in keys:
+        m = re.match(r"^(\d{4}) (FC|FCA|SCC) (\d+)$", k)
+        if m and m.group(2) in ("FC", "FCA") and int(m.group(1)) < 2001:
+            return "pre2001_not_held"
+    if keys:
+        return "not_in_library"
+    if any(_OTHER_NEUTRAL.match(o) and not _OWN_COURT_KEY.match(o) for o in others):
+        return "other_court_neutral"
+    if others:
+        return "other_reporter"
+    return "no_citation"
+
+
+def _own_keys(ids: list[str]) -> list[str]:
+    return [i for i in ids if _OWN_COURT_KEY.match(i) or re.match(r"^\d{4} \d+ SCR \d+$", i)]
+
+
+def _part(r: dict, target, rung, reason, key, *, name_check=None, candidate=None, anchor=None, competing=0) -> dict:
+    return {"row_seq": r["row_seq"], "part_seq": 0, "target_case_id": target, "rung": rung, "name_check": name_check, "reason": reason,
+            "matched_key": key, "anchor_row_seq": anchor, "merged_row": False, "candidate_case_id": candidate, "competing": competing}
+
+
+def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_date: str | None = None) -> list[dict]:
+    """One decision's reader rows in (kind, citation_text, normalized, identifiers, case_name, offsets), one part per row out.
+
+    The live resolver decides first; fixes 1 and 3 can only take a link away (they never add one); fix 4 adds a join for rows
+    the live resolver could not key."""
+    rows = sorted((r for r in rows if r["kind"] in KIND_RESOLVED), key=lambda x: x["row_seq"])
+    index, info = lib["index"], lib["info"]
+    live = resolve_case_rows([_refined(r) for r in rows], index)
+    # resolve_case_rows keeps input order and one result per row
+    out: list[dict] = []
+    full: list[dict] = []
+    for r, res in zip(rows, live):
+        ids = _ids(r)
+        others = [i for i in ids if i not in set(_own_keys(ids))]
+        keys = _own_keys(ids)
+        target, status, method, key = res.target_case_id, res.status, res.method, res.matched_key
+        part = None
+        if target is not None:
+            t = info.get(target) or {}
+            if target == source_case_id:
+                part = _part(r, None, None, "self_reference", key)
+            elif method == "name_year" and any(_OTHER_NEUTRAL.match(o) and not _OWN_COURT_KEY.match(o) for o in others):
+                part = _part(r, None, None, "other_court_cite_by_name", key, candidate=target)              # fix 1
+            elif source_date and t.get("date") and t["date"] > source_date and not (key and _prints_own_key(r, t)):
+                part = _part(r, None, None, "target_dated_after_citing", key, candidate=target)             # fix 1
+            elif r["kind"] == "case_short":
+                nc = _short_check(r, t)                                                                       # fix 3
+                if nc == "generic":
+                    part = _part(r, None, None, "short_form_generic_name", key)
+                elif nc == "differs":
+                    part = _part(r, None, None, "name_differs_from_title", key, candidate=target)
+                else:
+                    part = _part(r, target, _rung(method, key), None, key, name_check=nc)
+            else:
+                nc = compare_name(r["case_name"], t["title"]) if r.get("case_name") and t.get("title") else None   # fix 3
+                if nc == "differs":
+                    part = _part(r, None, None, "name_differs_from_title", key, candidate=target, name_check=nc)
+                else:
+                    part = _part(r, target, _rung(method, key), None, key, name_check=nc)
+        else:
+            reason = {"ambiguous": "ambiguous_key", "conflict": "conflicting_keys"}.get(status)
+            if reason is None:
+                if keys or others:
+                    reason = _classify_unheld(keys, others)
+                else:
+                    reason = None  # no key at all: joined below (fix 4)
+            part = _part(r, None, None, reason, None) if reason else None
+        if part is not None:
+            out.append(part)
+            if r["kind"] in ("case", "neutral"):
+                full.append(_full(r, part))
+        else:
+            out.append(None)  # keyless row, decided in the fix 4 pass
+    # fix 4: keyless rows join the one full citation in this decision whose party words contain theirs
+    for n, r in enumerate(rows):
+        if out[n] is not None:
+            continue
+        toks = _tokens(_short_name(r) if r["kind"] == "case_short" else (r.get("case_name") or r["citation_text"]))
+        cands = [f for f in full if toks and toks <= f["tokens"]]
+        auths = {f["authority"] for f in cands}
+        if len(auths) == 1:
+            f = cands[0]
+            p = dict(f["part"])
+            p.update(row_seq=r["row_seq"], part_seq=0, name_check=None, anchor_row_seq=f["part"]["row_seq"], competing=0)
+            p["rung"] = "name_group" if f["part"]["target_case_id"] else None
+            out[n] = p
+        else:
+            short = r["kind"] == "case_short" or _NAME_ONLY_SUPRA.search(r["citation_text"] or "")
+            if not toks and r["kind"] == "case_short":
+                reason = "short_form_generic_name"
+            elif len(auths) > 1:
+                reason = "short_form_ambiguous"
+            else:
+                reason = "short_form_no_anchor" if short else "no_key_name_only"
+            out[n] = _part(r, None, None, reason, None)
+    out.sort(key=lambda x: (x["row_seq"], x["part_seq"]))
+    return out
+
+
+def _rung(method: str | None, key: str | None) -> str:
+    if method == "anchor":
+        return "short_anchor"
+    if method == "name_year":
+        return "name_year"
+    if method == "docket":
+        return "docket"
+    return "neutral" if key and re.match(r"^\d{4} (FC|FCA|SCC) \d+$", key) else "reporter"
+
+
+def _prints_own_key(r: dict, target: dict) -> bool:
+    text = f"{r.get('citation_text') or ''} {r.get('normalized') or ''}"
+    return bool(target.get("citation") and target["citation"] in text)
+
+
+def _full(r: dict, part: dict) -> dict:
+    name = r.get("case_name") or r.get("normalized") or r.get("citation_text") or ""
+    auth = part["target_case_id"] or part["matched_key"] or " ".join(sorted(_tokens(name)))
+    return {"row_seq": r["row_seq"], "tokens": _tokens(name), "part": part, "authority": auth}

@@ -98,6 +98,21 @@ def test_fix3_court_label_and_acronym_in_short_forms():
     assert out[1, 0]["target_case_id"] is None   # label says FC, anchor is FCA
 
 
+def test_fix5_short_form_fitting_two_different_full_citations_is_not_linked():
+    out = one([
+        row(0, "case", "Moresby Explorers Ltd. v. Canada, 2006 FCA 144", "2006 FCA 144", name="Moresby Explorers Ltd. v. Canada"),
+        row(1, "case", "Moresby Explorers Ltd. v. Canada, 2001 FCT 780", "2001 FCT 780", name="Moresby Explorers Ltd. v. Canada"),
+        row(2, "case_short", "Moresby", "2001 FCT 780", norm="Moresby Explorers Ltd. v. Canada, 2001 FCT 780"),
+    ])
+    assert out[2, 0]["target_case_id"] is None and out[2, 0]["reason"] == "short_form_competing_names"
+    assert out[2, 0]["candidate_case_id"] == 5 and out[2, 0]["competing"] == 1
+    alone = one([
+        row(0, "case", "Moresby Explorers Ltd. v. Canada, 2001 FCT 780", "2001 FCT 780", name="Moresby Explorers Ltd. v. Canada"),
+        row(1, "case_short", "Moresby", "2001 FCT 780", norm="Moresby Explorers Ltd. v. Canada, 2001 FCT 780"),
+    ])
+    assert alone[1, 0]["target_case_id"] == 5   # one case of that name: still linked
+
+
 def test_fix4_bare_name_joins_the_one_full_citation_with_those_words():
     out = one([
         row(0, "case", "R. v. Grant, 2009 SCC 32", "2009 SCC 32", name="R. v. Grant"),

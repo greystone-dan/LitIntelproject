@@ -136,7 +136,76 @@ def build_library(rows: Iterable[dict]) -> dict:
         d = d.isoformat() if hasattr(d, "isoformat") else (d or None)
         info[i] = {**r, "date": d}
         recs.append((i, r.get("citation"), r.get("secondary_citation"), r.get("title"), int(d[:4]) if d and d[:4].isdigit() else None, r.get("docket_number")))
-    return {"index": build_case_index(recs), "info": info}
+    by_cy: dict = {}
+    for i, rec in info.items():
+        y = int(rec["date"][:4]) if rec.get("date") and rec["date"][:4].isdigit() else None
+        if y and rec.get("title"):
+            by_cy.setdefault((rec["court"], y), []).append((i, _party_words(rec["title"])))
+    return {"index": build_case_index(recs), "info": info, "by_court_year": by_cy}
+
+
+def _party_words(name: str) -> tuple:
+    """Distinctive words of the first and the later parties of a case name, exact words after accent and case folding."""
+    parts = _PARTY_SPLIT.split(name or "", maxsplit=1)
+    f = frozenset(w for w in _norm_words(parts[0]) if w not in _GENERIC_WORDS and len(w) > 1 and not w.isdigit())
+    s = frozenset(w for w in _norm_words(parts[1] if len(parts) > 1 else "") if w not in _GENERIC_WORDS and len(w) > 1 and not w.isdigit())
+    return f, s
+
+
+_CANLII_COURT = re.compile(r"\b((?:19|20)\d\d)\s+CanLII\s*\d+\s*\(\s*(FCA|FCT|FCTD|FC|SCC|CSC|CAF|CF)\s*\)", re.IGNORECASE)
+_FCJ_YEAR = re.compile(r"\[?((?:19|20)\d\d)\]?\s*(?:\d+\s*)?F\.?C\.?J\.?\s*(?:No|n)", re.IGNORECASE)
+_FCR_YEAR = re.compile(r"\[((?:19|20)\d\d)\]\s*\d*\s*F\.?C\.?R?\.?\s*\d+|\(((?:19|20)\d\d)\),?\s*\d+\s*(?:F\.?T\.?R|N\.?R)\.?", re.IGNORECASE)
+_COURT_WORD = {"FCA": ("FCA",), "CAF": ("FCA",), "FC": ("FC",), "CF": ("FC",), "FCT": ("FC",), "FCTD": ("FC",), "SCC": ("SCC",), "CSC": ("SCC",)}
+
+
+def _name_before_cite(r: dict) -> str:
+    name = r.get("case_name") or ""
+    if not name:
+        name = re.split(r",?\s*(?:\(?(?:19|20)\d\d\)?|\[)", r.get("citation_text") or "")[0]
+    return name.strip()
+
+
+def _fallback_target(r: dict, lib: dict, citing_year: int | None) -> tuple[int | None, str | None]:
+    """A cite that the key cannot resolve (CanLII id, FCJ number, FCR/FTR/NR page, or a key mistyped in the decision) is an
+    alternate form of a decision the library may hold under its neutral citation. Link it by name, court and year when exactly
+    one library decision fits the name exactly (distinctive words of the first party equal, later parties contained).
+    Returns (target, how)."""
+    text = f"{r.get('citation_text') or ''} {r.get('normalized') or ''}"
+    courts: tuple = ()
+    years: list[int] = []
+    how = None
+    m = _CANLII_COURT.search(text)
+    if m:
+        courts, years, how = _COURT_WORD[m.group(2).upper()], [int(m.group(1)) - 2, int(m.group(1)) - 1, int(m.group(1))], "canlii"   # CanLII adds decisions later
+    else:
+        m = _FCJ_YEAR.search(text)
+        if m:
+            courts, years, how = ("FC", "FCA"), [int(m.group(1))], "fcj"   # the journal number is issued in the year of the decision
+        else:
+            m = _FCR_YEAR.search(text)
+            if m:
+                y = int(m.group(1) or m.group(2))
+                courts, years, how = ("FC", "FCA"), [y - 1, y], "fcr"
+            else:
+                m = re.search(r"\b((?:19|20)\d\d) (FCA|FC|FCT|SCC) \d+\b", " ".join(_ids(r)))
+                if m:                      # a neutral key the library does not hold: a typo in the decision
+                    c = _COURT_WORD[m.group(2).upper()]
+                    y = int(m.group(1))
+                    courts, years, how = c, [y - 1, y, y + 1], "key_typo"
+    if not how:
+        return None, None
+    f, s = _party_words(_name_before_cite(r))
+    if not f:
+        return None, None
+    cands = set()
+    for c in courts:
+        for y in years:
+            if citing_year and y > citing_year:
+                continue
+            for i, (tf, ts) in lib["by_court_year"].get((c, y), []):
+                if tf == f and (not s or not ts or s <= ts or ts <= s):
+                    cands.add(i)
+    return (next(iter(cands)), how) if len(cands) == 1 else (None, None)
 
 
 def _refined(r: dict) -> RefinedCitation:
@@ -287,6 +356,10 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
                 else:
                     reason = None  # no key at all: joined below (fix 4)
             part = _part(r, None, None, reason, None) if reason else None
+            if reason in ("other_court_neutral", "other_reporter", "not_in_library", "pre2001_not_held") and r["kind"] in ("case", "neutral", "case_name"):
+                tgt, how = _fallback_target(r, lib, int(source_date[:4]) if source_date else None)
+                if tgt and tgt != source_case_id:
+                    part = _part(r, tgt, "name_year", None, None, name_check="fallback_" + how)
         if part is not None:
             out.append(part)
             if r["kind"] in ("case", "neutral"):
@@ -325,6 +398,19 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
             others = {f["authority"] for f in full if toks and toks <= f["tokens"] and f["authority"] != p["target_case_id"]
                       and f["part"]["target_case_id"] != p["target_case_id"]}
             p["competing"] = len(others)
+            # fix 5 narrowed (Daniel, 2026-12-06: short forms link through their long form): the reader's anchor stands unless another
+            # full citation of a different case has the short name as its FIRST party (Gadwa v. Kehewin against Joly v. Gadwa,
+            # Doré v. Verdun against Doré v. Barreau, Teva v. Janssen against Teva v. Pfizer). A name that sits only inside later
+            # parties of the rivals ("Bank" in Toronto Dominion Bank and Amex Bank of Canada) does not compete.
+            if others:
+                first_rivals = {f["authority"] for f in full if toks <= f["first"] and f["authority"] in others}
+                others = first_rivals
+            if others:
+                # the nearest earlier full citation that fits the short name is the one the writer has in mind: when that is the
+                # anchor's own case, the short form links (measured on the sealed competing set; see PR notes)
+                before = [f for f in full if toks <= f["tokens"] and f["offset"] <= r.get("offset_start", r["row_seq"])]
+                if _HAS_PIN.search(r.get("citation_text") or "") and before and max(before, key=lambda f: f["offset"])["part"]["target_case_id"] == p["target_case_id"]:
+                    others = set()
             if others:
                 p.update(candidate_case_id=p["target_case_id"], target_case_id=None, rung=None, reason="short_form_competing_names")
     out.sort(key=lambda x: (x["row_seq"], x["part_seq"]))
@@ -346,8 +432,24 @@ def _prints_own_key(r: dict, target: dict) -> bool:
     return bool(target.get("citation") and target["citation"] in text)
 
 
+_HAS_PIN = re.compile(r"\b(?:at|au|aux|paras?|paragraphs?|supra|above|ibid|cited|pp?\.)\b|\d", re.IGNORECASE)   # a real short form carries a pinpoint or supra
+_PARTY_SPLIT = re.compile(r"\s+(?:v\.?|c\.|vs\.?)\s+", re.IGNORECASE)
+
+
+def _first_party(name: str) -> frozenset:
+    """Words of the first-named party ("Joly v. Gadwa" -> Joly); a short form normally takes the first party's name.
+    "R. v. X" and names with no first-party word fall back to the whole name."""
+    first = _PARTY_SPLIT.split(name or "", maxsplit=1)[0]
+    toks = _tokens(first)
+    if toks:
+        return frozenset(toks)
+    if re.fullmatch(r"\W*(?:R|Regina|The Queen|Her Majesty|His Majesty|The King|La Reine)\W*", first.strip(), re.IGNORECASE):
+        return frozenset(_tokens(name))     # "R. v. Stinchcombe": the Crown is not the name people shorten to
+    return frozenset()                      # "Canada (Minister of National Revenue) v. ...": only generic words in the first party
+
+
 def _full(r: dict, part: dict) -> dict:
     name = r.get("case_name") or r.get("normalized") or r.get("citation_text") or ""
     auth = part["target_case_id"] or part["matched_key"] or " ".join(sorted(_tokens(name)))
-    return {"row_seq": r["row_seq"], "tokens": _tokens(name), "part": part, "authority": auth,
+    return {"row_seq": r["row_seq"], "offset": r.get("offset_start", r["row_seq"]), "tokens": _tokens(name), "first": _first_party(name), "part": part, "authority": auth,
             "aliases": [_tokens(a) for a in re.findall(r"[\u201c\"]([^\u201d\"]{2,40})[\u201d\"]", r.get("citation_text") or "")]}

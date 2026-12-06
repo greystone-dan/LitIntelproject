@@ -335,3 +335,20 @@ def test_short_form_name_prefixes_and_aliases():
     assert _short_check({"citation_text": "Plavix"}, sanofi) == "differs"
     from backend.ingest_v2.title_check import _tokens
     assert _short_check({"citation_text": "Plavix"}, sanofi, [_tokens("Plavix")]) == "match"
+
+
+def test_fallback_by_name_court_year_and_short_form_rules():
+    from backend.ingest_v2.citation_resolve import _fallback_target, _first_party, build_library
+
+    lib = build_library([
+        {"id": "1", "court": "FC", "citation": "2009 FC 101", "secondary_citation": "", "title": "Smith v. Canada (Citizenship and Immigration)", "date": "2009-02-02", "docket_number": "IMM-1-09"},
+        {"id": "2", "court": "FCA", "citation": "2010 FCA 5", "secondary_citation": "", "title": "Khan v. Jones Corp.", "date": "2010-01-05", "docket_number": "A-1-10"},
+    ])
+    row = {"citation_text": "Smith v. Canada (Minister of Citizenship and Immigration), 2009 CanLII 12345 (FC)", "normalized": "", "identifiers": [], "case_name": None}
+    assert _fallback_target(row, lib, 2018) == (1, "canlii")
+    fcj = {"citation_text": "Khan v. Jones Corp., [2010] F.C.J. No. 12", "normalized": "", "identifiers": [], "case_name": None}
+    assert _fallback_target(fcj, lib, 2018) == (2, "fcj")
+    other = {"citation_text": "Smith v. Canada, 2009 CanLII 12345 (ON CA)", "normalized": "", "identifiers": [], "case_name": None}
+    assert _fallback_target(other, lib, 2018) == (None, None)
+    assert _first_party("Canada (Minister of National Revenue) v. Amex Bank of Canada") == frozenset()
+    assert "joly" in _first_party("Joly v. Gadwa")

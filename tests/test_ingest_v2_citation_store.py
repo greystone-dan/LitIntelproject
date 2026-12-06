@@ -197,3 +197,24 @@ def test_write_counts_and_undo_end_to_end(pg_conn, tmp_path):
     assert done["deleted"] == want and not any(done["left"].values())
     assert cs.undo_plan(conn, run_id)["stop"] == "that run is already undone"
     conn.rollback()
+
+
+def test_irb_table_set_is_separate_and_mixed_scope_refused():
+    import re
+    import pytest
+    from backend.ingest_v2 import citation_store as cs
+    irb_sql = (ROOT / "backend" / "ingest_v2" / "citation_schema_irb.sql").read_text(encoding="utf-8")
+    try:
+        cs.use_tables(["RPD", "RAD"])
+        assert cs.TABLES == ("irb_citation_runs", "irb_citation_decisions", "irb_case_citations", "irb_citation_gaps")
+        for t in cs.TABLES:
+            assert f"CREATE TABLE ingest_v2.{t} " in irb_sql
+        assert "CHECK (court IN ('RPD', 'RAD'))" in irb_sql
+        assert not re.search(r"ingest_v2\.(citation_runs|citation_decisions|case_citations|citation_gaps)\b", irb_sql)
+        code = "\n".join(l.split("--")[0] for l in irb_sql.splitlines())
+        assert not re.search(r"\b(ALTER|DROP|INSERT|UPDATE|DELETE)\b", code)
+        with pytest.raises(SystemExit):
+            cs.use_tables(["FC", "RPD"])
+    finally:
+        cs.use_tables(["FC"])
+    assert cs.TABLES == ("citation_runs", "citation_decisions", "case_citations", "citation_gaps")

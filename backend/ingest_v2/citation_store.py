@@ -34,8 +34,41 @@ from sqlalchemy.engine import Connection
 from backend.ingest_v2.runlib import sha256_text
 
 SCHEMA = "ingest_v2"
-TABLES = ("citation_runs", "citation_decisions", "case_citations", "citation_gaps")
-SCOPE = ("FC", "FCA", "SCC")  # RPD and RAD stay out (Daniel's scope rule)
+BASE_SCOPE = ("FC", "FCA", "SCC")
+IRB_SCOPE = ("RPD", "RAD")  # added 2026-12-06 (Daniel: "Yes add rpd and rad"): their own four tables, prefix irb_, no ALTER of the baseline tables
+SCOPE = BASE_SCOPE + IRB_SCOPE
+
+
+class _Names:
+    """The four table names. Baseline (FC, FCA, SCC) tables have no prefix; the refugee tribunal (RPD, RAD) set starts irb_."""
+    def __init__(self, prefix: str = ""):
+        self.prefix = prefix
+        self.runs = prefix + "citation_runs"
+        self.decisions = prefix + "citation_decisions"
+        self.citations = prefix + "case_citations"
+        self.gaps = prefix + "citation_gaps"
+
+    @property
+    def tables(self) -> tuple[str, ...]:
+        return (self.runs, self.decisions, self.citations, self.gaps)
+
+
+N = _Names()
+TABLES = N.tables
+
+
+def use_tables(courts) -> None:
+    """Point every function here at the table set for these courts (all in BASE_SCOPE or all in IRB_SCOPE, never mixed)."""
+    global TABLES
+    cs = set(courts)
+    if cs and cs <= set(BASE_SCOPE):
+        prefix = ""
+    elif cs and cs <= set(IRB_SCOPE):
+        prefix = "irb_"
+    else:
+        raise SystemExit(f"STOP: courts {sorted(cs)} must be all of FC, FCA, SCC or all of RPD, RAD (separate table sets).")
+    N.__init__(prefix)
+    TABLES = N.tables
 STATUSES = ("sure", "flagged")
 ROW_FIELDS = (
     "row_seq", "paragraph_number", "offset_start", "offset_end", "kind", "citation_text", "normalized", "normalized_base",
@@ -403,17 +436,17 @@ def resolve_problems(res: Resolved) -> list[str]:
 # ---- the write --------------------------------------------------------------------------------------------------
 
 _ROW_INSERT = text(
-    f"INSERT INTO {SCHEMA}.case_citations (run_id, source_case_id, case_version_id, row_seq, paragraph_index, paragraph_number, offset_start, offset_end, "
+    f"INSERT INTO {SCHEMA}.{N.citations} (run_id, source_case_id, case_version_id, row_seq, paragraph_index, paragraph_number, offset_start, offset_end, "
     "kind, citation_text, normalized, normalized_base, identifiers, pinpoint, case_name, confidence, rule, status, flags, group_index, group_size) "
     "VALUES (:run_id, :source_case_id, :case_version_id, :row_seq, :paragraph_index, :paragraph_number, :offset_start, :offset_end, "
     ":kind, :citation_text, :normalized, :normalized_base, :identifiers, :pinpoint, :case_name, :confidence, :rule, :status, CAST(:flags AS jsonb), :group_index, :group_size)"
 )
 _GAP_INSERT = text(
-    f"INSERT INTO {SCHEMA}.citation_gaps (run_id, source_case_id, case_version_id, gap_seq, offset_start, offset_end, words, reason) "
+    f"INSERT INTO {SCHEMA}.{N.gaps} (run_id, source_case_id, case_version_id, gap_seq, offset_start, offset_end, words, reason) "
     "VALUES (:run_id, :source_case_id, :case_version_id, :gap_seq, :offset_start, :offset_end, :words, :reason)"
 )
 _DEC_INSERT = text(
-    f"INSERT INTO {SCHEMA}.citation_decisions (run_id, source_case_id, case_version_id, court, citation, source_sha256, source_length, reader_version, "
+    f"INSERT INTO {SCHEMA}.{N.decisions} (run_id, source_case_id, case_version_id, court, citation, source_sha256, source_length, reader_version, "
     "read_status, error, decision_flags, citations_found, statute_family_left_out, gaps_found) "
     "VALUES (:run_id, :source_case_id, :case_version_id, :court, :citation, :source_sha256, :source_length, :reader_version, "
     ":read_status, :error, CAST(:decision_flags AS jsonb), :citations_found, :statute_family_left_out, :gaps_found)"
@@ -429,7 +462,7 @@ def insert_run_and_rows(conn: Connection, records: Iterable[dict], res: Resolved
               "not_written_no_version_decisions": len(res.no_version)}
     run_id = conn.execute(
         text(
-            f"INSERT INTO {SCHEMA}.citation_runs (finished_at, state, code_commit, reader_version, reader_sha256, chunker_version, case_run_id, source, scope, note, "
+            f"INSERT INTO {SCHEMA}.{N.runs} (finished_at, state, code_commit, reader_version, reader_sha256, chunker_version, case_run_id, source, scope, note, "
             "decisions_planned, citations_planned, counts, rows_written) "
             "VALUES (now(), 'finished', :code_commit, :rv, :rsha, :chunker, :case_run, :source, :scope, :note, :dplanned, :cplanned, CAST(:counts AS jsonb), CAST(:rows AS jsonb)) "
             "RETURNING run_id"),
@@ -472,15 +505,15 @@ def insert_run_and_rows(conn: Connection, records: Iterable[dict], res: Resolved
 
 def run_counts(conn: Connection, run_id: int) -> dict[str, int]:
     return {
-        "citation_decisions": conn.execute(text(f"SELECT count(*) FROM {SCHEMA}.citation_decisions WHERE run_id = :r"), {"r": run_id}).scalar_one(),
-        "case_citations": conn.execute(text(f"SELECT count(*) FROM {SCHEMA}.case_citations WHERE run_id = :r"), {"r": run_id}).scalar_one(),
-        "citation_gaps": conn.execute(text(f"SELECT count(*) FROM {SCHEMA}.citation_gaps WHERE run_id = :r"), {"r": run_id}).scalar_one(),
+        "citation_decisions": conn.execute(text(f"SELECT count(*) FROM {SCHEMA}.{N.decisions} WHERE run_id = :r"), {"r": run_id}).scalar_one(),
+        "case_citations": conn.execute(text(f"SELECT count(*) FROM {SCHEMA}.{N.citations} WHERE run_id = :r"), {"r": run_id}).scalar_one(),
+        "citation_gaps": conn.execute(text(f"SELECT count(*) FROM {SCHEMA}.{N.gaps} WHERE run_id = :r"), {"r": run_id}).scalar_one(),
     }
 
 
 def run_status_kind_counts(conn: Connection, run_id: int) -> tuple[dict, dict]:
-    kinds = {k: n for k, n in conn.execute(text(f"SELECT kind, count(*) FROM {SCHEMA}.case_citations WHERE run_id = :r GROUP BY 1"), {"r": run_id})}
-    stat = {k: n for k, n in conn.execute(text(f"SELECT status, count(*) FROM {SCHEMA}.case_citations WHERE run_id = :r GROUP BY 1"), {"r": run_id})}
+    kinds = {k: n for k, n in conn.execute(text(f"SELECT kind, count(*) FROM {SCHEMA}.{N.citations} WHERE run_id = :r GROUP BY 1"), {"r": run_id})}
+    stat = {k: n for k, n in conn.execute(text(f"SELECT status, count(*) FROM {SCHEMA}.{N.citations} WHERE run_id = :r GROUP BY 1"), {"r": run_id})}
     return dict(sorted(kinds.items())), dict(sorted(stat.items()))
 
 
@@ -488,16 +521,16 @@ def run_status_kind_counts(conn: Connection, run_id: int) -> tuple[dict, dict]:
 
 def undo_plan(conn: Connection, run_id: int) -> dict:
     """Read only. {'stop': reason or None, 'rows': {table: n}, 'text': report}."""
-    row = conn.execute(text(f"SELECT state, rows_written FROM {SCHEMA}.citation_runs WHERE run_id = :r"), {"r": run_id}).one_or_none()
+    row = conn.execute(text(f"SELECT state, rows_written FROM {SCHEMA}.{N.runs} WHERE run_id = :r"), {"r": run_id}).one_or_none()
     if row is None:
         return {"stop": f"run {run_id} does not exist", "rows": {}, "text": ""}
     state, written = row
     rows = run_counts(conn, run_id)
-    newer = [r[0] for r in conn.execute(text(f"SELECT run_id FROM {SCHEMA}.citation_runs WHERE run_id > :r AND state <> 'undone' ORDER BY 1"), {"r": run_id})]
+    newer = [r[0] for r in conn.execute(text(f"SELECT run_id FROM {SCHEMA}.{N.runs} WHERE run_id > :r AND state <> 'undone' ORDER BY 1"), {"r": run_id})]
     fks = sorted(f"{a} -> {b}" for a, b in conn.execute(text(
         "SELECT c.conrelid::regclass::text, c.confrelid::regclass::text FROM pg_constraint c WHERE c.contype = 'f' AND c.confrelid IN "
-        "('ingest_v2.citation_runs'::regclass, 'ingest_v2.citation_decisions'::regclass, 'ingest_v2.case_citations'::regclass, 'ingest_v2.citation_gaps'::regclass)")))
-    allowed = {f"ingest_v2.{t} -> ingest_v2.citation_runs" for t in ("citation_decisions", "case_citations", "citation_gaps")}
+        f"({', '.join(repr('ingest_v2.' + t) + '::regclass' for t in N.tables)})")))
+    allowed = {f"ingest_v2.{t} -> ingest_v2.{N.runs}" for t in (N.decisions, N.citations, N.gaps)}
     stop = None
     if state == "undone":
         stop = "that run is already undone"
@@ -515,11 +548,11 @@ def undo_plan(conn: Connection, run_id: int) -> dict:
 def undo_run(conn: Connection, run_id: int, expect: dict[str, int]) -> dict:
     """In the caller's transaction: delete the run's rows (counts must equal expect) and mark the run undone."""
     deleted = {}
-    for t in ("citation_gaps", "case_citations", "citation_decisions"):
-        deleted[t] = conn.execute(text(f"DELETE FROM {SCHEMA}.{t} WHERE run_id = :r"), {"r": run_id}).rowcount
+    for t, key in ((N.gaps, "citation_gaps"), (N.citations, "case_citations"), (N.decisions, "citation_decisions")):
+        deleted[key] = conn.execute(text(f"DELETE FROM {SCHEMA}.{t} WHERE run_id = :r"), {"r": run_id}).rowcount
     if deleted != expect:
         raise SystemExit(f"STOP: deleted {deleted}, expected {expect}. Rolled back, nothing kept.")
-    conn.execute(text(f"UPDATE {SCHEMA}.citation_runs SET state = 'undone' WHERE run_id = :r"), {"r": run_id})
+    conn.execute(text(f"UPDATE {SCHEMA}.{N.runs} SET state = 'undone' WHERE run_id = :r"), {"r": run_id})
     left = run_counts(conn, run_id)
     if any(left.values()):
         raise SystemExit("STOP: rows of the run are left. Rolled back, nothing kept.")

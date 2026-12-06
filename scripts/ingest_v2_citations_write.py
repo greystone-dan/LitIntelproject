@@ -90,7 +90,7 @@ def parse_counts(args) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--courts", default=",".join(cs.SCOPE))
+    ap.add_argument("--courts", default=",".join(cs.BASE_SCOPE), help="FC,FCA,SCC (the baseline tables) or RPD,RAD (the irb_ tables); never mixed")
     ap.add_argument("--code-commit", required=True)
     ap.add_argument("--note", default=None)
     ap.add_argument("--workers", type=int, default=1, help="reader processes for step 1 (the reader is slow: about 0.3 s per FC decision, 1.4 s per long SCC one)")
@@ -112,7 +112,8 @@ def main() -> int:
     args = ap.parse_args()
     courts = tuple(c.strip().upper() for c in args.courts.split(",") if c.strip())
     if not courts or not set(courts) <= set(cs.SCOPE):
-        raise SystemExit("scope is FC, FCA and SCC only")
+        raise SystemExit("scope is FC, FCA, SCC, RPD and RAD only")
+    cs.use_tables(courts)
     if args.apply:
         need = (args.plan_file, args.expect_plan_sha256, args.expect_fingerprint, args.expect_decisions, args.expect_citations, args.expect_gaps, args.undo_file)
         if any(v is None for v in need):
@@ -235,7 +236,7 @@ def main() -> int:
         if problems:
             say("STOP: " + "; ".join(problems) + ". Nothing written.")
             return 2
-        dup = conn.execute(text("SELECT count(*) FROM ingest_v2.citation_runs WHERE state <> 'undone' AND source LIKE :s"), {"s": f"%{plan_sha}%"}).scalar_one()
+        dup = conn.execute(text(f"SELECT count(*) FROM ingest_v2.{cs.N.runs} WHERE state <> 'undone' AND source LIKE :s"), {"s": f"%{plan_sha}%"}).scalar_one()
         conn.rollback()
         if dup:
             say("STOP: a run from this exact plan file already exists and is not undone. Nothing written.")

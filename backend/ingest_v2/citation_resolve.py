@@ -141,7 +141,13 @@ def build_library(rows: Iterable[dict]) -> dict:
         y = int(rec["date"][:4]) if rec.get("date") and rec["date"][:4].isdigit() else None
         if y and rec.get("title"):
             by_cy.setdefault((rec["court"], y), []).append((i, _party_words(rec["title"])))
-    return {"index": build_case_index(recs), "info": info, "by_court_year": by_cy}
+    max_no: dict = {}
+    for rec in info.values():
+        m = re.match(r"^(\d{4}) (FC|FCT|FCA|SCC) (\d+)$", rec.get("citation") or "")
+        if m:
+            k = (_COURT[m.group(2)], int(m.group(1)))
+            max_no[k] = max(max_no.get(k, 0), int(m.group(3)))
+    return {"index": build_case_index(recs), "info": info, "by_court_year": by_cy, "max_no": max_no}
 
 
 def _party_words(name: str) -> tuple:
@@ -162,7 +168,23 @@ def _name_before_cite(r: dict) -> str:
     name = r.get("case_name") or ""
     if not name:
         name = re.split(r",?\s*(?:\(?(?:19|20)\d\d\)?|\[)", r.get("citation_text") or "")[0]
+    name = re.sub(r"^\W*[A-ZÉ][\w'’-]+(?:\s+(?:C\.?J\.?|J\.?A?\.?))?,?\s+in\s+(?=\S+.*\s(?:v\.?|c\.)\s)", "", name.strip())   # "Fauteux in Duke v. The Queen"
     return name.strip()
+
+
+def _year_off(r: dict, lib: dict, courts: tuple, y: int, n: int, citing_year: int | None) -> tuple[int | None, str | None]:
+    f, s = _party_words(_name_before_cite(r))
+    if not f:
+        return None, None
+    for yy in (y + 1, y - 1):
+        if citing_year and yy > citing_year:
+            continue
+        key = f"{yy} {courts[0]} {n}"
+        for i, (tf, ts) in lib["by_court_year"].get((courts[0], yy), []):
+            rec = lib["info"][i]
+            if (rec.get("citation") or "") == key and tf == f and (bool(s) == bool(ts)) and (s <= ts or ts <= s):
+                return i, "key_typo"
+    return None, None
 
 
 def _fallback_target(r: dict, lib: dict, citing_year: int | None) -> tuple[int | None, str | None]:
@@ -176,7 +198,7 @@ def _fallback_target(r: dict, lib: dict, citing_year: int | None) -> tuple[int |
     how = None
     m = _CANLII_COURT.search(text)
     if m:
-        courts, years, how = _COURT_WORD[m.group(2).upper()], [int(m.group(1)) - 2, int(m.group(1)) - 1, int(m.group(1))], "canlii"   # CanLII adds decisions later
+        courts, years, how = _COURT_WORD[m.group(2).upper()], [int(m.group(1)), int(m.group(1)) - 1, int(m.group(1)) - 2, int(m.group(1)) - 3], "canlii"   # CanLII adds decisions later; nearest year first
     else:
         m = _FCJ_YEAR.search(text)
         if m:
@@ -185,27 +207,42 @@ def _fallback_target(r: dict, lib: dict, citing_year: int | None) -> tuple[int |
             m = _FCR_YEAR.search(text)
             if m:
                 y = int(m.group(1) or m.group(2))
-                courts, years, how = ("FC", "FCA"), [y - 1, y], "fcr"
+                courts, years, how = ("FC", "FCA"), [y, y - 1], "fcr"
             else:
-                m = re.search(r"\b((?:19|20)\d\d) (FCA|FC|FCT|SCC) \d+\b", " ".join(_ids(r)))
+                m = re.search(r"\b((?:19|20)\d\d) (FCA|FC|FCT|SCC) (\d+)\b", " ".join(_ids(r)))
                 if m:                      # a neutral key the library does not hold: a typo in the decision
                     c = _COURT_WORD[m.group(2).upper()]
-                    y = int(m.group(1))
-                    courts, years, how = c, [y - 1, y, y + 1], "key_typo"
+                    y, n = int(m.group(1)), int(m.group(3))
+                    top = lib.get("max_no", {}).get((c[0], y), 0)
+                    if top and n > top * 1.25:
+                        courts, years, how = c, [y], "key_typo"          # a number the court never reached that year
+                    else:
+                        # the same number one year off ("2018 SCC 65" for 2019 SCC 65): the key must name that decision
+                        return _year_off(r, lib, c, y, n, citing_year)
     if not how:
         return None, None
     f, s = _party_words(_name_before_cite(r))
+    if not f and s:
+        f, s = s, frozenset()            # "A.G. (Nova Scotia) v. MacIntire": only the second party carries a distinctive word
+        tf_second = True
+    else:
+        tf_second = False
     if not f:
         return None, None
-    cands = set()
-    for c in courts:
-        for y in years:
-            if citing_year and y > citing_year:
-                continue
+    for y in years:                      # years come nearest first; the first year that holds a fit decides, two fits stop
+        if citing_year and y > citing_year:
+            continue
+        cands = set()
+        for c in courts:
             for i, (tf, ts) in lib["by_court_year"].get((c, y), []):
-                if tf == f and (not s or not ts or s <= ts or ts <= s):
+                if tf_second:
+                    if ts == f and not tf:
+                        cands.add(i)
+                elif tf == f and (bool(s) == bool(ts)) and (s <= ts or ts <= s):
                     cands.add(i)
-    return (next(iter(cands)), how) if len(cands) == 1 else (None, None)
+        if cands:
+            return (next(iter(cands)), how) if len(cands) == 1 else (None, None)
+    return None, None
 
 
 def _refined(r: dict) -> RefinedCitation:

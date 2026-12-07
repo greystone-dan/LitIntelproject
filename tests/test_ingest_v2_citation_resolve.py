@@ -333,3 +333,30 @@ def test_v050_different_lead_party_or_no_printed_key_stays_held():
     assert other[0, 0]["target_case_id"] is None and other[0, 0]["reason"] == "name_differs_from_title"
     nokey = one([row(0, "case", "Boutique Jacob Inc. v. Other Respondent Ltd.", "2006 FC 217", name="Boutique Jacob Inc. v. Other Respondent Ltd.")])
     assert nokey[0, 0]["target_case_id"] is None and nokey[0, 0]["reason"] == "name_differs_from_title"
+
+
+def test_v060_one_letter_slip_and_swapped_parties_release_when_the_key_is_printed():
+    slip = one([row(0, "case", "Boutiqe Jacob Inc. v. Other Ltd., 2006 FC 217", "2006 FC 217", name="Boutiqe Jacob Inc. v. Other Ltd.")])
+    assert slip[0, 0]["target_case_id"] == 3 and slip[0, 0]["name_check"] == "differs_released"
+    swapped = one([row(0, "case", "Pantainer Limited v. Boutique Jacob Inc., 2006 FC 217", "2006 FC 217", name="Pantainer Limited v. Boutique Jacob Inc.")])
+    assert swapped[0, 0]["target_case_id"] == 3
+    assert cr._lead_slip("Zhan v. Canada", "Zhang v. Canada") is False   # four-letter words are too short for the slip rule
+    assert cr._lead_slip("Castañeda v. Canada", "Castrañeda v. Canada")
+
+
+def test_v060_parallel_list_links_a_reporter_number_only_row_when_the_name_fits():
+    lib = dict(LIB, forms={"2006 1 FCR 100": 3})
+    ok = {(p["row_seq"], p["part_seq"]): p for p in cr.resolve_decision(
+        [row(0, "case", "Boutiqe Jacob Inc. v. Pantainer Limited, [2006] 1 FCR 100", "2006 1 FCR 100|1 FCR 100", name="Boutiqe Jacob Inc. v. Pantainer Limited")], 100, lib)}
+    assert ok[0, 0]["target_case_id"] == 3 and ok[0, 0]["name_check"] == "parallel_form" and ok[0, 0]["rung"] == "reporter"
+    wrong_name = {(p["row_seq"], p["part_seq"]): p for p in cr.resolve_decision(
+        [row(0, "case", "Totally Different v. Name, [2006] 1 FCR 100", "2006 1 FCR 100", name="Totally Different v. Name")], 100, lib)}
+    assert wrong_name[0, 0]["target_case_id"] is None
+    own = {(p["row_seq"], p["part_seq"]): p for p in cr.resolve_decision(
+        [row(0, "case", "Boutiqe Jacob Inc. v. Pantainer Limited, [2006] 1 FCR 100", "2006 1 FCR 100", name="Boutiqe Jacob Inc. v. Pantainer Limited")], 3, lib)}
+    assert own[0, 0]["target_case_id"] is None   # never a link to the decision being read
+
+
+def test_v060_forms_file_loads():
+    forms = cr.load_forms()
+    assert len(forms) > 1000 and all(k[:2] in ("19", "20") for k in forms)

@@ -32,10 +32,13 @@ from backend.citation_refine.models import RefinedCitation
 from backend.citation_refine.resolution import build_case_index, resolve_case_rows
 from backend.ingest_v2.title_check import _tokens, compare_name
 
-RESOLVER_VERSION = "0.4.0"
-# B01/B02 release (full citation prints the library key, printed name differs). OFF: the fresh 600-row read found 0.3% wrong and
-# 9% unsure with a shared name word, 5% wrong and 29% unsure without one; the 99.5% bar is not met (2026-12-07).
-RELEASE_NAME_DIFFERS = False
+RESOLVER_VERSION = "0.5.0"
+# B01/B02 release, narrowed (0.5.0): a full citation that prints the library decision's own key links although the printed name
+# differs, but only when the FIRST-named party of the printed name fits the first party of the library title. Offline blind reads
+# (2026-12-07): 497 right, 0 wrong, 20 unsure of 517 rows. The wider release (any shared word) read 0.3% wrong and 9% unsure and
+# without a shared word 5% wrong, so it stays off. A match is the same word set, one inside the other, or half the words shared.
+RELEASE_NAME_DIFFERS = True
+_PARTY_SPLIT = re.compile(r"\s+(?:v\.?|c\.|vs\.?)\s+", re.IGNORECASE)
 SCOPE = ("FC", "FCA", "SCC")
 _COURT = {"FCT": "FC", "CF": "FC", "FC": "FC", "FCA": "FCA", "CAF": "FCA", "SCC": "SCC", "CSC": "SCC"}
 _OTHER_NEUTRAL = re.compile(r"^\d{4} [A-Z]{2,8} \d+$")
@@ -101,6 +104,12 @@ _PIN_WORDS = re.compile(
 
 
 _LEAD_WORDS = re.compile(r"^(?:\W*(?:see(?:\s+also)?|also|cf\.?|e\.g\.,?|voir(?:\s+aussi)?|in|per|and|et)\s+)+", re.IGNORECASE)
+
+
+def _lead_party_fits(printed: str, title: str) -> bool:
+    fa = _tokens(_PARTY_SPLIT.split((printed or "").strip(), maxsplit=1)[0])
+    fb = _tokens(_PARTY_SPLIT.split((title or "").strip(), maxsplit=1)[0])
+    return bool(fa and fb and (fa <= fb or fb <= fa or len(fa & fb) >= max(1, min(len(fa), len(fb)) // 2)))
 
 
 def _short_name(r: dict) -> str:
@@ -205,7 +214,8 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
                     part = _part(r, target, _rung(method, key), None, key, name_check=nc)
             else:
                 nc = compare_name(r["case_name"], t["title"]) if r.get("case_name") and t.get("title") else None   # fix 3
-                if (RELEASE_NAME_DIFFERS and nc == "differs" and r["kind"] == "case" and method not in ("name_year", "anchor") and key and _prints_own_key(r, t)):
+                if (RELEASE_NAME_DIFFERS and nc == "differs" and r["kind"] == "case" and method not in ("name_year", "anchor") and key and _prints_own_key(r, t)
+                        and _lead_party_fits(r["case_name"], t["title"])):
                     # 0.4.0 release (B01/B02): a full citation that prints the library decision's own key links although
                     # the printed name differs (alias, typo, French form). Offline read: 240 of 244 sampled rows right.
                     part = _part(r, target, _rung(method, key), None, key, name_check="differs_released")

@@ -323,14 +323,13 @@ def test_v040_row_restating_the_decisions_own_title_is_not_a_citation():
     assert short[0]["reason"] == "short_form_no_anchor"   # short forms are never relabelled by the title rule
 
 
-def test_v040_full_citation_printing_the_libraries_own_key_is_released_when_the_name_differs(monkeypatch):
-    monkeypatch.setattr(cr, "RELEASE_NAME_DIFFERS", True)
-    out = one([row(0, "case", "Totally Different v. Name, 2006 FC 217", "2006 FC 217", name="Totally Different v. Name")])
+def test_v050_full_citation_with_the_same_lead_party_is_released_when_the_name_differs():
+    out = one([row(0, "case", "Boutique Jacob Inc. v. Other Respondent Ltd., 2006 FC 217", "2006 FC 217", name="Boutique Jacob Inc. v. Other Respondent Ltd.")])
     assert out[0, 0]["target_case_id"] == 3 and out[0, 0]["name_check"] == "differs_released"
-    key_only = one([row(0, "case", "Totally Different v. Name", "2006 FC 217", name="Totally Different v. Name")])
-    assert key_only[0, 0]["target_case_id"] is None and key_only[0, 0]["reason"] == "name_differs_from_title"
 
 
-def test_v040_release_is_off_by_default():
-    out = one([row(0, "case", "Totally Different v. Name, 2006 FC 217", "2006 FC 217", name="Totally Different v. Name")])
-    assert out[0, 0]["target_case_id"] is None and out[0, 0]["reason"] == "name_differs_from_title"
+def test_v050_different_lead_party_or_no_printed_key_stays_held():
+    other = one([row(0, "case", "Totally Different v. Name, 2006 FC 217", "2006 FC 217", name="Totally Different v. Name")])
+    assert other[0, 0]["target_case_id"] is None and other[0, 0]["reason"] == "name_differs_from_title"
+    nokey = one([row(0, "case", "Boutique Jacob Inc. v. Other Respondent Ltd.", "2006 FC 217", name="Boutique Jacob Inc. v. Other Respondent Ltd.")])
+    assert nokey[0, 0]["target_case_id"] is None and nokey[0, 0]["reason"] == "name_differs_from_title"

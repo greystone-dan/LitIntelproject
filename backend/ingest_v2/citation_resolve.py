@@ -25,14 +25,17 @@ Targets are FC, FCA and SCC decisions only (scope rule): the index is built from
 
 from __future__ import annotations
 
+import csv
 import re
+import unicodedata
+from pathlib import Path
 from typing import Iterable
 
 from backend.citation_refine.models import RefinedCitation
 from backend.citation_refine.resolution import build_case_index, resolve_case_rows
 from backend.ingest_v2.title_check import _tokens, compare_name
 
-RESOLVER_VERSION = "0.5.0"
+RESOLVER_VERSION = "0.6.0"
 # B01/B02 release, narrowed (0.5.0): a full citation that prints the library decision's own key links although the printed name
 # differs, but only when the FIRST-named party of the printed name fits the first party of the library title. Offline blind reads
 # (2026-12-07): 497 right, 0 wrong, 20 unsure of 517 rows. The wider release (any shared word) read 0.3% wrong and 9% unsure and
@@ -78,7 +81,7 @@ def build_library(rows: Iterable[dict]) -> dict:
         d = d.isoformat() if hasattr(d, "isoformat") else (d or None)
         info[i] = {**r, "date": d}
         recs.append((i, r.get("citation"), r.get("secondary_citation"), r.get("title"), int(d[:4]) if d and d[:4].isdigit() else None, r.get("docket_number")))
-    return {"index": build_case_index(recs), "info": info}
+    return {"index": build_case_index(recs), "info": info, "forms": load_forms()}
 
 
 def _refined(r: dict) -> RefinedCitation:
@@ -110,6 +113,62 @@ def _lead_party_fits(printed: str, title: str) -> bool:
     fa = _tokens(_PARTY_SPLIT.split((printed or "").strip(), maxsplit=1)[0])
     fb = _tokens(_PARTY_SPLIT.split((title or "").strip(), maxsplit=1)[0])
     return bool(fa and fb and (fa <= fb or fb <= fa or len(fa & fb) >= max(1, min(len(fa), len(fb)) // 2)))
+
+
+_GENERIC_WORDS = {"canada", "minister", "citizenship", "immigration", "attorney", "general", "queen", "crown", "her", "majesty", "the",
+                  "and", "inc", "ltd", "limited", "company", "corp", "ministre"}
+
+
+def _fold(x: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", (x or "").lower()) if not unicodedata.combining(c))
+
+
+def _edit_distance(a: str, b: str) -> int:
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[-1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def _lead_slip(printed: str, title: str) -> bool:
+    """0.6.0: the first party differs from the title's first party by one letter in a distinctive word of five letters or more
+    (Kumara/Kamara, Zhan/Zhang, Carillo/Carrillo), accents ignored. Offline read: 298 right, 0 wrong, 2 unsure of 300 (with swap)."""
+    def words(x):
+        first = _PARTY_SPLIT.split((x or "").strip(), maxsplit=1)[0]
+        return [w for w in re.findall(r"[a-z]{3,}", _fold(first)) if w not in _GENERIC_WORDS]
+    return any(len(a) >= 5 and len(b) >= 5 and a != b and _edit_distance(a, b) <= 1 for a in words(printed) for b in words(title))
+
+
+def _parties_swapped(printed: str, title: str) -> bool:
+    """0.6.0: the two parties are named in the other order (Vapour v MacDonald / MacDonald v Vapor)."""
+    sa = _PARTY_SPLIT.split((printed or "").strip(), maxsplit=1)
+    sb = _PARTY_SPLIT.split((title or "").strip(), maxsplit=1)
+    if len(sa) < 2 or len(sb) < 2:
+        return False
+    a0, a1, b0, b1 = _tokens(sa[0]), _tokens(sa[1]), _tokens(sb[0]), _tokens(sb[1])
+    return bool(a0 & b1) and bool(a1 & b0) and not (a0 & b0)
+
+
+def _name_fits_for_release(printed: str, title: str) -> bool:
+    return _lead_party_fits(printed, title) or _lead_slip(printed, title) or _parties_swapped(printed, title)
+
+
+FORMS_FILE = Path(__file__).with_name("citation_forms_v1.csv")
+_YEAR_ID = re.compile(r"^(19|20)\d{2} \d+ [A-Z]+ \d+$")
+
+
+def load_forms(path: Path | str | None = None) -> dict[str, int]:
+    """Parallel-citation list (0.6.0): year-qualified reporter number -> library decision, learned only from rows that print a
+    neutral citation and that number together (no history word after it: aff'd, leave refused, rev'd, sub nom, ...), whose name
+    fits the library title, and only numbers seen with the same decision in at least two citing decisions."""
+    f = Path(path) if path else FORMS_FILE
+    if not f.exists():
+        return {}
+    with open(f, newline="", encoding="utf-8") as fh:
+        return {r["id"]: int(r["target"]) for r in csv.DictReader(fh)}
 
 
 def _short_name(r: dict) -> str:
@@ -215,7 +274,7 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
             else:
                 nc = compare_name(r["case_name"], t["title"]) if r.get("case_name") and t.get("title") else None   # fix 3
                 if (RELEASE_NAME_DIFFERS and nc == "differs" and r["kind"] == "case" and method not in ("name_year", "anchor") and key and _prints_own_key(r, t)
-                        and _lead_party_fits(r["case_name"], t["title"])):
+                        and _name_fits_for_release(r["case_name"], t["title"])):
                     # 0.4.0 release (B01/B02): a full citation that prints the library decision's own key links although
                     # the printed name differs (alias, typo, French form). Offline read: 240 of 244 sampled rows right.
                     part = _part(r, target, _rung(method, key), None, key, name_check="differs_released")
@@ -225,12 +284,21 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
                     part = _part(r, target, _rung(method, key), None, key, name_check=nc)
         else:
             reason = {"ambiguous": "ambiguous_key", "conflict": "conflicting_keys"}.get(status)
-            if reason is None:
-                if keys or others:
-                    reason = _classify_unheld(keys, others)
-                else:
-                    reason = None  # no key at all: joined below (fix 4)
-            part = _part(r, None, None, reason, None) if reason else None
+            forms = lib.get("forms") or {}
+            year_ids = [i for i in ids if _YEAR_ID.match(i)]
+            ft = forms.get(year_ids[0]) if len(year_ids) == 1 and status not in ("ambiguous", "conflict") and not keys else None
+            ftitle = (info.get(ft) or {}).get("title") if ft else None
+            if ft and ft != source_case_id and ftitle and r["kind"] == "case" and _name_fits_for_release(r.get("case_name") or r["citation_text"].split(",")[0], ftitle) \
+                    and not (source_date and (info[ft].get("date") or "") > source_date):
+                # 0.6.0 parallel-citation list: only a reporter number, but the list ties it to one library decision and the name fits
+                part = _part(r, ft, "reporter", None, year_ids[0], name_check="parallel_form")
+            else:
+                if reason is None:
+                    if keys or others:
+                        reason = _classify_unheld(keys, others)
+                    else:
+                        reason = None  # no key at all: joined below (fix 4)
+                part = _part(r, None, None, reason, None) if reason else None
         if part is not None:
             out.append(part)
             if r["kind"] in ("case", "neutral"):

@@ -230,6 +230,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/__init__.py` | Second-generation ingestion (plan: chunking-v2, 2026-11-21). Scope is FC, FCA and SCC; the code and the first chunking |
 | `backend/ingest_v2/checks.py` | Automatic checks run on every chunked decision (chunking-v2 plan, section 2.7) |
 | `backend/ingest_v2/chunker.py` | Chunker v2: split an FC, FCA or SCC decision into parts, headings and paragraphs |
+| `backend/ingest_v2/citation_forms_v1.csv` | Parallel-citation list for resolver 0.6.0: year-qualified reporter number to library decision, learned from neutral-key rows seen in two or more citing decisions |
 | `backend/ingest_v2/citation_resolve.py` | Resolve the case citations the pipeline v3 reader found to the library decision each one points to |
 | `backend/ingest_v2/citation_resolve_schema.sql` | Two new empty ingest_v2 tables (resolve runs and one resolution row per stored citation), applied by hand after a typed yes |
 | `backend/ingest_v2/citation_resolve_store.py` | Plan, write and undo a run of citation resolutions in ingest_v2 (insert-only; the only deletes are the undo of a run's own rows) |

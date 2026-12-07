@@ -435,17 +435,20 @@ def resolve_problems(res: Resolved) -> list[str]:
 
 # ---- the write --------------------------------------------------------------------------------------------------
 
-_ROW_INSERT = text(
+def _row_insert():
+    return text(
     f"INSERT INTO {SCHEMA}.{N.citations} (run_id, source_case_id, case_version_id, row_seq, paragraph_index, paragraph_number, offset_start, offset_end, "
     "kind, citation_text, normalized, normalized_base, identifiers, pinpoint, case_name, confidence, rule, status, flags, group_index, group_size) "
     "VALUES (:run_id, :source_case_id, :case_version_id, :row_seq, :paragraph_index, :paragraph_number, :offset_start, :offset_end, "
     ":kind, :citation_text, :normalized, :normalized_base, :identifiers, :pinpoint, :case_name, :confidence, :rule, :status, CAST(:flags AS jsonb), :group_index, :group_size)"
 )
-_GAP_INSERT = text(
+def _gap_insert():
+    return text(
     f"INSERT INTO {SCHEMA}.{N.gaps} (run_id, source_case_id, case_version_id, gap_seq, offset_start, offset_end, words, reason) "
     "VALUES (:run_id, :source_case_id, :case_version_id, :gap_seq, :offset_start, :offset_end, :words, :reason)"
 )
-_DEC_INSERT = text(
+def _dec_insert():
+    return text(
     f"INSERT INTO {SCHEMA}.{N.decisions} (run_id, source_case_id, case_version_id, court, citation, source_sha256, source_length, reader_version, "
     "read_status, error, decision_flags, citations_found, statute_family_left_out, gaps_found) "
     "VALUES (:run_id, :source_case_id, :case_version_id, :court, :citation, :source_sha256, :source_length, :reader_version, "
@@ -476,7 +479,7 @@ def insert_run_and_rows(conn: Connection, records: Iterable[dict], res: Resolved
     gap_b: list[dict] = []
 
     def flush(force: bool = False) -> None:
-        for stmt, b in ((_DEC_INSERT, dec_b), (_ROW_INSERT, row_b), (_GAP_INSERT, gap_b)):
+        for stmt, b in ((_dec_insert(), dec_b), (_row_insert(), row_b), (_gap_insert(), gap_b)):
             if b and (force or len(b) >= chunk):
                 conn.execute(stmt, b)
                 b.clear()

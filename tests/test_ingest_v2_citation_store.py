@@ -218,3 +218,52 @@ def test_irb_table_set_is_separate_and_mixed_scope_refused():
     finally:
         cs.use_tables(["FC"])
     assert cs.TABLES == ("citation_runs", "citation_decisions", "case_citations", "citation_gaps")
+
+
+def test_irb_write_goes_to_irb_tables_only_and_undo_is_separate(pg_conn):
+    """RPD/RAD rows land in the irb_ tables; the baseline four stay as they were; undo by courts; a mixed run is refused."""
+    from sqlalchemy import text
+
+    from backend.ingest_v2 import store
+
+    irb_sql = re.sub(r"--.*", "", (ROOT / "backend" / "ingest_v2" / "citation_schema_irb.sql").read_text(encoding="utf-8"))
+    conn = pg_conn
+    texts = {20: ("RPD", TEXT), 21: ("RAD", TEXT.replace("Zhang", "Wang")), 22: ("FC", TEXT)}
+    run = store.start_run(conn, mode="pilot", code_commit="t", selection="t", decisions_planned=3)
+    store.write_batch(conn, run, [store.build_rows(i, c, f"c{i}", t) for i, (c, t) in texts.items()])
+    conn.commit()
+    conn.exec_driver_sql(re.sub(r"--.*", "", SQL))
+    conn.exec_driver_sql(irb_sql)
+    conn.commit()
+
+    def count(table):
+        return conn.execute(text(f"SELECT count(*) FROM ingest_v2.{table}")).scalar_one()
+
+    base = ("citation_runs", "citation_decisions", "case_citations", "citation_gaps")
+    irb = tuple("irb_" + t for t in base)
+    try:
+        cs.use_tables(["RPD", "RAD"])
+        assert cs.tables_ready(conn) == []
+        recs = [cs.read_decision(i, c, f"c{i}", "2020-01-01", "en", t) for i, (c, t) in texts.items() if c in ("RPD", "RAD")]
+        tally = cs.Tally()
+        for r in recs:
+            tally.add(r)
+        res = cs.resolve(conn, recs)
+        conn.rollback()
+        with conn.begin():
+            run_id = cs.insert_run_and_rows(conn, recs, res, tally, code_commit="t", source="s", scope="RPD,RAD", note=None, reader_version="v",
+                                            reader_sha="x", chunker_version="c", decisions_planned=2, citations_planned=tally.rows)["run_id"]
+        want = {"citation_decisions": 2, "case_citations": res.written_rows, "citation_gaps": res.written_gaps}
+        assert cs.run_counts(conn, run_id) == want and res.written_rows > 0
+        assert [count(t) for t in base] == [0, 0, 0, 0]
+        assert count("irb_citation_runs") == 1 and count("irb_citation_decisions") == 2 and count("irb_case_citations") == res.written_rows
+        assert cs.undo_plan(conn, run_id)["stop"] is None
+        conn.rollback()
+        with conn.begin():
+            done = cs.undo_run(conn, run_id, want)
+        assert done["deleted"] == want
+        assert [count(t) for t in irb[1:]] == [0, 0, 0] and [count(t) for t in base] == [0, 0, 0, 0]
+        with pytest.raises(SystemExit):
+            cs.use_tables(["FC", "RPD"])
+    finally:
+        cs.use_tables(["FC"])

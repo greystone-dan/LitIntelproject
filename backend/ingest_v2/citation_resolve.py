@@ -32,7 +32,10 @@ from backend.citation_refine.models import RefinedCitation
 from backend.citation_refine.resolution import build_case_index, resolve_case_rows
 from backend.ingest_v2.title_check import _tokens, compare_name
 
-RESOLVER_VERSION = "0.3.0"
+RESOLVER_VERSION = "0.4.0"
+# B01/B02 release (full citation prints the library key, printed name differs). OFF: the fresh 600-row read found 0.3% wrong and
+# 9% unsure with a shared name word, 5% wrong and 29% unsure without one; the 99.5% bar is not met (2026-12-07).
+RELEASE_NAME_DIFFERS = False
 SCOPE = ("FC", "FCA", "SCC")
 _COURT = {"FCT": "FC", "CF": "FC", "FC": "FC", "FCA": "FCA", "CAF": "FCA", "SCC": "SCC", "CSC": "SCC"}
 _OTHER_NEUTRAL = re.compile(r"^\d{4} [A-Z]{2,8} \d+$")
@@ -54,7 +57,8 @@ REASONS = (
     "name_differs_from_title",  # fix 3: the printed name does not fit the library title of the decision the key points to
     "target_dated_after_citing",  # fix 1: the cited decision is dated after the citing one
     "other_court_cite_by_name", # fix 1: a name+year match refused because the row prints another court's neutral citation
-    "self_reference",           # points at the decision being read
+    "self_reference",           # (before 0.4.0) points at the decision being read; 0.4.0 reports these as not_a_citation
+    "not_a_citation",           # 0.4.0 (Daniel, 2026-12-07): the row points at the decision being read, or restates its own title
     "no_citation",              # nothing resolvable in the row
 )
 KIND_RESOLVED = ("case", "case_short", "case_name", "neutral")
@@ -165,7 +169,8 @@ def _part(r: dict, target, rung, reason, key, *, name_check=None, candidate=None
             "matched_key": key, "anchor_row_seq": anchor, "merged_row": False, "candidate_case_id": candidate, "competing": competing}
 
 
-def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_date: str | None = None) -> list[dict]:
+def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_date: str | None = None,
+                     source_title: str | None = None) -> list[dict]:
     """One decision's reader rows in (kind, citation_text, normalized, identifiers, case_name, offsets), one part per row out.
 
     The live resolver decides first; fixes 1 and 3 can only take a link away (they never add one); fix 4 adds a join for rows
@@ -185,7 +190,7 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
         if target is not None:
             t = info.get(target) or {}
             if target == source_case_id:
-                part = _part(r, None, None, "self_reference", key)
+                part = _part(r, None, None, "not_a_citation", key)                                          # 0.4.0 relabel
             elif method == "name_year" and any(_OTHER_NEUTRAL.match(o) and not _OWN_COURT_KEY.match(o) for o in others):
                 part = _part(r, None, None, "other_court_cite_by_name", key, candidate=target)              # fix 1
             elif source_date and t.get("date") and t["date"] > source_date and not (key and _prints_own_key(r, t)):
@@ -200,7 +205,11 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
                     part = _part(r, target, _rung(method, key), None, key, name_check=nc)
             else:
                 nc = compare_name(r["case_name"], t["title"]) if r.get("case_name") and t.get("title") else None   # fix 3
-                if nc == "differs":
+                if (RELEASE_NAME_DIFFERS and nc == "differs" and r["kind"] == "case" and method not in ("name_year", "anchor") and key and _prints_own_key(r, t)):
+                    # 0.4.0 release (B01/B02): a full citation that prints the library decision's own key links although
+                    # the printed name differs (alias, typo, French form). Offline read: 240 of 244 sampled rows right.
+                    part = _part(r, target, _rung(method, key), None, key, name_check="differs_released")
+                elif nc == "differs":
                     part = _part(r, None, None, "name_differs_from_title", key, candidate=target, name_check=nc)
                 else:
                     part = _part(r, target, _rung(method, key), None, key, name_check=nc)
@@ -233,7 +242,10 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
             out[n] = p
         else:
             short = r["kind"] == "case_short" or _NAME_ONLY_SUPRA.search(r["citation_text"] or "")
-            if not toks and r["kind"] == "case_short":
+            if (not cands and toks and len(toks) >= 2 and source_title and r["kind"] != "case_short"
+                    and not _NAME_ONLY_SUPRA.search(r["citation_text"] or "") and toks <= _tokens(source_title)):
+                reason = "not_a_citation"      # 0.4.0 relabel: the row restates the decision's own title (heading, caption)
+            elif not toks and r["kind"] == "case_short":
                 reason = "short_form_generic_name"
             elif len(auths) > 1:
                 reason = "short_form_ambiguous"

@@ -75,7 +75,7 @@ def plan_one(case_id: int, db_rows: Iterable, lib: dict) -> dict:
                          "offset_end": r.offset_end, "confidence": r.confidence})
         else:
             other += 1
-    parts = cr.resolve_decision(rows, case_id, lib, (lib['info'].get(case_id) or {}).get('date'))
+    parts = cr.resolve_decision(rows, case_id, lib, (lib['info'].get(case_id) or {}).get('date'), (lib['info'].get(case_id) or {}).get('title'))
     out = []
     for p in parts:
         out.append({

@@ -53,7 +53,7 @@ def test_reasons_are_stated_apart():
     assert out[1, 0]["reason"] == "other_reporter"
     assert out[2, 0]["reason"] == "not_in_library"
     assert out[3, 0]["reason"] == "pre2001_not_held"
-    assert out[4, 0]["reason"] == "self_reference"
+    assert out[4, 0]["reason"] == "not_a_citation"
     assert out[5, 0]["reason"] == "no_key_name_only"
 
 
@@ -74,7 +74,7 @@ def test_fix1_name_match_is_refused_when_another_courts_neutral_cite_is_printed(
 def test_fix3_name_must_fit_the_title():
     good = one([row(0, "case", "Boutique Jacob Inc. v. Pantainer Limited, 2006 FC 217", "2006 FC 217", name="Boutique Jacob Inc. v. Pantainer Limited")])
     assert good[0, 0]["target_case_id"] == 3 and good[0, 0]["name_check"] == "match"
-    bad = one([row(0, "case", "Totally Different v. Name, 2006 FC 217", "2006 FC 217", name="Totally Different v. Name")])
+    bad = one([row(0, "case", "Totally Different v. Name", "2006 FC 217", name="Totally Different v. Name")])   # key alone, no printed cite
     assert bad[0, 0]["target_case_id"] is None and bad[0, 0]["reason"] == "name_differs_from_title" and bad[0, 0]["candidate_case_id"] == 3
 
 
@@ -307,3 +307,24 @@ def test_create_plan_apply_refusals_and_undo_on_a_throwaway_database(tmp_path, m
             conn.execute(text("DROP TABLE IF EXISTS public.cases"))
             conn.commit()
         engine.dispose()
+
+
+def test_v040_self_reference_is_reported_as_not_a_citation():
+    out = one([row(0, "case", "R. v. Grant, 2009 SCC 32", "2009 SCC 32", name="R. v. Grant")], source=2)
+    assert out[0, 0]["target_case_id"] is None and out[0, 0]["reason"] == "not_a_citation"
+
+
+def test_v040_row_restating_the_decisions_own_title_is_not_a_citation():
+    parts = cr.resolve_decision([row(0, "case_name", "Hunter v. Southam Inc.", name="Hunter v. Southam Inc.")], 6, LIB, None, "Hunter v. Southam Inc.")
+    assert parts[0]["reason"] == "not_a_citation" and parts[0]["target_case_id"] is None
+    other = cr.resolve_decision([row(0, "case_name", "Hunter v. Southam Inc.", name="Hunter v. Southam Inc.")], 100, LIB, None, "Another v. Case")
+    assert other[0]["reason"] == "no_key_name_only"
+    short = cr.resolve_decision([row(0, "case_short", "Hunter, supra")], 6, LIB, None, "Hunter v. Southam Inc.")
+    assert short[0]["reason"] == "short_form_no_anchor"   # short forms are never relabelled by the title rule
+
+
+def test_v040_full_citation_printing_the_libraries_own_key_is_released_when_the_name_differs():
+    out = one([row(0, "case", "Totally Different v. Name, 2006 FC 217", "2006 FC 217", name="Totally Different v. Name")])
+    assert out[0, 0]["target_case_id"] == 3 and out[0, 0]["name_check"] == "differs_released"
+    key_only = one([row(0, "case", "Totally Different v. Name", "2006 FC 217", name="Totally Different v. Name")])
+    assert key_only[0, 0]["target_case_id"] is None and key_only[0, 0]["reason"] == "name_differs_from_title"

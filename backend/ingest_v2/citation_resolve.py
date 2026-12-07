@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import csv
 import re
+from collections import Counter
 import unicodedata
 from pathlib import Path
 from typing import Iterable
@@ -35,7 +36,7 @@ from backend.citation_refine.models import RefinedCitation
 from backend.citation_refine.resolution import build_case_index, resolve_case_rows
 from backend.ingest_v2.title_check import _tokens, compare_name
 
-RESOLVER_VERSION = "0.6.0"
+RESOLVER_VERSION = "0.7.0"
 # B01/B02 release, narrowed (0.5.0): a full citation that prints the library decision's own key links although the printed name
 # differs, but only when the FIRST-named party of the printed name fits the first party of the library title. Offline blind reads
 # (2026-12-07): 497 right, 0 wrong, 20 unsure of 517 rows. The wider release (any shared word) read 0.3% wrong and 9% unsure and
@@ -81,7 +82,13 @@ def build_library(rows: Iterable[dict]) -> dict:
         d = d.isoformat() if hasattr(d, "isoformat") else (d or None)
         info[i] = {**r, "date": d}
         recs.append((i, r.get("citation"), r.get("secondary_citation"), r.get("title"), int(d[:4]) if d and d[:4].isdigit() else None, r.get("docket_number")))
-    return {"index": build_case_index(recs), "info": info, "forms": load_forms()}
+    family, freq = Counter(), Counter()
+    for v in info.values():
+        toks = frozenset(_tokens(v.get("title") or ""))
+        family[toks] += 1
+        for w in toks:
+            freq[w] += 1
+    return {"index": build_case_index(recs), "info": info, "forms": load_forms(), "title_family": family, "word_freq": freq}
 
 
 def _refined(r: dict) -> RefinedCitation:
@@ -155,6 +162,15 @@ def _parties_swapped(printed: str, title: str) -> bool:
 def _name_fits_for_release(printed: str, title: str) -> bool:
     return _lead_party_fits(printed, title) or _lead_slip(printed, title) or _parties_swapped(printed, title)
 
+
+# 0.7.0 short-form rule (C3): a short form that carries a pinpoint or supra marker keeps its link although another full citation of
+# the decision also fits its words, when ALL hold: the candidate is the FIRST full citation of the decision that fits the words;
+# it is the ONLY fitting authority before the short form; its library title is unique (no trial/appeal pair of the same name);
+# its rarest word is in 19 library titles or fewer. Offline reads: 72 of 72 right on the tuned sample, then fresh 203 rows:
+# 195 right, 1 wrong, 7 unsure.
+_PINPOINT_MARK = re.compile(r"\b(at\s+paras?\.?|at\s+pp?\.|paras?\.?\s*\d|pp?\.\s*\d|supra|above|ibid|pr\u00e9cit\u00e9|aux?\s+par|ci-dessus|at\s+page)\b|\bat\s+\d", re.IGNORECASE)
+SHORT_FORM_RULE = True
+RARE_WORD_MAX = 19
 
 FORMS_FILE = Path(__file__).with_name("citation_forms_v1.csv")
 _YEAR_ID = re.compile(r"^(19|20)\d{2} \d+ [A-Z]+ \d+$")
@@ -340,6 +356,9 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
             others = {f["authority"] for f in full if toks and toks <= f["tokens"] and f["authority"] != p["target_case_id"]
                       and f["part"]["target_case_id"] != p["target_case_id"]}
             p["competing"] = len(others)
+            if others and SHORT_FORM_RULE and _short_form_first_and_only(r, p, toks, full, lib):
+                others = set()          # 0.7.0: the candidate is the first fitting citation and the only one before this short form
+                p["name_check"] = p.get("name_check") or "first_only"
             if others:
                 p.update(candidate_case_id=p["target_case_id"], target_case_id=None, rung=None, reason="short_form_competing_names")
     out.sort(key=lambda x: (x["row_seq"], x["part_seq"]))
@@ -359,6 +378,22 @@ def _rung(method: str | None, key: str | None) -> str:
 def _prints_own_key(r: dict, target: dict) -> bool:
     text = f"{r.get('citation_text') or ''} {r.get('normalized') or ''}"
     return bool(target.get("citation") and target["citation"] in text)
+
+
+def _short_form_first_and_only(r: dict, p: dict, toks: set, full: list[dict], lib: dict) -> bool:
+    if not toks or not _PINPOINT_MARK.search(r.get("citation_text") or ""):
+        return False
+    target = p["target_case_id"]
+    fits = sorted((f for f in full if toks <= f["tokens"]), key=lambda f: f["row_seq"])
+    if not fits or fits[0]["part"]["target_case_id"] != target:
+        return False
+    earlier = {f["part"]["target_case_id"] or f["authority"] for f in fits if f["row_seq"] < r["row_seq"]}
+    if earlier != {target}:
+        return False
+    title = (lib["info"].get(target) or {}).get("title") or ""
+    if lib["title_family"].get(frozenset(_tokens(title)), 0) != 1:
+        return False
+    return min(lib["word_freq"].get(w, 0) for w in toks) <= RARE_WORD_MAX
 
 
 def _full(r: dict, part: dict) -> dict:

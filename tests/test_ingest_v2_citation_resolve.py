@@ -360,3 +360,44 @@ def test_v060_parallel_list_links_a_reporter_number_only_row_when_the_name_fits(
 def test_v060_forms_file_loads():
     forms = cr.load_forms()
     assert len(forms) > 1000 and all(k[:2] in ("19", "20") for k in forms)
+
+
+def _lib_with_second_hunter():
+    return cr.build_library(list(LIB["info"].values()) + [dict(id=20, court="FC", citation="2015 FC 77", secondary_citation=None, title="Hunter Brothers Ltd. v. Other Corp.", date="2015-01-01")])
+
+
+def _by_seq(parts):
+    return {(p["row_seq"], p["part_seq"]): p for p in parts}
+
+
+def test_v070_short_form_keeps_its_link_when_its_candidate_is_the_first_and_only_earlier_fit():
+    lib = _lib_with_second_hunter()
+    rows = [
+        row(0, "case", "Hunter v. Southam Inc., [1984] 2 SCR 145", "1984 2 SCR 145", name="Hunter v. Southam Inc."),
+        row(1, "case_short", "Hunter, supra, at para 5", "1984 2 SCR 145", norm="Hunter v. Southam Inc., [1984] 2 SCR 145"),
+        row(2, "case", "Hunter Brothers Ltd. v. Other Corp., 2015 FC 77", "2015 FC 77", name="Hunter Brothers Ltd. v. Other Corp."),
+    ]
+    out = _by_seq(cr.resolve_decision(rows, 100, lib))
+    assert out[1, 0]["target_case_id"] == 6 and out[1, 0]["competing"] == 1
+
+
+def test_v070_rule_does_not_apply_without_a_marker_when_another_fit_comes_first_or_the_title_has_a_twin():
+    lib = _lib_with_second_hunter()
+    nomark = _by_seq(cr.resolve_decision([
+        row(0, "case", "Hunter v. Southam Inc., [1984] 2 SCR 145", "1984 2 SCR 145", name="Hunter v. Southam Inc."),
+        row(1, "case_short", "Hunter", "1984 2 SCR 145", norm="Hunter v. Southam Inc., [1984] 2 SCR 145"),
+        row(2, "case", "Hunter Brothers Ltd. v. Other Corp., 2015 FC 77", "2015 FC 77", name="Hunter Brothers Ltd. v. Other Corp."),
+    ], 100, lib))
+    assert nomark[1, 0]["target_case_id"] is None and nomark[1, 0]["reason"] == "short_form_competing_names"
+    both_before = _by_seq(cr.resolve_decision([
+        row(0, "case", "Hunter v. Southam Inc., [1984] 2 SCR 145", "1984 2 SCR 145", name="Hunter v. Southam Inc."),
+        row(1, "case", "Hunter Brothers Ltd. v. Other Corp., 2015 FC 77", "2015 FC 77", name="Hunter Brothers Ltd. v. Other Corp."),
+        row(2, "case_short", "Hunter, supra, at para 5", "1984 2 SCR 145", norm="Hunter v. Southam Inc., [1984] 2 SCR 145"),
+    ], 100, lib))
+    assert both_before[2, 0]["target_case_id"] is None
+    twin = _by_seq(cr.resolve_decision([
+        row(0, "case", "Moresby Explorers Ltd. v. Canada, 2006 FCA 144", "2006 FCA 144", name="Moresby Explorers Ltd. v. Canada"),
+        row(1, "case_short", "Moresby, supra, at para 5", "2001 FCT 780", norm="Moresby Explorers Ltd. v. Canada, 2001 FCT 780"),
+        row(2, "case", "Moresby Explorers Ltd. v. Canada, 2001 FCT 780", "2001 FCT 780", name="Moresby Explorers Ltd. v. Canada"),
+    ], 100, lib))
+    assert twin[1, 0]["target_case_id"] is None

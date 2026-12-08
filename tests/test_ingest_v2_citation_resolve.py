@@ -154,7 +154,7 @@ def test_every_row_gets_a_part_and_outcomes_are_consistent():
 
 
 def test_plan_one_maps_rows_to_cite_ids_and_leaves_other_kinds_alone():
-    db = [SimpleNamespace(cite_id=500 + i, row_seq=i, kind=k, citation_text=t, normalized=t, identifiers=ids, case_name=None, offset_start=10 * i, offset_end=10 * i + 5, confidence=0.9)
+    db = [SimpleNamespace(cite_id=500 + i, row_seq=i, kind=k, citation_text=t, normalized=t, identifiers=ids, case_name=None, offset_start=10 * i, offset_end=10 * i + 5, confidence=0.9, flags=[])
           for i, (k, t, ids) in enumerate([("case", "Vavilov, 2019 SCC 65", ["2019 SCC 65"]), ("other", "something", []), ("case_short", "Vavilov at para 5", ["2019 SCC 65"])])]
     rec = rs.plan_one(100, db, LIB)
     assert rec["rows_not_resolved_kind"] == 1
@@ -427,3 +427,38 @@ def test_v080_gap_labels_only_for_full_citations_with_a_parsed_key_and_never_for
     assert g("other_reporter", "case_short", "Smith, supra", ["2015 ONCA 538"]) is None            # a short form is not verified real
     assert g("other_reporter", "case", "Smith", []) is None
     assert g("no_key_name_only", "case", "Smith v. Jones, 2015 ONCA 538", ["2015 ONCA 538"]) is None
+
+
+def test_v090_own_title_header_caption_and_party_word_have_their_own_reasons():
+    title = "Gao v. Canada (Minister of Citizenship and Immigration)"
+    own = cr.resolve_decision([row(0, "case_name", "Gao v. Canada", name="Gao v. Canada")], 100, LIB, None, title)
+    assert own[0]["reason"] == "own_title"
+    swapped = cr.resolve_decision([row(0, "case_name", "Canada v. Gao", name="Canada v. Gao")], 100, LIB, None, title)
+    assert swapped[0]["reason"] == "no_key_name_only"           # a reversed name may be another case
+    lib = dict(LIB, info={**LIB["info"], 100: dict(id=100, court="FC", title="X v. Y")})
+    cap = row(0, "case_name", "Smith v. Jones", name="Smith v. Jones")
+    cap["flags"] = ["outside_paragraphs"]
+    cap["offset_start"] = 5
+    later = row(1, "case", "Other v. Case, 2015 FC 77", "2015 FC 77", name="Other v. Case")
+    later["offset_start"] = 500
+    assert cr.resolve_decision([cap, later], 100, lib, None, "X v. Y")[0]["reason"] == "header_caption"
+    cap2 = dict(cap, offset_start=900)                               # after the first numbered paragraph: footnote zone, not a caption
+    assert cr.resolve_decision([cap2, later], 100, lib, None, "X v. Y")[0]["reason"] == "no_key_name_only"
+    lib2 = dict(LIB, info={**LIB["info"], 100: dict(id=100, court="SCC", title="X v. Y")})
+    assert cr.resolve_decision([cap, later], 100, lib2, None, "X v. Y")[0]["reason"] == "no_key_name_only"   # SCC headnote lists are real
+    digits = row(1, "case_short", "Gao 2004", name=None)
+    assert cr.resolve_decision([digits], 100, LIB, None, title)[0]["reason"] not in ("own_title", "party_word", "header_caption")
+
+
+def test_v090_party_word_only_when_no_candidate_and_competing_names_branch_is_unchanged():
+    party = cr.resolve_decision([row(0, "case_short", "Gao")], 100, LIB, None, "Gao v. Canada (Minister)")
+    assert party[0]["reason"] == "party_word"
+    marked = cr.resolve_decision([row(0, "case_short", "Gao, supra, at para 5")], 100, LIB, None, "Gao v. Canada (Minister)")
+    assert marked[0]["reason"] != "party_word"
+    rows = [
+        row(0, "case", "Hunter v. Southam Inc., [1984] 2 SCR 145", "1984 2 SCR 145", name="Hunter v. Southam Inc."),
+        row(1, "case", "Hunter Brothers Ltd. v. Other Corp., 2015 FC 77", "2015 FC 77", name="Hunter Brothers Ltd. v. Other Corp."),
+        row(2, "case_short", "Hunter", "1984 2 SCR 145", norm="Hunter v. Southam Inc., [1984] 2 SCR 145"),
+    ]
+    out = _by_seq(cr.resolve_decision(rows, 100, _lib_with_second_hunter(), None, "Hunter v. Another"))
+    assert out[2, 0]["reason"] == "short_form_competing_names"     # a competing-names row is never relabelled as a party word

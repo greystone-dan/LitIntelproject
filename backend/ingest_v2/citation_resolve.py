@@ -36,7 +36,7 @@ from backend.citation_refine.models import RefinedCitation
 from backend.citation_refine.resolution import build_case_index, resolve_case_rows
 from backend.ingest_v2.title_check import _tokens, compare_name
 
-RESOLVER_VERSION = "0.8.0"
+RESOLVER_VERSION = "0.9.0"
 # B01/B02 release, narrowed (0.5.0): a full citation that prints the library decision's own key links although the printed name
 # differs, but only when the FIRST-named party of the printed name fits the first party of the library title. Offline blind reads
 # (2026-12-07): 497 right, 0 wrong, 20 unsure of 517 rows. The wider release (any shared word) read 0.3% wrong and 9% unsure and
@@ -259,7 +259,7 @@ _ANY_KEY = re.compile(r"^\d{4} (?:\d+ )?[A-Z0-9]{2,10} \d+$|^\d{4} CANLII \d+$")
 
 
 def gap_label(reason: str | None, kind: str, text: str, ids: list[str]) -> str | None:
-    """Label an unresolved full citation or bare neutral citation as a verified-real coverage gap (0.8.0), or None.
+    """Label an unresolved full citation or bare neutral citation as a coverage gap (the text names a case as printed; not looked up in a court database) (0.8.0), or None.
 
     Only rows already held for lack of a library decision (not_in_library, pre2001_not_held, other_court_neutral, other_reporter)
     with a printed key. A post-2000 FC or FCA row cited only by a reporter number gets no label: the library may hold it."""
@@ -278,6 +278,36 @@ def gap_label(reason: str | None, kind: str, text: str, ids: list[str]) -> str |
         return "gap_pre2001_fc_fca" if min(years) < 2001 else None
     if any(_ANY_KEY.match(i) for i in ids):
         return "gap_other_court"
+    return None
+
+
+_WORDS = re.compile(r"[a-zà-ÿ'’\-]{2,}")
+
+
+def _title_words(text: str | None) -> set:
+    return {w for w in _WORDS.findall(_fold((text or "").lower())) if w not in ("v", "vs", "c")}
+
+
+def _not_a_citation_row(r: dict, toks: set, source_title: str | None, source_court: str | None, first_para_offset: int | None = None) -> str | None:
+    """0.9.0 (Phase E-a): reason for a keyless row that is the decision's own name, header text, or a party of this case, else None.
+    Each rule has its own reason so each stands or falls alone: own_title, header_caption, party_word."""
+    text = r.get("citation_text") or ""
+    if _NAME_ONLY_SUPRA.search(text) or _PINPOINT_MARK.search(text) or re.search(r"\d", text):
+        return None
+    flags = r.get("flags") or []
+    if r["kind"] == "case_name" and source_title:
+        printed = _WORDS.findall(_fold((r.get("case_name") or text).lower()))
+        w = {x for x in printed if x not in ("v", "vs", "c")}
+        # the printed name starts with the first party of the decision's own title ("Gao v. Canada" in "Gao v. Canada (Minister of ...)"),
+        # not a reversed or partial shape ("Farwell v. The Queen" cited as "Queen v. Farwell")
+        first = [x for x in _WORDS.findall(_fold(source_title.lower())) if x not in ("v", "vs", "c")][:1]
+        if len(w) >= 2 and w <= _title_words(source_title) and printed[:1] == first:
+            return "own_title"
+    if (r["kind"] in ("case_name", "case_short") and "outside_paragraphs" in flags and source_court in ("FC", "FCA")
+            and first_para_offset is not None and (r.get("offset_start") or 0) < first_para_offset):
+        return "header_caption"          # before the first numbered paragraph only: never the footnote zone after the text
+    if r["kind"] == "case_short" and toks and source_title and toks <= _tokens(source_title):
+        return "party_word"              # a short word that is a party of the citing case ("Apotex" in an Apotex case)
     return None
 
 
@@ -302,6 +332,8 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
     # resolve_case_rows keeps input order and one result per row
     out: list[dict] = []
     full: list[dict] = []
+    in_para = [r.get("offset_start") or 0 for r in rows if "outside_paragraphs" not in (r.get("flags") or [])]
+    first_para = min(in_para) if in_para else None      # header zone ends where the first row inside a numbered paragraph starts
     for r, res in zip(rows, live):
         ids = _ids(r)
         others = [i for i in ids if i not in set(_own_keys(ids))]
@@ -376,6 +408,8 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
             if (not cands and toks and len(toks) >= 2 and source_title and r["kind"] != "case_short"
                     and not _NAME_ONLY_SUPRA.search(r["citation_text"] or "") and toks <= _tokens(source_title)):
                 reason = "not_a_citation"      # 0.4.0 relabel: the row restates the decision's own title (heading, caption)
+            elif not cands and (_nac := _not_a_citation_row(r, toks, source_title, (lib["info"].get(source_case_id) or {}).get("court"), first_para)):
+                reason = _nac                  # 0.9.0 relabel (phase E-a): own_title, header_caption, party_word
             elif not toks and r["kind"] == "case_short":
                 reason = "short_form_generic_name"
             elif len(auths) > 1:

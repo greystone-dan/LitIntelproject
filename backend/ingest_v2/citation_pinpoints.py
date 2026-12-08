@@ -11,10 +11,14 @@ paragraph N exists". Whether the paragraph supports the point is not judged.
 
 from __future__ import annotations
 
-from backend.citation_refine.pinpoints import ParagraphPinpoints, _label, paragraph_pinpoints, parse_all_pinpoints
+from backend.citation_refine.pinpoints import ParagraphPinpoints, _label, parse_all_pinpoints
 from backend.citation_refine.models import PINPOINT_PAGE
 
-PIN_VERSION = "0.1.0"
+PIN_VERSION = "0.2.0"
+
+# A real range like "paras 33-64" is kept whole. The live parser cuts a sweep at 30 paragraphs (a heuristic for the live page);
+# here only a sweep past 200 numbers is cut, and it says so (capped). Blind read 2026-12-08: 15 of 15 cut ranges were wrong at 30.
+MAX_NUMBERS = 200
 
 # "at para 46, 2002" and "at paras 37, [2007]": a year that follows the real numbers is the next citation's year, not a paragraph.
 YEAR_LOW, YEAR_HIGH = 1900, 2035
@@ -31,6 +35,22 @@ YEAR_LOW, YEAR_HIGH = 1900, 2035
 STATUSES = ("ok", "ok_ambiguous", "partly_missing", "none_exist", "target_unnumbered", "target_not_stored", "page_only", "merged_row")
 
 
+def _all_paragraphs(pins) -> ParagraphPinpoints | None:
+    merged: list[int] = []
+    open_ended = truncated = False
+    for pin in pins:
+        if pin.kind == PINPOINT_PAGE or pin.kind != "paragraph":
+            continue
+        open_ended = open_ended or pin.open_ended
+        truncated = truncated or pin.truncated
+        merged.extend(v for v in pin.values if v not in merged)
+    if not merged:
+        return None
+    capped = truncated or len(merged) > MAX_NUMBERS
+    paragraphs = tuple(merged[:MAX_NUMBERS])
+    return ParagraphPinpoints(paragraphs, _label(paragraphs) + (" ff" if open_ended else ""), open_ended, capped)
+
+
 def build(pinpoint: str | None, target: dict | None, *, merged_row: bool = False) -> dict | None:
     """One pinpoint record for one resolved citation, or None when the stored row has no pinpoint words.
 
@@ -40,7 +60,7 @@ def build(pinpoint: str | None, target: dict | None, *, merged_row: bool = False
         return None
     pins = parse_all_pinpoints(pinpoint)
     pages = sorted({v for p in pins if p.kind == PINPOINT_PAGE for v in p.values})
-    para = paragraph_pinpoints(pinpoint)
+    para = _all_paragraphs(pins)
     year_dropped = False
     if para is not None and len(para.paragraphs) > 1 and YEAR_LOW <= para.paragraphs[-1] <= YEAR_HIGH:
         kept = tuple(n for n in para.paragraphs if not (YEAR_LOW <= n <= YEAR_HIGH) or n == para.paragraphs[0])

@@ -62,9 +62,12 @@ def test_target_without_numbers_or_without_stored_paragraphs_is_not_checked():
     assert cp.build("at para. 3", T, merged_row=True)["status"] == "merged_row"
 
 
-def test_long_sweep_is_capped_and_says_so():
-    r = cp.build("at paras. 10-100", T)
-    assert r["capped"] and len(r["paragraphs"]) == 30
+def test_long_real_range_is_kept_whole_and_only_a_huge_sweep_is_capped():
+    big = {"numbering": "bare", "by_number": {n: [n - 1] for n in range(1, 400)}}
+    r = cp.build("at paras. 33-64, 69-72", big)
+    assert r["paragraphs"] == list(range(33, 65)) + list(range(69, 73)) and not r["capped"] and r["status"] == "ok"
+    r = cp.build("at paras. 10-390", big)
+    assert r["capped"] and len(r["paragraphs"]) == cp.MAX_NUMBERS
 
 
 def test_statuses_match_the_schema_file():

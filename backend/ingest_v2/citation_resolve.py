@@ -288,11 +288,12 @@ def _title_words(text: str | None) -> set:
     return {w for w in _WORDS.findall(_fold((text or "").lower())) if w not in ("v", "vs", "c")}
 
 
-def _not_a_citation_row(r: dict, toks: set, source_title: str | None, source_court: str | None) -> bool:
-    """0.9.0 (Phase E-a): a keyless row that is the decision's own name, header text, or a party of this case, not a citation of another case."""
+def _not_a_citation_row(r: dict, toks: set, source_title: str | None, source_court: str | None, first_para_offset: int | None = None) -> str | None:
+    """0.9.0 (Phase E-a): reason for a keyless row that is the decision's own name, header text, or a party of this case, else None.
+    Each rule has its own reason so each stands or falls alone: own_title, header_caption, party_word."""
     text = r.get("citation_text") or ""
     if _NAME_ONLY_SUPRA.search(text) or _PINPOINT_MARK.search(text) or re.search(r"\d", text):
-        return False
+        return None
     flags = r.get("flags") or []
     if r["kind"] == "case_name" and source_title:
         printed = _WORDS.findall(_fold((r.get("case_name") or text).lower()))
@@ -301,12 +302,13 @@ def _not_a_citation_row(r: dict, toks: set, source_title: str | None, source_cou
         # not a reversed or partial shape ("Farwell v. The Queen" cited as "Queen v. Farwell")
         first = [x for x in _WORDS.findall(_fold(source_title.lower())) if x not in ("v", "vs", "c")][:1]
         if len(w) >= 2 and w <= _title_words(source_title) and printed[:1] == first:
-            return True                      # the decision's own title in any shape ("Gao v. Canada" in "Gao v. Canada (Minister of ...)")
-    if r["kind"] in ("case_name", "case_short") and "outside_paragraphs" in flags and source_court in ("FC", "FCA"):
-        return True                          # caption, style of cause or header line before the first numbered paragraph
+            return "own_title"
+    if (r["kind"] in ("case_name", "case_short") and "outside_paragraphs" in flags and source_court in ("FC", "FCA")
+            and first_para_offset is not None and (r.get("offset_start") or 0) < first_para_offset):
+        return "header_caption"          # before the first numbered paragraph only: never the footnote zone after the text
     if r["kind"] == "case_short" and toks and source_title and toks <= _tokens(source_title):
-        return True                          # a short word that is a party of the citing case ("Apotex" in an Apotex case)
-    return False
+        return "party_word"              # a short word that is a party of the citing case ("Apotex" in an Apotex case)
+    return None
 
 
 def _own_keys(ids: list[str]) -> list[str]:
@@ -330,6 +332,8 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
     # resolve_case_rows keeps input order and one result per row
     out: list[dict] = []
     full: list[dict] = []
+    in_para = [r.get("offset_start") or 0 for r in rows if "outside_paragraphs" not in (r.get("flags") or [])]
+    first_para = min(in_para) if in_para else None      # header zone ends where the first row inside a numbered paragraph starts
     for r, res in zip(rows, live):
         ids = _ids(r)
         others = [i for i in ids if i not in set(_own_keys(ids))]
@@ -404,8 +408,8 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
             if (not cands and toks and len(toks) >= 2 and source_title and r["kind"] != "case_short"
                     and not _NAME_ONLY_SUPRA.search(r["citation_text"] or "") and toks <= _tokens(source_title)):
                 reason = "not_a_citation"      # 0.4.0 relabel: the row restates the decision's own title (heading, caption)
-            elif not cands and _not_a_citation_row(r, toks, source_title, (lib["info"].get(source_case_id) or {}).get("court")):
-                reason = "not_a_citation"      # 0.9.0 relabel (phase E-a): own title in any shape, header caption, party of this case
+            elif not cands and (_nac := _not_a_citation_row(r, toks, source_title, (lib["info"].get(source_case_id) or {}).get("court"), first_para)):
+                reason = _nac                  # 0.9.0 relabel (phase E-a): own_title, header_caption, party_word
             elif not toks and r["kind"] == "case_short":
                 reason = "short_form_generic_name"
             elif len(auths) > 1:
@@ -431,11 +435,7 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
             if others and SHORT_FORM_RULE and _short_form_first_and_only(r, p, toks, full, lib):
                 others = set()          # 0.7.0: the candidate is the first fitting citation and the only one before this short form
                 p["name_check"] = p.get("name_check") or "first_only"
-            if others and source_title and not marked and toks <= _tokens(source_title) and not re.search(r"\d", r.get("citation_text") or "") \
-                    and not (lib["info"].get(p["target_case_id"]) and toks <= _tokens(lib["info"][p["target_case_id"]].get("title") or "")):
-                # 0.9.0: no marker and the word is a party of the citing case itself ("Apotex" in an Apotex case): a party mention
-                p.update(candidate_case_id=p["target_case_id"], target_case_id=None, rung=None, reason="not_a_citation")
-            elif others:
+            if others:
                 p.update(candidate_case_id=p["target_case_id"], target_case_id=None, rung=None, reason="short_form_competing_names")
     for p in out:
         if p["target_case_id"] is None and p["reason"] in ("not_in_library", "pre2001_not_held", "other_court_neutral", "other_reporter"):

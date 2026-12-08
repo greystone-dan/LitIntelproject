@@ -154,7 +154,7 @@ def test_every_row_gets_a_part_and_outcomes_are_consistent():
 
 
 def test_plan_one_maps_rows_to_cite_ids_and_leaves_other_kinds_alone():
-    db = [SimpleNamespace(cite_id=500 + i, row_seq=i, kind=k, citation_text=t, normalized=t, identifiers=ids, case_name=None, offset_start=10 * i, offset_end=10 * i + 5, confidence=0.9)
+    db = [SimpleNamespace(cite_id=500 + i, row_seq=i, kind=k, citation_text=t, normalized=t, identifiers=ids, case_name=None, offset_start=10 * i, offset_end=10 * i + 5, confidence=0.9, flags=[])
           for i, (k, t, ids) in enumerate([("case", "Vavilov, 2019 SCC 65", ["2019 SCC 65"]), ("other", "something", []), ("case_short", "Vavilov at para 5", ["2019 SCC 65"])])]
     rec = rs.plan_one(100, db, LIB)
     assert rec["rows_not_resolved_kind"] == 1
@@ -427,3 +427,19 @@ def test_v080_gap_labels_only_for_full_citations_with_a_parsed_key_and_never_for
     assert g("other_reporter", "case_short", "Smith, supra", ["2015 ONCA 538"]) is None            # a short form is not verified real
     assert g("other_reporter", "case", "Smith", []) is None
     assert g("no_key_name_only", "case", "Smith v. Jones, 2015 ONCA 538", ["2015 ONCA 538"]) is None
+
+
+def test_v090_own_title_header_caption_and_party_word_are_not_citations():
+    title = "Gao v. Canada (Minister of Citizenship and Immigration)"
+    own = cr.resolve_decision([row(0, "case_name", "Gao v. Canada", name="Gao v. Canada")], 100, LIB, None, title)
+    assert own[0]["reason"] == "not_a_citation"
+    swapped = cr.resolve_decision([row(0, "case_name", "Canada v. Gao", name="Canada v. Gao")], 100, LIB, None, title)
+    assert swapped[0]["reason"] == "no_key_name_only"           # a reversed name may be another case
+    cap = row(0, "case_name", "Smith v. Jones", name="Smith v. Jones")
+    cap["flags"] = ["outside_paragraphs"]
+    lib = dict(LIB, info={**LIB["info"], 100: dict(id=100, court="FC", title="X v. Y")})
+    assert cr.resolve_decision([cap], 100, lib, None, "X v. Y")[0]["reason"] == "not_a_citation"
+    lib2 = dict(LIB, info={**LIB["info"], 100: dict(id=100, court="SCC", title="X v. Y")})
+    assert cr.resolve_decision([cap], 100, lib2, None, "X v. Y")[0]["reason"] == "no_key_name_only"   # SCC headnote lists are real authorities
+    digits = row(1, "case_short", "Gao 2004", name=None)
+    assert cr.resolve_decision([digits], 100, LIB, None, title)[0]["reason"] != "not_a_citation"

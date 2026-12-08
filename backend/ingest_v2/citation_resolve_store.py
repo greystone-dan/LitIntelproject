@@ -28,7 +28,7 @@ RESOLVE_KINDS = ("case", "case_short", "case_name", "neutral")
 
 LIB_SQL = text("SELECT id, court, citation, secondary_citation, title, date, docket_number FROM cases WHERE court IN ('FC','FCA','SCC') ORDER BY id")
 ROWS_SQL = text(
-    f"SELECT cite_id, source_case_id, row_seq, kind, citation_text, normalized, identifiers, case_name, offset_start, offset_end, confidence FROM {SCHEMA}.case_citations "
+    f"SELECT cite_id, source_case_id, row_seq, kind, citation_text, normalized, identifiers, case_name, offset_start, offset_end, confidence, flags FROM {SCHEMA}.case_citations "
     "WHERE run_id = :r AND source_case_id = ANY(:ids) ORDER BY source_case_id, row_seq")
 
 
@@ -72,7 +72,7 @@ def plan_one(case_id: int, db_rows: Iterable, lib: dict) -> dict:
         if r.kind in RESOLVE_KINDS:
             rows.append({"row_seq": r.row_seq, "kind": r.kind, "citation_text": r.citation_text, "normalized": r.normalized,
                          "identifiers": list(r.identifiers or []), "case_name": r.case_name, "offset_start": r.offset_start,
-                         "offset_end": r.offset_end, "confidence": r.confidence})
+                         "offset_end": r.offset_end, "confidence": r.confidence, "flags": list(r.flags or [])})
         else:
             other += 1
     parts = cr.resolve_decision(rows, case_id, lib, (lib['info'].get(case_id) or {}).get('date'), (lib['info'].get(case_id) or {}).get('title'))

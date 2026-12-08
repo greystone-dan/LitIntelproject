@@ -75,6 +75,8 @@ def _expand_values(raw: str) -> tuple[tuple[int, ...], bool, bool]:
 	is_range_or_list = False
 	truncated = False
 	raw = raw.replace("[", "").replace("]", "")
+	# "paras 75 and76", "paras 30 to32": the reader sometimes drops the space after the joining word.
+	raw = re.sub(r"\b(and|or|et|ou|to|through|à|au)(?=\d)", r"\1 ", raw, flags=re.IGNORECASE)
 	parts = re.split(r"\s*(?:,|;|\band\b|\bor\b|\bet\b|\bou\b|&)\s*", raw.strip(), flags=re.IGNORECASE)
 	if len([part for part in parts if part]) > 1:
 		is_range_or_list = True

@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 248
+Active scripts documented: 249
 
 ## Catalog
 
@@ -136,6 +136,7 @@ Active scripts documented: 248
 | `ingest_canlii_seed_cases.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_canlii_seed_cases.py --help` |
 | `ingest_hf_fc_activity.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_hf_fc_activity.py --help` |
 | `ingest_synthetic_cases.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_synthetic_cases.py --help` |
+| `ingest_v2_citation_pinpoints.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_citation_pinpoints.py --help` |
 | `ingest_v2_citation_resolve.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_citation_resolve.py --help` |
 | `ingest_v2_citations_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_citations_create_tables.py --help` |
 | `ingest_v2_citations_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_citations_offline.py --help` |
@@ -2021,6 +2022,20 @@ Active scripts documented: 248
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_synthetic_cases.py --help
+```
+
+## `scripts/ingest_v2_citation_pinpoints.py`
+
+**Purpose:** Paragraph pinpoints for the resolved citations in ingest_v2 (new table beside case_citation_resolutions), insert-only. Steps (--step): export read only (SELECT), site login: writes the resolved citations that carry pinpoint words (--cites-out) and the numbered paragraphs of the cited decisions (--targets-out), jsonl.gz. Needs Daniel's typed yes for the site login. sample read only, site login: for the resolution ids in --ids-file (one per line) writes the citing text and the cited paragraphs' stored text (--sample-out) for the blind accuracy read. plan OFFLINE, no database: reads the two export files, builds every pinpoint record, writes the plan file (--plan-out) and prints PREDICTED counts, 20 random rows, min/max, SHA-256 and fingerprint (--dry-run-file saves it). create DRY RUN by default; --apply --expect-sha256 HASH creates the one new empty table (backend/ingest_v2/citation_pinpoint_schema.sql). Needs a typed yes (DDL). apply needs the table, the plan and its hashes, the predicted counts and a typed yes naming them: inserts one pin run in ONE transaction, counts, rolls back on any difference from the prediction. No UPDATE, no DELETE. undo DRY RUN by default; --apply --expect-rows N deletes that pin run's own rows (its own typed yes). python scripts/ingest_v2_citation_pinpoints.py --step export --site-dir C:\ilit\app --resolve-run 3 --cites-out cites.jsonl.gz --targets-out targets.jsonl.gz python scripts/ingest_v2_citation_pinpoints.py --step plan --cites-file cites.jsonl.gz --targets-file targets.jsonl.gz --plan-out plan.jsonl.gz --dry-run-file dry.txt
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_citation_pinpoints.py --help
 ```
 
 ## `scripts/ingest_v2_citation_resolve.py`

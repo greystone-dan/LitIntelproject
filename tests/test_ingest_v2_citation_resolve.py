@@ -49,10 +49,11 @@ def test_reasons_are_stated_apart():
         row(4, "case", "Vavilov, 2019 SCC 65", "2019 SCC 65"),
         row(5, "case_name", "Smith v. Canada", "", name="Smith v. Canada"),
     ], source=1)
-    assert out[0, 0]["reason"] == "other_court_neutral"
-    assert out[1, 0]["reason"] == "other_reporter"
-    assert out[2, 0]["reason"] == "not_in_library"
-    assert out[3, 0]["reason"] == "pre2001_not_held"
+    # 0.8.0: a full citation with a parsed key outside the library carries a coverage-gap label instead
+    assert out[0, 0]["reason"] == "gap_other_court"
+    assert out[1, 0]["reason"] == "gap_other_court"
+    assert out[2, 0]["reason"] == "gap_in_scope_not_held"
+    assert out[3, 0]["reason"] == "gap_pre2001_fc_fca"
     assert out[4, 0]["reason"] == "not_a_citation"
     assert out[5, 0]["reason"] == "no_key_name_only"
 
@@ -68,7 +69,7 @@ def test_fix1_cited_decision_dated_after_the_citing_one_is_refused():
 
 def test_fix1_name_match_is_refused_when_another_courts_neutral_cite_is_printed():
     out = one([row(0, "case", "R. v. Scott, 2015 ONCA 7", "2015 ONCA 7", name="R. v. Scott")])
-    assert out[0, 0]["target_case_id"] is None and out[0, 0]["reason"] == "other_court_neutral"
+    assert out[0, 0]["target_case_id"] is None and out[0, 0]["reason"] == "gap_other_court"
 
 
 def test_fix3_name_must_fit_the_title():
@@ -415,3 +416,14 @@ def test_v071_released_full_cite_counts_under_its_old_identity_for_a_short_form_
     assert out[2, 0]["target_case_id"] is None and out[2, 0]["reason"] == "short_form_competing_names"
     marked = _by_seq(cr.resolve_decision(rows("Boutique, supra, at para 5"), 100, LIB))
     assert marked[2, 0]["target_case_id"] == 3
+
+
+def test_v080_gap_labels_only_for_full_citations_with_a_parsed_key_and_never_for_a_possible_miss():
+    g = cr.gap_label
+    assert g("other_court_neutral", "case", "Smith v. Jones, 2015 ONCA 538", ["2015 ONCA 538"]) == "gap_other_court"
+    assert g("other_court_neutral", "case", "X (CA IRB), 2015 ONCA 538", ["2015 ONCA 538"]) == "gap_irb_tribunal"
+    assert g("other_reporter", "case", "Re X, [1993] F.C.J. No. 5 (F.C.A.)", ["1993 FCJ 5"]) == "gap_pre2001_fc_fca"
+    assert g("other_reporter", "case", "Re X, [2005] F.C.J. No. 5", ["2005 FCJ 5"]) is None      # post-2000 federal number: the library may hold it
+    assert g("other_reporter", "case_short", "Smith, supra", ["2015 ONCA 538"]) is None            # a short form is not verified real
+    assert g("other_reporter", "case", "Smith", []) is None
+    assert g("no_key_name_only", "case", "Smith v. Jones, 2015 ONCA 538", ["2015 ONCA 538"]) is None

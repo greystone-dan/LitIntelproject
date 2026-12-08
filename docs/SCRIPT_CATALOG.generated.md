@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 249
+Active scripts documented: 250
 
 ## Catalog
 
@@ -138,6 +138,7 @@ Active scripts documented: 249
 | `ingest_synthetic_cases.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_synthetic_cases.py --help` |
 | `ingest_v2_citation_pinpoints.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_citation_pinpoints.py --help` |
 | `ingest_v2_citation_resolve.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_citation_resolve.py --help` |
+| `ingest_v2_citation_resolve_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_citation_resolve_offline.py --help` |
 | `ingest_v2_citations_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_citations_create_tables.py --help` |
 | `ingest_v2_citations_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_citations_offline.py --help` |
 | `ingest_v2_citations_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_citations_undo.py --help` |
@@ -2050,6 +2051,20 @@ Active scripts documented: 249
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_citation_resolve.py --help
+```
+
+## `scripts/ingest_v2_citation_resolve_offline.py`
+
+**Purpose:** Run the citation resolver over saved files only. Reads and writes local files only. Use it to see what a resolver change would do before a plan step on the P5 (about 80 seconds for the whole library). python scripts/ingest_v2_citation_resolve_offline.py --library-csv LIBRARY.csv --plan-glob "PLAN.jsonl.gz.part*" --out resolved.json --library-csv: the library decisions (the columns backend.ingest_v2.citation_resolve.build_library expects). --plan-glob: the extraction plan file(s) (jsonl.gz, one line per decision), whole or split into parts. --out: json list of [case_id, row_seq, part_seq, target_case_id, reason, competing, name_check, candidate_case_id, anchor_row_seq].
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_citation_resolve_offline.py --help
 ```
 
 ## `scripts/ingest_v2_citations_create_tables.py`

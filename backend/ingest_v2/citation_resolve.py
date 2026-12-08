@@ -36,7 +36,7 @@ from backend.citation_refine.models import RefinedCitation
 from backend.citation_refine.resolution import build_case_index, resolve_case_rows
 from backend.ingest_v2.title_check import _tokens, compare_name
 
-RESOLVER_VERSION = "0.7.1"
+RESOLVER_VERSION = "0.8.0"
 # B01/B02 release, narrowed (0.5.0): a full citation that prints the library decision's own key links although the printed name
 # differs, but only when the FIRST-named party of the printed name fits the first party of the library title. Offline blind reads
 # (2026-12-07): 497 right, 0 wrong, 20 unsure of 517 rows. The wider release (any shared word) read 0.3% wrong and 9% unsure and
@@ -67,7 +67,14 @@ REASONS = (
     "self_reference",           # (before 0.4.0) points at the decision being read; 0.4.0 reports these as not_a_citation
     "not_a_citation",           # 0.4.0 (Daniel, 2026-12-07): the row points at the decision being read, or restates its own title
     "no_citation",              # nothing resolvable in the row
+    # 0.8.0 coverage-gap labels (Daniel, 2026-12-08): the row's own text names a case with a court, year and number that parses
+    # cleanly and lies outside the library. This is not a lookup in a court database; the citation is real as printed.
+    "gap_irb_tribunal",         # an IRB decision (CA IRB, IAD, RPD, RAD and older markers)
+    "gap_pre2001_fc_fca",       # an FC or FCA decision before 2001 (the library starts in 2001)
+    "gap_in_scope_not_held",    # a post-2000 FC, FCA or SCC neutral key the library does not hold
+    "gap_other_court",          # a provincial, other-tribunal or foreign court, by neutral citation or another reporter
 )
+GAP_REASONS = ("gap_irb_tribunal", "gap_pre2001_fc_fca", "gap_in_scope_not_held", "gap_other_court")
 KIND_RESOLVED = ("case", "case_short", "case_name", "neutral")
 
 
@@ -244,6 +251,36 @@ def _classify_unheld(keys: list[str], others: list[str]) -> str:
     return "no_citation"
 
 
+_IRB_MARK = re.compile(
+    r"\(CA IRB\)|\bI\.?A\.?D\.?D\.?\b|\bC\.?R\.?D\.?D\.?\b|\bR\.?P\.?D\.?D\.?\b|\b(?:19|20)\d\d\s+(?:RPD|RAD|IAD|RLLR)\b|\b(?:RPD|RAD|IAD)\s+[A-Z]{1,2}\d")
+_FED_TEXT = re.compile(r"\bF\.?C\.?(?:A|T\.?D\.?|J|R)?\b|Federal Court|\bFCTD\b|\bC\.?A\.?F\b|\bF\.?T\.?R\b|\bN\.?R\b")
+_FED_KEY = re.compile(r"^(\d{4}) (?:\d+ )?(FC|FCT|FCA|CF|CAF|FCJ|FCR|FTR|NR|ACF)(?: \d+)?$")
+_ANY_KEY = re.compile(r"^\d{4} (?:\d+ )?[A-Z0-9]{2,10} \d+$|^\d{4} CANLII \d+$")
+
+
+def gap_label(reason: str | None, kind: str, text: str, ids: list[str]) -> str | None:
+    """Label an unresolved full citation or bare neutral citation as a verified-real coverage gap (0.8.0), or None.
+
+    Only rows already held for lack of a library decision (not_in_library, pre2001_not_held, other_court_neutral, other_reporter)
+    with a printed key. A post-2000 FC or FCA row cited only by a reporter number gets no label: the library may hold it."""
+    if kind not in ("case", "neutral") or not ids or reason not in ("not_in_library", "pre2001_not_held", "other_court_neutral", "other_reporter"):
+        return None
+    if reason == "not_in_library":
+        return "gap_in_scope_not_held"
+    if reason == "pre2001_not_held":
+        return "gap_pre2001_fc_fca"
+    if _IRB_MARK.search(text or ""):
+        return "gap_irb_tribunal"
+    years = [int(m.group(1)) for m in (_FED_KEY.match(i) for i in ids) if m]
+    if not years and _FED_TEXT.search(text or ""):
+        years = [int(i[:4]) for i in ids if i[:4].isdigit()]
+    if years:
+        return "gap_pre2001_fc_fca" if min(years) < 2001 else None
+    if any(_ANY_KEY.match(i) for i in ids):
+        return "gap_other_court"
+    return None
+
+
 def _own_keys(ids: list[str]) -> list[str]:
     return [i for i in ids if _OWN_COURT_KEY.match(i) or re.match(r"^\d{4} \d+ SCR \d+$", i)]
 
@@ -366,6 +403,12 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
                 p["name_check"] = p.get("name_check") or "first_only"
             if others:
                 p.update(candidate_case_id=p["target_case_id"], target_case_id=None, rung=None, reason="short_form_competing_names")
+    for p in out:
+        if p["target_case_id"] is None and p["reason"] in ("not_in_library", "pre2001_not_held", "other_court_neutral", "other_reporter"):
+            r = by_seq[p["row_seq"]]
+            label = gap_label(p["reason"], r["kind"], r.get("citation_text") or "", _ids(r))
+            if label:
+                p["reason"] = label
     out.sort(key=lambda x: (x["row_seq"], x["part_seq"]))
     return out
 

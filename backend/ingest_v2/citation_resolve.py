@@ -36,7 +36,7 @@ from backend.citation_refine.models import RefinedCitation
 from backend.citation_refine.resolution import build_case_index, resolve_case_rows
 from backend.ingest_v2.title_check import _tokens, compare_name
 
-RESOLVER_VERSION = "0.7.0"
+RESOLVER_VERSION = "0.7.1"
 # B01/B02 release, narrowed (0.5.0): a full citation that prints the library decision's own key links although the printed name
 # differs, but only when the FIRST-named party of the printed name fits the first party of the library title. Offline blind reads
 # (2026-12-07): 497 right, 0 wrong, 20 unsure of 517 rows. The wider release (any shared word) read 0.3% wrong and 9% unsure and
@@ -353,8 +353,13 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
         r = by_seq[p["row_seq"]]
         if r["kind"] == "case_short" and p["target_case_id"] and p["rung"] != "name_group":
             toks = _tokens(_short_name(r))
-            others = {f["authority"] for f in full if toks and toks <= f["tokens"] and f["authority"] != p["target_case_id"]
-                      and f["part"]["target_case_id"] != p["target_case_id"]}
+            # 0.7.1: a full citation that only resolved through a name release (lead party, slip/swap, parallel list) counts under its OLD
+            # identity for a short form with no pinpoint or supra marker, so a bare word (caption party, "Systems", "Rail") is not
+            # linked just because the release made two full citations agree; with a marker it counts as the library decision.
+            marked = bool(_PINPOINT_MARK.search(r.get("citation_text") or ""))
+            others = {(f["authority"] if marked else f["legacy_authority"]) for f in full
+                      if toks and toks <= f["tokens"] and (f["authority"] if marked else f["legacy_authority"]) != p["target_case_id"]
+                      and (f["part"]["target_case_id"] != p["target_case_id"] or (not marked and f["legacy_authority"] != f["authority"]))}
             p["competing"] = len(others)
             if others and SHORT_FORM_RULE and _short_form_first_and_only(r, p, toks, full, lib):
                 others = set()          # 0.7.0: the candidate is the first fitting citation and the only one before this short form
@@ -399,4 +404,7 @@ def _short_form_first_and_only(r: dict, p: dict, toks: set, full: list[dict], li
 def _full(r: dict, part: dict) -> dict:
     name = r.get("case_name") or r.get("normalized") or r.get("citation_text") or ""
     auth = part["target_case_id"] or part["matched_key"] or " ".join(sorted(_tokens(name)))
-    return {"row_seq": r["row_seq"], "tokens": _tokens(name), "part": part, "authority": auth}
+    legacy = auth
+    if part.get("name_check") in ("differs_released", "parallel_form"):
+        legacy = part["matched_key"] or " ".join(sorted(_tokens(name)))
+    return {"row_seq": r["row_seq"], "tokens": _tokens(name), "part": part, "authority": auth, "legacy_authority": legacy}

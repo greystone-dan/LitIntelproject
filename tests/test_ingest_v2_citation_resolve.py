@@ -401,3 +401,17 @@ def test_v070_rule_does_not_apply_without_a_marker_when_another_fit_comes_first_
         row(2, "case", "Moresby Explorers Ltd. v. Canada, 2001 FCT 780", "2001 FCT 780", name="Moresby Explorers Ltd. v. Canada"),
     ], 100, lib))
     assert twin[1, 0]["target_case_id"] is None
+
+
+def test_v071_released_full_cite_counts_under_its_old_identity_for_a_short_form_without_a_marker():
+    def rows(short):
+        return [
+            row(0, "case", "Boutique Jacob Inc. v. Pantainer Limited, 2006 FC 217", "2006 FC 217", name="Boutique Jacob Inc. v. Pantainer Limited"),
+            row(1, "case", "Boutique Jacob Inc. v. Other Respondent Ltd., 2006 FC 217", "2006 FC 217", name="Boutique Jacob Inc. v. Other Respondent Ltd."),
+            row(2, "case_short", short, "2006 FC 217", norm="Boutique Jacob Inc. v. Pantainer Limited, 2006 FC 217"),
+        ]
+    out = _by_seq(cr.resolve_decision(rows("Boutique"), 100, LIB))
+    assert out[1, 0]["name_check"] == "differs_released" and out[1, 0]["target_case_id"] == 3
+    assert out[2, 0]["target_case_id"] is None and out[2, 0]["reason"] == "short_form_competing_names"
+    marked = _by_seq(cr.resolve_decision(rows("Boutique, supra, at para 5"), 100, LIB))
+    assert marked[2, 0]["target_case_id"] == 3

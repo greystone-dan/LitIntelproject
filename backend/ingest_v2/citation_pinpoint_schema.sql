@@ -1,6 +1,6 @@
 -- ingest_v2 paragraph pinpoints: for a resolved citation that names paragraphs ("at paras 27-29"), the paragraph numbers named and
 -- where they sit in the cited library decision's stored paragraphs. Built by backend/ingest_v2/citation_pinpoints.py.
--- DRAFT: nothing is created until Daniel types yes in the PC thread.
+-- APPLIED on the P5 after Daniel's typed yes in the PC thread; kept here as the record of what was created. (Wording only; the SQL below is unchanged.)
 --
 -- NOT a migration: Alembic does not run this and the site never reads it. Applied once, by hand, on the P5, only after Daniel's typed
 -- yes in the PC thread and the Reviewer's clearance of the exact command and file hash. It creates ONE NEW EMPTY table and its

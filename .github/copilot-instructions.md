@@ -22,10 +22,7 @@ Read `SYSTEM_REFERENCE.md` for current architecture, `DOCS_INDEX.md` for documen
 
 ## Tests And Documentation
 
-- Run tests with `python -m pytest -q`. CI deselects three tests:
-  - `tests/test_contextual_intelligence.py::test_api_endpoints_contextual_intelligence`
-  - `tests/test_v2_pipeline_runner.py::test_v2_pipeline_dry_run_records_all_stages_without_writes`
-  - `tests/test_run_case_intelligence_request.py::test_build_client_uses_ollama_openai_compatible_endpoint`
+- Run tests with `python -m pytest -q`. CI runs the full suite with nothing deselected; tests that need Postgres on localhost:5432 skip with a visible reason when it is absent.
 - `python scripts/check_generated_docs.py` must pass.
 - Run the narrowest relevant check first, and report test failures or checks that were not run honestly.
 - Do not manually edit generated references; regenerate them from their source.

@@ -1,7 +1,7 @@
 -- ingest_v2 citation resolution: for every case citation stored in ingest_v2.case_citations, the library decision it
 -- points to (FC, FCA, SCC), or the stated reason it cannot be resolved. Resolver: backend/ingest_v2/citation_resolve.py, which
 -- runs the live resolution code (backend/citation_refine/resolution.py) and applies the ready-but-never-applied fixes on top.
--- DRAFT: nothing is created until Daniel types yes in the PC thread.
+-- APPLIED on the P5 after Daniel's typed yes in the PC thread; kept here as the record of what was created. (Wording only; the SQL below is unchanged.)
 --
 -- NOT a migration: Alembic does not run this and the site never reads it. Applied once, by hand, on the P5, only after
 -- Daniel's typed yes in the PC thread and the Reviewer's clearance of the exact command and file hash. It creates TWO NEW

@@ -1,6 +1,6 @@
 -- ingest_v2 case citations: every case citation the pipeline v3 citation reader (backend/ingest_v2/citations.py) finds in
 -- a decision, stored as it is, for FC, FCA and SCC (Daniel, 2026-12-05: "that's our baseline, we will work from there").
--- DRAFT: nothing is created until Daniel types yes in the PC thread.
+-- APPLIED on the P5 after Daniel's typed yes in the PC thread; kept here as the record of what was created. (Wording only; the SQL below is unchanged.)
 --
 -- NOT a migration: Alembic does not run this and the site never reads it. It is applied once, by hand, on the P5, only
 -- after Daniel's typed yes in the PC thread and the Reviewer's clearance of the exact command and file hash. It creates

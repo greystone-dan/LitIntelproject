@@ -77,7 +77,8 @@ def test_punctuation_must_match(tiny):
 
 def test_canada_party_is_not_the_country(tiny):
     got = found(tiny, "Smith v. Canada (Citizenship and Immigration) and came to Canada")
-    assert got == [("v. Canada", "canada_as_party"), ("Canada", "canada_domestic")]   # leftmost match taken first
+    # "v. Canada" and "Canada (Citizenship and Immigration)" only partly overlap, so both are kept (0.4.0)
+    assert got == [("v. Canada", "canada_as_party"), ("Canada (Citizenship and Immigration)", "canada_as_party"), ("Canada", "canada_domestic")]
     got = found(tiny, "Canada (Citizenship and Immigration) v. Smith")
     assert got == [("Canada (Citizenship and Immigration)", "canada_as_party")]
 
@@ -193,3 +194,27 @@ def test_broad_filter_reaches_places_linked_to_a_country(tmp_path):
     got = descendants(v, "country.sri_lanka")
     assert "place.sri_lanka_places.colombo" in got and "place.sri_lanka_places.jaffna" not in got
     assert descendants(v, "place.sri_lanka_places") >= {"place.sri_lanka_places.colombo", "place.sri_lanka_places.jaffna"}
+
+
+def test_partial_overlaps_kept_contained_dropped(tmp_path):
+    (tmp_path / "a.txt").write_text(
+        "TREE: issue | Legal issues\n"
+        "Well-founded fear | a: well-founded fear\n"
+        "  Fear of persecution | a: fear of persecution\n"
+        "TREE: actor | Decision-makers\n"
+        "Supreme Court of Canada\n"
+        "TREE: country | Countries | proper\n"
+        "Canada\n", encoding="utf-8")
+    m = Matcher(build(str(tmp_path)))
+    got = [(h.surface, h.topic) for h in m.find("a well-founded fear of persecution, said the Supreme Court of Canada")]
+    assert got == [("well-founded fear", "issue.well_founded_fear"),
+                   ("fear of persecution", "issue.well_founded_fear.fear_of_persecution"),
+                   ("Supreme Court of Canada", "actor.supreme_court_of_canada")]
+
+
+def test_same_words_on_two_topics_in_different_case_modes_is_reported(tmp_path):
+    # "Amhara" as a place (capitals needed) and "amhara" as a people (any case) would tag one passage twice
+    (tmp_path / "01.txt").write_text("TREE: country | C | proper\nAmhara | a: Amhara\n", encoding="utf-8")
+    (tmp_path / "02.txt").write_text("TREE: fact | F\nEthiopian groups | a: amhara\n", encoding="utf-8")
+    v = build(str(tmp_path))
+    assert any("on more than one topic" in p for p in v.problems)

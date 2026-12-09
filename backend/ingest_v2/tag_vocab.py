@@ -417,6 +417,14 @@ def build(vocab_dir: str = VOCAB_DIR, languages: tuple[str, ...] = LANGUAGES) ->
     for t in topics.values():
         if t.parent and t.parent not in topics:
             problems.append(f"{t.id}: parent missing")
+    # the same words on two topics through different case modes (e.g. "Amhara" as a place and "amhara" as a
+    # people) would make one passage count for both; every wording has one owner, the other topic links by also:
+    words: dict[str, set[str]] = collections.defaultdict(set)
+    for sp in spellings:
+        words[fold(sp.text)].add(sp.topic)
+    for w, tids in sorted(words.items()):
+        if len(tids) > 1:
+            problems.append(f"wording {w!r} is on more than one topic: {sorted(tids)}")
     return Vocabulary(VOCAB_VERSION, topics, spellings, problems, stop)
 
 

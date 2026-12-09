@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 from backend.ingest_v2.tag_vocab import Vocabulary, build, fold_char
 
-TAGS_VERSION = "0.3.0"  # 0.3.0 = org_name context; 0.2.0 = context flag (case_name, citation, law_title)
+TAGS_VERSION = "0.4.0"  # 0.4.0 = partial overlaps kept (maximal matches); 0.3.0 = org_name context; 0.2.0 = context flag (case_name, citation, law_title)
 _TOKEN = re.compile(r"[^\W_]+|[^\w\s]|_")
 _END = "\x00"
 
@@ -96,12 +96,16 @@ class Matcher:
         return True
 
     def find(self, text: str) -> list[Hit]:
+        """Every maximal match. At each word the longest spelling that fits is the candidate; a candidate that lies wholly
+        inside a longer candidate is dropped (the longer, more specific tag wins: "Supreme Court of Canada" is not also
+        "Canada"). Two candidates that only partly overlap are both kept, each with its own position ("well-founded fear"
+        and "fear of persecution" in "well-founded fear of persecution"). Daniel, 9 Dec 2026."""
         folded, offs = fold_with_offsets(text)
         toks = tokens(folded)
         low = [t.lower() for t, _, _ in toks]
-        hits: list[Hit] = []
-        i, n = 0, len(toks)
-        while i < n:
+        n = len(toks)
+        cands: list[tuple[int, int, int]] = []   # (first token, last token, spelling index), one per start word
+        for i in range(n):
             node = self.trie.get(low[i])
             best = None
             j = i
@@ -114,14 +118,17 @@ class Matcher:
                 if j >= n:
                     break
                 node = node.get(low[j])
-            if best is None:
-                i += 1
-                continue
-            idx, j = best
+            if best is not None:
+                cands.append((i, best[1], best[0]))
+        hits: list[Hit] = []
+        max_end = -1
+        for i, j, idx in cands:   # already in start order; one candidate per start, so a later start is never longer at the left
+            if j <= max_end:
+                continue          # wholly inside an earlier, longer candidate
+            max_end = j
             s, e = offs[toks[i][1]], offs[toks[j][2] - 1] + 1
             sp = self.vocab.spellings[idx]
             hits.append(Hit(s, e, text[s:e], idx, sp.topic, sp.lang))
-            i = j + 1
         return hits
 
 

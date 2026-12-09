@@ -29,7 +29,7 @@ def tiny(tmp_path_factory):
         Côte d'Ivoire | a: Côte d'Ivoire; Ivory Coast
         """), encoding="utf-8")
     (d / "stop.list").write_text("# test\nmotion\n", encoding="utf-8")
-    v = build(str(d))
+    v = build(str(d), languages=("en", "fr"))
     assert v.problems == []
     return Matcher(v)
 
@@ -143,3 +143,36 @@ def test_context_marks_names_titles_and_citations():
     assert ("Canada Border Services Agency", None) in ctx
     assert ("Canada", None) not in ctx   # "Bell Canada" and "Canada Evidence Act" are marked
     assert ("Ontario", None) in ctx and ("Sri Lanka", None) in ctx
+
+
+def test_french_parked_by_default_and_also_parents(tmp_path):
+    (tmp_path / "a.txt").write_text(
+        "TREE: issue | Legal issues\n"
+        "Refugee protection | fr: protection des réfugiés | a: refugee protection\n"
+        "  State protection | fr: protection de l'État | a: state protection\n"
+        "TREE: review | Grounds of review\n"
+        "Treatment of evidence | a: treatment of the evidence\n"
+        "  Country documentation reliance | a: country documentation | also: issue > Refugee protection > State protection\n"
+        "  Bad link | a: bad link spelling | also: issue > No such topic\n",
+        encoding="utf-8")
+    v = build(str(tmp_path))
+    assert {s.lang for s in v.spellings} == {"en"}
+    assert v.topics["issue.refugee_protection"].fr_names == ["protection des réfugiés"]   # names kept, not matched
+    t = v.topics["review.treatment_of_evidence.country_documentation_reliance"]
+    assert t.also == ["issue.refugee_protection.state_protection"]
+    assert any("also: target not found" in p for p in v.problems)
+    both = build(str(tmp_path), languages=("en", "fr"))
+    assert "fr" in {s.lang for s in both.spellings}
+
+
+def test_broad_spellings_list_flags_in_place(tmp_path):
+    (tmp_path / "a.txt").write_text(
+        "TREE: issue | Legal issues\n"
+        "Removal | a: removal from Canada\n"
+        "  Deportation | a: deportation order; deported\n", encoding="utf-8")
+    (tmp_path / "broad_spellings.list").write_text("# test\ndeported\n", encoding="utf-8")
+    v = build(str(tmp_path))
+    by = {s.text: s for s in v.spellings}
+    assert by["deported"].topic == "issue.removal.deportation" and "broad" in by["deported"].flags
+    assert "broad" not in by["deportation order"].flags
+    assert v.problems == []

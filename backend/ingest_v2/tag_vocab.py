@@ -29,9 +29,12 @@ import unicodedata
 from dataclasses import dataclass, field
 
 VOCAB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tag_vocab")
-VOCAB_VERSION = "tags-v4.0.0-dev"
+VOCAB_VERSION = "tags-v4.1.0-dev"
+# French is parked (Daniel, 9 Dec 2026: "park French for now, focus on English"). The fr: spellings stay in the outline
+# files and French names stay on the topics, but only the languages listed here become spellings the matcher uses.
+LANGUAGES = ("en",)
 
-FIELDS = {"fr": "fr", "a": "en", "cs": "cs", "flag": "flags", "law": "law", "lead": "lead", "rel": "rel", "iso": "iso", "note": "note"}
+FIELDS = {"fr": "fr", "a": "en", "cs": "cs", "flag": "flags", "law": "law", "lead": "lead", "rel": "rel", "iso": "iso", "note": "note", "also": "also"}
 FLAG_WORDS = {"broad", "ambiguous"}
 SECTION_LIKE = re.compile(r"^(?:sections?|ss?\.|subsections?|paragraphs?|articles?|arts?\.|rules?|r\.|règles?|alinéas?|para\.)\s*\d", re.I)
 
@@ -49,6 +52,7 @@ class Topic:
     fr_names: list[str] = field(default_factory=list)
     flags: set[str] = field(default_factory=set)
     notes: dict[str, list[str]] = field(default_factory=dict)
+    also: list[str] = field(default_factory=list)   # other parents (topic ids): the topic is listed under them too
 
 
 @dataclass
@@ -201,11 +205,12 @@ def load_stop(path: str) -> set[str]:
     return out
 
 
-def build(vocab_dir: str = VOCAB_DIR) -> Vocabulary:
+def build(vocab_dir: str = VOCAB_DIR, languages: tuple[str, ...] = LANGUAGES) -> Vocabulary:
     topics: dict[str, Topic] = {}
     raw: dict[str, dict] = {}
     problems: list[str] = []
     trees: dict[str, tuple[str, bool]] = {}
+    also_raw: list[tuple[str, str, str]] = []   # (topic id, wanted "tree > path", where written)
     for path in sorted(glob.glob(os.path.join(vocab_dir, "*.txt"))):
         src = os.path.basename(path)
         tree = None
@@ -243,10 +248,12 @@ def build(vocab_dir: str = VOCAB_DIR) -> Vocabulary:
                     if key in ("en", "fr", "cs"):
                         r = raw[hit[0].id]
                         r[key] = r[key] + _split(v)
+                    elif key == "also":
+                        also_raw.extend((hit[0].id, x, f"{src}:{n}") for x in _split(v))
                     elif key == "flags":
                         problems.append(f"{src}:{n} ADD cannot change topic flags; mark single spellings with {{amb}} or {{broad}}")
                     else:
-                        problems.append(f"{src}:{n} ADD takes only a:, fr: and cs:")
+                        problems.append(f"{src}:{n} ADD takes only a:, fr:, cs: and also:")
                 continue
             if line.startswith("UNDER:"):
                 want = " > ".join(x.strip() for x in line[6:].split(">"))
@@ -295,6 +302,7 @@ def build(vocab_dir: str = VOCAB_DIR) -> Vocabulary:
                 notes={k: vals[k] for k in ("law", "lead", "rel", "iso", "note") if vals.get(k)},
             )
             topics[tid] = t
+            also_raw.extend((tid, x, f"{src}:{n}") for x in vals.get("also", []))
             en = vals.get("en")
             if en is None:
                 en = [name]
@@ -321,6 +329,26 @@ def build(vocab_dir: str = VOCAB_DIR) -> Vocabulary:
                     raw[tid]["fr"] = _split(v)
                     topics[tid].fr_names = raw[tid]["fr"][:1]
 
+    # also: <tree id> > <path> lists a topic under a second (third...) parent in any branch. The hit is still stored once,
+    # on the topic itself; the extra parents only change where the topic shows up when the tree is browsed or filtered.
+    bypath = {(t.tree, t.path): t.id for t in topics.values()}
+    for tid, want, where in also_raw:
+        bits = [x.strip() for x in want.split(">")]
+        target = bypath.get((bits[0], " > ".join(bits[1:])))
+        if not target:
+            problems.append(f"{where} also: target not found: {want}")
+        elif target == tid or target == topics[tid].parent:
+            problems.append(f"{where} also: {want} is the topic itself or its own parent")
+        elif target not in topics[tid].also:
+            anc, t0 = set(), topics[target]
+            while t0:
+                anc.add(t0.id)
+                t0 = topics.get(t0.parent) if t0.parent else None
+            if tid in anc:
+                problems.append(f"{where} also: {want} sits below the topic (a loop)")
+            else:
+                topics[tid].also.append(target)
+
     stop = load_stop(os.path.join(vocab_dir, "stop.list"))
     spellings: list[Spelling] = []
     owner: dict[tuple[str, str], str] = {}
@@ -346,6 +374,8 @@ def build(vocab_dir: str = VOCAB_DIR) -> Vocabulary:
     for tid, r in raw.items():
         tflags = topics[tid].flags
         for lang, items, cs in (("en", r["en"], False), ("fr", r["fr"], False), ("en", r["cs"], True)):
+            if lang not in languages:
+                continue
             for s in items:
                 s, sflags = _clean_spelling(s)
                 if not s or re.fullmatch(r"[0-9][0-9a-z.()]*", s.lower()) or SECTION_LIKE.match(s):
@@ -359,6 +389,23 @@ def build(vocab_dir: str = VOCAB_DIR) -> Vocabulary:
             continue
         for v, origin in variants(s, lang):
             add(v, tid, lang, mode, origin, fl)
+
+    # Spelling-level decisions from reading real passages (9 Dec 2026): broad_spellings.list keeps a spelling where it is but
+    # flags it broad (it names the general area but does not establish the specific topic, or it is very general).
+    # move_up.list (optional) would instead move the spelling to the topic's parent, flagged broad.
+    for fname, move in (("move_up.list", True), ("broad_spellings.list", False)):
+        lpath = os.path.join(vocab_dir, fname)
+        wanted = load_stop(lpath) if os.path.exists(lpath) else set()
+        used = set()
+        for sp in spellings:
+            f = fold(sp.text)
+            if f in wanted:
+                used.add(f)
+                if move and topics[sp.topic].parent:
+                    sp.topic = topics[sp.topic].parent
+                sp.flags.add("broad")
+        for f in sorted(wanted - used):
+            problems.append(f"{fname}: no spelling {f!r}")
 
     broad_path = os.path.join(vocab_dir, "broad.list")
     for tid in sorted(load_stop(broad_path)) if os.path.exists(broad_path) else ():

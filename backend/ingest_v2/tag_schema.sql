@@ -52,6 +52,7 @@ CREATE TABLE ingest_v2.tag_topics (
     path              text NOT NULL,            -- "Refugee protection > Internal flight alternative"
     flags             text[] NOT NULL DEFAULT '{}',   -- broad, ambiguous
     notes             jsonb NOT NULL DEFAULT '{}'::jsonb,   -- law, lead, rel, iso, note: plain notes, never used to tag
+    also_under        text[] NOT NULL DEFAULT '{}',   -- other parents (topic keys) in any branch: the topic is listed under them too
     PRIMARY KEY (run_id, topic_key)
 );
 

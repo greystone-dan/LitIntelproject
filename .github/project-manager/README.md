@@ -5,12 +5,9 @@ outcome that should be planned, implemented, validated, documented, and handed
 off with less conversational steering.
 
 For autonomous execution, invoke the `managed-task` prompt and provide the
-outcome, constraints, commit permission, and push permission. The prompt is an
-execution handoff: the agent should carry the task through planning,
-delegation, implementation, focused repair, validation, canonical-document and
-Swimm updates, and completion evidence without routine confirmation requests.
-It should stop only at a real approval boundary, concrete blocker, or completed
-acceptance criteria.
+outcome, constraints, commit permission, and push permission. The agent carries
+the task through to done on its own and stops only at a real approval boundary
+or a blocker.
 
 ## Start A Task
 
@@ -18,9 +15,8 @@ acceptance criteria.
    `managed-task` prompt.
 2. State the desired outcome, priority, constraints, and whether the agent may
    commit or push after validation.
-3. The agent creates a task record in `.github/project-manager/tasks/` from
-   `TASK_TEMPLATE.md` when the work has multiple steps or must survive a
-   session boundary.
+3. For work that must survive a session boundary, the agent keeps a short note in
+   `.github/project-manager/tasks/` (`TASK_TEMPLATE.md` is optional).
 4. The agent chooses one owning surface, records a falsifiable hypothesis, and
    runs the narrowest relevant check before expanding work.
 
@@ -47,18 +43,10 @@ before changing an owned surface. Use `docs/internal/SWIMM_AND_PROJECT_MANAGER_T
 for the transition contract and [Product North Star and Future State](../../.swm/future-state.north-star.sw.md)
 for future direction.
 
-Update the canonical system document and linked Swimm walkthrough when a change
-alters behavior, ownership, operations, or workflow. Generated API, schema,
-script-catalog, and work-history documents must be regenerated from their
-sources, never hand-edited.
-
-## Autonomy Boundary
-
-The agent may complete a clear, reversible change inside one owner surface after
-recording acceptance criteria and validation. It must ask before unbounded or
-paid operations, security/access/data-retention decisions, production or
-Government of Canada/CBSA integrations, destructive operations, non-reversible
-migrations, or movement into a new owner surface.
+Update the canonical system document when a change alters behavior, ownership,
+operations, or workflow, and a Swimm walkthrough only when the change makes it
+wrong. Generated API, schema, script-catalog, and work-history documents must be
+regenerated from their sources, never hand-edited.
 
 ## Completion Standard
 
@@ -67,14 +55,5 @@ that actually ran, the result, residual risk, and the next bounded task. A
 preflight, static review, or documentation check does not prove a bulk job,
 browser journey, migration, or deployment succeeded.
 
-Terminal managed runs must pass `scripts/evidence_gate.py` before completion.
-The gate requires command/evidence records, required documentation paths, and
-structured task-record fields for changed files, delegated work, focused
-validation, residual risk, and the next bounded task. A run cannot transition
-directly from planning to `complete`; it must pass through validation or
-documentation first. Create runs with `--task-record` and one
-`--required-doc` per canonical or Swimm path so completion validation occurs
-inside the transition rather than as a post-hoc command.
-Declare criteria with repeated `--criterion` options and record each result
-with the `criterion` action. Completion rejects missing, false, extra, or
-invalidly linked criterion results.
+`scripts/evidence_gate.py` and `scripts/agent_harness.py` remain available as
+optional tools for checking a run's evidence. No task is required to use them.

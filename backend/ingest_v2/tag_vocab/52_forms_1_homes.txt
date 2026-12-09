@@ -26,7 +26,6 @@ Forms and applications | a: application form {broad}; IRCC form; IRCC forms; IMM
     Work permit application form IMM 1295 | a: Application for Work Permit Made Outside of Canada; Application for a Work Permit Made Outside of Canada; work permit application form; IMM1295; IMM 1295 form; form IMM 1295
     Extension and change of conditions forms IMM 5708 to IMM 5710 | a: IMM5708; IMM5709; IMM5710; IMM 5708 form; IMM 5709 form; IMM 5710 form; form IMM 5708; form IMM 5709; form IMM 5710
     Offer of employment form IMM 5802 | a: Offer of Employment to a Foreign National Exempt from a Labour Market Impact Assessment; IMM5802; IMM 5802 form; form IMM 5802
-    Visa office instructions and document checklists | a: document checklist; document list; IMM5816; IMM 5816 E; Ankara Visa Office Instructions
   Humanitarian and risk assessment forms | a: -
     H&C application forms | a: H&C application form; humanitarian and compassionate form; IMM5001; IMM 5001 form; form IMM 5001; IMM5283; IMM 5283 form; form IMM 5283; Supplementary Information form; Supplementary Information - Humanitarian and Compassionate Considerations
     PRRA application form | a: PRRA form; PRRA application form; Application for Protection - Pre-Removal Risk Assessment; IMM5508; form IMM 5508; IMM 5508 form
@@ -52,8 +51,6 @@ Status documents issued by Canada | a: -
   Refugee Protection Claimant Document | a: Refugee Protection Claimant Document; Refugee Protection Claim Document; RPCD
   Citizenship certificate | a: citizenship certificate; citizenship card
   Visitor record | a: visitor record
-  Quebec selection certificate | a: Quebec selection certificate; Certificat de sélection du Québec; his CSQ; her CSQ; their CSQ; issued a CSQ
-  Provincial nomination certificate | a: certificate of nomination; provincial nomination certificate; nomination certificate
 Court and litigation documents | a: -
   Notice of application | a: notice of application; notice of application for judicial review; notice of application for leave; notice of application for leave and for judicial review
   Application record | a: application record; applicant's application record; applicant's record; record of the applicant; respondent's record; leave application record; applicant's record for leave
@@ -81,3 +78,18 @@ ADD: Personal documents > Statutory declarations of relationship | a: IMM5409; f
 UNDER: Personal documents
   Letters of acceptance from schools | a: letter of acceptance; acceptance letter; letters of acceptance; offer of admission; conditional offer of admission; admission letter
 ADD: Personal documents > Psychiatric and mental health records | a: psychological report; psychological evaluation; psychologist's report; psychiatrist's report; psychotherapist's report; psychiatric report | fr: rapports psychologiques
+
+# relationship audit 9 Dec 2026: moved from [Evidence and record] Officer and tribunal records > Cross-examination on affidavits (court procedure)
+TREE: evidence | Evidence and record
+UNDER: Court and litigation documents
+  Cross-examination on affidavits | a: cross-examined the affiant; cross-examine the affiant; cross-examination of the officer; cross-examination of the deponent; transcripts of the cross-examination
+
+# relationship audit 9 Dec 2026: moved from [Evidence and record] Officer and tribunal records > Affidavit content and admissibility (court document; kept as its own topic in Evidence, also-linked to the Grounds affidavit topic (A487))
+TREE: evidence | Evidence and record
+UNDER: Court and litigation documents
+  Affidavit content and admissibility | a: paragraphs of the affidavit; paragraph of the affidavit; striking of the affidavit; strike portions of the affidavit; affidavit is inadmissible; affidavit was not sworn; statements of belief; affiant has no personal knowledge; deponent has no personal knowledge
+
+# relationship audit 9 Dec 2026: moved from [Evidence and record] Forms and applications > Temporary residence application forms > Visa office instructions and document checklists (checklists cover all application types)
+TREE: evidence | Evidence and record
+UNDER: Forms and applications
+  Visa office instructions and document checklists | a: document checklist; document list; IMM5816; IMM 5816 E; Ankara Visa Office Instructions

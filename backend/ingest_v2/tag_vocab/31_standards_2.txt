@@ -21,7 +21,6 @@ Thresholds for leave, stay and interlocutory relief | fr: seuils pour l'autorisa
   Balance of convenience | fr: balance des inconvénients; équilibre des inconvénients | a: balance of inconvenience; balance of inconveniences
     Public interest in removal | fr: intérêt public à l'exécution des renvois | a: public interest in the enforcement; public interest in the timely removal; public interest in the enforcement of removal orders; public interest in the removal; section 48 duty to remove; statutory duty to remove
     Presumption of public interest in enforcing statutes | a: presumed to serve the public interest; presumption that the public interest is served; enforcement of a statute is presumed to be in the public interest
-    Three part conjunctive test | fr: critère conjonctif à trois volets | a: conjunctive test; three-part conjunctive test; tripartite conjunctive test; must satisfy all three parts; all three branches; all three prongs of the test; must meet all three
   Standards on deferral of removal | fr: normes applicables au report du renvoi | a: -
     Limited discretion to defer removal | fr: pouvoir discrétionnaire limité de report | a: discretion to defer removal is limited; narrow discretion to defer; limited discretion of the removal officer; removal officer has limited discretion
     Imminent risk of harm for deferral | fr: risque imminent | a: risk of imminent harm; sufficient risk of death; substantial personal risk not previously assessed
@@ -70,8 +69,6 @@ Standards of review | fr: normes de contrôle | a: -
     Palpable and overriding error in the Citizenship Act appeal | a: appeal from a citizenship judge; palpable and overriding error on appeal to the Federal Court; appeal under section 14 of the Citizenship Act
   Patent unreasonableness | fr: décision manifestement déraisonnable; caractère manifestement déraisonnable | a: patent unreasonableness; patently unreasonable; patently unreasonable standard; standard of patent unreasonableness; patent unreasonableness standard; clearly irrational; so flawed that no amount of curial deference
     Patent unreasonableness historic immigration usage | a: patently unreasonable decision of a visa officer; patently unreasonable finding; patently unreasonable credibility finding
-    Three standards of review before Dunsmuir | fr: trois normes de contrôle | a: pragmatic and functional approach; pragmatic and functional analysis; pragmatic and functional test; functional and pragmatic approach; reasonableness simpliciter; reasonableness simpliciter standard
-    Dunsmuir two standards | a: Dunsmuir two standards of review; two standards of review; merging patent unreasonableness and reasonableness simpliciter; collapse the standards of patent unreasonableness
   Standard of review for specific tribunals | fr: norme de contrôle selon le tribunal | a: -
     Standard of review for the RPD | a: standard of review of the RPD; reviewing an RPD decision; review of a decision of the Refugee Protection Division
     Standard of review for the RAD | a: standard of review applied by the RAD; RAD standard of review; RAD's own standard of review; standard of review that the RAD applies; Huruglica standard; RAD appellate standard; correctness standard applied by the RAD; RAD applies the correctness standard
@@ -92,3 +89,18 @@ Standards of review | fr: normes de contrôle | a: -
     Standard on appeals to the IAD | a: standard of review on the appeal to the Immigration Appeal Division; de novo appeal
     Standard on RAD appeal | a: RAD appeal on a de novo basis; RAD hears the appeal de novo; de novo review by the RAD; standard on an RAD appeal; assessment of the RPD's findings on the standard of correctness
     Standard on appeals of citizenship decisions | a: appeal on a question of law; standard on a citizenship appeal
+
+# relationship audit 9 Dec 2026: moved from [Standards of proof and review] Thresholds for leave, stay and interlocutory relief > Balance of convenience > Three part conjunctive test (the whole test is not part of balance of convenience)
+TREE: standard | Standards of proof and review
+UNDER: Thresholds for leave, stay and interlocutory relief
+  Three part conjunctive test | fr: critère conjonctif à trois volets | a: conjunctive test; three-part conjunctive test; tripartite conjunctive test; must satisfy all three parts; all three branches; all three prongs of the test; must meet all three
+
+# relationship audit 9 Dec 2026: moved from [Standards of proof and review] Standards of review > Patent unreasonableness > Three standards of review before Dunsmuir (not kinds of patent unreasonableness)
+TREE: standard | Standards of proof and review
+UNDER: Standards of review
+  Three standards of review before Dunsmuir | fr: trois normes de contrôle | a: pragmatic and functional approach; pragmatic and functional analysis; pragmatic and functional test; functional and pragmatic approach; reasonableness simpliciter; reasonableness simpliciter standard
+
+# relationship audit 9 Dec 2026: moved from [Standards of proof and review] Standards of review > Patent unreasonableness > Dunsmuir two standards (not kinds of patent unreasonableness)
+TREE: standard | Standards of proof and review
+UNDER: Standards of review
+  Dunsmuir two standards | a: Dunsmuir two standards of review; two standards of review; merging patent unreasonableness and reasonableness simpliciter; collapse the standards of patent unreasonableness

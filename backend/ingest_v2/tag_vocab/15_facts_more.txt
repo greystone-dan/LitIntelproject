@@ -7,8 +7,6 @@ UNDER: Claim type > Political activity
   Imputed support for armed groups | a: suspected of supporting; perceived supporter; suspected LTTE
   Family of political activists | a: family member of an activist; father's political activities
   Lawyers and judges at risk | a: human rights lawyer; judge fled
-  Government employees and interpreters | a: interpreter for foreign forces; worked for the government; worked for an NGO
-  Refusal to join or collaborate | a: refused to join; refused to collaborate; refused recruitment
   Arrest at protest | a: arrested at a protest; arrested at a demonstration; rally
 UNDER: Claim type > Religion-based claims
   Hindus and Hindu minorities | a: Hindu minority; Hindu in Bangladesh; Hindu in Pakistan
@@ -18,11 +16,9 @@ UNDER: Claim type > Religion-based claims
   Jewish claimants | a: antisemitism; anti-Semitism
   Shouters and unregistered Chinese churches | a: Shouters; Local Church; Church of Almighty God; Eastern Lightning; Three-Self
   Christians from Pakistan and Egypt | a: Pakistani Christian; Coptic Christian
-  Interfaith marriage | a: interfaith marriage; inter-religious marriage; inter-caste marriage
-  Witchcraft accusations and traditional religion | a: accused of witchcraft; juju; voodoo; traditional religion; chieftaincy
+  Interfaith marriage | a: interfaith marriage; inter-religious marriage
   Tablighi and Sufi groups | a: Sufi; Tablighi Jamaat; Barelvi
 UNDER: Claim type > Ethnicity-based claims
-  Dalits and caste | a: Dalit; caste discrimination; scheduled caste
   Hutu and Tutsi | a: Hutu; Tutsi
   Somali clans | a: minority clan; Bantu; Darod; Hawiye; Reer Hamar; Midgan; Isaaq
   Bidoon | a: Bidoon; Bedoon; Bidun
@@ -34,7 +30,6 @@ UNDER: Claim type > Ethnicity-based claims
   Russian speakers and ethnic Russians | a: Russian-speaking; ethnic Russian
   Crimean Tatars and Ukrainians | a: Crimean Tatar
   Albanians, Serbs and Kosovars | a: Kosovar; ethnic Albanian; ethnic Serb
-  Haitians abroad | a: Haitian in Brazil; Haitian in Chile; Haitian descent
   Afro-descendants and racialized minorities | a: Afro-descendant; anti-Black racism; racial profiling {amb}
   Fulani, Hausa and Yoruba | a: Fulani; Hausa; Yoruba
   Anglophone Cameroonians | a: Anglophone Cameroonian; Anglophone crisis
@@ -56,7 +51,6 @@ UNDER: Claim type > Sexual orientation and gender identity claims
   Concealment and discretion | a: live discreetly; conceal sexual orientation; discretion requirement
   Outing and family rejection | a: outed; disowned by family; family discovered
   Same-sex partner evidence | a: same-sex partner; evidence of relationships
-  HIV-positive claimants | a: HIV-positive; HIV status
   Intersex and non-binary claimants | a: intersex; non-binary
 UNDER: Claim type > Criminality and non-state violence claims
   Business owners targeted | a: business owner targeted; shop owner
@@ -67,10 +61,8 @@ UNDER: Claim type > Criminality and non-state violence claims
   Debt bondage and moneylenders | a: moneylender; debt bondage; snakehead; smuggling debt
   Human traffickers and smugglers | a: paid a smuggler; hired a smuggler; agent who arranged travel; human smuggler
   Family feud and honour disputes | a: family feud; family dispute
-  Ex-partner as agent of harm | a: ex-husband; ex-boyfriend; former partner
   Political-criminal nexus | a: politically connected criminals; goons
   Vigilante and mob violence | a: mob violence; vigilante; lynching
-  Environmental and land defenders | a: land defender; environmental activist
   Crime witnesses in Caribbean | a: snitch; Jamaican gang; don
 UNDER: Personal profile
   Pregnant women and new mothers | a: pregnant applicant; newborn
@@ -109,7 +101,6 @@ UNDER: Criminal conduct at issue
   War crimes conduct | a: participated in atrocities; interrogation unit; torture of detainees
   Foreign convictions in the United States | a: convicted in the United States; US conviction; felony; misdemeanor
   Youth offences | a: youth sentence; convicted as a youth
-  Sentencing and immigration consequences | a: collateral immigration consequences; Pham; sentence of six months less a day
 TREE: evidence | Evidence and record
 UNDER: Personal documents
   Death certificates and obituaries | a: death certificate; obituary
@@ -156,3 +147,38 @@ UNDER: Officer and tribunal records
   Removal order documents | a: -
   PRRA and H&C decision templates | a: PRRA decision; H&C decision reasons
   Access to information disclosures | a: ATIP notes; obtained through access to information
+
+# relationship audit 9 Dec 2026: moved from [Fact profile] Claim type > Political activity > Government employees and interpreters (a profile, not political activity)
+TREE: fact | Fact profile
+UNDER: Personal profile > Former officials, police and military
+  Government employees and interpreters | a: interpreter for foreign forces; worked for the government; worked for an NGO
+
+# relationship audit 9 Dec 2026: moved from [Fact profile] Claim type > Political activity > Refusal to join or collaborate (covers gangs and armed groups too)
+TREE: fact | Fact profile
+UNDER: Claim type
+  Refusal to join or collaborate | a: refused to join; refused to collaborate; refused recruitment
+
+# relationship audit 9 Dec 2026: moved from [Fact profile] Claim type > Religion-based claims > Witchcraft accusations and traditional religion (witchcraft and chieftaincy are not religion claims)
+TREE: fact | Fact profile
+UNDER: Claim type > Criminality and non-state violence claims > Cult and ritual violence
+  Witchcraft accusations and traditional religion | a: accused of witchcraft; juju; voodoo; traditional religion; chieftaincy
+
+# relationship audit 9 Dec 2026: moved from [Fact profile] Claim type > Ethnicity-based claims > Dalits and caste (caste is not ethnicity; own branch)
+TREE: fact | Fact profile
+UNDER: Claim type
+  Dalits and caste | a: Dalit; caste discrimination; scheduled caste
+
+# relationship audit 9 Dec 2026: moved from [Fact profile] Claim type > Ethnicity-based claims > Haitians abroad (residence abroad, not ethnicity)
+TREE: fact | Fact profile
+UNDER: Personal profile > Status in a third country
+  Haitians abroad | a: Haitian in Brazil; Haitian in Chile; Haitian descent
+
+# relationship audit 9 Dec 2026: moved from [Fact profile] Claim type > Sexual orientation and gender identity claims > HIV-positive claimants (health condition)
+TREE: fact | Fact profile
+UNDER: Personal profile > Physical illness and disability
+  HIV-positive claimants | a: HIV-positive; HIV status
+
+# relationship audit 9 Dec 2026: moved from [Fact profile] Claim type > Criminality and non-state violence claims > Ex-partner as agent of harm (domestic violence)
+TREE: fact | Fact profile
+UNDER: Claim type > Gender-based claims > Domestic violence
+  Ex-partner as agent of harm | a: ex-husband; ex-boyfriend; former partner

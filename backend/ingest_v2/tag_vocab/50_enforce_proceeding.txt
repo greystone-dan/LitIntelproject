@@ -31,7 +31,6 @@ UNDER: Judicial review
   Collateral attack on a final decision | a: collaterally attack; indirect challenge
   Judicial review of a refusal to reconsider | a: a fresh decision
   Judicial review: challenge to a policy or directive | a: challenge to a policy; challenge to the policy; policy is not law
-  Judicial review: appeal to the Federal Court of Appeal from judgment | a: leave to appeal to the Federal Court of Appeal
 UNDER: Judicial review > Affidavit evidence
   Cross-examination of an affiant | a: failure to cross-examine; failed to cross-examine; did not cross-examine; questions on cross-examination
   Affidavit: counsel or staff as affiant | a: affidavit of a law clerk; affidavit of the applicant's counsel; affidavit sworn by counsel; affidavit of an articling student
@@ -50,9 +49,6 @@ UNDER: Motions and procedure
   Motion in writing and abeyance | a: consent motion; abeyance pending; abeyance order; abeyance until
   Hearing: videoconference and accommodations | a: videoconference; held by videoconference; hearing by teleconference
   Counsel's conduct and incompetence | a: counsel's negligence; allegations against prior counsel
-  Costs: no costs unless special reasons | a: no special reasons for an award of costs; no costs will be awarded; costs are not awarded; each party shall bear its own costs; bear their own costs
-  Costs: against the applicant or counsel | a: costs personally against counsel; costs against the lawyer; vexatious conduct
-  Costs: elevated or solicitor-client | a: increased costs; indemnity costs
   Costs: on a motion or appeal | a: costs of this motion; costs on the motion; costs of the stay motion; costs of the proceeding; costs follow the event; costs to the respondent; costs to the applicant; costs payable forthwith
 UNDER: Remedies
   Declaration: declaratory relief sought | a: declaratory remedy; a declaration that; declaration of inconsistency; declare that; order declaring
@@ -87,3 +83,23 @@ UNDER: Tribunal procedure
   IAD: sponsorship and residency appeals | a: residency obligation appeal; IAD's discretionary jurisdiction
   IAD: no right of appeal and jurisdiction | a: right of appeal is limited; limited right of appeal; appeal is barred; no jurisdiction to hear the appeal
   IAD: stay of removal and conditions | a: stay was cancelled; stay is cancelled; comply with the conditions of the stay; breach of the conditions; breached the conditions of the stay
+
+# relationship audit 9 Dec 2026: moved from [Proceedings and remedies] Motions and procedure > Costs: no costs unless special reasons (a Costs parent exists)
+TREE: proceeding | Proceedings and remedies
+UNDER: Costs
+  Costs: no costs unless special reasons | a: no special reasons for an award of costs; no costs will be awarded; costs are not awarded; each party shall bear its own costs; bear their own costs
+
+# relationship audit 9 Dec 2026: moved from [Proceedings and remedies] Motions and procedure > Costs: against the applicant or counsel (a Costs parent exists)
+TREE: proceeding | Proceedings and remedies
+UNDER: Costs
+  Costs: against the applicant or counsel | a: costs personally against counsel; costs against the lawyer; vexatious conduct
+
+# relationship audit 9 Dec 2026: moved from [Proceedings and remedies] Motions and procedure > Costs: elevated or solicitor-client (a Costs parent exists)
+TREE: proceeding | Proceedings and remedies
+UNDER: Costs
+  Costs: elevated or solicitor-client | a: increased costs; indemnity costs
+
+# relationship audit 9 Dec 2026: moved from [Proceedings and remedies] Judicial review > Judicial review: appeal to the Federal Court of Appeal from judgment (an appeal, not judicial review)
+TREE: proceeding | Proceedings and remedies
+UNDER: Appeals from court decisions
+  Judicial review: appeal to the Federal Court of Appeal from judgment | a: leave to appeal to the Federal Court of Appeal

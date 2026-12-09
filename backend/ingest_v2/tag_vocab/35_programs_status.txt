@@ -29,8 +29,6 @@ UNDER: Permanent residence > Permanent resident card and travel document
   PR card interview and examination | fr: entrevue pour la carte | a: PR card interview; interviewed for PR card; PR card residency examination; officer reviewing the PR card application; PR card processing; PR card file
   PR card delays and urgent processing | fr: délai de traitement de la carte | a: PR card processing time; urgent processing of PR card; urgent PR card processing; PR card delay; delay in processing the PR card; PR card mandamus
   Permanent resident status verification | a: confirmation of permanent resident status; proof of permanent resident status; PR status verification; Verification of Permanent Resident Status
-  Landing and arrival in Canada | a: landing at the border; landed immigrant; landing in Canada; date of landing; became a permanent resident on; arrived and was landed
-  Valid COPR and arrival conditions | fr: COPR valide | a: COPR expired; COPR expiry; expiry of the COPR; COPR valid until; arrive before the expiry of the COPR; COPR issued
   Permanent resident travel document application | fr: demande de titre de voyage | a: application for a PRTD; travel document refused; PRTD refusal
   Travel document refusal for residency | fr: refus du titre de voyage | a: refusal of the travel document; travel document refused on residency grounds; failure to comply with the residency obligation travel document; PRTD refused for residency; negative PRTD decision
   Appeal of travel document refusal | fr: appel du refus du titre de voyage | a: appeal from the refusal of the PRTD; IAD appeal PRTD; PRTD appeal; appeal of the travel document refusal to the IAD; travel document appeal
@@ -57,9 +55,6 @@ UNDER: Permanent residence > Incomplete application
   Right to correct and resubmit | fr: possibilité de corriger | a: opportunity to remedy the incompleteness; reapply after returned; reapplication following rejection; opportunity to cure
   Application rejected not refused | fr: demande rejetée et non refusée | a: rejection of the application; rejected, not refused; application was rejected; rejection versus refusal; rejection letter; application rejected without being assessed
   Unprocessed application and refunds | fr: demande non traitée et remboursement | a: refund of the processing fee; application returned unprocessed; unprocessed application
-  Online portal and electronic submissions | fr: portail en ligne | a: online application; IRCC online account; IRCC portal; secure account; GCKey; online portal; portal glitch; technical difficulties with the portal; upload error; web form
-  Paper versus electronic application requirements | fr: demande papier ou électronique | a: paper application; electronic application; e-application; mandatory electronic filing; paper applications no longer accepted
-  Deemed received date and filing date | fr: date de réception | a: date application received; received date; deemed received; date the application was received
 UNDER: Permanent residence > Lock-in date and age of dependants
   Date of application for lock-in | fr: date de la demande | a: date application was made; lock-in rule
   Child's age at lock-in and CRS | fr: âge de l'enfant à la date de la demande | a: age of dependent child at the time of the application; age of the child when invitation to apply issued; age of child on the date of invitation; age on the date of the ITA; child turned 22; child turned 19; child turned 18
@@ -112,3 +107,28 @@ UNDER: Permanent residence
   Mitigation plan for excessive demand | a: declaration of ability and willingness; declaration of ability and willingness to mitigate; ability and willingness; mitigate the costs; plan to mitigate
   Medical inadmissibility of sponsored family members | fr: interdiction de territoire pour motif sanitaire de membres de la famille | a: medically inadmissible family member; child with disability sponsorship; medical inadmissibility of dependent child; excessive demand and sponsor; excessive demand exemption family class
   Public policy on excessive demand 2018 | fr: politique d'intérêt public sur la demande excessive | a: excessive demand policy 2018; disability policy; excessive demand public policy; new medical inadmissibility policy
+
+# relationship audit 9 Dec 2026: moved from Permanent residence > Permanent resident card and travel document > Landing and arrival in Canada (landing is not a card or travel document)
+TREE: issue | Legal issues
+UNDER: Permanent residence > Landing and confirmation of permanent residence
+  Landing and arrival in Canada | a: landing at the border; landed immigrant; landing in Canada; date of landing; became a permanent resident on; arrived and was landed
+
+# relationship audit 9 Dec 2026: moved from Permanent residence > Permanent resident card and travel document > Valid COPR and arrival conditions (COPR validity is a landing question)
+TREE: issue | Legal issues
+UNDER: Permanent residence > Landing and confirmation of permanent residence
+  Valid COPR and arrival conditions | fr: COPR valide | a: COPR expired; COPR expiry; expiry of the COPR; COPR valid until; arrive before the expiry of the COPR; COPR issued
+
+# relationship audit 9 Dec 2026: moved from Permanent residence > Incomplete application > Online portal and electronic submissions (filing and processing practice, broader than incompleteness)
+TREE: issue | Legal issues
+UNDER: IRCC processing and officer practice
+  Online portal and electronic submissions | fr: portail en ligne | a: online application; IRCC online account; IRCC portal; secure account; GCKey; online portal; portal glitch; technical difficulties with the portal; upload error; web form
+
+# relationship audit 9 Dec 2026: moved from Permanent residence > Incomplete application > Paper versus electronic application requirements (filing and processing practice, broader than incompleteness)
+TREE: issue | Legal issues
+UNDER: IRCC processing and officer practice
+  Paper versus electronic application requirements | fr: demande papier ou électronique | a: paper application; electronic application; e-application; mandatory electronic filing; paper applications no longer accepted
+
+# relationship audit 9 Dec 2026: moved from Permanent residence > Incomplete application > Deemed received date and filing date (filing and processing practice, broader than incompleteness)
+TREE: issue | Legal issues
+UNDER: IRCC processing and officer practice
+  Deemed received date and filing date | fr: date de réception | a: date application received; received date; deemed received; date the application was received

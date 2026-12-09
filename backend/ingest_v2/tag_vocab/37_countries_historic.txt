@@ -52,7 +52,6 @@ UNDER: China
   Xinjiang | fr: Sinkiang; Turkestan oriental | a: Xinjiang Uyghur Autonomous Region; XUAR; East Turkestan; Eastern Turkestan; Sinkiang; Uyghur region{amb}; Urumqi; Kashgar; Hotan; Aksu; Yining; Karamay; Turpan; Kuqa
   Inner Mongolia | fr: Mongolie-Intérieure | a: Inner Mongolian; Hohhot
   Manchuria | fr: Mandchourie | a: Manchuria; Manchurian; Northeast China; Dongbei
-  Taiwan Strait | fr: détroit de Taïwan | a: Taiwan Strait; Formosa Strait
   Hong Kong SAR | a: Kowloon; New Territories{amb}; Lantau; Victoria Harbour
   Macau SAR | a: Taipa; Cotai
 UNDER: Taiwan
@@ -73,11 +72,6 @@ UNDER: Iraq
   Disputed territories of Iraq | fr: territoires disputés | a: disputed territories; disputed areas of Iraq; disputed territories of northern Iraq; Article 140 areas
   Iraqi Shia heartland | a: -
     Basra Governorate | a: Basra Governorate; Basrah Governorate
-    Anbar | fr: Al-Anbar | a: Anbar; Anbar Province; Al-Anbar; Al Anbar; Anbar Governorate
-    Diyala | a: Diyala; Diyala Province; Diyala Governorate
-    Salahuddin | a: Salahuddin; Salah al-Din; Salah ad Din; Saladin Province{amb}; Salahaddin
-    Ninewa | fr: Ninive | a: Ninewa; Nineveh; Nineveh Plains; Nineveh Governorate; Ninawa
-    Kirkuk Governorate | a: Kirkuk Governorate; Kirkuk Province
     Najaf Governorate | a: Najaf Governorate
     Karbala Governorate | a: Karbala Governorate
     Babil | a: Babil; Babylon Governorate{amb}; Hillah
@@ -86,7 +80,6 @@ UNDER: Iraq
     Maysan | a: Maysan; Maysan Governorate; Amara
     Muthanna | a: Muthanna; Samawah
     Qadisiyah | a: Qadisiyah; Diwaniyah; Diwaniya
-    Baghdad Governorate | a: Baghdad Governorate; Sadr City; Green Zone{amb}; Adhamiyah; Kadhimiya; Karrada; Abu Ghraib; Kadhimiyah; Baghdad Province
   Yazidi and Sinjar | a: -
     Sinjar | fr: Sinjar | a: Sinjar; Shingal; Mount Sinjar; Sinjar Mountain; Sinjar district; Sinjar Province
     Shekhan | a: Shekhan; Sheikhan; Lalish
@@ -123,7 +116,6 @@ UNDER: Russia
   Bashkortostan | a: Bashkortostan; Bashkiria
   Siberia | fr: Sibérie | a: Siberia; Novosibirsk; Krasnoyarsk; Irkutsk; Omsk; Tomsk; Yakutsk; Yakutia; Tyumen; Vladivostok; Khabarovsk; Sakhalin; Kamchatka
   Kaliningrad | fr: Kaliningrad | a: Kaliningrad; Kaliningrad Oblast
-  Russian-occupied territories | fr: territoires occupés par la Russie | a: Russian-occupied territories; Russian-occupied areas; Russian-occupied Ukraine; Russian-controlled territories
 UNDER: Ukraine
   Crimea | fr: Crimée | a: Crimean; Crimean Peninsula; Autonomous Republic of Crimea; Republic of Crimea; Sevastopol; Simferopol; Feodosia; Yevpatoria; Bakhchysarai
   Donbas | fr: Donbass | a: Donbas; Donbass; Donbas region; Don Basin; Donets Basin; Donetsk Oblast; Luhansk Oblast; Donetsk People's Republic; Luhansk People's Republic; DPR{amb}; LPR{amb}; Lugansk; Bakhmut; Sloviansk; Kramatorsk; Mykolaivka; Horlivka; Makiivka; Severodonetsk; Lysychansk; Avdiivka; Kostiantynivka; Debaltseve; Volnovakha; Berdiansk
@@ -144,8 +136,6 @@ UNDER: Ukraine
     Khmelnytskyi | a: Khmelnytskyi; Khmelnitsky
   Central Ukraine | a: -
     Kyiv | a: Kyiv Oblast; Bucha; Irpin; Brovary; Boryspil; Bila Tserkva; Vyshhorod
-    Odesa | fr: Odessa | a: Odessa; Odesa Oblast; Izmail
-    Mykolaiv | a: Mykolaiv; Nikolaev; Nikolayev; Mykolaiv Oblast
     Poltava | a: Poltava; Poltava Oblast; Kremenchuk
     Vinnytsia | a: Vinnytsia; Vinnitsa
     Zhytomyr | a: Zhytomyr
@@ -183,7 +173,6 @@ UNDER: Palestinian Territories
   West Bank | fr: Cisjordanie | a: West Bank; West Bank territory; Cisjordan
   Gaza | fr: Gaza; bande de Gaza | a: Gaza; Gazan; Gazans; Gaza City; Rafah; Khan Yunis; Khan Younis; Deir al-Balah; Jabalia; Beit Lahia; Beit Hanoun; Nuseirat; Al-Shifa; Shuja'iyya; Gaza Governorate; North Gaza; Khan Yunis Governorate
 UNDER: Western Sahara
-  Sahrawi refugee camps | a: Tindouf; Tindouf camps; Smara camp; Dakhla camp; El Aaiun camp; Laayoune camp; Awsard camp; Rabouni
   Western Sahara cities | a: -
     Laayoune | fr: Laâyoune | a: Laayoune; El Aaiun; El-Ayoun; Laâyoune; Dakhla; Boujdour; Smara; Es-Semara
 UNDER: India
@@ -224,5 +213,63 @@ UNDER: Myanmar
   Tanintharyi Region | a: Tanintharyi; Tenasserim; Dawei; Myeik; Mergui; Kawthoung; Victoria Point
   Naypyidaw | a: Naypyidaw; Nay Pyi Taw; Naypyitaw; Pyinmana
   Yangon Region | a: Yangon Region; Rangoon; Rangoon Division; Hlaing Tharyar; Insein; South Dagon; North Okkalapa; Thingangyun; Thanlyin; Syriam; Dagon; Bahan; Mingaladon
+TREE: country | Countries and territories
+Taiwan Strait | fr: détroit de Taïwan | a: Taiwan Strait; Formosa Strait
+
+# relationship audit 9 Dec 2026: moved from [Countries and territories] Iraq > Iraqi Shia heartland > Anbar (not Shia heartland (Sunni-majority or mixed))
+TREE: country | Countries and territories
+UNDER: Iraq
+  Anbar | fr: Al-Anbar | a: Anbar; Anbar Province; Al-Anbar; Al Anbar; Anbar Governorate
+
+# relationship audit 9 Dec 2026: moved from [Countries and territories] Iraq > Iraqi Shia heartland > Diyala (not Shia heartland (Sunni-majority or mixed))
+TREE: country | Countries and territories
+UNDER: Iraq
+  Diyala | a: Diyala; Diyala Province; Diyala Governorate
+
+# relationship audit 9 Dec 2026: moved from [Countries and territories] Iraq > Iraqi Shia heartland > Salahuddin (not Shia heartland (Sunni-majority or mixed))
+TREE: country | Countries and territories
+UNDER: Iraq
+  Salahuddin | a: Salahuddin; Salah al-Din; Salah ad Din; Saladin Province{amb}; Salahaddin
+
+# relationship audit 9 Dec 2026: moved from [Countries and territories] Iraq > Iraqi Shia heartland > Ninewa (not Shia heartland (Sunni-majority or mixed))
+TREE: country | Countries and territories
+UNDER: Iraq
+  Ninewa | fr: Ninive | a: Ninewa; Nineveh; Nineveh Plains; Nineveh Governorate; Ninawa
+
+# relationship audit 9 Dec 2026: moved from [Countries and territories] Iraq > Iraqi Shia heartland > Baghdad Governorate (not Shia heartland (Sunni-majority or mixed))
+TREE: country | Countries and territories
+UNDER: Iraq
+  Baghdad Governorate | a: Baghdad Governorate; Sadr City; Green Zone{amb}; Adhamiyah; Kadhimiya; Karrada; Abu Ghraib; Kadhimiyah; Baghdad Province
+
+# relationship audit 9 Dec 2026: moved from [Countries and territories] Iraq > Iraqi Shia heartland > Kirkuk Governorate (Kirkuk is a disputed territory)
+TREE: country | Countries and territories
+UNDER: Iraq > Disputed territories of Iraq
+  Kirkuk Governorate | a: Kirkuk Governorate; Kirkuk Province
+
+# relationship audit 9 Dec 2026: moved from [Countries and territories] Russia > Russian-occupied territories (occupied Ukrainian land)
+TREE: country | Countries and territories
+UNDER: Ukraine
+  Russian-occupied territories | fr: territoires occupés par la Russie | a: Russian-occupied territories; Russian-occupied areas; Russian-occupied Ukraine; Russian-controlled territories
+
+# relationship audit 9 Dec 2026: moved from [Countries and territories] Ukraine > Central Ukraine > Odesa (southern Ukraine)
+TREE: country | Countries and territories
+UNDER: Ukraine > Southern Ukraine
+  Odesa | fr: Odessa | a: Odessa; Odesa Oblast; Izmail
+
+# relationship audit 9 Dec 2026: moved from [Countries and territories] Ukraine > Central Ukraine > Mykolaiv (southern Ukraine)
+TREE: country | Countries and territories
+UNDER: Ukraine > Southern Ukraine
+  Mykolaiv | a: Mykolaiv; Nikolaev; Nikolayev; Mykolaiv Oblast
+
+# relationship audit 9 Dec 2026: moved from [Countries and territories] Western Sahara > Sahrawi refugee camps (Tindouf camps are in Algeria)
+TREE: country | Countries and territories
+UNDER: Algeria
+  Sahrawi refugee camps | a: Tindouf; Tindouf camps; Smara camp; Dakhla camp; El Aaiun camp; Laayoune camp; Awsard camp; Rabouni
+
+# relationship audit 9 Dec 2026: moved from [Countries and territories] Myanmar > Rohingya camps (Cox's Bazar camps are in Bangladesh)
+TREE: country | Countries and territories
+UNDER: Bangladesh
   Rohingya camps | a: -
     Kutupalong | a: Kutupalong; Kutupalong camp; Kutupalong refugee camp; Nayapara; Nayapara camp; Balukhali
+
+# relationship audit 9 Dec 2026: moved from [Countries and territories] China > Taiwan Strait (a strait between China and Taiwan, not part of China; now top-level)

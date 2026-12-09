@@ -25,7 +25,6 @@ UNDER: Personal documents
   Passport photocopies and expired passports | a: photocopy of the passport; copy of the passport; copy of his passport; copy of her passport; expired passport; passport expired; passport had expired; passport was valid | also: evidence > Personal documents > Passport and travel documents
   Fraudulent or altered passports | a: tampered passport; passport was tampered; passport was altered; photo substitution; photo-substituted; photo substituted
   Passport issuance and renewal | a: passport was issued; passport issued to; applied for a passport; obtain a passport; passport application; reissued passport; replacement passport; lost his passport; lost her passport
-  Travel through other countries and transit | a: transit through; transited through; stopover; layover; connecting flight; travelled via; transit country
   Foreign residence permits and status documents | a: green card; residency permit; US permanent resident card; permanent resident card of; foreign residence card; foreign work permit; foreign study permit; permit to reside
   UNHCR registration and refugee cards | a: UNHCR letter; UNHCR registered; refugee card; asylum seeker card; asylum seeker certificate; asylum-seeker certificate; refugee identity card
   Marriage registration and religious marriage documents | a: marriage registration; registered marriage; religious marriage certificate; nikah nama; nikahnama; nikah certificate; church marriage; temple marriage; marriage booklet; marriage licence; marriage license; marriage record
@@ -44,7 +43,6 @@ UNDER: Personal documents
   Medical certificates from abroad | a: medical certificate from; certificate from the hospital; medical certificate issued; doctor's certificate; forensic medical certificate; medico-legal certificate; hospital certificate; injury certificate; certificate of injury; discharge certificate
   Pregnancy and birth medical records | a: prenatal records; antenatal records; pregnancy test; positive pregnancy; ultrasound report; delivery record; obstetric records; fertility records; infertility
   Torture scarring and injury photographs | a: photographs of the injuries; photographs of his scars; photographs of her scars; photographs of his injuries; photographs of her injuries; scars on his; scars on her; scarring on his; scarring on her; injuries photographed
-  Medical evidence of conditions and treatment abroad | a: treatment is available; treatment was available; medication is available; health care in his country
   Employment verification and letters | a: employment verification; verification of employment; proof of employment; employer letter; employment reference; letter of employment; employment confirmation; letter confirming employment; job offer letter; offer letter
   Pay slips and payroll records | a: pay slips; payslips; pay slip; payslip; payroll records; proof of income; salary slips; salary slip; salary statements; pay records; paystub
   Banking and credit records | a: account statements; fixed deposit; term deposit; GIC certificate; credit card statement; mortgage statement; savings account statement
@@ -64,15 +62,13 @@ UNDER: Personal documents
   Photographs as evidence | a: photographs submitted; photographs show; photographs depict; photographs taken; photographs filed; photograph evidence
   Demonstration and event evidence | a: photographs of the demonstration; photographs of the protest; photographs of the rally; video of the demonstration; membership certificate; attendance certificate; certificate of participation; event photographs; photographs from the event
 UNDER: Expert and specialized evidence
-  Academic and scholarly sources | a: academic article; academic articles; journal article; journal articles; scholarly article; scholarly articles; peer-reviewed; academic study; academic report; Foreign Affairs journal
   Qualification of experts | fr: qualification de l'expert | a: qualified as an expert; expert's qualifications; qualifications of the expert; qualifying the expert; qualify him as an expert; qualify her as an expert; recognized expert; qualified expert
-  Admissibility and independence of expert evidence | a: admissibility of expert evidence; admissibility of the expert; expert evidence is admissible; independence of the expert; impartiality of the expert; expert's duty to the court; duty of the expert; advocate for a party; necessity of the expert evidence; proper expert evidence; opinion evidence from an expert; expert opinion evidence | also: doctrine > Judicial review doctrines
+  Admissibility and independence of expert evidence | a: admissibility of expert evidence; admissibility of the expert; expert evidence is admissible; independence of the expert; impartiality of the expert; expert's duty to the court; duty of the expert; advocate for a party; necessity of the expert evidence; proper expert evidence; opinion evidence from an expert; expert opinion evidence
   Weight given to expert opinion | a: weight of the expert; weight to the expert; weight of the expert opinion; weight to the expert opinion; expert did not; expert failed to; expert relied on; expert assumed; basis of the expert; foundation for the expert
   Psychiatric opinion evidence | a: psychiatrist's opinion; psychiatric opinion; diagnosis of post-traumatic stress; diagnosed with post-traumatic; diagnosed with depression; diagnosis of depression
   Statistical and survey evidence | a: statistical evidence; statistical analysis; statistical data; survey evidence; survey results; statistics show; statistics indicate; empirical data; regression analysis
   Forensic and technical examination | a: forensic examination; forensic analysis; forensic report; forensic laboratory; forensic lab; forensic document; document examiner; forensic examiner; forensic expert; laboratory analysis; laboratory report; technical examination
   Document security features and authenticity | a: watermark; watermarks; microprinting; ultraviolet; authenticity of the document; authenticity of documents; genuineness of the documents; document is genuine; documents are genuine; documents were genuine; document is fraudulent; documents are fraudulent | also: evidence > Expert and specialized evidence > Document verification and forensic analysis
-  Verification by officers and visa offices | a: Migration Integrity Officers; verification by the visa office; verification was conducted; verification conducted; telephone verification; verified by telephone; called the employer; call to the employer; site visit; site visits; verification letter; verification request; confirmed with the issuing authority
   Linguistic and nationality analysis | a: language analysis; linguistic analysis; Sprakab; language expert; dialect expert; linguistic expert; origin analysis; regional knowledge test; knowledge of the region; knowledge of the country; country-specific knowledge; testing the applicant's knowledge
   Veracity and credibility testing | a: truthfulness test; voice stress; credibility assessment tool; lie detection; investigative interview; veracity of the account; psychometric testing
   Child and family assessments | a: custody assessment; parenting assessment; Voice of the Child report; Voice of the Child; home study; social worker's assessment; child welfare assessment; family assessment; parenting capacity; child psychologist
@@ -87,8 +83,21 @@ UNDER: Officer and tribunal records
   Biometric and fingerprint records | a: fingerprint results; fingerprint hit; fingerprint records; biometric match; biometric records; fingerprint check; fingerprint verification; FBI fingerprint; RCMP fingerprint
   Immigration medical examination records | a: medical officers; panel physicians; medical assessment by
   Oral testimony and witnesses at hearing | a: testimony of the applicant; testimony of the claimant; testimony at the hearing; testimony given at the hearing; evidence given at the hearing; evidence at the hearing; hearing evidence; viva voce testimony
-  Cross-examination on affidavits | a: cross-examined the affiant; cross-examine the affiant; cross-examination of the officer; cross-examination of the deponent; transcripts of the cross-examination
-  Affidavit content and admissibility | a: paragraphs of the affidavit; paragraph of the affidavit; striking of the affidavit; strike portions of the affidavit; affidavit is inadmissible; affidavit was not sworn; statements of belief; affiant has no personal knowledge; deponent has no personal knowledge
   Evidence in the record versus evidence not before the decision-maker | a: was not before the officer; was not before the Board; not before the RPD; not before the RAD; not part of the record; not part of the certified tribunal record; outside the record; outside of the record; materials not before; documents not before the; new materials on judicial review
 
 ADD: Officer and tribunal records > Hearing transcript and recording | a: transcript of the proceedings; transcripts of the hearing; transcript of the oral hearing; transcript of the RPD hearing; transcript of the RAD; the transcript shows; the transcript reveals; transcript of the examination; certified transcript; verbatim transcript; audio of the hearing; tape of the hearing
+
+# relationship audit 9 Dec 2026: moved from [Evidence and record] Expert and specialized evidence > Open source and internet searches (online sources, not expert evidence)
+TREE: evidence | Evidence and record
+UNDER: Country documentation > Websites and online sources
+  Open source and internet searches | fr: sources ouvertes | a: open source; internet search; Google search; Wikipedia; LinkedIn
+
+# relationship audit 9 Dec 2026: moved from [Evidence and record] Personal documents > Travel through other countries and transit (transit evidence goes with travel records)
+TREE: evidence | Evidence and record
+UNDER: Personal documents > Travel records and entry stamps
+  Travel through other countries and transit | a: transit through; transited through; stopover; layover; connecting flight; travelled via; transit country
+
+# relationship audit 9 Dec 2026: moved from [Evidence and record] Personal documents > Medical evidence of conditions and treatment abroad (availability of treatment abroad is country evidence)
+TREE: evidence | Evidence and record
+UNDER: Country documentation
+  Medical evidence of conditions and treatment abroad | a: treatment is available; treatment was available; medication is available; health care in his country

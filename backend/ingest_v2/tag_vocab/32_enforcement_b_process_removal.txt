@@ -41,7 +41,6 @@ UNDER: Section 44 process
   Admissibility hearing: removal order options | fr: prendre la mesure de renvoi applicable; prononcer la mesure de renvoi applicable | a: Immigration Division must make a removal order; mandatory removal order; shall make the applicable removal order; ID must issue the applicable removal order; no discretion to refrain from issuing a removal order
   Admissibility hearing: no H&C jurisdiction | a: no jurisdiction to consider humanitarian and compassionate; no equitable jurisdiction; cannot consider H&C factors; no discretion to consider humanitarian considerations
   Admissibility hearing: Immigration Division decision | a: Immigration Division found; found the person inadmissible
-  Admissibility hearing: appeal to IAD | fr: appel devant la Section d'appel de l'immigration | a: appeal to the Immigration Appeal Division; appeal of removal order; appeal against a removal order; right of appeal to the IAD
   Admissibility hearing: security and organized criminality hearing | a: admissibility hearing on security; admissibility hearing on organized criminality; hearing on grounds of security
   Admissibility hearing: pending criminal charges | a: hearing pending criminal proceedings; adjourn pending the criminal trial; outstanding criminal proceedings; pending criminal trial
   Admissibility hearing: non-disclosure to the person | a: confidential information at the admissibility hearing; section 86 at admissibility hearing; protected information at the admissibility hearing
@@ -231,13 +230,6 @@ UNDER: Removal from Canada
   Judicial stay: legal basis | a: Federal Courts Act stay; stay under the Federal Courts Act; jurisdiction to stay; Court's jurisdiction to stay; Court has jurisdiction to grant a stay; equitable jurisdiction to stay
   Judicial stay: stay of other decisions | a: stay of the PRRA; stay of a decision; stay of the decision pending; stay of a negative decision; stay of the refusal; stay pending reconsideration
   Judicial stay: mandatory vs discretionary | a: no stay of removal pending judicial review; judicial review does not stay removal; filing a judicial review does not stay the removal; filing an application for leave does not stay; no automatic stay on filing
-  Judicial stay: IRPR 231 | a: regulatory stay on the filing of the PRRA
-  Judicial stay: statutory stays under section 232 | a: stay of removal during Immigration Appeal Division appeal
-  Judicial stay: statutory stays under section 233 | a: stay of removal for refugee claimants
-  Judicial stay: statutory stays under section 234 | a: stay of removal on appeal to the IAD
-  Judicial stay: statutory stays under section 235 | a: -
-  Judicial stay: statutory stays under section 236 | a: stay of removal for refugee claim
-  Judicial stay: statutory stay for unaccompanied minors | fr: sursis pour mineurs | a: removal of a minor child; removal of unaccompanied minor; unaccompanied minor removal; child removal order
   Judicial stay: public policy and Pacific | a: public policy exemption from removal; ministerial exemption from removal; Minister's public policy to stay removal; public policy not to remove
   Danger opinion: overview | fr: avis selon lequel l'intéressé constitue un danger pour le public au Canada; danger pour le public au Canada; avis du ministre{amb} | a: opinion of danger; danger to the public opinion; Minister's danger opinion; Minister's opinion that the person constitutes a danger to the public; opinion that the person is a danger to the public in Canada; opinion under 115(2); danger to the public in Canada opinion; danger opinion decision; danger opinion request; request for danger opinion
   Danger opinion: Minister's delegate | a: Minister's delegate's danger opinion; delegate formed the opinion that the person is a danger; danger opinion made by delegate; Minister's delegate decision on danger; Case Management Branch danger opinion; CMB; Case Review Branch
@@ -264,3 +256,38 @@ UNDER: Removal from Canada
   Danger opinion: stay and removal after danger | a: removal after danger opinion; removal following danger opinion; removal after a favourable danger opinion; removal pending JR of danger opinion; stay of removal pending judicial review of danger opinion
   Danger opinion: review of risk before removal | a: risk review before removal; pre-removal risk assessment for those found a danger; PRRA for persons subject to danger opinion; PRRA restricted to 97; only section 97 assessed
   Danger opinion: Minister's Opinion Unit | fr: Unité des avis | a: Ministerial Opinions Unit; Minister's Opinions Unit; Ministerial Opinions; Minister's Opinion Unit
+
+# relationship audit 9 Dec 2026: moved from [Inadmissibility and enforcement] Removal from Canada > Judicial stay: IRPR 231 (statutory and regulatory stays are not judicial stays; renamed from "Judicial stay: ...")
+TREE: enforcement | Inadmissibility and enforcement
+UNDER: Removal from Canada > Statutory and regulatory stays
+  Statutory stay: IRPR 231 | a: regulatory stay on the filing of the PRRA
+
+# relationship audit 9 Dec 2026: moved from [Inadmissibility and enforcement] Removal from Canada > Judicial stay: statutory stays under section 232 (statutory and regulatory stays are not judicial stays; renamed from "Judicial stay: ...")
+TREE: enforcement | Inadmissibility and enforcement
+UNDER: Removal from Canada > Statutory and regulatory stays
+  Statutory stay: statutory stays under section 232 | a: stay of removal during Immigration Appeal Division appeal
+
+# relationship audit 9 Dec 2026: moved from [Inadmissibility and enforcement] Removal from Canada > Judicial stay: statutory stays under section 233 (statutory and regulatory stays are not judicial stays; renamed from "Judicial stay: ...")
+TREE: enforcement | Inadmissibility and enforcement
+UNDER: Removal from Canada > Statutory and regulatory stays
+  Statutory stay: statutory stays under section 233 | a: stay of removal for refugee claimants
+
+# relationship audit 9 Dec 2026: moved from [Inadmissibility and enforcement] Removal from Canada > Judicial stay: statutory stays under section 234 (statutory and regulatory stays are not judicial stays; renamed from "Judicial stay: ...")
+TREE: enforcement | Inadmissibility and enforcement
+UNDER: Removal from Canada > Statutory and regulatory stays
+  Statutory stay: statutory stays under section 234 | a: stay of removal on appeal to the IAD
+
+# relationship audit 9 Dec 2026: moved from [Inadmissibility and enforcement] Removal from Canada > Judicial stay: statutory stays under section 235 (statutory and regulatory stays are not judicial stays; renamed from "Judicial stay: ...")
+TREE: enforcement | Inadmissibility and enforcement
+UNDER: Removal from Canada > Statutory and regulatory stays
+  Statutory stay: statutory stays under section 235 | a: -
+
+# relationship audit 9 Dec 2026: moved from [Inadmissibility and enforcement] Removal from Canada > Judicial stay: statutory stays under section 236 (statutory and regulatory stays are not judicial stays; renamed from "Judicial stay: ...")
+TREE: enforcement | Inadmissibility and enforcement
+UNDER: Removal from Canada > Statutory and regulatory stays
+  Statutory stay: statutory stays under section 236 | a: stay of removal for refugee claim
+
+# relationship audit 9 Dec 2026: moved from [Inadmissibility and enforcement] Removal from Canada > Judicial stay: statutory stay for unaccompanied minors (generic removal-of-minor words)
+TREE: enforcement | Inadmissibility and enforcement
+UNDER: Removal from Canada > Removal of minors and family units
+  Judicial stay: statutory stay for unaccompanied minors | fr: sursis pour mineurs | a: removal of a minor child; removal of unaccompanied minor; unaccompanied minor removal; child removal order

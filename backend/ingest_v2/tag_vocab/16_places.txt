@@ -21,7 +21,7 @@ Nigeria places | a: -
   Ogun State | a: Ogun State
   Niger Delta | a: Niger Delta
 India places | a: -
-  Punjab | a: Punjab
+  Punjab | a: -
   Haryana | a: Haryana
   Delhi | a: Delhi
   New Delhi | a: New Delhi
@@ -30,10 +30,10 @@ India places | a: -
   Bangalore | a: Bangalore
   Bengaluru | a: Bengaluru
   Chennai | a: Chennai
-  Hyderabad | a: Hyderabad
+  Hyderabad | a: -
   Gujarat | a: Gujarat
   Uttar Pradesh | a: Uttar Pradesh
-  Kashmir | a: Kashmir
+  Kashmir | a: -
   Jammu and Kashmir | a: Jammu and Kashmir
   Kerala | a: Kerala
   Tamil Nadu | a: Tamil Nadu
@@ -66,7 +66,7 @@ Mexico places | a: -
   Monterrey | a: Monterrey
   Tijuana | a: Tijuana
   Ciudad Juárez | a: Ciudad Juárez
-  Mérida | a: Mérida
+  Mérida | a: -
   Cancún | a: Cancún
   Puebla | a: Puebla
   Querétaro | a: Querétaro
@@ -92,7 +92,7 @@ Colombia places | a: -
   Medellín | a: Medellín
   Cali | a: Cali
   Barranquilla | a: Barranquilla
-  Cartagena | a: Cartagena
+  Cartagena | a: -
   Bucaramanga | a: Bucaramanga
   Cúcuta | a: Cúcuta
   Pereira | a: Pereira
@@ -182,7 +182,7 @@ Haiti places | a: -
   Jacmel | a: Jacmel
   Pétion-Ville | a: Pétion-Ville
   Cité Soleil | a: Cité Soleil
-  Delmas | a: Delmas
+  Delmas | a: -
 Somalia places | a: -
   Mogadishu | a: Mogadishu
   Kismayo | a: Kismayo
@@ -192,7 +192,6 @@ Somalia places | a: -
   Baidoa | a: Baidoa
   Bosaso | a: Bosaso
   Galkayo | a: Galkayo
-  Dadaab | a: Dadaab
 Afghanistan places | a: -
   Kabul | a: Kabul
   Kandahar | a: Kandahar
@@ -296,8 +295,8 @@ Jamaica and Caribbean places | a: -
   Georgetown | a: Georgetown, Guyana
   Castries | a: Castries
   Kingstown | a: Kingstown
-  Nassau | a: Nassau
-  Bridgetown | a: Bridgetown
+  Nassau | a: -
+  Bridgetown | a: -
 Lebanon, Jordan and Palestine places | a: -
   Beirut | a: Beirut
   Tripoli (Lebanon) | a: Tripoli, Lebanon
@@ -372,9 +371,6 @@ Nepal, Bhutan and Central Asia places | a: -
   Almaty | a: Almaty
   Bishkek | a: Bishkek
   Dushanbe | a: Dushanbe
-  Baku | a: Baku
-  Yerevan | a: Yerevan
-  Tbilisi | a: Tbilisi
 Korea and East Asia places | a: -
   Seoul | a: Seoul
   Pyongyang | a: Pyongyang
@@ -389,7 +385,7 @@ Brazil, Peru and South America places | a: -
   Guayaquil | a: Guayaquil
   Santiago | a: Santiago
   Buenos Aires | a: Buenos Aires
-  La Paz | a: La Paz
+  La Paz | a: -
   Asunción | a: Asunción
 Cuba and Central America places | a: -
   Havana | a: Havana
@@ -418,12 +414,6 @@ United States transit points places | a: -
   Miami | a: Miami
   Houston | a: Houston
   Los Angeles | a: Los Angeles
-  Niagara Falls | a: Niagara Falls
-  Lacolle | a: Lacolle
-  Peace Bridge | a: Peace Bridge
-  Rainbow Bridge | a: Rainbow Bridge
-  Emerson | a: Emerson
-  Fort Erie | a: Fort Erie
   Champlain | a: Champlain
 Canadian ports of entry and offices places | a: -
   Pearson International Airport | a: Pearson International Airport
@@ -462,3 +452,38 @@ Canadian visa posts abroad places | a: -
   Lagos visa office | a: visa office in Lagos; Lagos visa office; High Commission in Lagos; Embassy in Lagos
   Cairo visa office | a: visa office in Cairo; Cairo visa office; High Commission in Cairo; Embassy in Cairo
   Dar es Salaam visa office | a: visa office in Dar es Salaam; Dar es Salaam visa office; High Commission in Dar es Salaam; Embassy in Dar es Salaam
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] Somalia places > Dadaab (Dadaab camp is in Kenya)
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: Kenya, Uganda and East Africa places
+  Dadaab | a: Dadaab
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] United States transit points places > Lacolle (Canadian port of entry (Canadian places are not linked to Canada))
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: Canadian ports of entry and offices places
+  Lacolle | a: Lacolle
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] United States transit points places > Emerson (Canadian port of entry (Canadian places are not linked to Canada))
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: Canadian ports of entry and offices places
+  Emerson | a: Emerson
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] United States transit points places > Fort Erie (Canadian port of entry (Canadian places are not linked to Canada))
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: Canadian ports of entry and offices places
+  Fort Erie | a: Fort Erie
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] United States transit points places > Niagara Falls (Canadian port of entry (Canadian places are not linked to Canada))
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: Canadian ports of entry and offices places
+  Niagara Falls | a: Niagara Falls
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] United States transit points places > Peace Bridge (Canadian port of entry (Canadian places are not linked to Canada))
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: Canadian ports of entry and offices places
+  Peace Bridge | a: Peace Bridge
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] United States transit points places > Rainbow Bridge (Canadian port of entry (Canadian places are not linked to Canada))
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: Canadian ports of entry and offices places
+  Rainbow Bridge | a: Rainbow Bridge

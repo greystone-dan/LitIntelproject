@@ -1,6 +1,5 @@
 TREE: doctrine | Named tests and leading-case doctrines
 UNDER: Judicial review doctrines
-  Evidence and privilege tests | a: -
   Rule against unfettered discretion and abuse of power | a: Roncarelli; Roncarelli v. Duplessis; no such thing as absolute and untrammelled discretion; absolute and untrammelled discretion | also: review > Jurisdiction and discretion > Unreasonable exercise of discretion
   Wednesbury unreasonableness | a: Wednesbury; Wednesbury unreasonableness; Associated Provincial Picture Houses
   Ellis-Don presumption of impartiality | a: Ellis-Don; presumption of impartiality; cogent evidence of bias; real likelihood of bias; real likelihood or probability of bias | also: review > Procedural fairness > Bias
@@ -12,23 +11,28 @@ UNDER: Judicial review doctrines
   Mission Institution v. Khela reasonableness | a: Mission Institution | also: review > Standard of review > Reasonableness
   Conway Charter jurisdiction of tribunals | a: Conway; R. v. Conway; Nova Scotia (Workers' Compensation Board) v. Martin; Martin and Laseur; Cuddy Chicks; Paul v. British Columbia | also: review > Jurisdiction and discretion > Authority to decide constitutional and Charter questions
   Penner discretion on issue estoppel | a: Penner; Penner v. Niagara; discretion not to apply issue estoppel; unfairness in applying issue estoppel; Danyluk exceptions | also: review > Jurisdiction and discretion > Issue estoppel and cause of action estoppel
-UNDER: Judicial review doctrines > Evidence and privilege tests
+# relationship audit 9 Dec 2026: moved from [Named tests and leading-case doctrines] Judicial review doctrines > Evidence and privilege tests (evidence and privilege tests are not judicial review doctrines; now a top-level group)
+TREE: doctrine | Named tests and leading-case doctrines
+Evidence and privilege tests | a: -
+UNDER: Evidence and privilege tests
   Mohan test for expert evidence | a: R. v. Mohan; admissibility of expert opinion; relevance, necessity, absence of any exclusionary rule and a properly qualified expert; properly qualified expert | also: evidence > Expert and specialized evidence > Admissibility and independence of expert evidence
   White Burgess gatekeeping of expert evidence | a: White Burgess Langille Inman; gatekeeping role; threshold reliability of the expert | also: evidence > Expert and specialized evidence > Admissibility and independence of expert evidence
-  Palmer test for fresh evidence on appeal | a: Palmer v. The Queen; Palmer test; Palmer criteria; due diligence, relevance, credibility and cogency; fresh evidence on appeal | also: review > Treatment of evidence > New evidence on judicial review
+  Palmer test for fresh evidence on appeal | a: Palmer v. The Queen; Palmer test; Palmer criteria; due diligence, relevance, credibility and cogency; fresh evidence on appeal
   Principled approach to hearsay | a: principled approach to hearsay; necessity and reliability; threshold reliability; ultimate reliability; R. v. Khan; R. v. Starr; hearsay exception | also: review > Treatment of evidence > Unsworn and hearsay evidence
   Browne v. Dunn rule | a: Browne v. Dunn; rule in Browne v. Dunn; opportunity to respond in cross-examination | also: review > Procedural fairness > Cross-examination and calling witnesses
   Solosky solicitor-client privilege | a: Solosky; Solosky v. The Queen; solicitor-client privilege; solicitor client privilege; legal advice privilege; litigation privilege; Blood Tribe
   Wigmore four-part privilege test | a: Wigmore; Wigmore criteria; Slavutych; case-by-case privilege; informer privilege; public interest immunity; Crown privilege; Cabinet confidence
+UNDER: Stay, motion and timing tests > Stay and motion practice
   Hryniak summary judgment test | a: Hryniak; Hryniak v. Mauldin; Granville Shipping; Combined Air Mechanical Services; genuine issue for trial; no genuine issue for trial; summary judgment test
   Hunt v. Carey plain and obvious test | a: Hunt v. Carey; plain and obvious that the; reasonable prospect of success; Imperial Tobacco
+UNDER: Evidence and privilege tests
   Prima facie case and evidence needed to shift the burden | a: evidence in the absence of any rebuttal; unless rebutted; establish a prima facie case
 UNDER: Judicial review doctrines > Charter tests on review
   Arbitrariness, overbreadth and gross disproportionality | a: Canada (Attorney General) v. Carter; Carter v. Canada
   Margin of appreciation and Charter deference | a: deference to Parliament; deference to the legislature; Charter deference
   Section 2 freedoms analysis | a: Irwin Toy; Irwin Toy test; Amselem; Syndicat Northcrest v. Amselem; sincerely held belief; purpose or effect of the government action
   Equality analysis under Fraser and Taypotat | a: Withler; Kapp; Taypotat; Fraser v. Canada; stereotyping and prejudice
-UNDER: Stay, motion and timing tests > Remedies on judicial review
+UNDER: Judicial review doctrines > Remedies on judicial review
   Remittal for redetermination | a: sent back for reconsideration; redetermined by a different; reconsideration by a different officer; reconsidered by a different officer
 ADD: Judicial review doctrines > Baker factors for fairness | also: review > Procedural fairness > Content of the duty
 ADD: Judicial review doctrines > Committee for Justice and Liberty bias test | also: review > Procedural fairness > Bias > Reasonable apprehension of bias
@@ -37,7 +41,7 @@ ADD: Judicial review doctrines > Dunsmuir framework | also: review > Standard of
 ADD: Judicial review doctrines > Vavilov framework | also: review > Standard of review > Reasonableness
 ADD: Judicial review doctrines > Housen appellate standard | also: review > Standard of review > Appellate standard of review
 ADD: Judicial review doctrines > Cardinal independent right to a fair hearing | also: review > Procedural fairness > Right to be heard
-ADD: Judicial review doctrines > C.B. Powell prematurity rule | also: review > Jurisdiction and discretion
+# (also link removed by relationship audit) ADD: Judicial review doctrines > C.B. Powell prematurity rule | also: review > Jurisdiction and discretion
 ADD: Judicial review doctrines > Cepeda-Gutierrez contradictory evidence rule | also: review > Treatment of evidence > Ignoring contradictory evidence
 ADD: Judicial review doctrines > Florea presumption evidence considered | also: review > Treatment of evidence > Presumption all evidence considered
 ADD: Judicial review doctrines > Mohammadian interpretation standard | also: review > Procedural fairness > Interpretation and language

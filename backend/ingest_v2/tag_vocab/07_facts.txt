@@ -3,7 +3,6 @@ Claim type | fr: type de demande | a: claim type
   Political activity | fr: activités politiques | a: political activist; political activities; opposition party; party member; protest; demonstration
     Journalists and human rights defenders | fr: journalistes; défenseurs des droits | a: journalist; human rights defender; human rights activist; blogger
     Whistleblowers and corruption | fr: dénonciateur; corruption | a: whistleblower; exposed corruption; anti-corruption
-    Military service and desertion | fr: service militaire; désertion | a: military service; deserter; desertion; conscientious objector; draft evasion; conscription
     Sur place political activity | fr: activités sur place | a: activities in Canada; diaspora activism
   Religion-based claims | fr: demandes fondées sur la religion | a: religion-based claim
     Religious conversion | fr: conversion religieuse | a: convert to Christianity; apostasy; apostate
@@ -83,3 +82,8 @@ Criminal conduct at issue | fr: conduite criminelle en cause | a: criminal condu
   Domestic assault | a: domestic assault; uttering threats; criminal harassment
   Gang membership in Canada | fr: gang de rue | a: street gang; gang member
   Immigration fraud schemes | fr: stratagème frauduleux | a: fraudulent scheme; fraudulent job offer; fake admission letter; fraudulent consultant
+
+# relationship audit 9 Dec 2026: moved from [Fact profile] Claim type > Political activity > Military service and desertion (own branch)
+TREE: fact | Fact profile
+UNDER: Claim type
+  Military service and desertion | fr: service militaire; désertion | a: military service; deserter; desertion; conscientious objector; draft evasion; conscription

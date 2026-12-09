@@ -57,7 +57,6 @@ UNDER: Procedural fairness > Right to be heard
   Change of officer and no notice | a: new officer; different officer decided
   Document verification without notice | a: verification results; opportunity to respond to verification
   Interview versus written fairness | a: fairness letter was sufficient; in writing
-  Translation of notices and decisions | a: notice in a language; language of the decision
 UNDER: Procedural fairness > Bias
   Comments by decision-maker | a: comments made by the member; intemperate remarks
   Statistics-based bias claims | a: acceptance rate; statistical evidence of bias
@@ -169,3 +168,15 @@ UNDER: Tribunal procedure
   Chairperson's Guidelines generally | a: Chairperson's Guideline; Guideline 6
   Confidentiality of refugee proceedings | a: in camera; held in private; 166 | law: IRPA 166
   Tribunal jurisdiction over Charter | a: jurisdiction to decide constitutional questions; Conway; Martin
+
+# relationship audit 9 Dec 2026: moved from [Grounds of review] Jurisdiction and discretion > Precedent and consistency (precedent is a constraint on reasonableness, not jurisdiction)
+TREE: review | Grounds of review
+UNDER: Standard of review > Reasonableness > Precedent as constraint
+  Precedent and consistency | fr: stare decisis; courtoisie judiciaire | a: judicial comity; stare decisis; conflicting jurisprudence; horizontal stare decisis
+
+# relationship audit 9 Dec 2026: moved from [Grounds of review] Jurisdiction and discretion > Burden and standard of proof (burden and standard of proof are not jurisdiction or discretion; now top-level in Grounds of review)
+
+# relationship audit 9 Dec 2026: moved from [Grounds of review] Procedural fairness > Right to be heard > Translation of notices and decisions (translation belongs with language)
+TREE: review | Grounds of review
+UNDER: Procedural fairness > Interpretation and language
+  Translation of notices and decisions | a: notice in a language; language of the decision

@@ -88,7 +88,7 @@ Hungary, Roma regions and Central Europe (more) | a: -
   Stara Zagora | a: Stara Zagora
   Sliven | a: Sliven
   Pleven | a: Pleven
-  Ruse | a: Ruse
+  Ruse | a: -
   Vidin | a: Vidin
   Montana, Bulgaria | a: Montana, Bulgaria
   Stolipinovo | a: Stolipinovo
@@ -130,25 +130,15 @@ Hungary, Roma regions and Central Europe (more) | a: -
   Shkodër | a: Scutari
   Elbasan | a: Elbasan
   Korçë | a: Korçë; Korce
-  Fier | a: Fier
+  Fier | a: -
   Berat | a: Berat
   Gjirokastër | a: Gjirokastër; Gjirokaster
   Kukës | a: Kukës; Kukes
   Lezhë | a: Lezhë; Lezhe
   Dibër | a: Dibër; Diber
   Ljubljana | a: Ljubljana
-  Vilnius | a: Vilnius
-  Kaunas | a: Kaunas
-  Riga | a: Riga
-  Tallinn | a: Tallinn
-  Helsinki | a: Helsinki
-  Stockholm | a: Stockholm
-  Oslo | a: Oslo
-  Copenhagen | a: Copenhagen; Copenhague
-  Reykjavik | a: Reykjavik
-  Dublin | a: Dublin
 Western and Southern Europe, UK | a: -
-  London | a: London; Londres
+  London | a: Londres
   Manchester city | a: Manchester
   Birmingham | a: Birmingham
   Leeds | a: Leeds
@@ -164,7 +154,7 @@ Western and Southern Europe, UK | a: -
   Dunkirk | a: Dunkirk; Dunkerque
   Lampedusa | a: Lampedusa
   Lesbos | a: Lesbos; Lesvos
-  Moria | a: Moria; Moria camp
+  Moria | a: Moria camp
   Calabria | a: Calabria
   Sicily | a: Sicily
   Idomeni | a: Idomeni
@@ -219,7 +209,7 @@ Western and Southern Europe, UK | a: -
   Utrecht | a: Utrecht
   Eindhoven | a: Eindhoven
   Madrid | a: Madrid
-  Barcelona | a: Barcelona
+  Barcelona | a: -
   Valencia, Spain | a: Valencia, Spain
   Seville | a: Seville; Séville
   Málaga | a: Málaga; Malaga
@@ -230,10 +220,15 @@ Western and Southern Europe, UK | a: -
   Turin | a: Turin; Turin, Italy; Torino
   Florence | a: Florence; Florence, Italy; Firenze
   Lisbon | a: Lisbon; Lisbonne
-  Porto | a: Porto{amb}
+  Porto | a: -
   Valletta | a: Valletta; La Valette
   Nicosia | a: Nicosia; Nicosie
   Limassol | a: Limassol
   Larnaca | a: Larnaca
   Famagusta | a: Famagusta; Famagouste
   Kyrenia | a: Kyrenia
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] Hungary, Roma regions and Central Europe (more) > Dublin (Ireland is Western Europe)
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: Western and Southern Europe, UK
+  Dublin | a: Dublin

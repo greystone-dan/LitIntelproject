@@ -21,8 +21,8 @@ ADD: Officer and tribunal records > Section 44 and inadmissibility reports | als
 ADD: Officer and tribunal records > Section 44 narrative and recommendation | also: enforcement > Section 44 process
 ADD: Officer and tribunal records > Certified tribunal record | also: proceeding > Judicial review
 ADD: Officer and tribunal records > Statutory declaration of officer | also: evidence > Court and litigation documents > Affidavits and statutory declarations
-ADD: Officer and tribunal records > Affidavit content and admissibility | also: evidence > Court and litigation documents > Affidavits and statutory declarations
-ADD: Officer and tribunal records > Cross-examination on affidavits | also: evidence > Court and litigation documents > Affidavits and statutory declarations
+ADD: Court and litigation documents > Affidavit content and admissibility | also: evidence > Court and litigation documents > Affidavits and statutory declarations
+ADD: Court and litigation documents > Cross-examination on affidavits | also: evidence > Court and litigation documents > Affidavits and statutory declarations
 ADD: Court and litigation documents | also: proceeding > Judicial review
 ADD: Personal documents > Psychiatric and mental health records | also: issue > Humanitarian and compassionate relief > Medical and mental health factors
 ADD: Personal documents > Statutory declarations of relationship | also: evidence > Forms and applications > Sponsorship forms
@@ -46,7 +46,7 @@ ADD: Humanitarian and compassionate relief > H&C application fee and forms | als
 ADD: Pre-removal risk assessment > PRRA notification and timeline | also: evidence > Forms and applications > Humanitarian and risk assessment forms > PRRA application form
 ADD: Citizenship > Citizenship grant > Citizenship application form and fees | also: evidence > Forms and applications > Citizenship forms > Citizenship application form
 ADD: Citizenship > Residence questionnaire and credibility | also: evidence > Forms and applications > Citizenship forms > Citizenship residence questionnaire
-ADD: Permanent residence > Residency obligation > Residency questionnaire and travel evidence | also: evidence > Forms and applications > Residency obligation and travel document forms
+# (also link removed by relationship audit) ADD: Permanent residence > Residency obligation > Residency questionnaire and travel evidence | also: evidence > Forms and applications > Residency obligation and travel document forms
 ADD: Permanent residence > Landing and confirmation of permanent residence | also: evidence > Status documents issued by Canada > Confirmation of Permanent Residence and record of landing
 ADD: Permanent residence > Visa issuance and COPR after approval | also: evidence > Status documents issued by Canada > Visa counterfoils and visa documents
 ADD: Permanent residence > Permanent resident card and travel document > Permanent resident card application | also: evidence > Status documents issued by Canada > Permanent resident card
@@ -55,13 +55,13 @@ ADD: Permanent residence > Permanent resident card and travel document > PR card
 ADD: Permanent residence > Permanent resident card and travel document > PR card interview and examination | also: evidence > Status documents issued by Canada > Permanent resident card
 ADD: Permanent residence > Permanent resident card and travel document > PR card delays and urgent processing | also: evidence > Status documents issued by Canada > Permanent resident card
 ADD: Permanent residence > Permanent resident card and travel document > Re-entry without a PR card | also: evidence > Status documents issued by Canada > Permanent resident card
-ADD: Permanent residence > Permanent resident card and travel document > Valid COPR and arrival conditions | also: evidence > Status documents issued by Canada > Confirmation of Permanent Residence and record of landing
+ADD: Permanent residence > Landing and confirmation of permanent residence > Valid COPR and arrival conditions | also: evidence > Status documents issued by Canada > Confirmation of Permanent Residence and record of landing
 ADD: Permanent residence > Permanent resident card and travel document > Permanent resident travel document application | also: evidence > Status documents issued by Canada > Permanent resident travel document
 ADD: Permanent residence > Permanent resident card and travel document > Travel document refusal for residency | also: evidence > Status documents issued by Canada > Permanent resident travel document
 ADD: Permanent residence > Permanent resident card and travel document > Appeal of travel document refusal | also: evidence > Status documents issued by Canada > Permanent resident travel document
 ADD: Status documents > Permanent resident card issuance and renewal | also: evidence > Status documents issued by Canada > Permanent resident card
 ADD: Status documents > Permanent resident card processing | also: evidence > Status documents issued by Canada > Permanent resident card
-ADD: Status documents > Permanent resident travel document | also: evidence > Status documents issued by Canada > Permanent resident travel document
+ADD: Permanent residence > Permanent resident card and travel document > Permanent resident travel document application | also: evidence > Status documents issued by Canada > Permanent resident travel document
 ADD: Temporary residence > Temporary resident visa | also: evidence > Status documents issued by Canada
 ADD: Temporary residence > Study permit | also: evidence > Status documents issued by Canada
 ADD: Temporary residence > Work permit | also: evidence > Status documents issued by Canada
@@ -76,10 +76,10 @@ ADD: IRCC processing and officer practice > Police certificates and background c
 ADD: Permanent residence > Permanent residence application police clearance | also: evidence > Personal documents > Police clearance certificates
 ADD: Refugee protection > Identity > National identity card and voter registration | also: evidence > Personal documents > National identity cards
 ADD: Refugee protection > Identity > School, employment and military records as identity evidence | also: evidence > Personal documents > Education documents; evidence > Personal documents > Military and service records
-ADD: Temporary residence > Extension of temporary status | also: evidence > Status documents issued by Canada > Visitor record
+# (also link removed by relationship audit) ADD: Temporary residence > Extension of temporary status | also: evidence > Status documents issued by Canada > Visitor record
 ADD: Temporary residence > Authorized stay and visitor record | also: evidence > Status documents issued by Canada > Visitor record
-ADD: Permanent residence > Economic class > Quebec skilled worker and business streams > Quebec Selection Certificate | also: evidence > Status documents issued by Canada > Quebec selection certificate
-ADD: Permanent residence > Economic class > Provincial nominee > Provincial nomination certificate | also: evidence > Status documents issued by Canada > Provincial nomination certificate
+ADD: Permanent residence > Economic class > Quebec skilled worker and business streams > Quebec Selection Certificate | also: evidence > Provincial selection documents > Quebec selection certificate
+ADD: Permanent residence > Economic class > Provincial nominee > Provincial nomination certificate | also: evidence > Provincial selection documents > Provincial nomination certificate
 ADD: Temporary residence > Study permit > Letter of acceptance | also: evidence > Personal documents > Letters of acceptance from schools
 ADD: Humanitarian and compassionate relief > Medical and mental health factors > Psychological report weight | also: evidence > Personal documents > Psychiatric and mental health records
 ADD: Temporary residence > Temporary resident visa > Visa refusal letter standard language | also: evidence > Officer and tribunal records > Refusal and decision letters
@@ -94,8 +94,8 @@ ADD: Procedural fairness > Disclosure of officer notes and file materials | also
 ADD: Procedural fairness > Notice of hearing and service | also: evidence > Officer and tribunal records > Notices to appear and hearing notices
 
 TREE: doctrine | Named tests and leading-case doctrines
-ADD: Refugee doctrines > Maldonado presumption > Omissions from the PIF or BOC narrative | also: evidence > Forms and applications > Refugee claim forms > Basis of Claim form; evidence > Forms and applications > Refugee claim forms > Personal Information Form
-ADD: H&C and family doctrines > Kanthasamy H&C approach > Excessive demand and the Fairness letter | also: evidence > Officer and tribunal records > Procedural fairness letters
+ADD: Refugee doctrines > Credibility assessment doctrines > Omissions from the PIF or BOC narrative | also: evidence > Forms and applications > Refugee claim forms > Basis of Claim form; evidence > Forms and applications > Refugee claim forms > Personal Information Form
+ADD: H&C and family doctrines > Hilewitz individualized assessment > Excessive demand and the Fairness letter | also: evidence > Officer and tribunal records > Procedural fairness letters
 
 TREE: enforcement | Inadmissibility and enforcement
 ADD: Inadmissibility > Health grounds > Medical inadmissibility procedural fairness letter | also: evidence > Officer and tribunal records > Procedural fairness letters

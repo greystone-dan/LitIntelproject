@@ -45,8 +45,6 @@ UNDER: Judicial review > Certified tribunal record
   Record before the decision-maker | fr: dossier dont disposait le décideur | a: record before the decision-maker; evidence before the decision-maker; record that was before the officer; material before the officer; information before the visa officer; the evidence that was before the officer; what was before the officer; evidence presented to the officer
   Correction and supplementation of the record | fr: complément du dossier | a: supplement the record; supplementary record; supplement the Certified Tribunal Record; request to supplement; ask the Court to add; additional documents in the record; correct the record
   Documents that were not before the officer | fr: documents dont l'agent ne disposait pas | a: not before the officer; was not before the decision-maker; documents not before the officer; new documents in the applicant's record; documents submitted after the decision; documents not part of the record; not before the visa officer
-  General rule against new evidence on judicial review | fr: règle générale sur la nouvelle preuve | a: general rule that evidence not before the decision-maker is inadmissible; new evidence is generally inadmissible; evidence that was not before the decision-maker cannot be considered; evidence beyond the record; evidence outside the record; limited exceptions to the general rule; exceptions to the general rule on new evidence
-  Exceptions for new evidence on judicial review | fr: exceptions à la règle | a: background information exception; procedural defect exception; absence of evidence exception; evidence on procedural fairness; evidence relating to jurisdictional error; evidence of a breach of procedural fairness; evidence on lack of jurisdiction; evidence of bias
 UNDER: Judicial review > Affidavit evidence
   Applicant's affidavit | fr: affidavit du demandeur | a: applicant's affidavit; affidavit of the applicant; affidavit filed by the applicant; the applicant swore an affidavit; sworn affidavit of the applicant; applicant's supporting affidavit; affidavit in support of the application
   Respondent's affidavit | fr: affidavit du défendeur | a: respondent's affidavit; affidavit of the officer; affidavit of an immigration officer; affidavit of the visa officer; affidavit of the decision-maker; respondent filed an affidavit from the officer; officer affidavit explaining reasons; post hoc affidavit
@@ -73,7 +71,25 @@ UNDER: Judicial review > Extension of time
   Extension of time to perfect or file materials | fr: prorogation du délai pour parfaire le dossier | a: extension to perfect the application; extension of time to file the applicant's record; extension of time to file the further memorandum; extension to file the affidavit; extend time to file the reply; extension to file the memorandum
 UNDER: Judicial review > Perfection of application
   Failure to perfect the application | fr: défaut de mettre en état la demande | a: failure to file the applicant's record; applicant failed to file; failed to perfect; failed to file the record; no applicant's record filed; application dismissed for failure to file the record; abandonment of the application; the application was deemed abandoned
-  Discontinuance of the application | fr: désistement de la demande | a: notice of discontinuance; discontinue the application; discontinuance of the proceeding; application discontinued; withdraw the application; withdrawal of the application for judicial review
   Dismissal for delay | fr: rejet pour cause de retard | a: dismissal for delay; status review order; order to show cause; show cause why the application should not be dismissed; show cause order
   Reinstatement after dismissal | fr: rétablissement du dossier | a: motion to reinstate; reinstatement of the application; reinstate the application; set aside the order dismissing; set aside the dismissal; relief from the dismissal; order of dismissal set aside
+TREE: proceeding | Proceedings and remedies
+UNDER: Judicial review > New evidence on judicial review
+  General rule against new evidence on judicial review | fr: règle générale sur la nouvelle preuve | a: general rule that evidence not before the decision-maker is inadmissible; new evidence is generally inadmissible; evidence that was not before the decision-maker cannot be considered; evidence beyond the record; evidence outside the record; limited exceptions to the general rule; exceptions to the general rule on new evidence
+
+# relationship audit 9 Dec 2026: moved from [Proceedings and remedies] Judicial review > Certified tribunal record > Exceptions for new evidence on judicial review (new evidence rule, not the record itself)
+TREE: proceeding | Proceedings and remedies
+UNDER: Judicial review > New evidence on judicial review
+  Exceptions for new evidence on judicial review | fr: exceptions à la règle | a: background information exception; procedural defect exception; absence of evidence exception; evidence on procedural fairness; evidence relating to jurisdictional error; evidence of a breach of procedural fairness; evidence on lack of jurisdiction; evidence of bias
+
+# relationship audit 9 Dec 2026: moved from [Proceedings and remedies] Judicial review > Perfection of application > Discontinuance of the application (not a kind of failure to perfect)
+TREE: proceeding | Proceedings and remedies
+UNDER: Motions and procedure > Discontinuance and settlement
+  Discontinuance of the application | fr: désistement de la demande | a: notice of discontinuance; discontinue the application; discontinuance of the proceeding; application discontinued; withdraw the application; withdrawal of the application for judicial review
+
+# relationship audit 9 Dec 2026: moved from [Proceedings and remedies] Judicial review > Perfection of application > Default judgment (not a kind of failure to perfect)
+TREE: proceeding | Proceedings and remedies
+UNDER: Motions and procedure > Discontinuance and settlement
   Default judgment | fr: jugement par défaut | a: default judgment; judgment in default; respondent in default; failed to respond; failure to file a response; judgment by default; noted in default; default of the respondent
+
+# relationship audit 9 Dec 2026: moved from [Proceedings and remedies] Judicial review > Certified tribunal record > General rule against new evidence on judicial review (new evidence rule, not the record itself)

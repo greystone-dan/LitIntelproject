@@ -16,8 +16,6 @@ Employer compliance regime | fr: régime de conformité des employeurs | a: empl
   Administrative monetary penalties on employers | a: notice of preliminary finding; notice of final determination | law: IRPR 209.93
   Employer ineligibility list | fr: liste des employeurs | a: list of ineligible employers; period of ineligibility; banned employer
   Employer inspections | fr: inspection {amb} | a: employer inspection; compliance inspection
-  LMIA refusal and revocation | fr: refus de l'EIMT | a: negative LMIA; LMIA refusal; revocation of the LMIA; suspension of the LMIA
-  Recruitment and advertising requirements | fr: efforts de recrutement | a: recruitment efforts; advertising requirements; prevailing wage
 Undertakings and debts to the Crown | fr: engagements; créances de Sa Majesté | a: debt due to Her Majesty; debt to the Crown | law: IRPA 145
   Sponsorship undertaking enforcement | fr: exécution de l'engagement de parrainage | a: undertaking is binding; recovery of social assistance | law: IRPA 13.1; IRPA 145(2) | lead: Mavi
   Immigration loans | fr: prêts | a: immigration loan; transportation loan | law: IRPA 88
@@ -34,7 +32,6 @@ Information sharing and privacy | fr: vie privée | a: sharing of information; d
 Ministerial orders and instructions | fr: arrêtés et instructions du ministre | a: ministerial order
   Orders made in the public interest | fr: décrets pris dans l'intérêt public | a: orders made in the public interest; order in the public interest
   Processing instructions and caps | fr: instructions sur le traitement des demandes | a: instructions on processing; application cap; intake cap; pause on applications | law: IRPA 87.3
-  Cancellation of immigration documents | fr: annulation de documents d'immigration | a: cancellation of immigration documents; cancellation of a visa; cancelled work permit; cancelled study permit
   Declaration barring entry | fr: déclaration du ministre | a: declaration under subsection 22.1; 22.1 declaration | law: IRPA 22.1
 Status documents | fr: attestation de statut | a: status document | law: IRPA 31
   Permanent resident card issuance and renewal | a: PR card renewal; renew the permanent resident card; five-year card
@@ -65,3 +62,18 @@ Transitional and former-Act issues | a: transitional provisions of the IRPA; sec
   Minister's danger opinion under former Act | a: 70(5); 53(1); 46.01(1)(e)
   Credible basis and leave under former Act | fr: minimum de fondement | a: credible basis hearing; 82.1; 83(1) of the Immigration Act
   Adjudicators and Appeal Division under former Act | fr: arbitre | a: Immigration Appeal Board; Appeal Division of the Immigration and Refugee Board
+
+# relationship audit 9 Dec 2026: moved from Statutory interpretation > Ministerial instructions (ministerial instructions are an instrument, not an interpretive rule)
+TREE: issue | Legal issues
+UNDER: Ministerial orders and instructions
+  Ministerial instructions | fr: instructions ministérielles | a: Ministerial Instructions; section 87.3 | law: IRPA 87.3
+
+# relationship audit 9 Dec 2026: moved from Employer compliance regime > LMIA refusal and revocation (LMIA refusal is an LMIA decision, not compliance enforcement)
+TREE: issue | Legal issues
+UNDER: Temporary residence > Work permit > Labour Market Impact Assessment
+  LMIA refusal and revocation | fr: refus de l'EIMT | a: negative LMIA; LMIA refusal; revocation of the LMIA; suspension of the LMIA
+
+# relationship audit 9 Dec 2026: moved from Employer compliance regime > Recruitment and advertising requirements (recruitment and advertising are LMIA requirements)
+TREE: issue | Legal issues
+UNDER: Temporary residence > Work permit > Labour Market Impact Assessment
+  Recruitment and advertising requirements | fr: efforts de recrutement | a: recruitment efforts; advertising requirements; prevailing wage

@@ -39,11 +39,6 @@ UNDER: Federal courts
 UNDER: Other departments
   Public Safety Canada | a: Public Safety Canada; Department of Public Safety
   Correctional Service and Parole Board | a: Correctional Service of Canada; Parole Board of Canada; National Parole Board
-  Provincial police and corrections | a: Ontario Provincial Police; Sûreté du Québec; Toronto Police Service; provincial correctional facility
-  Provincial nominee authorities | a: Ontario Immigrant Nominee Program; BC PNP; Alberta Advantage Immigration Program; Saskatchewan Immigrant Nominee Program; Manitoba Provincial Nominee Program
-  Child protection agencies | a: Children's Aid Society; Director of Youth Protection; child protection
-  Legal aid bodies | a: Commission des services juridiques; Legal Services Society
-  Regulators of representatives | a: Law Society of Ontario; Barreau du Québec
   Office of the Privacy and Information Commissioners | a: Privacy Commissioner; Information Commissioner
   Canadian Human Rights Commission | a: Canadian Human Rights Commission; Canadian Human Rights Act
   National Security and Intelligence Review Agency | a: NSIRA; Security Intelligence Review Committee; SIRC
@@ -53,8 +48,6 @@ UNDER: International bodies
   International Organization for Migration | a: International Organization for Migration; IOM
   Inter-American Commission on Human Rights | a: Inter-American Commission on Human Rights; IACHR
   International Criminal Court and tribunals | a: International Criminal Court; ICTY; ICTR; Special Court for Sierra Leone
-  US immigration authorities | a: Department of Homeland Security; ICE; USCIS; US immigration judge; Board of Immigration Appeals
-  Foreign police and prosecutors | a: foreign police; prosecutor's office; Fiscalía
 UNDER: Parties and participants
   Counsel for the Minister | a: counsel for the respondent; Department of Justice counsel
   Applicant's counsel | a: counsel for the applicant; applicant's counsel
@@ -69,13 +62,11 @@ TREE: org | Organizations and groups
 UNDER: Armed and militant groups
   Tamil militant groups other than LTTE | a: PLOTE; TELO; EPRLF; EROS
   JVP and Sinhalese groups | a: Janatha Vimukthi Peramuna; JVP
-  Hizb ut-Tahrir | a: Hizb ut-Tahrir
   Ansar al-Islam and Iraqi insurgents | a: Ansar al-Islam; Iraqi insurgents
   Kurdish Peshmerga parties | a: KDP; PUK; Kurdistan Democratic Party; Patriotic Union of Kurdistan
   Syrian Democratic Forces and YPG | a: YPG; Syrian Democratic Forces; PYD
   Al-Nusra and Syrian jihadist groups | a: Al-Nusra; Jabhat al-Nusra; Hay'at Tahrir al-Sham
   Lebanese militias historic | a: South Lebanon Army; Phalange; Kataeb
-  Afghan communist-era bodies | a: PDPA; People's Democratic Party of Afghanistan; Khalq; Parcham
   Haqqani network and ISKP | a: Haqqani network; ISKP; Islamic State Khorasan
   Jammu Kashmir militant groups | a: Hizbul Mujahideen; JKLF; Jaish-e-Mohammed
   Naxalites and Indian insurgents | a: Naxalite; Maoist insurgents; ULFA
@@ -88,14 +79,12 @@ UNDER: Armed and militant groups
   Central African and Chadian groups | a: Séléka; anti-Balaka
   Salvadoran and Guatemalan civil war forces | a: FMLN; Kaibiles; civil patrols
   Peruvian MRTA | a: MRTA; Túpac Amaru
-  Chilean and Argentine regime bodies | a: DINA; Pinochet regime; junta
   Chechen and Caucasus insurgents | a: Chechen rebels; Caucasus Emirate
   Abu Sayyaf and Philippine insurgents | a: Abu Sayyaf; New People's Army; NPA; MILF
   Khmer Rouge | a: Khmer Rouge
   Burmese military and ethnic armies | a: Tatmadaw; Karen National Union; Kachin Independence Army
   Libyan and Yemeni militias | a: Libyan Dawn; Southern Movement; Al-Islah
   Polisario | a: Polisario
-  Anti-Castro and Cuban groups | a: Committees for the Defence of the Revolution; CDR
   Far-right and neo-Nazi groups | a: Jobbik; Hungarian Guard; Golden Dawn; neo-Nazi; skinheads
 UNDER: Political parties and movements
   Ghanaian parties | a: New Patriotic Party; National Democratic Congress
@@ -132,3 +121,18 @@ UNDER: Political parties and movements
   Tamil diaspora organizations | a: World Tamil Movement; Tamil diaspora; TGTE
   Iranian diaspora groups | a: monarchist; Iranian diaspora activism
   Somali political administrations | a: Transitional Federal Government; Islamic Courts Union
+
+# relationship audit 9 Dec 2026: moved from [Organizations and groups] Armed and militant groups > Hizb ut-Tahrir (non-violent party)
+TREE: org | Organizations and groups
+UNDER: Political parties and movements
+  Hizb ut-Tahrir | a: Hizb ut-Tahrir
+
+# relationship audit 9 Dec 2026: moved from [Organizations and groups] Armed and militant groups > Afghan communist-era bodies (PDPA/Khalq/Parcham were parties)
+TREE: org | Organizations and groups
+UNDER: Political parties and movements
+  Afghan communist-era bodies | a: PDPA; People's Democratic Party of Afghanistan; Khalq; Parcham
+
+# relationship audit 9 Dec 2026: moved from [Organizations and groups] Armed and militant groups > Chilean and Argentine regime bodies (state bodies)
+TREE: org | Organizations and groups
+UNDER: State security services > Latin American security forces
+  Chilean and Argentine regime bodies | a: DINA; Pinochet regime; junta

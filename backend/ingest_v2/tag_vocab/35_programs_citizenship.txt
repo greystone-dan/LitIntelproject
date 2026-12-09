@@ -53,7 +53,6 @@ UNDER: Citizenship > Citizenship by descent
   Lost Canadians and historical statutory provisions | fr: Canadiens dépossédés de leur citoyenneté | a: lost Canadian; 1947 Act; Canadian Citizenship Act; 1977 Act; second-generation born abroad before 1977; Bill C-37; Bill C-14; Bill C-3; Bill C-3 Act
   Citizenship for children of British subjects | fr: sujets britanniques | a: British subject; British subjects before 1947; naturalized British subject; British subject status; Commonwealth citizen; Canadian-born British subject; resumption of Canadian citizenship
   Citizenship for adopted children born abroad | fr: citoyenneté pour enfants adoptés | a: direct grant of citizenship to adoptee; adoption and citizenship grant; adopted by a Canadian citizen; adoptee citizenship direct; citizenship for adoptees; adoption in the best interests
-  Direct grant of citizenship for adoptees | fr: attribution directe pour enfants adoptés | a: direct grant for adopted children; 5.1 grant; Citizenship Act 5.1; Application for Canadian citizenship for adopted persons; adoption direct grant; adopted persons direct citizenship
   Passport for children born abroad | fr: passeport pour enfant né à l'étranger | a: passport for a child born abroad; proof of citizenship for the child; passport application for the child; passport refused for the child; no passport for citizenship by descent; proof of citizenship needed for passport
   Citizenship by descent and consular registration | fr: immatriculation consulaire | a: registration of birth abroad; consular registration of birth; registration of birth outside Canada; report of birth abroad; Consular Report of Birth; registered as a citizen; consular registration
   Parent-child transmission through surrogacy | fr: transmission par gestation pour autrui | a: surrogacy and citizenship; citizenship born through surrogacy; genetic link for citizenship; biological link requirement; citizenship for a child born through surrogacy abroad; parent as a legal parent
@@ -64,11 +63,9 @@ UNDER: Citizenship > Citizenship certificate refusal and cancellation
   Declaration that applicant is a citizen | fr: déclaration de citoyenneté | a: declaration of citizenship; declaration that he is a Canadian citizen; declaration that she is a Canadian citizen; declaration that the applicant is a citizen; seek a declaration of citizenship; declaratory relief on citizenship; claim to citizenship
   Citizenship Registry and records | fr: Registre de la citoyenneté | a: Citizenship Registry; Registrar of Canadian Citizenship; citizenship records; citizenship register; records of citizenship; citizenship office
   Canadian born citizens | fr: citoyen de naissance | a: born in Canada; birth in Canada; born in Canada citizen; Canadian-born; natural born Canadian; Canadian by birth; citizen by birth; birthright citizenship
-  Children of diplomats born in Canada | fr: enfants de diplomates nés au Canada | a: children of diplomats; child of a diplomat; foreign diplomat; 3(2)(b); not a citizen because of parent's diplomatic status
   Natural-born and children of temporary residents | fr: enfants de résidents temporaires | a: child born to temporary residents; born in Canada to foreign nationals; birth tourism; birth tourism concern; anchor baby; birthright citizenship debate; citizenship by birth to visitors
   Certificate cancellation | fr: annulation du certificat | a: cancel the citizenship certificate; cancellation of the citizenship certificate; certificate cancelled; certificate was cancelled; proof of citizenship cancelled; cancelled citizenship card
   Replacement of citizenship certificate | fr: remplacement du certificat | a: replace the citizenship certificate; replacement of the certificate; lost citizenship certificate; replacement certificate; amended certificate; correction of name on the certificate; change of name on the certificate
-  Citizenship proof for passport application | fr: preuve de citoyenneté pour le passeport | a: passport requires proof of citizenship; proof of citizenship for a passport; Passport Program requires proof; citizenship uncertain; citizenship uncertain for passport; passport refused citizenship; passport officer
 UNDER: Citizenship > Citizenship revocation
   Revocation notice and process | fr: avis de révocation | a: notice to the applicant of the intent to revoke; notice of the Minister's intention to revoke; revocation letter
   Revocation by Minister's delegate | fr: révocation par le délégué de la ministre | a: revoked by the Minister's delegate; delegate of the Minister revoked; decision of the Minister's delegate to revoke; Minister's decision to revoke; delegate decided; revocation by the delegate
@@ -82,9 +79,6 @@ UNDER: Citizenship > Citizenship revocation
   Revocation: standard of proof | fr: norme de preuve en matière de révocation | a: balance of probabilities for revocation; standard of proof in revocation; Minister's burden to prove fraud; Minister must prove
   Revocation procedural rights | fr: droits procéduraux en cas de révocation | a: right to be heard on revocation; request for a hearing; hearing before the Minister's delegate; procedural fairness in revocation; opportunity to respond to allegations
   Revocation of citizenship of minors | fr: révocation de la citoyenneté de mineurs | a: revocation of a child's citizenship; revocation affecting children; citizenship of dependent children after parent's revocation; derivative revocation; derivative loss of citizenship
-  Renunciation of citizenship | a: renunciation of Canadian citizenship; renounce citizenship; renunciation application; application to renounce; renounce his Canadian citizenship; Application to Renounce Canadian Citizenship
-  Resumption of citizenship | a: resume citizenship; application for resumption; resumed citizenship; resumption application
-  Dual citizenship and loss | fr: double citoyenneté | a: dual citizenship; dual nationality; second citizenship; multiple citizenship; citizenship of another country; foreign citizenship; lost foreign citizenship
   Citizenship of persons convicted of terrorism | fr: citoyenneté et terrorisme | a: Bill C-24 revocation for terrorism; terrorism, treason, spying; armed forces of a country engaged in armed conflict; Strengthening Canadian Citizenship Act revocation grounds
 UNDER: Citizenship > Citizenship oath and ceremony
   Oath of citizenship requirement | a: citizenship oath; taking the oath; take the Oath of Citizenship; failure to take the oath; failed to take the oath; oath of allegiance
@@ -111,5 +105,33 @@ UNDER: Citizenship > Citizenship delay and suspension
   Section 13.1 stay on citizenship application | fr: suspension de la demande de citoyenneté | a: stay of processing; suspension of the citizenship application; processing suspended; processing of the citizenship application was suspended
   Citizenship delay Federal Court remedy | fr: recours contre le retard | a: order of mandamus for citizenship; compel a decision on citizenship; compel the Minister to decide; compel IRCC to process the citizenship application; citizenship mandamus; compel the Minister to schedule the oath
   Citizenship processing time standard | fr: norme de service en matière de citoyenneté | a: citizenship processing times; 12-month processing time; 12 months processing; service standard for citizenship; processing took more than; waiting for a citizenship decision; time since the application
+TREE: issue | Legal issues
+UNDER: Citizenship
+  Citizenship proof for passport application | fr: preuve de citoyenneté pour le passeport | a: passport requires proof of citizenship; proof of citizenship for a passport; Passport Program requires proof; citizenship uncertain; citizenship uncertain for passport; passport refused citizenship; passport officer
+
+# relationship audit 9 Dec 2026: moved from Citizenship > Citizenship revocation > Renunciation of citizenship (renunciation and resumption are not revocation)
+TREE: issue | Legal issues
+UNDER: Citizenship > Renunciation and resumption
+  Renunciation of citizenship | a: renunciation of Canadian citizenship; renounce citizenship; renunciation application; application to renounce; renounce his Canadian citizenship; Application to Renounce Canadian Citizenship
+
+# relationship audit 9 Dec 2026: moved from Citizenship > Citizenship revocation > Resumption of citizenship (renunciation and resumption are not revocation)
+TREE: issue | Legal issues
+UNDER: Citizenship > Renunciation and resumption
+  Resumption of citizenship | a: resume citizenship; application for resumption; resumed citizenship; resumption application
+
+# relationship audit 9 Dec 2026: moved from Citizenship > Citizenship revocation > Dual citizenship and loss (dual citizenship is not revocation)
+TREE: issue | Legal issues
+UNDER: Citizenship
+  Dual citizenship and loss | fr: double citoyenneté | a: dual citizenship; dual nationality; second citizenship; multiple citizenship; citizenship of another country; foreign citizenship; lost foreign citizenship
+
+# relationship audit 9 Dec 2026: moved from Citizenship > Citizenship delay and suspension > Procedural fairness in citizenship decisions (fairness is not delay or suspension)
+TREE: issue | Legal issues
+UNDER: Citizenship
   Procedural fairness in citizenship decisions | fr: équité procédurale en citoyenneté | a: procedural fairness in citizenship; fairness in the citizenship process; fairness letter citizenship; request for further evidence; citizenship procedural fairness; citizenship hearing fairness; reasonable opportunity to respond
+
+# relationship audit 9 Dec 2026: moved from Citizenship > Citizenship delay and suspension > Citizenship judicial review leave (appeal route is not delay or suspension)
+TREE: issue | Legal issues
+UNDER: Citizenship
   Citizenship judicial review leave | fr: autorisation du contrôle judiciaire en citoyenneté | a: appeal to the Federal Court under the Citizenship Act; appeal to the Federal Court from a citizenship refusal; Federal Court appeal of citizenship; leave of the Federal Court for citizenship appeals; judicial review of citizenship decision; appeal under section 22.1
+
+# relationship audit 9 Dec 2026: moved from Citizenship > Citizenship certificate refusal and cancellation > Citizenship proof for passport application (proof for a passport is not a certificate refusal)

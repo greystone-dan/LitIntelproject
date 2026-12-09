@@ -2,10 +2,7 @@ TREE: enforcement | Inadmissibility and enforcement
 UNDER: Inadmissibility > Security
   Terrorism definition and Suresh | a: definition of terrorism; terrorist group; listed entity
   Fundraising and material support | a: material support; financial support to the organization
-  Subversion of democratic government | a: democratic government, institution or process
-  Subversion of any government | a: subversion by force of any government
   Legitimate use of force and oppressive regimes | a: just cause; oppressive regime; right to self-determination
-  Coup participation | a: coup d'état; attempted coup
   Cyber and state-sponsored activity | a: cyber espionage; foreign interference
   Membership facts: role and duration | a: length of membership; degree of commitment
   Membership of political wing | a: political wing; armed wing; dual purpose organization
@@ -139,7 +136,6 @@ UNDER: Security certificates and national security
   Destroyed notes and CSIS duties | a: destruction of operational notes
   Section 86 use of protected information | a: 86 | law: IRPA 86
   Passport refusal and revocation for security | a: passport revoked; Prevention of Terrorist Travel Act
-  Secure Air Travel Act and no-fly | a: Secure Air Travel Act; no-fly list
 UNDER: Border and examination
   End of examination | a: examination ends; section 37 of the Regulations
   Right to counsel at examination | a: Dehghani; no right to counsel at secondary examination
@@ -152,3 +148,18 @@ UNDER: Border and examination
   Transporter obligations | a: administration fee; 148 | law: IRPA 148
   Entry of permanent residents and citizens | a: 19 | law: IRPA 19
   Preclearance and designated areas | a: preclearance
+
+# relationship audit 9 Dec 2026: moved from [Inadmissibility and enforcement] Inadmissibility > Security > Subversion of democratic government (a kind of subversion)
+TREE: enforcement | Inadmissibility and enforcement
+UNDER: Inadmissibility > Security > Subversion
+  Subversion of democratic government | a: democratic government, institution or process
+
+# relationship audit 9 Dec 2026: moved from [Inadmissibility and enforcement] Inadmissibility > Security > Subversion of any government (a kind of subversion)
+TREE: enforcement | Inadmissibility and enforcement
+UNDER: Inadmissibility > Security > Subversion
+  Subversion of any government | a: subversion by force of any government
+
+# relationship audit 9 Dec 2026: moved from [Inadmissibility and enforcement] Inadmissibility > Security > Coup participation (a kind of subversion)
+TREE: enforcement | Inadmissibility and enforcement
+UNDER: Inadmissibility > Security > Subversion
+  Coup participation | a: coup d'état; attempted coup

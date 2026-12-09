@@ -1,16 +1,11 @@
 TREE: enforcement | Inadmissibility and enforcement
 UNDER: Inadmissibility
-  Criminal offence and conviction (general terms) | flag: broad | a: offence; offences; criminal offence; criminal offences; conviction; convictions; convicted; been convicted; convicted of; convicted in; convicted for; convicted by; found guilty; pleaded guilty; guilty plea; plea of guilty; finding of guilt; sentenced to; incarcerated; jailed; on parole; paroled; expunged; criminal activity; criminal activities; criminal act; criminal acts; criminal behaviour | note: general criminal-law words; specific immigration phrases sit on Serious criminality and its children
-  Inadmissibility: loss of status and consequences | a: lost his status; lost her status; loss of temporary resident status
 UNDER: Inadmissibility > Serious criminality
-  Plea and immigration consequences | a: immigration consequences of the sentence; plea agreement; plea bargain; negotiated plea; R v Pham
   Sentence reduced on appeal to avoid inadmissibility | a: sentence reduced on appeal; reduced the sentence; sentence was varied; variation of the sentence; six months less a day; sentence of less than six months; 179 days; 364 days
-  Two offences not arising out of a single occurrence | a: two offences not arising; two summary conviction offences; convicted of two offences; two convictions
   Conviction in Canada: offence phrases | a: convicted in Canada of an offence; conviction in Canada; convictions in Canada; convicted of an offence under an Act of Parliament; criminal conviction in Canada
   Foreign conviction | a: convicted abroad; convicted in another country; conviction outside Canada; conviction in the United States; conviction in the US
   Conviction for the purposes of the Act | a: conviction within the meaning of; conviction for the purposes of; formal conviction; conviction was entered; conviction was registered; registered a conviction; entered a conviction; entry of a conviction; adjudged guilty
   Serious criminality finding after sentence served | a: has served his sentence; has served her sentence; sentence has been served; sentence expired; warrant expiry date; statutory release date; released on parole; parole conditions; early release
-  Criminal charges pending and inadmissibility | a: outstanding criminal charges; charges are pending; charges were dismissed; charged under the Criminal Code; criminal charges against her; charges outstanding
 UNDER: Inadmissibility > Criminality
 UNDER: Inadmissibility > Organized criminality
   Organized criminality: in furtherance of a criminal organization | a: in furtherance of the commission of an offence; in furtherance of an offence
@@ -60,7 +55,32 @@ UNDER: Inadmissibility > Ministerial relief
 UNDER: Inadmissibility > Rehabilitation and record suspension
   Rehabilitation: assessing likelihood of future criminal behaviour | a: rehabilitated; stable lifestyle; rehabilitation program; completed a program; anger management
 
-ADD: Inadmissibility > Criminal offence and conviction (general terms) | a: acquitted; acquitted of
+# (moved to 99_relationship_audit.txt) ADD: Inadmissibility > Criminality > Criminal offence and conviction (general terms) | a: acquitted; acquitted of
 ADD: Inadmissibility > Serious criminality > Acquittal and withdrawn charges | a: acquitted of the charge; acquitted of the charges; not guilty of; acquittal on appeal; acquittal on the charge
 ADD: Border and examination > Customs Act enforcement | a: seizure of the goods; goods were seized; forfeiture of the goods; goods seized by CBSA; seized under the Customs Act; Customs Act seizure; ascertained forfeited
 ADD: Security certificates and national security > Non-disclosure of information | a: non-disclosure of information; non-disclosure of the information; non-disclosure of confidential information; order of non-disclosure; request for non-disclosure
+
+# relationship audit 9 Dec 2026: moved from [Inadmissibility and enforcement] Inadmissibility > Serious criminality > Two offences not arising out of a single occurrence (s.36(2) criminality, not serious criminality)
+TREE: enforcement | Inadmissibility and enforcement
+UNDER: Inadmissibility > Criminality
+  Two offences not arising out of a single occurrence | a: two offences not arising; two summary conviction offences; convicted of two offences; two convictions
+
+# relationship audit 9 Dec 2026: moved from [Inadmissibility and enforcement] Inadmissibility > Serious criminality > Plea and immigration consequences (plea consequences concern criminality generally)
+TREE: enforcement | Inadmissibility and enforcement
+UNDER: Inadmissibility > Criminality
+  Plea and immigration consequences | a: immigration consequences of the sentence; plea agreement; plea bargain; negotiated plea; R v Pham
+
+# relationship audit 9 Dec 2026: moved from [Inadmissibility and enforcement] Inadmissibility > Criminal offence and conviction (general terms) (conviction words belong under criminality)
+TREE: enforcement | Inadmissibility and enforcement
+UNDER: Inadmissibility > Criminality
+  Criminal offence and conviction (general terms) | flag: broad | a: offence; offences; criminal offence; criminal offences; conviction; convictions; convicted; been convicted; convicted of; convicted in; convicted for; convicted by; found guilty; pleaded guilty; guilty plea; plea of guilty; finding of guilt; sentenced to; incarcerated; jailed; on parole; paroled; expunged; criminal activity; criminal activities; criminal act; criminal acts; criminal behaviour | note: general criminal-law words; specific immigration phrases sit on Serious criminality and its children
+
+# relationship audit 9 Dec 2026: moved from [Inadmissibility and enforcement] Inadmissibility > Inadmissibility: loss of status and consequences (loss of status leads to s.41 non-compliance)
+TREE: enforcement | Inadmissibility and enforcement
+UNDER: Inadmissibility > Non-compliance with the Act
+  Inadmissibility: loss of status and consequences | a: lost his status; lost her status; loss of temporary resident status
+
+# relationship audit 9 Dec 2026: moved from [Inadmissibility and enforcement] Inadmissibility > Serious criminality > Criminal charges pending and inadmissibility (pending charges are not serious criminality)
+TREE: enforcement | Inadmissibility and enforcement
+UNDER: Inadmissibility > Criminality
+  Criminal charges pending and inadmissibility | a: outstanding criminal charges; charges are pending; charges were dismissed; charged under the Criminal Code; criminal charges against her; charges outstanding

@@ -3,7 +3,6 @@ Federal courts | fr: cours fédérales | a: Federal Courts
   Federal Court | fr: Cour fédérale | a: Federal Court
   Federal Court of Appeal | fr: Cour d'appel fédérale | a: Federal Court of Appeal
   Supreme Court of Canada | fr: Cour suprême du Canada | a: Supreme Court of Canada
-  Provincial superior and appeal courts | fr: cours supérieures provinciales | a: Superior Court of Justice; Court of Appeal for Ontario; Cour supérieure du Québec; Court of King's Bench
 Immigration and Refugee Board | fr: Commission de l'immigration et du statut de réfugié; CISR | a: Immigration and Refugee Board; IRB
   Refugee Protection Division | fr: Section de la protection des réfugiés; SPR | a: Refugee Protection Division; RPD
   Refugee Appeal Division | fr: SAR | a: Refugee Appeal Division; RAD
@@ -33,7 +32,6 @@ Other departments | fr: autres ministères | a: other departments
   Employment and Social Development Canada | fr: Emploi et Développement social Canada | a: ESDC; Service Canada; Employment and Social Development Canada
   Global Affairs Canada | fr: Affaires mondiales Canada | a: Global Affairs Canada; Department of Foreign Affairs
   Department of Justice | fr: ministère de la Justice | a: Department of Justice; Attorney General of Canada
-  Quebec immigration ministry | fr: ministère de l'Immigration, de la Francisation et de l'Intégration | a: MIFI; MIDI; Ministère de l'Immigration
   Passport Program | fr: Programme de passeport | a: Passport Canada; Canadian Passport Order; passport revocation
 International bodies | fr: organismes internationaux | a: international bodies
   UNHCR | fr: Haut Commissariat des Nations Unies pour les réfugiés; HCR | a: UNHCR
@@ -46,3 +44,17 @@ Parties and participants | fr: parties et participants | a: parties
   Immigration consultant | fr: consultant en immigration | a: RCIC; College of Immigration and Citizenship Consultants; ICCRC
   Interpreter | a: interpreter
   Intervener organizations | fr: organisations intervenantes | a: Canadian Council for Refugees; Canadian Association of Refugee Lawyers; Amnesty International; Canadian Civil Liberties Association
+
+# new grouping topic (courts that are not federal courts)
+TREE: actor | Decision-makers and programs
+Provincial, foreign and international courts | a: -
+
+# relationship audit 9 Dec 2026: moved from [Decision-makers and programs] Federal courts > Provincial superior and appeal courts (provincial courts are not federal courts)
+TREE: actor | Decision-makers and programs
+UNDER: Provincial, foreign and international courts
+  Provincial superior and appeal courts | fr: cours supérieures provinciales | a: Superior Court of Justice; Court of Appeal for Ontario; Cour supérieure du Québec; Court of King's Bench
+
+# relationship audit 9 Dec 2026: moved from [Decision-makers and programs] Federal courts > Foreign and international courts (foreign courts are not federal courts)
+TREE: actor | Decision-makers and programs
+UNDER: Provincial, foreign and international courts
+  Foreign and international courts | a: Judicial Committee of the Privy Council; Privy Council; House of Lords; UK Supreme Court; United Kingdom Supreme Court; English Court of Appeal; Court of Appeal of England; High Court of Justice; Queen's Bench Division; King's Bench Division; Chancery Division; High Court of Australia; Federal Court of Australia; Supreme Court of the United States; United States Supreme Court; US Supreme Court; United States Court of Appeals; US Court of Appeals; Ninth Circuit; Second Circuit; Federal Circuit; High Court of New Zealand; Supreme Court of India; High Court of Delhi

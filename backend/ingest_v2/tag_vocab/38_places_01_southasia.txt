@@ -53,7 +53,7 @@ Punjab (India) districts and towns | a: -
   Dasuya | a: Dasuya
   Tanda Urmar | a: Tanda Urmar
   Sultanpur Lodhi | a: Sultanpur Lodhi
-  Banga | a: Banga
+  Banga | a: -
   Balachaur | a: Balachaur
   Anandpur Sahib | a: Anandpur Sahib
   Kharar | a: Kharar
@@ -69,7 +69,7 @@ Punjab (India) districts and towns | a: -
   Ajnala | a: Ajnala
   Majitha | a: Majitha
   Dera Baba Nanak | a: Dera Baba Nanak
-  Kartarpur | a: Kartarpur
+  Kartarpur | a: -
   Goindwal Sahib | a: Goindwal Sahib
   Patti | a: Patti
   Khemkaran | a: Khemkaran
@@ -78,8 +78,7 @@ Punjab (India) districts and towns | a: -
   Morinda | a: Morinda
   Doaba | a: Doaba; Doaba region
   Majha | a: Majha; Majha region
-  Malwa | a: Malwa; Malwa region
-  Lyallpur | a: Lyallpur{amb}
+  Malwa | a: Malwa region
 Haryana and Delhi region | a: -
   Gurgaon | a: Gurgaon; Gurugram
   Faridabad | a: Faridabad
@@ -97,9 +96,6 @@ Haryana and Delhi region | a: -
   Bhiwani | a: Bhiwani
   Rewari | a: Rewari
   Panchkula | a: Panchkula
-  Noida | a: Noida
-  Ghaziabad | a: Ghaziabad
-  Greater Noida | a: Greater Noida
   Old Delhi | a: Old Delhi
   South Delhi | a: South Delhi
   East Delhi | a: East Delhi
@@ -360,7 +356,7 @@ Afghanistan (more) | a: -
   Puli Khumri | a: Puli Khumri
   Zaranj | a: Zaranj
   Qalat | a: Qalat
-  Asadabad | a: Asadabad
+  Asadabad | a: -
   Mehtarlam | a: Mehtarlam
   Gardez | a: Gardez
   Aybak | a: Aybak
@@ -375,7 +371,7 @@ Iran (more) | a: -
   Zahedan | a: Zahedan
   Kerman | a: Kerman
   Yazd | a: Yazd
-  Arak | a: Arak
+  Arak | a: -
   Hamadan | a: Hamadan
   Ardabil | a: Ardabil
   Bandar Abbas | a: Bandar Abbas
@@ -389,7 +385,7 @@ Iran (more) | a: -
   Birjand | a: Birjand
   Khorramabad | a: Khorramabad
   Sirjan | a: Sirjan
-  Bam | a: Bam
+  Bam | a: -
   Evin Prison | a: Evin
   Gohardasht | a: Gohardasht; Rajaee Shahr
   Kahrizak | a: Kahrizak
@@ -451,7 +447,7 @@ Bangladesh and Nepal (more) | a: -
   Khagrachari | a: Khagrachari
   Mohammadpur | a: Mohammadpur
   Uttara | a: Uttara
-  Gulshan | a: Gulshan
+  Gulshan | a: -
   Dhanmondi | a: Dhanmondi
   Kathmandu Valley | a: Kathmandu Valley; Vallée de Katmandou
   Pokhara | a: Pokhara
@@ -465,15 +461,15 @@ Bangladesh and Nepal (more) | a: -
   Nepalgunj | a: Nepalgunj
   Dhangadhi | a: Dhangadhi
   Hetauda | a: Hetauda
-  Bharatpur | a: Bharatpur{amb}
+  Bharatpur | a: -
   Terai | a: Terai; Madhesh; Madhes
   Lumbini | a: Lumbini
   Gandaki | a: Gandaki
   Karnali | a: Karnali
   Sudurpashchim | a: Sudurpashchim
-  Province No. 1 | a: Province No. 1
+  Province No. 1 | a: -
   Bagmati | a: Bagmati
-  Mustang | a: Mustang
+  Mustang | a: -
   Dolpa | a: Dolpa
   Humla | a: Humla
   Jumla | a: Jumla
@@ -493,7 +489,6 @@ Bangladesh and Nepal (more) | a: -
   Sindhupalchok | a: Sindhupalchok
   Dolakha | a: Dolakha
   Tribhuvan International Airport | a: Tribhuvan International Airport
-  Bhutan places | a: Bhutan places; Bhutanese refugee camps
   Beldangi | a: Beldangi
   Goldhap | a: Goldhap
   Khudunabari | a: Khudunabari
@@ -540,7 +535,7 @@ Sri Lanka (more) | a: -
   Chavakachcheri | a: Chavakachcheri
   Karainagar | a: Karainagar
   Kayts | a: Kayts
-  Delft | a: Delft
+  Delft | a: -
   Nallur | a: Nallur
   Kopay | a: Kopay
   Tellippalai | a: Tellippalai
@@ -581,3 +576,27 @@ Maldives | a: -
   Malé | a: Male, Maldives
   Addu | a: Addu
   Hulhumalé | a: Hulhumalé
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] Punjab (India) districts and towns > Lyallpur (Lyallpur (Faisalabad) is in Pakistan)
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: Pakistan: provinces and cities (more)
+  Lyallpur | a: Lyallpur{amb}
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] Haryana and Delhi region > Noida (in Uttar Pradesh)
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: Uttar Pradesh, Bihar and central India
+  Noida | a: Noida
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] Haryana and Delhi region > Ghaziabad (in Uttar Pradesh)
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: Uttar Pradesh, Bihar and central India
+  Ghaziabad | a: Ghaziabad
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] Haryana and Delhi region > Greater Noida (in Uttar Pradesh)
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: Uttar Pradesh, Bihar and central India
+  Greater Noida | a: Greater Noida
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] Bangladesh and Nepal (more) > Bhutan places (a country group, not part of Bangladesh and Nepal; now top-level)
+TREE: place | Places (regions, cities, ports of entry)
+Bhutan places | a: Bhutan places; Bhutanese refugee camps

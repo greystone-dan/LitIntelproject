@@ -66,8 +66,6 @@ UNDER: Permanent residence > Economic class > Quebec skilled worker and business
   Quebec CAQ pre-selection | fr: sélection préalable | a: Quebec pre-selection; sélection au Québec; selected by Quebec; Quebec's selection decision
   Quebec Immigration Ministry refusal | fr: refus du ministère de l'Immigration du Québec | a: MIFI refusal; MIDI refusal; refusal by Quebec immigration authorities; Quebec officer refused the CSQ
   Quebec Immigration Act and regulation | fr: Loi sur l'immigration au Québec; Règlement sur la sélection des ressortissants étrangers | a: Regulation respecting the selection of foreign nationals; Quebec Immigration Act
-  Canada-Quebec Accord on immigration | fr: Accord Canada-Québec relatif à l'immigration | a: Canada-Quebec Accord relating to Immigration; Quebec Accord
-  Quebec Accord inland sponsorship | fr: parrainage au Québec | a: Quebec sponsorship undertaking; sponsorship in Quebec; Quebec sponsor undertaking; engagement with the Quebec minister
   Quebec selection French proficiency | fr: connaissance du français pour le Québec | a: French language proficiency for Quebec; French test TEFQ; TEF Canada Quebec; TCF Quebec; oral French level 7
 UNDER: Permanent residence > Economic class > Federal skilled trades
   Skilled trades requirements | fr: exigences des métiers spécialisés | a: Federal Skilled Trades Program; FST; skilled trades class; skilled trade occupation; qualifying trade
@@ -92,7 +90,6 @@ UNDER: Permanent residence > Economic class > Self-employed and business classes
   Start-up visa commitment certificate | fr: certificat d'engagement | a: designated organization letter
   Business class refusals for lack of intent | fr: intention de s'établir | a: intention to establish a business; intention to make the required investment; lack of credible business plan; business plan not credible
   Investor funds source and legitimacy | fr: provenance des fonds | a: source of funds; lawfully acquired funds; legitimately acquired net worth; legitimacy of funds; wealth accumulation
-  Quebec business immigration | fr: immigration d'affaires du Québec | a: Quebec business immigration; business immigrant to Quebec
   Cultural and athletic self-employed | fr: travailleurs autonomes culturels ou sportifs | a: cultural self-employed; athletic self-employed; self-employed athlete; self-employed artist; self-employed musician
 UNDER: Permanent residence > Economic class > Caregiver programs
   Live-in caregiver program | a: LCP; live-in caregiver class; live-in caregivers
@@ -119,11 +116,6 @@ UNDER: Permanent residence > Economic class > Agri-food and sector pilots
   Agri-Food Pilot job offer and experience | fr: offre d'emploi agroalimentaire | a: Agri-Food Pilot job offer; non-seasonal full-time job offer; 12 months of non-seasonal work experience in agri-food
   Economic Mobility Pathways Pilot | fr: Projet pilote sur les voies d'accès à la mobilité économique | a: EMPP; skilled refugees; Talent Beyond Boundaries; skilled refugee pathway
   Out-of-Canada Skilled Refugees pathway | fr: voie pour réfugiés qualifiés | a: refugee skilled worker pathway; skilled refugee pilot
-  Temporary resident to permanent resident one-time pathway | fr: voie d'accès à la résidence permanente des résidents temporaires | a: TR to PR; Stream A, B or C; one-time pathway; 2021 pathway for temporary workers
-  Pathway for essential workers | fr: voie pour les travailleurs essentiels | a: essential workers pathway; essential occupation; temporary workers in health care; international graduates pathway
-  Pathway for international students | fr: voie pour les diplômés étrangers | a: international student stream; Stream B international graduate; recent graduates pathway
-  French-speaking pathway | fr: voie pour les francophones | a: French-speaking temporary residents stream; francophone stream
-  Hong Kong pathway | fr: voie d'accès pour les résidents de Hong Kong | a: Hong Kong pathways; Hong Kong Stream A; Hong Kong Stream B; Hong Kong pathway for graduates; Hong Kong open work permit
 UNDER: Permanent residence > Economic class > Language proficiency
   IELTS General Training results | fr: résultats de l'IELTS | a: IELTS General Training; IELTS test report form; IELTS results; band score
   CELPIP and PTE Core | fr: résultats du CELPIP | a: CELPIP; CELPIP-General; PTE Core; Pearson PTE; Pearson Test of English
@@ -144,3 +136,38 @@ UNDER: Permanent residence > Economic class > Settlement funds
   Bank statements and letters of funds | fr: relevés bancaires; lettre de la banque | a: bank letter; letter from the bank; bank statements for six months; six-month bank history; official letter from a financial institution
   Borrowed or gifted funds | fr: fonds empruntés; fonds donnés | a: gifted funds; funds not available; encumbered funds; loan for settlement funds
   Settlement funds exemption with job offer | fr: exemption de fonds d'établissement | a: exempt from settlement funds; exemption from proof of funds; valid job offer exempts; authorized to work in Canada exempt
+
+# relationship audit 9 Dec 2026: moved from Permanent residence > Economic class > Quebec skilled worker and business streams > Canada-Quebec Accord on immigration (the Accord is broader than economic streams)
+TREE: issue | Legal issues
+UNDER: Charter and constitutional issues > Division of powers and Canada-Quebec Accord
+  Canada-Quebec Accord on immigration | fr: Accord Canada-Québec relatif à l'immigration | a: Canada-Quebec Accord relating to Immigration; Quebec Accord
+
+# relationship audit 9 Dec 2026: moved from Permanent residence > Economic class > Quebec skilled worker and business streams > Quebec Accord inland sponsorship (Quebec sponsorship undertaking is family class)
+TREE: issue | Legal issues
+UNDER: Permanent residence > Family class > Sponsor eligibility
+  Quebec Accord inland sponsorship | fr: parrainage au Québec | a: Quebec sponsorship undertaking; sponsorship in Quebec; Quebec sponsor undertaking; engagement with the Quebec minister
+
+# relationship audit 9 Dec 2026: moved from Permanent residence > Economic class > Self-employed and business classes > Quebec business immigration (Quebec-selected business stream)
+TREE: issue | Legal issues
+UNDER: Permanent residence > Economic class > Quebec skilled worker and business streams
+  Quebec business immigration | fr: immigration d'affaires du Québec | a: Quebec business immigration; business immigrant to Quebec
+
+# relationship audit 9 Dec 2026: moved from Permanent residence > Economic class > Agri-food and sector pilots > Pathway for essential workers (2021 TR to PR stream, not a sector pilot)
+TREE: issue | Legal issues
+UNDER: Permanent residence > Economic class > Temporary resident to permanent resident pathway
+  Pathway for essential workers | fr: voie pour les travailleurs essentiels | a: essential workers pathway; essential occupation; temporary workers in health care; international graduates pathway
+
+# relationship audit 9 Dec 2026: moved from Permanent residence > Economic class > Agri-food and sector pilots > Pathway for international students (2021 TR to PR stream, not a sector pilot)
+TREE: issue | Legal issues
+UNDER: Permanent residence > Economic class > Temporary resident to permanent resident pathway
+  Pathway for international students | fr: voie pour les diplômés étrangers | a: international student stream; Stream B international graduate; recent graduates pathway
+
+# relationship audit 9 Dec 2026: moved from Permanent residence > Economic class > Agri-food and sector pilots > French-speaking pathway (2021 TR to PR stream, not a sector pilot)
+TREE: issue | Legal issues
+UNDER: Permanent residence > Economic class > Temporary resident to permanent resident pathway
+  French-speaking pathway | fr: voie pour les francophones | a: French-speaking temporary residents stream; francophone stream
+
+# relationship audit 9 Dec 2026: moved from Permanent residence > Economic class > Agri-food and sector pilots > Hong Kong pathway (country-specific measure)
+TREE: issue | Legal issues
+UNDER: Permanent residence > Country-specific special measures
+  Hong Kong pathway | fr: voie d'accès pour les résidents de Hong Kong | a: Hong Kong pathways; Hong Kong Stream A; Hong Kong Stream B; Hong Kong pathway for graduates; Hong Kong open work permit

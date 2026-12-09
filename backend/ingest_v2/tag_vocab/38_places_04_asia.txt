@@ -77,11 +77,10 @@ China (more) | a: -
   Luoyuan | a: Luoyuan
   Pearl River Delta | a: Pearl River Delta
   Yangtze River Delta | a: Yangtze River Delta
-  Qinghai Province city | a: Qinghai Province
   Tiananmen Square | a: Tiananmen Square; Place Tiananmen; Tiananmen
   Zhongnanhai | a: Zhongnanhai
   Beijing Capital International Airport | a: Beijing Capital International Airport
-  Banqiao | a: Banqiao
+  Banqiao | a: -
   Tilanqiao | a: Tilanqiao; Tilanqiao prison
   Qincheng | a: Qincheng; Qincheng Prison
   Laogai camp | a: Laogai camp; Laogai
@@ -103,11 +102,6 @@ Korea and Japan | a: -
   Namp'o | a: Namp'o
   Musan | a: Musan
   Tumen River | a: Tumen River
-  Yanbian | a: Yanbian; Yanbian Korean Autonomous Prefecture
-  Yanji | a: Yanji
-  Tumen | a: Tumen{amb}
-  Dandong | a: Dandong
-  Hunchun | a: Hunchun
   Panmunjom | a: Panmunjom; Panmunjeom
   Osaka | a: Osaka
   Kyoto | a: Kyoto
@@ -132,7 +126,7 @@ Vietnam, Philippines and Southeast Asia (more) | a: -
   Cu Chi | a: Cu Chi
   Dong Nai | a: Dong Nai
   Mekong Delta | a: Mekong Delta
-  Central Highlands | a: Central Highlands; Hauts Plateaux du Centre
+  Central Highlands | a: Hauts Plateaux du Centre
   Dak Lak | a: Dak Lak; Đắk Lắk; Daklak
   Gia Lai | a: Gia Lai
   Kon Tum | a: Kon Tum
@@ -194,7 +188,7 @@ Vietnam, Philippines and Southeast Asia (more) | a: -
   General Santos | a: General Santos
   Pampanga | a: Pampanga
   Cavite | a: Cavite
-  Laguna | a: Laguna
+  Laguna | a: -
   Batangas | a: Batangas
   Bulacan | a: Bulacan
   Pangasinan | a: Pangasinan
@@ -243,7 +237,7 @@ Vietnam, Philippines and Southeast Asia (more) | a: -
   Medan | a: Medan
   Aceh | a: Aceh
   Bali island | a: Bali island; Bali, Indonesia
-  Papua | a: Papua; West Papua; Papua Barat
+  Papua | a: West Papua; Papua Barat
   Jayapura | a: Jayapura
   Ambon | a: Ambon
   Makassar | a: Makassar
@@ -284,7 +278,7 @@ Central Asia and Caucasus (more) | a: -
   Ashgabat | a: Ashgabat; Achgabat
   Turkmenabat | a: Turkmenabat
   Dashoguz | a: Dashoguz
-  Ganja | a: Ganja
+  Ganja | a: -
   Sumgait | a: Sumgait
   Nakhchivan | a: Nakhchivan; Nakhitchevan
   Nagorno-Karabakh | a: Haut-Karabakh; Artsakh; Karabakh
@@ -306,13 +300,13 @@ Russia, Belarus, Moldova (more) | a: -
   Krasnodar | a: Krasnodar
   Sochi | a: Sochi
   Voronezh | a: Voronezh
-  Perm | a: Perm
+  Perm | a: -
   Saratov | a: Saratov
   Kursk | a: Kursk
   Belgorod | a: Belgorod
   Bryansk | a: Bryansk
   Smolensk | a: Smolensk
-  Tula | a: Tula
+  Tula | a: -
   Ryazan | a: Ryazan
   Yaroslavl | a: Yaroslavl
   Vladimir | a: Vladimir
@@ -337,11 +331,36 @@ Russia, Belarus, Moldova (more) | a: -
   Pulkovo | a: Pulkovo
   Minsk | a: Minsk
   Gomel | a: Gomel; Homyel
-  Brest | a: Brest{amb}
+  Brest | a: -
   Grodno | a: Grodno; Hrodna
   Mogilev | a: Mogilev
   Vitebsk | a: Vitebsk
   Chisinau | a: Chisinau; Chișinău; Kishinev
-  Balti | a: Balti; Bălți
+  Balti | a: Bălți
   Cahul | a: Cahul
   Orhei | a: Orhei
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] Korea and Japan > Yanbian (city or prefecture in China (Jilin/Liaoning))
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: China (more)
+  Yanbian | a: Yanbian; Yanbian Korean Autonomous Prefecture
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] Korea and Japan > Yanji (city or prefecture in China (Jilin/Liaoning))
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: China (more)
+  Yanji | a: Yanji
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] Korea and Japan > Tumen (city or prefecture in China (Jilin/Liaoning))
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: China (more)
+  Tumen | a: Tumen{amb}
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] Korea and Japan > Dandong (city or prefecture in China (Jilin/Liaoning))
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: China (more)
+  Dandong | a: Dandong
+
+# relationship audit 9 Dec 2026: moved from [Places (regions, cities, ports of entry)] Korea and Japan > Hunchun (city or prefecture in China (Jilin/Liaoning))
+TREE: place | Places (regions, cities, ports of entry)
+UNDER: China (more)
+  Hunchun | a: Hunchun

@@ -182,7 +182,7 @@ ADD: Somalia places > Puntland | also: country > Somalia
 ADD: Somalia places > Baidoa | also: country > Somalia
 ADD: Somalia places > Bosaso | also: country > Somalia
 ADD: Somalia places > Galkayo | also: country > Somalia
-ADD: Somalia places > Dadaab | also: country > Kenya
+ADD: Kenya, Uganda and East Africa places > Dadaab | also: country > Kenya
 ADD: Afghanistan places > Kabul | also: country > Afghanistan
 ADD: Afghanistan places > Kandahar | also: country > Afghanistan
 ADD: Afghanistan places > Herat | also: country > Afghanistan
@@ -341,9 +341,9 @@ ADD: Nepal, Bhutan and Central Asia places > Tashkent | also: country > Uzbekist
 ADD: Nepal, Bhutan and Central Asia places > Almaty | also: country > Kazakhstan
 ADD: Nepal, Bhutan and Central Asia places > Bishkek | also: country > Kyrgyzstan
 ADD: Nepal, Bhutan and Central Asia places > Dushanbe | also: country > Tajikistan
-ADD: Nepal, Bhutan and Central Asia places > Baku | also: country > Azerbaijan
-ADD: Nepal, Bhutan and Central Asia places > Yerevan | also: country > Armenia
-ADD: Nepal, Bhutan and Central Asia places > Tbilisi | also: country > Georgia
+# (moved to 99_relationship_audit.txt) ADD: Caucasus places > Baku | also: country > Azerbaijan
+# (moved to 99_relationship_audit.txt) ADD: Caucasus places > Yerevan | also: country > Armenia
+# (moved to 99_relationship_audit.txt) ADD: Caucasus places > Tbilisi | also: country > Georgia
 ADD: Korea and East Asia places > Seoul | also: country > South Korea
 ADD: Korea and East Asia places > Pyongyang | also: country > North Korea
 ADD: Korea and East Asia places > Ulaanbaatar | also: country > Mongolia
@@ -461,7 +461,7 @@ ADD: Punjab (India) districts and towns > Morinda | also: country > India
 ADD: Punjab (India) districts and towns > Doaba | also: country > India
 ADD: Punjab (India) districts and towns > Majha | also: country > India
 ADD: Punjab (India) districts and towns > Malwa | also: country > India
-ADD: Punjab (India) districts and towns > Lyallpur | also: country > Pakistan
+ADD: Pakistan: provinces and cities (more) > Lyallpur | also: country > Pakistan
 ADD: Haryana and Delhi region > Gurgaon | also: country > India
 ADD: Haryana and Delhi region > Faridabad | also: country > India
 ADD: Haryana and Delhi region > Karnal | also: country > India
@@ -478,9 +478,9 @@ ADD: Haryana and Delhi region > Sirsa | also: country > India
 ADD: Haryana and Delhi region > Bhiwani | also: country > India
 ADD: Haryana and Delhi region > Rewari | also: country > India
 ADD: Haryana and Delhi region > Panchkula | also: country > India
-ADD: Haryana and Delhi region > Noida | also: country > India
-ADD: Haryana and Delhi region > Ghaziabad | also: country > India
-ADD: Haryana and Delhi region > Greater Noida | also: country > India
+ADD: Uttar Pradesh, Bihar and central India > Noida | also: country > India
+ADD: Uttar Pradesh, Bihar and central India > Ghaziabad | also: country > India
+ADD: Uttar Pradesh, Bihar and central India > Greater Noida | also: country > India
 ADD: Haryana and Delhi region > Old Delhi | also: country > India
 ADD: Haryana and Delhi region > South Delhi | also: country > India
 ADD: Haryana and Delhi region > East Delhi | also: country > India
@@ -864,7 +864,7 @@ ADD: Bangladesh and Nepal (more) > Kanchanpur | also: country > Nepal
 ADD: Bangladesh and Nepal (more) > Sindhupalchok | also: country > Nepal
 ADD: Bangladesh and Nepal (more) > Dolakha | also: country > Nepal
 ADD: Bangladesh and Nepal (more) > Tribhuvan International Airport | also: country > Nepal
-ADD: Bangladesh and Nepal (more) > Bhutan places | also: country > Bhutan
+ADD: Bhutan places | also: country > Bhutan
 ADD: Bangladesh and Nepal (more) > Beldangi | also: country > Nepal
 ADD: Bangladesh and Nepal (more) > Goldhap | also: country > Nepal
 ADD: Bangladesh and Nepal (more) > Khudunabari | also: country > Nepal
@@ -1757,21 +1757,21 @@ ADD: Ghana, Cameroon and West Africa (more) > Extreme North | also: country > Ca
 ADD: Ghana, Cameroon and West Africa (more) > Adamawa Region | also: country > Cameroon
 ADD: Ghana, Cameroon and West Africa (more) > Kondengui | also: country > Cameroon
 ADD: Ghana, Cameroon and West Africa (more) > Nsimalen | also: country > Cameroon
-ADD: Ghana, Cameroon and West Africa (more) > Libreville | also: country > Gabon
-ADD: Ghana, Cameroon and West Africa (more) > Port-Gentil | also: country > Gabon
-ADD: Ghana, Cameroon and West Africa (more) > Franceville | also: country > Gabon
-ADD: Ghana, Cameroon and West Africa (more) > Pointe-Noire | also: country > Congo (Brazzaville)
-ADD: Ghana, Cameroon and West Africa (more) > Malabo | also: country > Equatorial Guinea
-ADD: Ghana, Cameroon and West Africa (more) > Bata | also: country > Equatorial Guinea
-ADD: Ghana, Cameroon and West Africa (more) > Moundou | also: country > Chad
-ADD: Ghana, Cameroon and West Africa (more) > Abeche | also: country > Chad
-ADD: Ghana, Cameroon and West Africa (more) > Sarh | also: country > Chad
-ADD: Ghana, Cameroon and West Africa (more) > Bangui | also: country > Central African Republic
-ADD: Ghana, Cameroon and West Africa (more) > Bambari | also: country > Central African Republic
-ADD: Ghana, Cameroon and West Africa (more) > Bria | also: country > Central African Republic
-ADD: Ghana, Cameroon and West Africa (more) > Berbérati | also: country > Central African Republic
-ADD: Ghana, Cameroon and West Africa (more) > Bossangoa | also: country > Central African Republic
-ADD: Ghana, Cameroon and West Africa (more) > Ndele | also: country > Central African Republic
+ADD: East and Central Africa (more) > Libreville | also: country > Gabon
+ADD: East and Central Africa (more) > Port-Gentil | also: country > Gabon
+ADD: East and Central Africa (more) > Franceville | also: country > Gabon
+ADD: East and Central Africa (more) > Pointe-Noire | also: country > Congo (Brazzaville)
+ADD: East and Central Africa (more) > Malabo | also: country > Equatorial Guinea
+ADD: East and Central Africa (more) > Bata | also: country > Equatorial Guinea
+ADD: East and Central Africa (more) > Moundou | also: country > Chad
+ADD: East and Central Africa (more) > Abeche | also: country > Chad
+ADD: East and Central Africa (more) > Sarh | also: country > Chad
+ADD: East and Central Africa (more) > Bangui | also: country > Central African Republic
+ADD: East and Central Africa (more) > Bambari | also: country > Central African Republic
+ADD: East and Central Africa (more) > Bria | also: country > Central African Republic
+ADD: East and Central Africa (more) > Berbérati | also: country > Central African Republic
+ADD: East and Central Africa (more) > Bossangoa | also: country > Central African Republic
+ADD: East and Central Africa (more) > Ndele | also: country > Central African Republic
 ADD: Ghana, Cameroon and West Africa (more) > Zinder | also: country > Niger
 ADD: Ghana, Cameroon and West Africa (more) > Maradi | also: country > Niger
 ADD: Ghana, Cameroon and West Africa (more) > Agadez | also: country > Niger
@@ -2176,7 +2176,7 @@ ADD: China (more) > Minhou | also: country > China
 ADD: China (more) > Luoyuan | also: country > China
 ADD: China (more) > Pearl River Delta | also: country > China
 ADD: China (more) > Yangtze River Delta | also: country > China
-ADD: China (more) > Qinghai Province city | also: country > China
+ADD: China (more) > Qinghai | also: country > China
 ADD: China (more) > Tiananmen Square | also: country > China
 ADD: China (more) > Zhongnanhai | also: country > China
 ADD: China (more) > Beijing Capital International Airport | also: country > China
@@ -2200,11 +2200,11 @@ ADD: Korea and Japan > Sinuiju | also: country > North Korea
 ADD: Korea and Japan > Kaesong | also: country > North Korea
 ADD: Korea and Japan > Namp'o | also: country > North Korea
 ADD: Korea and Japan > Musan | also: country > North Korea
-ADD: Korea and Japan > Yanbian | also: country > China
-ADD: Korea and Japan > Yanji | also: country > China
-ADD: Korea and Japan > Tumen | also: country > China
-ADD: Korea and Japan > Dandong | also: country > China
-ADD: Korea and Japan > Hunchun | also: country > China
+ADD: China (more) > Yanbian | also: country > China
+ADD: China (more) > Yanji | also: country > China
+ADD: China (more) > Tumen | also: country > China
+ADD: China (more) > Dandong | also: country > China
+ADD: China (more) > Hunchun | also: country > China
 ADD: Korea and Japan > Osaka | also: country > Japan
 ADD: Korea and Japan > Kyoto | also: country > Japan
 ADD: Korea and Japan > Yokohama | also: country > Japan
@@ -2748,7 +2748,7 @@ ADD: Colombia, Venezuela, Ecuador, Peru and South America (more) > Azuay | also:
 ADD: Colombia, Venezuela, Ecuador, Peru and South America (more) > El Oro | also: country > Ecuador
 ADD: Colombia, Venezuela, Ecuador, Peru and South America (more) > Los Ríos | also: country > Ecuador
 ADD: Colombia, Venezuela, Ecuador, Peru and South America (more) > Arequipa | also: country > Peru
-ADD: Colombia, Venezuela, Ecuador, Peru and South America (more) > Trujillo | also: country > Peru
+ADD: Colombia, Venezuela, Ecuador, Peru and South America (more) > Trujillo, Peru | also: country > Peru
 ADD: Colombia, Venezuela, Ecuador, Peru and South America (more) > Chiclayo | also: country > Peru
 ADD: Colombia, Venezuela, Ecuador, Peru and South America (more) > Piura | also: country > Peru
 ADD: Colombia, Venezuela, Ecuador, Peru and South America (more) > Cusco | also: country > Peru
@@ -3034,16 +3034,16 @@ ADD: Hungary, Roma regions and Central Europe (more) > Kukës | also: country > 
 ADD: Hungary, Roma regions and Central Europe (more) > Lezhë | also: country > Albania
 ADD: Hungary, Roma regions and Central Europe (more) > Dibër | also: country > Albania
 ADD: Hungary, Roma regions and Central Europe (more) > Ljubljana | also: country > Slovenia
-ADD: Hungary, Roma regions and Central Europe (more) > Vilnius | also: country > Lithuania
-ADD: Hungary, Roma regions and Central Europe (more) > Kaunas | also: country > Lithuania
-ADD: Hungary, Roma regions and Central Europe (more) > Riga | also: country > Latvia
-ADD: Hungary, Roma regions and Central Europe (more) > Tallinn | also: country > Estonia
-ADD: Hungary, Roma regions and Central Europe (more) > Helsinki | also: country > Finland
-ADD: Hungary, Roma regions and Central Europe (more) > Stockholm | also: country > Sweden
-ADD: Hungary, Roma regions and Central Europe (more) > Oslo | also: country > Norway
-ADD: Hungary, Roma regions and Central Europe (more) > Copenhagen | also: country > Denmark
-ADD: Hungary, Roma regions and Central Europe (more) > Reykjavik | also: country > Iceland
-ADD: Hungary, Roma regions and Central Europe (more) > Dublin | also: country > Ireland
+# (moved to 99_relationship_audit.txt) ADD: Nordic and Baltic Europe (more) > Vilnius | also: country > Lithuania
+# (moved to 99_relationship_audit.txt) ADD: Nordic and Baltic Europe (more) > Kaunas | also: country > Lithuania
+# (moved to 99_relationship_audit.txt) ADD: Nordic and Baltic Europe (more) > Riga | also: country > Latvia
+# (moved to 99_relationship_audit.txt) ADD: Nordic and Baltic Europe (more) > Tallinn | also: country > Estonia
+# (moved to 99_relationship_audit.txt) ADD: Nordic and Baltic Europe (more) > Helsinki | also: country > Finland
+# (moved to 99_relationship_audit.txt) ADD: Nordic and Baltic Europe (more) > Stockholm | also: country > Sweden
+# (moved to 99_relationship_audit.txt) ADD: Nordic and Baltic Europe (more) > Oslo | also: country > Norway
+# (moved to 99_relationship_audit.txt) ADD: Nordic and Baltic Europe (more) > Copenhagen | also: country > Denmark
+# (moved to 99_relationship_audit.txt) ADD: Nordic and Baltic Europe (more) > Reykjavik | also: country > Iceland
+ADD: Western and Southern Europe, UK > Dublin | also: country > Ireland
 ADD: Western and Southern Europe, UK > London | also: country > United Kingdom
 ADD: Western and Southern Europe, UK > Manchester city | also: country > United Kingdom
 ADD: Western and Southern Europe, UK > Birmingham | also: country > United Kingdom

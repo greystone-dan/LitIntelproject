@@ -1,0 +1,378 @@
+"""Keyword tag vocabulary for pipeline v3: read the outline files, add spelling variants, check, and build the lookup.
+
+Pure function of the files in ``backend/ingest_v2/tag_vocab/``: no database, no network, no model.
+
+Outline format (one topic per line, two spaces of indent per level):
+
+    TREE: <tree id> | <tree name> [| proper]
+    UNDER: <path > to > an existing topic>        (nests the lines below it under that topic)
+    <name> | fr: a; b | a: spelling; spelling | flag: broad | ...
+
+Fields: ``a:`` English spellings (no ``a:`` means the name itself is the spelling; ``a: -`` means none),
+``fr:`` French spellings, ``cs:`` spellings matched with exact capitals, ``flag:`` broad and/or ambiguous,
+``law:`` / ``lead:`` / ``rel:`` / ``iso:`` / ``note:`` plain notes that never create a tag. A spelling ending in
+``{amb}`` is ambiguous (has an ordinary meaning too) and ``{broad}`` very common; both are kept and flagged.
+A tree marked ``proper`` matches capitalised words only against capitalised (or all-capital) words in the text.
+
+Tags are explicit word matches only (Daniel, 6 Dec 2026): a topic is tagged only when one of its own spellings
+appears. Nesting lives here, in the lists; a parent is never tagged from a child's hit.
+"""
+
+from __future__ import annotations
+
+import collections
+import glob
+import os
+import re
+import unicodedata
+from dataclasses import dataclass, field
+
+VOCAB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tag_vocab")
+VOCAB_VERSION = "tags-v4.0.0-dev"
+
+FIELDS = {"fr": "fr", "a": "en", "cs": "cs", "flag": "flags", "law": "law", "lead": "lead", "rel": "rel", "iso": "iso", "note": "note"}
+FLAG_WORDS = {"broad", "ambiguous"}
+
+
+@dataclass
+class Topic:
+    id: str
+    name: str
+    tree: str
+    tree_name: str
+    parent: str | None
+    level: int
+    path: str
+    source: str
+    fr_names: list[str] = field(default_factory=list)
+    flags: set[str] = field(default_factory=set)
+    notes: dict[str, list[str]] = field(default_factory=dict)
+
+
+@dataclass
+class Spelling:
+    text: str          # as written (or generated)
+    topic: str
+    lang: str          # en | fr
+    mode: str          # ci (any case) | proper (capitalised words need capitals) | cs (exact capitals)
+    origin: str        # written | plural | uk_us
+    flags: set[str] = field(default_factory=set)
+
+
+@dataclass
+class Vocabulary:
+    version: str
+    topics: dict[str, Topic]
+    spellings: list[Spelling]
+    problems: list[str]
+    stop: set[str]
+
+
+def slug(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_") or "x"
+
+
+def _split(v: str) -> list[str]:
+    return [x.strip() for x in v.split(";") if x.strip()]
+
+
+# ---------------------------------------------------------------- variants (fixed rules, every result written out)
+
+UK_US = {}
+for _pair in (
+    "judgment judgement", "labour labor", "behaviour behavior", "honour honor", "favour favor", "colour color",
+    "harbour harbor", "neighbour neighbor", "rumour rumor", "endeavour endeavor", "defence defense",
+    "offence offense", "licence license", "centre center", "programme program", "organisation organization",
+    "organised organized", "organise organize", "recognise recognize", "recognised recognized", "legalise legalize",
+    "criminalise criminalize", "criminalised criminalized", "authorise authorize", "authorised authorized",
+    "authorisation authorization", "characterise characterize", "characterisation characterization",
+    "analyse analyze", "paralysed paralyzed", "apologise apologize", "jeopardise jeopardize", "naturalisation naturalization",
+    "naturalised naturalized", "minimise minimize", "prioritise prioritize", "radicalisation radicalization",
+    "radicalised radicalized", "marginalised marginalized", "stigmatised stigmatized", "traumatised traumatized",
+    "hospitalisation hospitalization", "hospitalised hospitalized", "civilisation civilization", "mobilisation mobilization",
+    "humanisation humanization", "utilise utilize", "fulfil fulfill", "enrol enroll", "enrolment enrollment",
+    "travelled traveled", "travelling traveling", "counselling counseling", "counsellor counselor",
+    "cancelled canceled", "cancelling canceling", "practise practice", "manoeuvre maneuver", "anaemia anemia",
+    "paediatric pediatric", "foetus fetus", "grey gray", "cheque check", "storey story", "kidnapping kidnaping",
+    "kidnapped kidnaped", "dependant dependent", "dependants dependents",
+):
+    _a, _b = _pair.split()
+    UK_US[_a], UK_US[_b] = _b, _a
+UK_US.pop("check")   # "check" is an ordinary word: only cheque -> check is generated, never the reverse
+UK_US.pop("story")
+
+EN_PLURAL_SKIP = {
+    "of", "the", "and", "or", "in", "on", "to", "for", "by", "with", "a", "an", "at", "from", "as", "not", "no",
+}
+FR_STOPWORDS = {"de", "du", "des", "d", "à", "a", "au", "aux", "en", "pour", "sur", "par", "contre", "entre", "dans",
+                "l", "la", "le", "les", "et", "ou", "sans", "selon", "vers", "chez", "sous", "avec", "un", "une"}
+_WORD = re.compile(r"[^\W\d_]+$")
+
+
+PLURAL_CHANGES_MEANING = {"damage", "cost", "good", "mean", "custom", "arm", "term", "interest", "premise", "saving",
+                          "manner", "pain", "effect", "spirit", "sand", "letter", "glass", "minute", "content", "particular"}
+
+
+def _en_plural(word: str) -> str | None:
+    if not _WORD.match(word) or len(word) < 3 or word != word.lower() or word in PLURAL_CHANGES_MEANING:
+        return None
+    if word.endswith("ss") or word.endswith(("sh", "ch", "x", "z")):
+        return word + "es"
+    if word.endswith("s"):
+        return None
+    if word.endswith("y") and word[-2] not in "aeiou":
+        return word[:-1] + "ies"
+    if word.endswith("fe"):
+        return word[:-2] + "ves"
+    return word + "s"
+
+
+def _fr_plural_word(word: str) -> str:
+    if word.endswith(("s", "x", "z")):
+        return word
+    if word.endswith("al") and len(word) > 3:
+        return word[:-2] + "aux"
+    if word.endswith(("eau", "au", "eu")):
+        return word + "x"
+    return word + "s"
+
+
+def variants(text: str, lang: str) -> list[tuple[str, str]]:
+    """Generated spellings for one written spelling: (text, origin). Proper names and short forms get none."""
+    out: list[tuple[str, str]] = []
+    words = text.split(" ")
+    if lang == "en":
+        swapped = [UK_US.get(w, w) for w in words]
+        if swapped != words:
+            out.append((" ".join(swapped), "uk_us"))
+        for base in [words] + ([swapped] if swapped != words else []):
+            # pluralise the last word only when the phrase has no "of", "for", "to"...: in "fear of persecution"
+            # the head noun is not last, and a plural of the tail would be wrong English
+            if any(w.lower() in EN_PLURAL_SKIP for w in base):
+                continue
+            p = _en_plural(base[-1])
+            if p:
+                out.append((" ".join(base[:-1] + [p]), "plural"))
+    else:
+        if all(w == w.lower() for w in words) and _WORD.match(words[0] or "-"):
+            new, stopped = [], False
+            for w in words:
+                if not stopped and w.lower() in FR_STOPWORDS or "'" in w:
+                    stopped = True
+                new.append(w if stopped or not _WORD.match(w) else _fr_plural_word(w))
+            if new != words:
+                out.append((" ".join(new), "plural"))
+    return out
+
+
+# ---------------------------------------------------------------- reading the outline files
+
+def _mode_for(text: str, tree_proper: bool, cs: bool) -> str:
+    letters = [c for c in text if c.isalpha()]
+    if cs or (letters and all(c.isupper() for c in letters) and len(letters) <= 8):
+        return "cs"   # short forms in capitals (IFA, PRRA, H&C) match in capitals only
+    if tree_proper and any(w[:1].isupper() for w in text.split()):
+        return "proper"
+    return "ci"
+
+
+def _clean_spelling(s: str) -> tuple[str, set[str]]:
+    flags = set()
+    while True:
+        m = re.search(r"\s*\{(amb|broad)\}\s*$", s)
+        if not m:
+            break
+        flags.add("ambiguous" if m.group(1) == "amb" else "broad")
+        s = s[: m.start()]
+    s = re.sub(r"\s+", " ", s.replace("’", "'").replace("‘", "'")).strip()
+    return s, flags
+
+
+def load_stop(path: str) -> set[str]:
+    out = set()
+    if os.path.exists(path):
+        for line in open(path, encoding="utf-8"):
+            line = line.split("#", 1)[0].strip()
+            if line:
+                out.add(fold(line))
+    return out
+
+
+def build(vocab_dir: str = VOCAB_DIR) -> Vocabulary:
+    topics: dict[str, Topic] = {}
+    raw: dict[str, dict] = {}
+    problems: list[str] = []
+    trees: dict[str, tuple[str, bool]] = {}
+    for path in sorted(glob.glob(os.path.join(vocab_dir, "*.txt"))):
+        src = os.path.basename(path)
+        tree = None
+        tree_proper = False
+        stack: list[Topic] = []
+        base: list[Topic] = []
+        for n, line in enumerate(open(path, encoding="utf-8"), 1):
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            line = line.rstrip("\n")
+            if line.startswith("TREE:"):
+                bits = [x.strip() for x in line[5:].split("|")]
+                tree, name = bits[0], bits[1]
+                tree_proper = len(bits) > 2 and bits[2] == "proper"
+                if tree in trees and trees[tree][0] != name:
+                    problems.append(f"{src}:{n} tree {tree} named twice differently")
+                trees.setdefault(tree, (name, tree_proper))
+                tree_proper = tree_proper or trees[tree][1]
+                stack, base = [], []
+                continue
+            if tree is None:
+                problems.append(f"{src}:{n} line before any TREE:")
+                continue
+            if line.startswith("UNDER:"):
+                want = " > ".join(x.strip() for x in line[6:].split(">"))
+                hit = [t for t in topics.values() if t.tree == tree and t.path == want]
+                if len(hit) != 1:
+                    problems.append(f"{src}:{n} UNDER target not found: {want}")
+                    base = []
+                else:
+                    chain, t0 = [], hit[0]
+                    while t0:
+                        chain.insert(0, t0)
+                        t0 = topics.get(t0.parent) if t0.parent else None
+                    base = chain
+                stack = list(base)
+                continue
+            indent = len(line) - len(line.lstrip(" "))
+            if indent % 2:
+                problems.append(f"{src}:{n} odd indent")
+            depth = indent // 2 + (len(base) - 1 if base else 0)   # lines under UNDER: are indented one level
+            parts = [p.strip() for p in line.strip().split(" | ")]
+            name = parts[0]
+            vals: dict[str, list[str]] = {}
+            for p in parts[1:]:
+                k, _, v = p.partition(":")
+                key = FIELDS.get(k.strip())
+                if not key:
+                    problems.append(f"{src}:{n} unknown field {k.strip()!r}")
+                    continue
+                vals[key] = vals.get(key, []) + _split(v)
+            stack = stack[:depth]
+            if len(stack) != depth:
+                problems.append(f"{src}:{n} skipped a level")
+                continue
+            parent = stack[-1] if stack else None
+            tid = (parent.id if parent else tree) + "." + slug(name)
+            if tid in topics:
+                problems.append(f"{src}:{n} duplicate topic {tid} (also in {topics[tid].source})")
+                continue
+            flags = set(vals.get("flags", []))
+            if flags - FLAG_WORDS:
+                problems.append(f"{src}:{n} unknown flag {sorted(flags - FLAG_WORDS)}")
+            t = Topic(
+                id=tid, name=name, tree=tree, tree_name=trees[tree][0], parent=parent.id if parent else None,
+                level=depth + 1, path=(parent.path + " > " if parent else "") + name, source=f"{src}:{n}",
+                flags=flags & FLAG_WORDS,
+                notes={k: vals[k] for k in ("law", "lead", "rel", "iso", "note") if vals.get(k)},
+            )
+            topics[tid] = t
+            en = vals.get("en")
+            if en is None:
+                en = [name]
+            if en == ["-"]:
+                en = []
+            raw[tid] = {"en": en, "fr": vals.get("fr", []), "cs": vals.get("cs", []), "proper": tree_proper}
+            t.fr_names = [s for s in vals.get("fr", [])][:1]
+            stack.append(t)
+
+    frmap_path = os.path.join(vocab_dir, "fr_map.tsv")
+    if os.path.exists(frmap_path):
+        byname = collections.defaultdict(list)
+        for t in topics.values():
+            byname[t.name].append(t.id)
+        for line in open(frmap_path, encoding="utf-8"):
+            if "\t" not in line:
+                continue
+            k, v = line.rstrip("\n").split("\t", 1)
+            ids = byname.get(k.strip(), [])
+            if not ids:
+                problems.append(f"fr_map.tsv: no topic named {k.strip()!r}")
+            for tid in ids:
+                if not raw[tid]["fr"]:
+                    raw[tid]["fr"] = _split(v)
+                    topics[tid].fr_names = raw[tid]["fr"][:1]
+
+    stop = load_stop(os.path.join(vocab_dir, "stop.list"))
+    spellings: list[Spelling] = []
+    owner: dict[tuple[str, str], str] = {}
+    seen_key: set[tuple[str, str, str]] = set()
+
+    def add(text: str, tid: str, lang: str, mode: str, origin: str, flags: set[str]) -> None:
+        key = (mode, text if mode == "cs" else fold(text))
+        if fold(text) in stop:
+            return   # written or generated: a stopped word never matches
+        if (key[0], key[1], tid) in seen_key:
+            return
+        other = owner.get(key)
+        if other and other != tid:
+            if origin == "written":
+                problems.append(f"spelling {text!r} is on two topics: {other} and {tid}")
+            return   # a generated variant never takes a spelling another topic wrote
+        owner[key] = tid
+        seen_key.add((key[0], key[1], tid))
+        spellings.append(Spelling(text, tid, lang, mode, origin, set(flags)))
+
+    # written spellings first (in file order), then generated ones, so a written spelling always wins
+    written = []
+    for tid, r in raw.items():
+        tflags = topics[tid].flags
+        for lang, items, cs in (("en", r["en"], False), ("fr", r["fr"], False), ("en", r["cs"], True)):
+            for s in items:
+                s, sflags = _clean_spelling(s)
+                if not s or re.fullmatch(r"[0-9][0-9a-z.()]*", s.lower()):
+                    continue
+                mode = _mode_for(s, r["proper"], cs)
+                written.append((s, tid, lang, mode, tflags | sflags))
+    for s, tid, lang, mode, fl in written:
+        add(s, tid, lang, mode, "written", fl)
+    for s, tid, lang, mode, fl in written:
+        if mode != "ci":
+            continue
+        for v, origin in variants(s, lang):
+            add(v, tid, lang, mode, origin, fl)
+
+    broad_path = os.path.join(vocab_dir, "broad.list")
+    for tid in sorted(load_stop(broad_path)) if os.path.exists(broad_path) else ():
+        hit = [t for t in topics.values() if fold(t.id) == tid]
+        if not hit:
+            problems.append(f"broad.list: no topic {tid}")
+        for t in hit:
+            t.flags.add("broad")
+    for t in topics.values():
+        if t.parent and t.parent not in topics:
+            problems.append(f"{t.id}: parent missing")
+    return Vocabulary(VOCAB_VERSION, topics, spellings, problems, stop)
+
+
+# ---------------------------------------------------------------- text folding shared with the matcher
+
+_FOLD_EXTRA = {"œ": "oe", "Œ": "OE", "æ": "ae", "Æ": "AE", "ß": "ss", "ı": "i", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D", "ł": "l", "Ł": "L"}
+_DASHES = "-‐‑‒–—―−"
+_APOS = "’‘`´ʼ"
+
+
+def fold_char(c: str) -> str:
+    """One text character to its folded form: accents removed, ligatures split, dashes to space, curly quotes straight."""
+    if c in _DASHES:
+        return " "
+    if c in _APOS:
+        return "'"
+    if c in _FOLD_EXTRA:
+        return _FOLD_EXTRA[c]
+    if ord(c) < 128:
+        return c
+    d = unicodedata.normalize("NFKD", c)
+    base = "".join(ch for ch in d if not unicodedata.combining(ch))
+    return base if base else c
+
+
+def fold(text: str) -> str:
+    return re.sub(r"\s+", " ", "".join(fold_char(c) for c in text)).strip().lower()

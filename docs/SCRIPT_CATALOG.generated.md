@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 250
+Active scripts documented: 254
 
 ## Catalog
 
@@ -173,6 +173,10 @@ Active scripts documented: 250
 | `ingest_v2_statute_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_create_tables.py --help` |
 | `ingest_v2_statute_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_undo.py --help` |
 | `ingest_v2_statute_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_write.py --help` |
+| `ingest_v2_tags_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_tags_create_tables.py --help` |
+| `ingest_v2_tags_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_tags_offline.py --help` |
+| `ingest_v2_tags_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_tags_undo.py --help` |
+| `ingest_v2_tags_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_tags_write.py --help` |
 | `ingest_v2_treaty_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_treaty_offline.py --help` |
 | `ingest_v2_undo_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help` |
 | `ingest_v2_widen_courts.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_widen_courts.py --help` |
@@ -2541,6 +2545,62 @@ Active scripts documented: 250
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_statute_write.py --help
+```
+
+## `scripts/ingest_v2_tags_create_tables.py`
+
+**Purpose:** Create the five empty ingest_v2 keyword tag tables from backend/ingest_v2/tag_schema.sql. DRY RUN BY DEFAULT, read only: prints the login it would use (never the password), whether the ingest_v2 section exists, whether the tables already exist, and the SHA-256 of tag_schema.sql. --apply runs tag_schema.sql in ONE transaction (all of it or nothing) and lists the tables created. It needs Daniel's typed yes, and --expect-sha256 equal to the file hash named in that post. It creates new, empty objects only, in ingest_v2 only; nothing in public.*. Undo (also needs his yes, while the tables are empty or after undoing their runs), in this order: DROP TABLE ingest_v2.tag_hits; DROP TABLE ingest_v2.tag_decisions; DROP TABLE ingest_v2.tag_spellings; DROP TABLE ingest_v2.tag_topics; DROP TABLE ingest_v2.tag_runs; Usage: python scripts/ingest_v2_tags_create_tables.py --site-dir C:\ilit\app [--apply --expect-sha256 HASH]
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_tags_create_tables.py --help
+```
+
+## `scripts/ingest_v2_tags_offline.py`
+
+**Purpose:** Run the keyword tagger over a CSV (or the zipped sample) of decisions. Reads and writes local files only. Usage: python scripts/ingest_v2_tags_offline.py CASES.csv|sample.zip --report report.txt [--out hits.csv] [--court FC] [--limit N] [--show PREFIX [--show-n 40]] [--seed 1] CASES.csv (or cases.csv inside the zip) needs id, court, full_text (citation, language optional). Writes one row per tag occurrence to --out (decision, paragraph, offsets, text as found, topic, spelling) and a report: counts per tree, topics per decision, the most common topics and spellings, topics never found, the 20 decisions with the most hits, 20 random hits, and the min and max rows. --show prints random hits in context for topics whose id starts with PREFIX (for reading hits by eye).
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_tags_offline.py --help
+```
+
+## `scripts/ingest_v2_tags_undo.py`
+
+**Purpose:** Undo one run of ingest_v2 keyword tags: delete that run's rows and mark the run undone. DRY RUN BY DEFAULT (read only): shows the run, its row counts per table, whether a newer run exists, and the foreign keys that point at the tag tables (only the tag tables themselves may). --apply (needs Daniel's own typed yes: it DELETES the run's rows) needs --expect-topics, --expect-spellings, --expect-decisions and --expect-hits equal to the dry run's counts, deletes in one transaction, checks nothing of the run is left, and marks the run 'undone'. A run is never edited. Only the newest run that is not undone can be undone. python scripts/ingest_v2_tags_undo.py --site-dir C:\ilit\app --run-id R python scripts/ingest_v2_tags_undo.py --site-dir C:\ilit\app --run-id R --apply --expect-topics T --expect-spellings S --expect-decisions D --expect-hits N
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_tags_undo.py --help
+```
+
+## `scripts/ingest_v2_tags_write.py`
+
+**Purpose:** Store the pipeline v3 keyword tags (one row per occurrence, with location) in ingest_v2, insert-only. Two steps. The tagger runs once, in step 1. STEP 1, PLAN (default; reads only, writes no database row): reads every decision with text in the chosen courts from public.cases (SELECT only), tags it with backend/ingest_v2/tags.py exactly as scripts/ingest_v2_tags_offline.py does, and writes the vocabulary (first line) and one line per decision to --plan-out (jsonl.gz). It prints the PREDICTED counts, the plan file's SHA-256 and fingerprint, counts by tree and language, topics in more than a third of decisions (broad candidates), the 20 largest decisions, 20 random rows, the first and last row and the min and max rows (--dry-run-file saves that output). With a login that can see ingest_v2 and the new tables it also checks each decision against its stored version and paragraphs. --cases-csv FILE (id, court, citation, language, full_text) reads a CSV instead of the database. STEP 2, --apply (needs the site login, the five tables from ingest_v2_tags_create_tables.py and Daniel's typed yes to a post naming this command, the commit and the predicted numbers): reads --plan-file back, stops unless its SHA-256 and fingerprint equal the approved ones and the recounted numbers equal --expect-*, stops on any decision whose stored version was made from different text, then inserts the run, the vocabulary and all rows in ONE transaction, counts what it wrote and rolls everything back on any difference from the prediction. The script holds no UPDATE and no DELETE. Undo: scripts/ingest_v2_tags_undo.py --run-id R (its own typed yes). python scripts/ingest_v2_tags_write.py --site-dir C:\ilit\app --code-commit SHA --workers 6 --plan-out PLAN.jsonl.gz --dry-run-file out.txt python scripts/ingest_v2_tags_write.py --site-dir C:\ilit\app --code-commit SHA --apply --plan-file PLAN.jsonl.gz --expect-plan-sha256 H1 \ --expect-fingerprint H2 --expect-decisions D --expect-hits N --undo-file undo.txt
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_tags_write.py --help
 ```
 
 ## `scripts/ingest_v2_treaty_offline.py`

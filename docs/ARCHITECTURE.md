@@ -279,6 +279,84 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/statute_schema.sql` | TODO: describe this file |
 | `backend/ingest_v2/statute_store.py` | Where statute references and their link results will be stored in ingest_v2 (names only, for now) |
 | `backend/ingest_v2/store.py` | Write chunker v2 output into the ingest_v2 database section, and undo a run (plan: chunking-v2, section 2.6) |
+| `backend/ingest_v2/tag_schema.sql` | TODO: describe this file |
+| `backend/ingest_v2/tag_store.py` | Read, plan, write and undo a run of keyword tags in ingest_v2 (insert-only; the only deletes are the undo of a run's own rows) |
+| `backend/ingest_v2/tag_vocab.py` | Keyword tag vocabulary for pipeline v3: read the outline files, add spelling variants, check, and build the lookup |
+| `backend/ingest_v2/tag_vocab/01_issues.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/02_review.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/03_inadmissibility.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/04_proceeding.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/05_program.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/06_law.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/07_facts.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/08_evidence.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/09_organizations.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/10_doctrine.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/11_refugee_more.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/12_immigration_more.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/13_enforcement_more.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/14_review_proc_more.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/15_facts_more.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/16_places.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/17_actors_orgs_more.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/18_gaps.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/19_countries.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/20_defined_terms.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/30_tests_1.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/30_tests_2.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/30_tests_3.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/30_tests_4.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/30_tests_5.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/31_standards_1.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/31_standards_2.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/31_standards_3.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/32_enforcement_a_inadmissibility.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/32_enforcement_b_process_removal.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/32_enforcement_c_detention.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/32_enforcement_d_border_security.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/32_enforcement_e_manuals_offences_coop.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/32_enforcement_f_coop_border_more.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/32_enforcement_g_relief_intervention.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/33_refugee_convention.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/33_refugee_exclusion_procedure.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/33_refugee_procedure_prra.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/33_refugee_protection_ifa.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/34_facts_claims.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/34_facts_criminal.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/34_facts_gender_violence.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/34_facts_groups.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/34_facts_peoples_religions.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/34_facts_profile.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/35_programs_citizenship.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/35_programs_economic.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/35_programs_family.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/35_programs_hc.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/35_programs_ircc.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/35_programs_status.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/35_programs_temporary.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/36_procedure_fc.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/36_procedure_remedies.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/36_procedure_tribunals.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/37_countries_canada_party.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/37_countries_historic.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/38_places_01_southasia.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/38_places_02_mideast.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/38_places_03_africa.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/38_places_04_asia.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/38_places_05_americas.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/38_places_06_europe.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/38_places_07_canada_us.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/38_places_fc_header.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/39_entities_armed.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/39_entities_other.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/40_instruments_agreements_unhcr.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/40_instruments_conventions.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/40_instruments_irb_ircc_cbsa.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/40_instruments_manuals_treaties.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/broad.list` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/fr_map.tsv` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/stop.list` | TODO: describe this file |
+| `backend/ingest_v2/tags.py` | Keyword tags for pipeline v3: find every vocabulary spelling in a decision and say exactly where it is |
 | `backend/ingest_v2/title_check.py` | Compare a case name the citation reader extracted with the library's own title for the same decision |
 | `backend/ingest_v2/treaty.py` | Treaties as stored laws (offline): the Refugee Convention (UNTS 189) and its 1967 Protocol (UNTS 606) |
 | `backend/ingestion.py` | Canonical create/merge policy and source provenance |

@@ -1,0 +1,130 @@
+"""Keyword tags for pipeline v3: matching rules, variants, locations and the shipped vocabulary."""
+
+from __future__ import annotations
+
+import textwrap
+
+import pytest
+
+from backend.ingest_v2.tag_vocab import build, fold, variants
+from backend.ingest_v2.tags import Matcher, tag_decision
+
+
+@pytest.fixture(scope="module")
+def tiny(tmp_path_factory):
+    d = tmp_path_factory.mktemp("vocab")
+    (d / "01_test.txt").write_text(textwrap.dedent("""\
+        TREE: issue | Legal issues
+        Refugee protection | fr: protection des réfugiés | a: refugee protection
+          Internal flight alternative | fr: possibilité de refuge intérieur | a: internal flight alternative; IFA
+          Well-founded fear | fr: crainte fondée | a: well-founded fear
+        Judgment | a: judgment
+        Race | a: race {amb}
+        TREE: actor | Decision-makers
+        Refugee Protection Division | a: Refugee Protection Division; RPD
+        TREE: country | Countries | proper
+        Canada (domestic) | a: Canada | flag: broad
+        Canada as party | a: v. Canada; Canada (Citizenship and Immigration) | flag: broad
+        Turkey | fr: Turquie | a: Turkey; Türkiye
+        Côte d'Ivoire | a: Côte d'Ivoire; Ivory Coast
+        """), encoding="utf-8")
+    (d / "stop.list").write_text("# test\nmotion\n", encoding="utf-8")
+    v = build(str(d))
+    assert v.problems == []
+    return Matcher(v)
+
+
+def found(m, text):
+    return [(h.surface, h.topic.rsplit(".", 1)[-1]) for h in m.find(text)]
+
+
+def test_whole_words_only(tiny):
+    assert found(tiny, "embrace the grace") == []
+    assert found(tiny, "a matter of race") == [("race", "race")]
+
+
+def test_longest_match_wins(tiny):
+    assert found(tiny, "the Refugee Protection Division held") == [("Refugee Protection Division", "refugee_protection_division")]
+    assert found(tiny, "refugee protection was refused") == [("refugee protection", "refugee_protection")]
+
+
+def test_short_forms_need_capitals(tiny):
+    assert found(tiny, "an IFA in Colombo") == [("IFA", "internal_flight_alternative")]
+    assert found(tiny, "the ifa was") == []
+
+
+def test_proper_names_need_capitals(tiny):
+    assert found(tiny, "roast turkey") == []
+    assert found(tiny, "returned to Turkey and TURKEY") == [("Turkey", "turkey"), ("TURKEY", "turkey")]
+
+
+def test_folding_accents_hyphens_apostrophes(tiny):
+    assert found(tiny, "a well founded fear") == [("well founded fear", "well_founded_fear")]
+    assert found(tiny, "a well‑founded fear") == [("well‑founded fear", "well_founded_fear")]
+    assert found(tiny, "Cote d’Ivoire") == [("Cote d’Ivoire", "cote_d_ivoire")]
+    assert found(tiny, "la possibilite de refuge interieur") == [("possibilite de refuge interieur", "internal_flight_alternative")]
+
+
+def test_generated_variants(tiny):
+    assert found(tiny, "internal flight alternatives") == [("internal flight alternatives", "internal_flight_alternative")]
+    assert found(tiny, "the judgement") == [("judgement", "judgment")]
+    assert found(tiny, "des possibilités de refuge intérieur") == [("possibilités de refuge intérieur", "internal_flight_alternative")]
+
+
+def test_punctuation_must_match(tiny):
+    assert found(tiny, "well-founded, fear") == []
+
+
+def test_canada_party_is_not_the_country(tiny):
+    got = found(tiny, "Smith v. Canada (Citizenship and Immigration) and came to Canada")
+    assert got == [("v. Canada", "canada_as_party"), ("Canada", "canada_domestic")]   # leftmost match taken first
+    got = found(tiny, "Canada (Citizenship and Immigration) v. Smith")
+    assert got == [("Canada (Citizenship and Immigration)", "canada_as_party")]
+
+
+def test_offsets_point_into_original_text(tiny):
+    text = "Œuvre: the claimant’s IFA — Côte d’Ivoire."
+    for h in tiny.find(text):
+        assert text[h.start:h.end] == h.surface
+
+
+def test_stop_list_applies_to_generated_forms(tmp_path):
+    (tmp_path / "01.txt").write_text("TREE: proceeding | P\nMotion | a: motion\n", encoding="utf-8")
+    (tmp_path / "stop.list").write_text("motions\n", encoding="utf-8")
+    m = Matcher(build(str(tmp_path)))
+    assert found(m, "two motions and one motion") == [("motion", "motion")]
+
+
+def test_spelling_on_two_topics_is_reported(tmp_path):
+    (tmp_path / "01.txt").write_text("TREE: issue | I\nA | a: same words\nB | a: same words\n", encoding="utf-8")
+    v = build(str(tmp_path))
+    assert any("on two topics" in p for p in v.problems)
+
+
+def test_variant_rules():
+    assert ("refugee claims", "plural") in variants("refugee claim", "en")
+    assert variants("fear of persecution", "en") == []
+    assert ("tribunaux", "plural") in variants("tribunal", "fr")
+    assert ("craintes fondées de persécution", "plural") in variants("crainte fondée de persécution", "fr")
+    assert fold("Côte  d’Ivoire") == "cote d'ivoire"
+
+
+def test_hits_located_in_paragraphs(tiny):
+    text = "REASONS\n\n[1] The claimant fears return to Turkey.\n\n[2] The RPD found an IFA.\n"
+    hits = tag_decision(text, "FC", matcher=tiny)
+    by = {h.surface: h for h in hits}
+    assert by["Turkey"].paragraph_number == 1
+    assert by["RPD"].paragraph_number == 2 and by["IFA"].paragraph_number == 2
+    assert text[by["IFA"].start:by["IFA"].end] == "IFA"
+
+
+def test_shipped_vocabulary_builds_clean():
+    v = build()
+    assert v.problems == []
+    assert len(v.topics) > 5000
+    ids = set(v.topics)
+    assert all(t.parent is None or t.parent in ids for t in v.topics.values())
+    keys = {}
+    for s in v.spellings:
+        k = (s.mode, s.text if s.mode == "cs" else fold(s.text))
+        assert keys.setdefault(k, s.topic) == s.topic

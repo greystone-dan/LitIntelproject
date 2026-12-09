@@ -444,3 +444,22 @@ def fold_char(c: str) -> str:
 
 def fold(text: str) -> str:
     return re.sub(r"\s+", " ", "".join(fold_char(c) for c in text)).strip().lower()
+
+
+def descendants(vocab: Vocabulary, key: str) -> set[str]:
+    """Every topic a filter on `key` should include: the topic, everything below it in the tree, and everything listed under
+    it (or under anything below it) with also:. A filter on Sri Lanka therefore includes Colombo (a place linked to the
+    country). Hits are stored once, on their own topic; this is how a broad filter reaches the specific ones."""
+    below: dict[str, list[str]] = collections.defaultdict(list)
+    for t in vocab.topics.values():
+        if t.parent:
+            below[t.parent].append(t.id)
+        for a in t.also:
+            below[a].append(t.id)
+    out, todo = set(), [key]
+    while todo:
+        k = todo.pop()
+        if k not in out:
+            out.add(k)
+            todo.extend(below.get(k, ()))
+    return out

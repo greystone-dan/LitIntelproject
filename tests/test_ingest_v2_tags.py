@@ -176,3 +176,20 @@ def test_broad_spellings_list_flags_in_place(tmp_path):
     assert by["deported"].topic == "issue.removal.deportation" and "broad" in by["deported"].flags
     assert "broad" not in by["deportation order"].flags
     assert v.problems == []
+
+
+def test_broad_filter_reaches_places_linked_to_a_country(tmp_path):
+    from backend.ingest_v2.tag_vocab import descendants
+    (tmp_path / "a.txt").write_text(
+        "TREE: country | Countries | proper\n"
+        "Sri Lanka\n"
+        "TREE: place | Places | proper\n"
+        "Sri Lanka places | a: -\n"
+        "  Colombo\n"
+        "  Jaffna\n"
+        "ADD: Sri Lanka places > Colombo | also: country > Sri Lanka\n", encoding="utf-8")
+    v = build(str(tmp_path))
+    assert v.problems == []
+    got = descendants(v, "country.sri_lanka")
+    assert "place.sri_lanka_places.colombo" in got and "place.sri_lanka_places.jaffna" not in got
+    assert descendants(v, "place.sri_lanka_places") >= {"place.sri_lanka_places.colombo", "place.sri_lanka_places.jaffna"}

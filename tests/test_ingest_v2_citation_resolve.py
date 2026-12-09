@@ -49,11 +49,12 @@ def test_reasons_are_stated_apart():
         row(4, "case", "Vavilov, 2019 SCC 65", "2019 SCC 65"),
         row(5, "case_name", "Smith v. Canada", "", name="Smith v. Canada"),
     ], source=1)
-    assert out[0, 0]["reason"] == "other_court_neutral"
-    assert out[1, 0]["reason"] == "other_reporter"
-    assert out[2, 0]["reason"] == "not_in_library"
-    assert out[3, 0]["reason"] == "pre2001_not_held"
-    assert out[4, 0]["reason"] == "self_reference"
+    # 0.8.0: a full citation with a parsed key outside the library carries a coverage-gap label instead
+    assert out[0, 0]["reason"] == "gap_other_court"
+    assert out[1, 0]["reason"] == "gap_other_court"
+    assert out[2, 0]["reason"] == "gap_in_scope_not_held"
+    assert out[3, 0]["reason"] == "gap_pre2001_fc_fca"
+    assert out[4, 0]["reason"] == "not_a_citation"
     assert out[5, 0]["reason"] == "no_key_name_only"
 
 
@@ -68,13 +69,13 @@ def test_fix1_cited_decision_dated_after_the_citing_one_is_refused():
 
 def test_fix1_name_match_is_refused_when_another_courts_neutral_cite_is_printed():
     out = one([row(0, "case", "R. v. Scott, 2015 ONCA 7", "2015 ONCA 7", name="R. v. Scott")])
-    assert out[0, 0]["target_case_id"] is None and out[0, 0]["reason"] == "other_court_neutral"
+    assert out[0, 0]["target_case_id"] is None and out[0, 0]["reason"] == "gap_other_court"
 
 
 def test_fix3_name_must_fit_the_title():
     good = one([row(0, "case", "Boutique Jacob Inc. v. Pantainer Limited, 2006 FC 217", "2006 FC 217", name="Boutique Jacob Inc. v. Pantainer Limited")])
     assert good[0, 0]["target_case_id"] == 3 and good[0, 0]["name_check"] == "match"
-    bad = one([row(0, "case", "Totally Different v. Name, 2006 FC 217", "2006 FC 217", name="Totally Different v. Name")])
+    bad = one([row(0, "case", "Totally Different v. Name", "2006 FC 217", name="Totally Different v. Name")])   # key alone, no printed cite
     assert bad[0, 0]["target_case_id"] is None and bad[0, 0]["reason"] == "name_differs_from_title" and bad[0, 0]["candidate_case_id"] == 3
 
 
@@ -153,7 +154,7 @@ def test_every_row_gets_a_part_and_outcomes_are_consistent():
 
 
 def test_plan_one_maps_rows_to_cite_ids_and_leaves_other_kinds_alone():
-    db = [SimpleNamespace(cite_id=500 + i, row_seq=i, kind=k, citation_text=t, normalized=t, identifiers=ids, case_name=None, offset_start=10 * i, offset_end=10 * i + 5, confidence=0.9)
+    db = [SimpleNamespace(cite_id=500 + i, row_seq=i, kind=k, citation_text=t, normalized=t, identifiers=ids, case_name=None, offset_start=10 * i, offset_end=10 * i + 5, confidence=0.9, flags=[])
           for i, (k, t, ids) in enumerate([("case", "Vavilov, 2019 SCC 65", ["2019 SCC 65"]), ("other", "something", []), ("case_short", "Vavilov at para 5", ["2019 SCC 65"])])]
     rec = rs.plan_one(100, db, LIB)
     assert rec["rows_not_resolved_kind"] == 1
@@ -307,3 +308,157 @@ def test_create_plan_apply_refusals_and_undo_on_a_throwaway_database(tmp_path, m
             conn.execute(text("DROP TABLE IF EXISTS public.cases"))
             conn.commit()
         engine.dispose()
+
+
+def test_v040_self_reference_is_reported_as_not_a_citation():
+    out = one([row(0, "case", "R. v. Grant, 2009 SCC 32", "2009 SCC 32", name="R. v. Grant")], source=2)
+    assert out[0, 0]["target_case_id"] is None and out[0, 0]["reason"] == "not_a_citation"
+
+
+def test_v040_row_restating_the_decisions_own_title_is_not_a_citation():
+    parts = cr.resolve_decision([row(0, "case_name", "Hunter v. Southam Inc.", name="Hunter v. Southam Inc.")], 6, LIB, None, "Hunter v. Southam Inc.")
+    assert parts[0]["reason"] == "not_a_citation" and parts[0]["target_case_id"] is None
+    other = cr.resolve_decision([row(0, "case_name", "Hunter v. Southam Inc.", name="Hunter v. Southam Inc.")], 100, LIB, None, "Another v. Case")
+    assert other[0]["reason"] == "no_key_name_only"
+    short = cr.resolve_decision([row(0, "case_short", "Hunter, supra")], 6, LIB, None, "Hunter v. Southam Inc.")
+    assert short[0]["reason"] == "short_form_no_anchor"   # short forms are never relabelled by the title rule
+
+
+def test_v050_full_citation_with_the_same_lead_party_is_released_when_the_name_differs():
+    out = one([row(0, "case", "Boutique Jacob Inc. v. Other Respondent Ltd., 2006 FC 217", "2006 FC 217", name="Boutique Jacob Inc. v. Other Respondent Ltd.")])
+    assert out[0, 0]["target_case_id"] == 3 and out[0, 0]["name_check"] == "differs_released"
+
+
+def test_v050_different_lead_party_or_no_printed_key_stays_held():
+    other = one([row(0, "case", "Totally Different v. Name, 2006 FC 217", "2006 FC 217", name="Totally Different v. Name")])
+    assert other[0, 0]["target_case_id"] is None and other[0, 0]["reason"] == "name_differs_from_title"
+    nokey = one([row(0, "case", "Boutique Jacob Inc. v. Other Respondent Ltd.", "2006 FC 217", name="Boutique Jacob Inc. v. Other Respondent Ltd.")])
+    assert nokey[0, 0]["target_case_id"] is None and nokey[0, 0]["reason"] == "name_differs_from_title"
+
+
+def test_v060_one_letter_slip_and_swapped_parties_release_when_the_key_is_printed():
+    slip = one([row(0, "case", "Boutiqe Jacob Inc. v. Other Ltd., 2006 FC 217", "2006 FC 217", name="Boutiqe Jacob Inc. v. Other Ltd.")])
+    assert slip[0, 0]["target_case_id"] == 3 and slip[0, 0]["name_check"] == "differs_released"
+    swapped = one([row(0, "case", "Pantainer Limited v. Boutique Jacob Inc., 2006 FC 217", "2006 FC 217", name="Pantainer Limited v. Boutique Jacob Inc.")])
+    assert swapped[0, 0]["target_case_id"] == 3
+    assert cr._lead_slip("Zhan v. Canada", "Zhang v. Canada") is False   # four-letter words are too short for the slip rule
+    assert cr._lead_slip("Castañeda v. Canada", "Castrañeda v. Canada")
+
+
+def test_v060_parallel_list_links_a_reporter_number_only_row_when_the_name_fits():
+    lib = dict(LIB, forms={"2006 1 FCR 100": 3})
+    ok = {(p["row_seq"], p["part_seq"]): p for p in cr.resolve_decision(
+        [row(0, "case", "Boutiqe Jacob Inc. v. Pantainer Limited, [2006] 1 FCR 100", "2006 1 FCR 100|1 FCR 100", name="Boutiqe Jacob Inc. v. Pantainer Limited")], 100, lib)}
+    assert ok[0, 0]["target_case_id"] == 3 and ok[0, 0]["name_check"] == "parallel_form" and ok[0, 0]["rung"] == "reporter"
+    wrong_name = {(p["row_seq"], p["part_seq"]): p for p in cr.resolve_decision(
+        [row(0, "case", "Totally Different v. Name, [2006] 1 FCR 100", "2006 1 FCR 100", name="Totally Different v. Name")], 100, lib)}
+    assert wrong_name[0, 0]["target_case_id"] is None
+    own = {(p["row_seq"], p["part_seq"]): p for p in cr.resolve_decision(
+        [row(0, "case", "Boutiqe Jacob Inc. v. Pantainer Limited, [2006] 1 FCR 100", "2006 1 FCR 100", name="Boutiqe Jacob Inc. v. Pantainer Limited")], 3, lib)}
+    assert own[0, 0]["target_case_id"] is None   # never a link to the decision being read
+
+
+def test_v060_forms_file_loads():
+    forms = cr.load_forms()
+    assert len(forms) > 1000 and all(k[:2] in ("19", "20") for k in forms)
+
+
+def _lib_with_second_hunter():
+    return cr.build_library(list(LIB["info"].values()) + [dict(id=20, court="FC", citation="2015 FC 77", secondary_citation=None, title="Hunter Brothers Ltd. v. Other Corp.", date="2015-01-01")])
+
+
+def _by_seq(parts):
+    return {(p["row_seq"], p["part_seq"]): p for p in parts}
+
+
+def test_v070_short_form_keeps_its_link_when_its_candidate_is_the_first_and_only_earlier_fit():
+    lib = _lib_with_second_hunter()
+    rows = [
+        row(0, "case", "Hunter v. Southam Inc., [1984] 2 SCR 145", "1984 2 SCR 145", name="Hunter v. Southam Inc."),
+        row(1, "case_short", "Hunter, supra, at para 5", "1984 2 SCR 145", norm="Hunter v. Southam Inc., [1984] 2 SCR 145"),
+        row(2, "case", "Hunter Brothers Ltd. v. Other Corp., 2015 FC 77", "2015 FC 77", name="Hunter Brothers Ltd. v. Other Corp."),
+    ]
+    out = _by_seq(cr.resolve_decision(rows, 100, lib))
+    assert out[1, 0]["target_case_id"] == 6 and out[1, 0]["competing"] == 1
+
+
+def test_v070_rule_does_not_apply_without_a_marker_when_another_fit_comes_first_or_the_title_has_a_twin():
+    lib = _lib_with_second_hunter()
+    nomark = _by_seq(cr.resolve_decision([
+        row(0, "case", "Hunter v. Southam Inc., [1984] 2 SCR 145", "1984 2 SCR 145", name="Hunter v. Southam Inc."),
+        row(1, "case_short", "Hunter", "1984 2 SCR 145", norm="Hunter v. Southam Inc., [1984] 2 SCR 145"),
+        row(2, "case", "Hunter Brothers Ltd. v. Other Corp., 2015 FC 77", "2015 FC 77", name="Hunter Brothers Ltd. v. Other Corp."),
+    ], 100, lib))
+    assert nomark[1, 0]["target_case_id"] is None and nomark[1, 0]["reason"] == "short_form_competing_names"
+    both_before = _by_seq(cr.resolve_decision([
+        row(0, "case", "Hunter v. Southam Inc., [1984] 2 SCR 145", "1984 2 SCR 145", name="Hunter v. Southam Inc."),
+        row(1, "case", "Hunter Brothers Ltd. v. Other Corp., 2015 FC 77", "2015 FC 77", name="Hunter Brothers Ltd. v. Other Corp."),
+        row(2, "case_short", "Hunter, supra, at para 5", "1984 2 SCR 145", norm="Hunter v. Southam Inc., [1984] 2 SCR 145"),
+    ], 100, lib))
+    assert both_before[2, 0]["target_case_id"] is None
+    twin = _by_seq(cr.resolve_decision([
+        row(0, "case", "Moresby Explorers Ltd. v. Canada, 2006 FCA 144", "2006 FCA 144", name="Moresby Explorers Ltd. v. Canada"),
+        row(1, "case_short", "Moresby, supra, at para 5", "2001 FCT 780", norm="Moresby Explorers Ltd. v. Canada, 2001 FCT 780"),
+        row(2, "case", "Moresby Explorers Ltd. v. Canada, 2001 FCT 780", "2001 FCT 780", name="Moresby Explorers Ltd. v. Canada"),
+    ], 100, lib))
+    assert twin[1, 0]["target_case_id"] is None
+
+
+def test_v071_released_full_cite_counts_under_its_old_identity_for_a_short_form_without_a_marker():
+    def rows(short):
+        return [
+            row(0, "case", "Boutique Jacob Inc. v. Pantainer Limited, 2006 FC 217", "2006 FC 217", name="Boutique Jacob Inc. v. Pantainer Limited"),
+            row(1, "case", "Boutique Jacob Inc. v. Other Respondent Ltd., 2006 FC 217", "2006 FC 217", name="Boutique Jacob Inc. v. Other Respondent Ltd."),
+            row(2, "case_short", short, "2006 FC 217", norm="Boutique Jacob Inc. v. Pantainer Limited, 2006 FC 217"),
+        ]
+    out = _by_seq(cr.resolve_decision(rows("Boutique"), 100, LIB))
+    assert out[1, 0]["name_check"] == "differs_released" and out[1, 0]["target_case_id"] == 3
+    assert out[2, 0]["target_case_id"] is None and out[2, 0]["reason"] == "short_form_competing_names"
+    marked = _by_seq(cr.resolve_decision(rows("Boutique, supra, at para 5"), 100, LIB))
+    assert marked[2, 0]["target_case_id"] == 3
+
+
+def test_v080_gap_labels_only_for_full_citations_with_a_parsed_key_and_never_for_a_possible_miss():
+    g = cr.gap_label
+    assert g("other_court_neutral", "case", "Smith v. Jones, 2015 ONCA 538", ["2015 ONCA 538"]) == "gap_other_court"
+    assert g("other_court_neutral", "case", "X (CA IRB), 2015 ONCA 538", ["2015 ONCA 538"]) == "gap_irb_tribunal"
+    assert g("other_reporter", "case", "Re X, [1993] F.C.J. No. 5 (F.C.A.)", ["1993 FCJ 5"]) == "gap_pre2001_fc_fca"
+    assert g("other_reporter", "case", "Re X, [2005] F.C.J. No. 5", ["2005 FCJ 5"]) is None      # post-2000 federal number: the library may hold it
+    assert g("other_reporter", "case_short", "Smith, supra", ["2015 ONCA 538"]) is None            # a short form is not verified real
+    assert g("other_reporter", "case", "Smith", []) is None
+    assert g("no_key_name_only", "case", "Smith v. Jones, 2015 ONCA 538", ["2015 ONCA 538"]) is None
+
+
+def test_v090_own_title_header_caption_and_party_word_have_their_own_reasons():
+    title = "Gao v. Canada (Minister of Citizenship and Immigration)"
+    own = cr.resolve_decision([row(0, "case_name", "Gao v. Canada", name="Gao v. Canada")], 100, LIB, None, title)
+    assert own[0]["reason"] == "own_title"
+    swapped = cr.resolve_decision([row(0, "case_name", "Canada v. Gao", name="Canada v. Gao")], 100, LIB, None, title)
+    assert swapped[0]["reason"] == "no_key_name_only"           # a reversed name may be another case
+    lib = dict(LIB, info={**LIB["info"], 100: dict(id=100, court="FC", title="X v. Y")})
+    cap = row(0, "case_name", "Smith v. Jones", name="Smith v. Jones")
+    cap["flags"] = ["outside_paragraphs"]
+    cap["offset_start"] = 5
+    later = row(1, "case", "Other v. Case, 2015 FC 77", "2015 FC 77", name="Other v. Case")
+    later["offset_start"] = 500
+    assert cr.resolve_decision([cap, later], 100, lib, None, "X v. Y")[0]["reason"] == "header_caption"
+    cap2 = dict(cap, offset_start=900)                               # after the first numbered paragraph: footnote zone, not a caption
+    assert cr.resolve_decision([cap2, later], 100, lib, None, "X v. Y")[0]["reason"] == "no_key_name_only"
+    lib2 = dict(LIB, info={**LIB["info"], 100: dict(id=100, court="SCC", title="X v. Y")})
+    assert cr.resolve_decision([cap, later], 100, lib2, None, "X v. Y")[0]["reason"] == "no_key_name_only"   # SCC headnote lists are real
+    digits = row(1, "case_short", "Gao 2004", name=None)
+    assert cr.resolve_decision([digits], 100, LIB, None, title)[0]["reason"] not in ("own_title", "party_word", "header_caption")
+
+
+def test_v090_party_word_only_when_no_candidate_and_competing_names_branch_is_unchanged():
+    party = cr.resolve_decision([row(0, "case_short", "Gao")], 100, LIB, None, "Gao v. Canada (Minister)")
+    assert party[0]["reason"] == "party_word"
+    marked = cr.resolve_decision([row(0, "case_short", "Gao, supra, at para 5")], 100, LIB, None, "Gao v. Canada (Minister)")
+    assert marked[0]["reason"] != "party_word"
+    rows = [
+        row(0, "case", "Hunter v. Southam Inc., [1984] 2 SCR 145", "1984 2 SCR 145", name="Hunter v. Southam Inc."),
+        row(1, "case", "Hunter Brothers Ltd. v. Other Corp., 2015 FC 77", "2015 FC 77", name="Hunter Brothers Ltd. v. Other Corp."),
+        row(2, "case_short", "Hunter", "1984 2 SCR 145", norm="Hunter v. Southam Inc., [1984] 2 SCR 145"),
+    ]
+    out = _by_seq(cr.resolve_decision(rows, 100, _lib_with_second_hunter(), None, "Hunter v. Another"))
+    assert out[2, 0]["reason"] == "short_form_competing_names"     # a competing-names row is never relabelled as a party word

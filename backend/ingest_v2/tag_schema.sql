@@ -53,6 +53,7 @@ CREATE TABLE ingest_v2.tag_topics (
     flags             text[] NOT NULL DEFAULT '{}',   -- broad, ambiguous
     notes             jsonb NOT NULL DEFAULT '{}'::jsonb,   -- law, lead, rel, iso, note: plain notes, never used to tag
     also_under        text[] NOT NULL DEFAULT '{}',   -- other parents (topic keys) in any branch: the topic is listed under them too
+    related           text[] NOT NULL DEFAULT '{}',   -- sideways links (topic keys): shown with the topic, never part of a filter
     PRIMARY KEY (run_id, topic_key)
 );
 

@@ -11,6 +11,8 @@ Outline format (one topic per line, two spaces of indent per level):
 Fields: ``a:`` English spellings (no ``a:`` means the name itself is the spelling; ``a: -`` means none),
 ``fr:`` French spellings, ``cs:`` spellings matched with exact capitals, ``flag:`` broad and/or ambiguous,
 ``ADD: <path> | a: ... | fr: ...`` adds spellings to an existing topic of the current tree from another file.
+``also: <tree> > <path>`` is an extra parent (a filter on it returns this topic); ``related: <tree> > <path>`` is a sideways
+link shown with the topic and never part of a filter.
 ``law:`` / ``lead:`` / ``rel:`` / ``iso:`` / ``note:`` plain notes that never create a tag. A spelling ending in
 ``{amb}`` is ambiguous (has an ordinary meaning too) and ``{broad}`` very common; both are kept and flagged.
 A tree marked ``proper`` matches capitalised words only against capitalised (or all-capital) words in the text.
@@ -29,12 +31,12 @@ import unicodedata
 from dataclasses import dataclass, field
 
 VOCAB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tag_vocab")
-VOCAB_VERSION = "tags-v4.2.0"
+VOCAB_VERSION = "tags-v5.0.0"
 # French is parked (Daniel, 9 Dec 2026: "park French for now, focus on English"). The fr: spellings stay in the outline
 # files and French names stay on the topics, but only the languages listed here become spellings the matcher uses.
 LANGUAGES = ("en",)
 
-FIELDS = {"fr": "fr", "a": "en", "cs": "cs", "flag": "flags", "law": "law", "lead": "lead", "rel": "rel", "iso": "iso", "note": "note", "also": "also"}
+FIELDS = {"fr": "fr", "a": "en", "cs": "cs", "flag": "flags", "law": "law", "lead": "lead", "rel": "rel", "iso": "iso", "note": "note", "also": "also", "related": "related"}
 FLAG_WORDS = {"broad", "ambiguous"}
 SECTION_LIKE = re.compile(r"^(?:sections?|ss?\.|subsections?|paragraphs?|articles?|arts?\.|rules?|r\.|règles?|alinéas?|para\.)\s*\d", re.I)
 
@@ -53,6 +55,7 @@ class Topic:
     flags: set[str] = field(default_factory=set)
     notes: dict[str, list[str]] = field(default_factory=dict)
     also: list[str] = field(default_factory=list)   # other parents (topic ids): the topic is listed under them too
+    related: list[str] = field(default_factory=list)   # sideways links (topic ids): shown with the topic, never part of a filter
 
 
 @dataclass
@@ -211,6 +214,7 @@ def build(vocab_dir: str = VOCAB_DIR, languages: tuple[str, ...] = LANGUAGES) ->
     problems: list[str] = []
     trees: dict[str, tuple[str, bool]] = {}
     also_raw: list[tuple[str, str, str]] = []   # (topic id, wanted "tree > path", where written)
+    related_raw: list[tuple[str, str, str]] = []
     for path in sorted(glob.glob(os.path.join(vocab_dir, "*.txt"))):
         src = os.path.basename(path)
         tree = None
@@ -250,10 +254,12 @@ def build(vocab_dir: str = VOCAB_DIR, languages: tuple[str, ...] = LANGUAGES) ->
                         r[key] = r[key] + _split(v)
                     elif key == "also":
                         also_raw.extend((hit[0].id, x, f"{src}:{n}") for x in _split(v))
+                    elif key == "related":
+                        related_raw.extend((hit[0].id, x, f"{src}:{n}") for x in _split(v))
                     elif key == "flags":
                         problems.append(f"{src}:{n} ADD cannot change topic flags; mark single spellings with {{amb}} or {{broad}}")
                     else:
-                        problems.append(f"{src}:{n} ADD takes only a:, fr:, cs: and also:")
+                        problems.append(f"{src}:{n} ADD takes only a:, fr:, cs:, also: and related:")
                 continue
             if line.startswith("UNDER:"):
                 want = " > ".join(x.strip() for x in line[6:].split(">"))
@@ -303,6 +309,7 @@ def build(vocab_dir: str = VOCAB_DIR, languages: tuple[str, ...] = LANGUAGES) ->
             )
             topics[tid] = t
             also_raw.extend((tid, x, f"{src}:{n}") for x in vals.get("also", []))
+            related_raw.extend((tid, x, f"{src}:{n}") for x in vals.get("related", []))
             en = vals.get("en")
             if en is None:
                 en = [name]
@@ -348,6 +355,18 @@ def build(vocab_dir: str = VOCAB_DIR, languages: tuple[str, ...] = LANGUAGES) ->
                 problems.append(f"{where} also: {want} sits below the topic (a loop)")
             else:
                 topics[tid].also.append(target)
+
+    # related: <tree id> > <path> is a sideways link (Daniel, 9 Dec 2026: "motion for stay could tie to stay of removal
+    # or release"). It is shown when a tag is opened and never widens a filter, so it can point anywhere, both ways.
+    for tid, want, where in related_raw:
+        bits = [x.strip() for x in want.split(">")]
+        target = bypath.get((bits[0], " > ".join(bits[1:])))
+        if not target:
+            problems.append(f"{where} related: target not found: {want}")
+        elif target == tid:
+            problems.append(f"{where} related: {want} is the topic itself")
+        elif target not in topics[tid].related:
+            topics[tid].related.append(target)
 
     stop = load_stop(os.path.join(vocab_dir, "stop.list"))
     spellings: list[Spelling] = []

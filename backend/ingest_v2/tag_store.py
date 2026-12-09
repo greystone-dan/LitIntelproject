@@ -56,7 +56,7 @@ def vocab_sha256() -> str:
 
 def vocab_record(vocab) -> dict:
     topics = [{"topic_key": t.id, "name": t.name, "name_fr": (t.fr_names or [None])[0], "parent_key": t.parent, "tree": t.tree,
-               "tree_name": t.tree_name, "level": t.level, "path": t.path, "flags": sorted(t.flags), "notes": t.notes, "also_under": list(t.also)}
+               "tree_name": t.tree_name, "level": t.level, "path": t.path, "flags": sorted(t.flags), "notes": t.notes, "also_under": list(t.also), "related": list(t.related)}
               for t in vocab.topics.values()]
     spellings = [{"spelling_id": i, "spelling": s.text, "topic_key": s.topic, "lang": s.lang, "mode": s.mode, "origin": s.origin,
                   "flags": sorted(s.flags)} for i, s in enumerate(vocab.spellings)]
@@ -399,8 +399,8 @@ def resolve_problems(res: Resolved) -> list[str]:
 
 
 _TOPIC_INSERT = text(
-    f"INSERT INTO {SCHEMA}.tag_topics (run_id, topic_key, name, name_fr, parent_key, tree, tree_name, level, path, flags, notes, also_under) "
-    "VALUES (:run_id, :topic_key, :name, :name_fr, :parent_key, :tree, :tree_name, :level, :path, :flags, CAST(:notes AS jsonb), :also_under)")
+    f"INSERT INTO {SCHEMA}.tag_topics (run_id, topic_key, name, name_fr, parent_key, tree, tree_name, level, path, flags, notes, also_under, related) "
+    "VALUES (:run_id, :topic_key, :name, :name_fr, :parent_key, :tree, :tree_name, :level, :path, :flags, CAST(:notes AS jsonb), :also_under, :related)")
 _SPELL_INSERT = text(
     f"INSERT INTO {SCHEMA}.tag_spellings (run_id, spelling_id, spelling, topic_key, lang, mode, origin, flags) "
     "VALUES (:run_id, :spelling_id, :spelling, :topic_key, :lang, :mode, :origin, :flags)")
@@ -432,7 +432,7 @@ def insert_run_and_rows(conn: Connection, vocab: dict, records: Iterable[dict], 
          "note": note, "dp": tally.decisions, "hp": tally.hits, "counts": json.dumps(counts, sort_keys=True),
          "rows": json.dumps(predicted, sort_keys=True)}).scalar_one()
     for i in range(0, len(vocab["topics"]), chunk):
-        conn.execute(_TOPIC_INSERT, [{**t, "run_id": run_id, "notes": json.dumps(t["notes"], sort_keys=True), "also_under": t.get("also_under", [])} for t in vocab["topics"][i:i + chunk]])
+        conn.execute(_TOPIC_INSERT, [{**t, "run_id": run_id, "notes": json.dumps(t["notes"], sort_keys=True), "also_under": t.get("also_under", []), "related": t.get("related", [])} for t in vocab["topics"][i:i + chunk]])
     for i in range(0, len(vocab["spellings"]), chunk):
         conn.execute(_SPELL_INSERT, [{**s, "run_id": run_id} for s in vocab["spellings"][i:i + chunk]])
     dec_b: list[dict] = []

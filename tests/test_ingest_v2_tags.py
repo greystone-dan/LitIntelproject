@@ -6,7 +6,7 @@ import textwrap
 
 import pytest
 
-from backend.ingest_v2.tag_vocab import build, fold, variants
+from backend.ingest_v2.tag_vocab import build, descendants, fold, variants
 from backend.ingest_v2.tags import Matcher, tag_decision
 
 
@@ -218,3 +218,25 @@ def test_same_words_on_two_topics_in_different_case_modes_is_reported(tmp_path):
     (tmp_path / "02.txt").write_text("TREE: fact | F\nEthiopian groups | a: amhara\n", encoding="utf-8")
     v = build(str(tmp_path))
     assert any("on more than one topic" in p for p in v.problems)
+
+
+def test_related_links_are_shown_but_never_widen_a_filter(tmp_path):
+    (tmp_path / "01.txt").write_text(
+        "TREE: proceeding | P\nStay test | a: balance of convenience | related: proceeding > Motion for stay\n"
+        "Motion for stay | a: motion for a stay\nRelease | a: release from detention | related: proceeding > Motion for stay\n",
+        encoding="utf-8")
+    v = build(str(tmp_path))
+    assert v.problems == []
+    assert v.topics["proceeding.stay_test"].related == ["proceeding.motion_for_stay"]
+    assert descendants(v, "proceeding.release") == {"proceeding.release"}
+
+
+def test_real_geography_runs_region_country_province_city():
+    v = build()
+    assert v.problems == []
+    by = {(t.tree, t.path): t.id for t in v.topics.values()}
+    erbil = [t for t in v.topics.values() if t.tree == "place" and t.name == "Erbil"]
+    assert erbil and erbil[0].path.startswith("Middle East > Iraq > Kurdistan Region of Iraq")
+    assert erbil[0].id in descendants(v, by[("place", "Middle East")])
+    colombo = [t for t in v.topics.values() if t.tree == "place" and t.name == "Colombo"][0]
+    assert colombo.id in descendants(v, by[("place", "South Asia > Sri Lanka")])

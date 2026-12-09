@@ -128,3 +128,18 @@ def test_shipped_vocabulary_builds_clean():
     for s in v.spellings:
         k = (s.mode, s.text if s.mode == "cs" else fold(s.text))
         assert keys.setdefault(k, s.topic) == s.topic
+
+
+def test_context_marks_names_titles_and_citations():
+    from backend.ingest_v2.tags import _mark_context
+
+    m = Matcher()
+    t = ("Dunsmuir v. New Brunswick, 2008 SCC 9. The Canada Border Services Agency, Bell Canada and the Canada Evidence Act. "
+         "He moved to Ontario from Sri Lanka.")
+    hits = m.find(t)
+    _mark_context(hits, t)
+    ctx = {(h.surface, h.context) for h in hits}
+    assert ("New Brunswick", "case_name") in ctx
+    assert ("Canada Border Services Agency", None) in ctx
+    assert ("Canada", None) not in ctx   # "Bell Canada" and "Canada Evidence Act" are marked
+    assert ("Ontario", None) in ctx and ("Sri Lanka", None) in ctx

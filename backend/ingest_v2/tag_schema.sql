@@ -106,6 +106,7 @@ CREATE TABLE ingest_v2.tag_hits (
     spelling_id       integer NOT NULL,
     topic_key         text NOT NULL,
     lang              text NOT NULL,
+    context           text CHECK (context IN ('case_name', 'citation', 'law_title', 'org_name')),   -- NULL = the decision's own words
     CHECK (offset_start < offset_end),
     FOREIGN KEY (run_id, spelling_id) REFERENCES ingest_v2.tag_spellings (run_id, spelling_id)
 );

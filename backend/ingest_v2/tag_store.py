@@ -34,7 +34,7 @@ TABLES = ("tag_runs", "tag_topics", "tag_spellings", "tag_decisions", "tag_hits"
 SCOPE = ("FC", "FCA", "SCC")
 # a hit in the plan file: a list, to keep the file small
 HIT_FIELDS = ("hit_seq", "paragraph_number", "para_offset", "part_kind", "in_heading", "heading_index", "offset_start",
-              "offset_end", "surface", "spelling_id", "topic_key", "lang")
+              "offset_end", "surface", "spelling_id", "topic_key", "lang", "context")
 PLAN_VERSION = 1
 
 __all__ = ["file_sha256"]
@@ -92,7 +92,7 @@ def read_decision(case_id: int, court: str, citation: str | None, language: str 
         return rec
     for seq, h in enumerate(sorted(hits, key=lambda x: x.start)):
         rec["hits"].append([seq, h.paragraph_number, h.para_start, h.part_kind, h.in_heading, h.heading_index, h.start, h.end,
-                            h.surface, h.spelling, h.topic, h.lang])
+                            h.surface, h.spelling, h.topic, h.lang, h.context])
     return rec
 
 
@@ -172,6 +172,7 @@ class Tally:
         self.by_lang: Counter = Counter()
         self.by_part: Counter = Counter()
         self.by_origin: Counter = Counter()
+        self.by_context: Counter = Counter()
         self.flagged: Counter = Counter()
         self.topic_decisions: Counter = Counter()
         self.topic_hits: Counter = Counter()
@@ -211,6 +212,7 @@ class Tally:
             self.by_lang[d["lang"]] += 1
             self.by_part[d["part_kind"] or "none"] += 1
             self.by_origin[sp["origin"]] += 1
+            self.by_context[d["context"] or "own_words"] += 1
             for f in set(t["flags"]) | set(sp["flags"]):
                 self.flagged[f] += 1
             self.topic_hits[d["topic_key"]] += 1
@@ -241,14 +243,15 @@ class Tally:
     def counts(self) -> dict:
         return {"decisions": self.decisions, "hits": self.hits, "by_tree": dict(sorted(self.by_tree.items())),
                 "by_lang": dict(sorted(self.by_lang.items())), "by_part": dict(sorted(self.by_part.items())),
-                "by_origin": dict(sorted(self.by_origin.items())), "flagged": dict(sorted(self.flagged.items())),
+                "by_origin": dict(sorted(self.by_origin.items())),
+                "by_context": dict(sorted(self.by_context.items())), "flagged": dict(sorted(self.flagged.items())),
                 "topics_found": len(self.topic_decisions), "failed_decisions": len(self.failed),
                 "decisions_with_no_hits": self.no_hits, "by_court": dict(sorted(self.by_court.items()))}
 
 
 def brief(d: dict) -> str:
     return (f"seq {d['hit_seq']} | p{d['paragraph_number']} | {d['part_kind']} | {d['offset_start']}-{d['offset_end']} | "
-            f"{d['surface'][:80]!r} | {d['topic_key']} | {d['lang']}")
+            f"{d['surface'][:80]!r} | {d['topic_key']} | {d['lang']} | {d['context'] or 'own words'}")
 
 
 def report_lines(tally: Tally, plan_path: str, plan_sha: str, fingerprint: str, versions: str) -> list[str]:
@@ -264,6 +267,7 @@ def report_lines(tally: Tally, plan_path: str, plan_sha: str, fingerprint: str, 
         f"PREDICTED hits to write (tag_hits): {c['hits']}",
         f"  by tree: {c['by_tree']}",
         f"  by language: {c['by_lang']}; by part of the decision: {c['by_part']}; by spelling origin: {c['by_origin']}",
+        f"  by context (case name, citation and law title hits are kept and marked): {c['by_context']}",
         f"  hits on broad or ambiguous vocabulary: {c['flagged']}; outside the tagger's paragraphs: {tally.outside_paragraphs}",
         f"hits per decision: min {pd[0] if pd else 0}, median {med}, max {pd[-1] if pd else 0}; topics found at least once {c['topics_found']} of {len(tally.topics)}",
         f"decisions with no hits: {c['decisions_with_no_hits']}; decisions the tagger failed on: {c['failed_decisions']}",
@@ -406,9 +410,9 @@ _DEC_INSERT = text(
     ":source_length, :read_status, :error, :hits_found, :topics_found)")
 _HIT_INSERT = text(
     f"INSERT INTO {SCHEMA}.tag_hits (run_id, source_case_id, case_version_id, hit_seq, paragraph_index, paragraph_number, para_offset, "
-    "part_kind, in_heading, heading_index, offset_start, offset_end, surface, spelling_id, topic_key, lang) VALUES (:run_id, :source_case_id, "
-    ":case_version_id, :hit_seq, :paragraph_index, :paragraph_number, :para_offset, :part_kind, :in_heading, :heading_index, :offset_start, "
-    ":offset_end, :surface, :spelling_id, :topic_key, :lang)")
+    "part_kind, in_heading, heading_index, offset_start, offset_end, surface, spelling_id, topic_key, lang, context) VALUES (:run_id, "
+    ":source_case_id, :case_version_id, :hit_seq, :paragraph_index, :paragraph_number, :para_offset, :part_kind, :in_heading, :heading_index, "
+    ":offset_start, :offset_end, :surface, :spelling_id, :topic_key, :lang, :context)")
 
 
 def insert_run_and_rows(conn: Connection, vocab: dict, records: Iterable[dict], res: Resolved, tally: Tally, *, code_commit: str,

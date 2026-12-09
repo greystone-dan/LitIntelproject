@@ -10,6 +10,7 @@ Outline format (one topic per line, two spaces of indent per level):
 
 Fields: ``a:`` English spellings (no ``a:`` means the name itself is the spelling; ``a: -`` means none),
 ``fr:`` French spellings, ``cs:`` spellings matched with exact capitals, ``flag:`` broad and/or ambiguous,
+``ADD: <path> | a: ... | fr: ...`` adds spellings to an existing topic of the current tree from another file.
 ``law:`` / ``lead:`` / ``rel:`` / ``iso:`` / ``note:`` plain notes that never create a tag. A spelling ending in
 ``{amb}`` is ambiguous (has an ordinary meaning too) and ``{broad}`` very common; both are kept and flagged.
 A tree marked ``proper`` matches capitalised words only against capitalised (or all-capital) words in the text.
@@ -32,6 +33,7 @@ VOCAB_VERSION = "tags-v4.0.0-dev"
 
 FIELDS = {"fr": "fr", "a": "en", "cs": "cs", "flag": "flags", "law": "law", "lead": "lead", "rel": "rel", "iso": "iso", "note": "note"}
 FLAG_WORDS = {"broad", "ambiguous"}
+SECTION_LIKE = re.compile(r"^(?:sections?|ss?\.|subsections?|paragraphs?|articles?|arts?\.|rules?|r\.|règles?|alinéas?|para\.)\s*\d", re.I)
 
 
 @dataclass
@@ -227,6 +229,25 @@ def build(vocab_dir: str = VOCAB_DIR) -> Vocabulary:
             if tree is None:
                 problems.append(f"{src}:{n} line before any TREE:")
                 continue
+            if line.startswith("ADD:"):
+                # ADD: <path of an existing topic in this tree> | a: ... | fr: ...   (more spellings for that topic)
+                bits = [x.strip() for x in line[4:].split(" | ")]
+                want = " > ".join(x.strip() for x in bits[0].split(">"))
+                hit = [t for t in topics.values() if t.tree == tree and t.path == want]
+                if len(hit) != 1:
+                    problems.append(f"{src}:{n} ADD target not found: {want}")
+                    continue
+                for p in bits[1:]:
+                    k, _, v = p.partition(":")
+                    key = FIELDS.get(k.strip())
+                    if key in ("en", "fr", "cs"):
+                        r = raw[hit[0].id]
+                        r[key] = r[key] + _split(v)
+                    elif key == "flags":
+                        problems.append(f"{src}:{n} ADD cannot change topic flags; mark single spellings with {{amb}} or {{broad}}")
+                    else:
+                        problems.append(f"{src}:{n} ADD takes only a:, fr: and cs:")
+                continue
             if line.startswith("UNDER:"):
                 want = " > ".join(x.strip() for x in line[6:].split(">"))
                 hit = [t for t in topics.values() if t.tree == tree and t.path == want]
@@ -327,8 +348,8 @@ def build(vocab_dir: str = VOCAB_DIR) -> Vocabulary:
         for lang, items, cs in (("en", r["en"], False), ("fr", r["fr"], False), ("en", r["cs"], True)):
             for s in items:
                 s, sflags = _clean_spelling(s)
-                if not s or re.fullmatch(r"[0-9][0-9a-z.()]*", s.lower()):
-                    continue
+                if not s or re.fullmatch(r"[0-9][0-9a-z.()]*", s.lower()) or SECTION_LIKE.match(s):
+                    continue   # section, rule and article numbers belong to the law step
                 mode = _mode_for(s, r["proper"], cs)
                 written.append((s, tid, lang, mode, tflags | sflags))
     for s, tid, lang, mode, fl in written:

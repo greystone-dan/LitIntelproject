@@ -12,6 +12,12 @@ Matching rules (all mechanical):
   * leftmost-longest wins: once a match is taken, nothing inside it is matched again, so "refugee protection"
     inside "Refugee Protection Division" is stored once, as the longer wording.
 Every occurrence is returned on its own, with its offsets in the full text and its paragraph.
+
+Context flag (a fixed pattern, nothing inferred): a hit inside a case name ("Dunsmuir v. New Brunswick"), a law report
+citation ("[2006] B.C.J. No. 12"), the title of an Act, regulation, code or the Charter ("Canada Evidence Act") or the
+name of a company or body ("Bell Canada", "Ontario Hydro") is kept and marked ``case_name``, ``citation``, ``law_title``
+or ``org_name``, so the words can be filtered when only the decision's own use of
+a term is wanted. Laws and citations themselves are extracted by their own steps.
 """
 
 from __future__ import annotations
@@ -22,7 +28,7 @@ from dataclasses import dataclass
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 from backend.ingest_v2.tag_vocab import Vocabulary, build, fold_char
 
-TAGS_VERSION = "0.1.0"
+TAGS_VERSION = "0.3.0"  # 0.3.0 = org_name context; 0.2.0 = context flag (case_name, citation, law_title)
 _TOKEN = re.compile(r"[^\W_]+|[^\w\s]|_")
 _END = "\x00"
 
@@ -57,6 +63,7 @@ class Hit:
     part_kind: str | None = None       # front_matter | reasons | signature | order | appendix | back_matter | tail
     heading_index: int | None = None   # the heading the paragraph sits under, or the heading the hit is in
     in_heading: bool = False
+    context: str | None = None         # case_name | citation | law_title | org_name | None (the decision's own words)
 
 
 class Matcher:
@@ -118,6 +125,45 @@ class Matcher:
         return hits
 
 
+_CAP = r"(?:[A-Z\u00C0-\u00DE(][\w.'’&()\u00C0-\u017F-]*)"
+_LINK = r"(?:of|and|the|for|on|to|in|de|des|du|la|le|et|sur|en|à|d'|l')"
+_PARTY = rf"{_CAP}(?:\s+(?:{_LINK}\s+)?{_CAP}){{0,9}}"
+CASE_NAME_RE = re.compile(rf"{_PARTY}\s+(?:v|c)\.?\s+{_PARTY}(?:\s*\([^()\n]{{1,90}}\))?")
+CITATION_RE = re.compile(r"[\[(](?:1[89]|20)\d\d[\])],?\s+(?:\d{1,4}\s+)?(?:[A-Z][A-Za-z.&']{0,12}\s?){1,6}(?:No\.\s*)?\d{1,6}")
+ORG_NAME_RE = re.compile(rf"(?:{_CAP}\s+(?:{_LINK}\s+)*){{1,8}}(?:Inc|Ltd|Ltée|Limited|Corp|Corporation|Co|Company|LLP|LLC|Association|Society|"
+                         rf"Foundation|Institute|Band|Nation|Tribe|Bank|Railway|Hydro|Tire|Airlines|Commission|Agency|Council|Union)\b\.?"
+                         rf"|\b(?:Bell|Air|Statistics|Pfizer|Sanofi|Kraft|Rogers|Telus)\s+Canada\b")
+LAW_TITLE_RE = re.compile(rf"(?:{_CAP}\s+(?:{_LINK}\s+)*){{1,12}}(?:Act|Regulations|Rules|Code|Charter of Rights and Freedoms)\b"
+                          rf"|\b(?:Loi|Règlement|Règles|Code)\s+(?:sur|de|des|du|d'|relative?s?\s+(?:à|aux))\s*[^,;.\n]{{3,90}}")
+
+
+NAME_TREES = {"actor", "org", "law"}
+
+
+def context_spans(text: str) -> list[tuple[int, int, str]]:
+    spans = []
+    for kind, rx in (("citation", CITATION_RE), ("case_name", CASE_NAME_RE), ("law_title", LAW_TITLE_RE), ("org_name", ORG_NAME_RE)):
+        spans += [(m.start(), m.end(), kind) for m in rx.finditer(text)]
+    return sorted(spans)
+
+
+def _mark_context(hits: list[Hit], text: str) -> None:
+    spans = context_spans(text)
+    if not spans:
+        return
+    starts = [s for s, _, _ in spans]
+    import bisect
+
+    for h in hits:
+        k = bisect.bisect_right(starts, h.start)
+        for s, e, kind in reversed(spans[max(0, k - 12):k]):
+            if s <= h.start and h.end <= e:
+                if kind in ("org_name", "law_title") and h.topic.split(".", 1)[0] in NAME_TREES:
+                    continue   # the tag is itself a body or instrument ("Canada Border Services Agency"): its own words
+                h.context = kind
+                break
+
+
 def _locate(hits: list[Hit], chunks: ChunkResult) -> None:
     paras = sorted(chunks.paragraphs, key=lambda p: p.start)
     heads = sorted(chunks.headings, key=lambda h: h.start)
@@ -156,5 +202,6 @@ def tag_decision(text: str, court: str | None = None, language: str | None = Non
     text = text or ""
     m = matcher or default_matcher()
     hits = m.find(text)
+    _mark_context(hits, text)
     _locate(hits, chunks or chunk_decision(text, court, language))
     return hits

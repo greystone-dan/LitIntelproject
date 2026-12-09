@@ -353,6 +353,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/tag_vocab/40_instruments_conventions.txt` | TODO: describe this file |
 | `backend/ingest_v2/tag_vocab/40_instruments_irb_ircc_cbsa.txt` | TODO: describe this file |
 | `backend/ingest_v2/tag_vocab/40_instruments_manuals_treaties.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/41_core_terms.txt` | TODO: describe this file |
 | `backend/ingest_v2/tag_vocab/broad.list` | TODO: describe this file |
 | `backend/ingest_v2/tag_vocab/fr_map.tsv` | TODO: describe this file |
 | `backend/ingest_v2/tag_vocab/stop.list` | TODO: describe this file |

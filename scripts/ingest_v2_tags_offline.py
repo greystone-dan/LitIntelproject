@@ -65,7 +65,7 @@ def main() -> int:
     w = csv.writer(out) if out else None
     if w:
         w.writerow(["id", "court", "paragraph_index", "paragraph_number", "part_kind", "in_heading", "heading_index",
-                    "start", "end", "para_start", "surface", "topic", "spelling", "spelling_origin", "lang", "flags"])
+                    "start", "end", "para_start", "surface", "topic", "spelling", "spelling_origin", "lang", "flags", "context"])
     per_dec_topics, per_dec_hits = [], []
     topic_dec, spell_dec, tree_dec, topic_hits = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
     courts = collections.Counter()
@@ -115,7 +115,7 @@ def main() -> int:
             if w:
                 w.writerow([row.get("id"), court, h.paragraph_index, h.paragraph_number, h.part_kind, int(h.in_heading),
                             h.heading_index, h.start, h.end, h.para_start, h.surface, h.topic, sp.text, sp.origin,
-                            h.lang, ",".join(sorted(sp.flags))])
+                            h.lang, ",".join(sorted(sp.flags)), h.context or ""])
     if out:
         out.close()
     n = len(per_dec_hits)

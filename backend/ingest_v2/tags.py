@@ -1,0 +1,214 @@
+"""Keyword tags for pipeline v3: find every vocabulary spelling in a decision and say exactly where it is.
+
+Pure function: no database, no network, no model. Tags are explicit word matches only (Daniel, 6 Dec 2026).
+
+Matching rules (all mechanical):
+  * text and spellings are folded the same way: accents removed, ligatures split (œ -> oe), curly apostrophes
+    straightened, every dash or hyphen read as a space, runs of white space as one;
+  * words are compared whole, as tokens: "race" never matches inside "embrace", and punctuation must match
+    ("fear, of persecution" is not "fear of persecution");
+  * a spelling in mode ``ci`` matches in any case; ``proper`` (names) needs its capitalised words capitalised in
+    the text (or the text in capitals); ``cs`` (short forms such as IFA, PRRA) needs the exact capitals;
+  * leftmost-longest wins: once a match is taken, nothing inside it is matched again, so "refugee protection"
+    inside "Refugee Protection Division" is stored once, as the longer wording.
+Every occurrence is returned on its own, with its offsets in the full text and its paragraph.
+
+Context flag (a fixed pattern, nothing inferred): a hit inside a case name ("Dunsmuir v. New Brunswick"), a law report
+citation ("[2006] B.C.J. No. 12"), the title of an Act, regulation, code or the Charter ("Canada Evidence Act") or the
+name of a company or body ("Bell Canada", "Ontario Hydro") is kept and marked ``case_name``, ``citation``, ``law_title``
+or ``org_name``, so the words can be filtered when only the decision's own use of
+a term is wanted. Laws and citations themselves are extracted by their own steps.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from backend.ingest_v2.chunker import ChunkResult, chunk_decision
+from backend.ingest_v2.tag_vocab import Vocabulary, build, fold_char
+
+TAGS_VERSION = "0.4.0"  # 0.4.0 = partial overlaps kept (maximal matches); 0.3.0 = org_name context; 0.2.0 = context flag (case_name, citation, law_title)
+_TOKEN = re.compile(r"[^\W_]+|[^\w\s]|_")
+_END = "\x00"
+
+
+def fold_with_offsets(text: str) -> tuple[str, list[int]]:
+    """Folded text (case kept) and, for each folded character, the offset of the original character."""
+    out: list[str] = []
+    offs: list[int] = []
+    for i, c in enumerate(text):
+        f = fold_char(c)
+        out.append(f)
+        offs.extend([i] * len(f))
+    return "".join(out), offs
+
+
+def tokens(folded: str) -> list[tuple[str, int, int]]:
+    return [(m.group(), m.start(), m.end()) for m in _TOKEN.finditer(folded)]
+
+
+@dataclass
+class Hit:
+    start: int                 # offset in the full text (original characters)
+    end: int
+    surface: str               # the text exactly as found
+    spelling: int              # index into Matcher.vocab.spellings
+    topic: str
+    lang: str
+    paragraph_index: int | None = None
+    paragraph_number: int | None = None
+    para_start: int | None = None      # offset of the hit inside its paragraph
+    part_index: int | None = None
+    part_kind: str | None = None       # front_matter | reasons | signature | order | appendix | back_matter | tail
+    heading_index: int | None = None   # the heading the paragraph sits under, or the heading the hit is in
+    in_heading: bool = False
+    context: str | None = None         # case_name | citation | law_title | org_name | None (the decision's own words)
+
+
+class Matcher:
+    def __init__(self, vocab: Vocabulary | None = None):
+        self.vocab = vocab or build()
+        self.trie: dict = {}
+        self.max_len = 1
+        for idx, sp in enumerate(self.vocab.spellings):
+            folded, _ = fold_with_offsets(sp.text)
+            toks = [t for t, _, _ in tokens(folded)]
+            if not toks:
+                continue
+            node = self.trie
+            for t in toks:
+                node = node.setdefault(t.lower(), {})
+            node.setdefault(_END, []).append((idx, sp.mode, toks))
+            self.max_len = max(self.max_len, len(toks))
+
+    @staticmethod
+    def _case_ok(mode: str, pattern: list[str], found: list[str]) -> bool:
+        if mode == "ci":
+            return True
+        if mode == "cs":
+            return pattern == found
+        for p, f in zip(pattern, found):   # proper: a capitalised word must be capitalised (or in capitals) in the text
+            if p[:1].isupper() and not f[:1].isupper():
+                return False
+            if p.isupper() and len(p) > 1 and f != p:
+                return False
+        return True
+
+    def find(self, text: str) -> list[Hit]:
+        """Every maximal match. At each word the longest spelling that fits is the candidate; a candidate that lies wholly
+        inside a longer candidate is dropped (the longer, more specific tag wins: "Supreme Court of Canada" is not also
+        "Canada"). Two candidates that only partly overlap are both kept, each with its own position ("well-founded fear"
+        and "fear of persecution" in "well-founded fear of persecution"). Daniel, 9 Dec 2026."""
+        folded, offs = fold_with_offsets(text)
+        toks = tokens(folded)
+        low = [t.lower() for t, _, _ in toks]
+        n = len(toks)
+        cands: list[tuple[int, int, int]] = []   # (first token, last token, spelling index), one per start word
+        for i in range(n):
+            node = self.trie.get(low[i])
+            best = None
+            j = i
+            while node is not None:
+                for idx, mode, pattern in node.get(_END, ()):
+                    if self._case_ok(mode, pattern, [toks[k][0] for k in range(i, j + 1)]):
+                        if best is None or j > best[1] or (j == best[1] and idx < best[0]):
+                            best = (idx, j)
+                j += 1
+                if j >= n:
+                    break
+                node = node.get(low[j])
+            if best is not None:
+                cands.append((i, best[1], best[0]))
+        hits: list[Hit] = []
+        max_end = -1
+        for i, j, idx in cands:   # already in start order; one candidate per start, so a later start is never longer at the left
+            if j <= max_end:
+                continue          # wholly inside an earlier, longer candidate
+            max_end = j
+            s, e = offs[toks[i][1]], offs[toks[j][2] - 1] + 1
+            sp = self.vocab.spellings[idx]
+            hits.append(Hit(s, e, text[s:e], idx, sp.topic, sp.lang))
+        return hits
+
+
+_CAP = r"(?:[A-Z\u00C0-\u00DE(][\w.'’&()\u00C0-\u017F-]*)"
+_LINK = r"(?:of|and|the|for|on|to|in|de|des|du|la|le|et|sur|en|à|d'|l')"
+_PARTY = rf"{_CAP}(?:\s+(?:{_LINK}\s+)?{_CAP}){{0,9}}"
+CASE_NAME_RE = re.compile(rf"{_PARTY}\s+(?:v|c)\.?\s+{_PARTY}(?:\s*\([^()\n]{{1,90}}\))?")
+CITATION_RE = re.compile(r"[\[(](?:1[89]|20)\d\d[\])],?\s+(?:\d{1,4}\s+)?(?:[A-Z][A-Za-z.&']{0,12}\s?){1,6}(?:No\.\s*)?\d{1,6}")
+ORG_NAME_RE = re.compile(rf"(?:{_CAP}\s+(?:{_LINK}\s+)*){{1,8}}(?:Inc|Ltd|Ltée|Limited|Corp|Corporation|Co|Company|LLP|LLC|Association|Society|"
+                         rf"Foundation|Institute|Band|Nation|Tribe|Bank|Railway|Hydro|Tire|Airlines|Commission|Agency|Council|Union)\b\.?"
+                         rf"|\b(?:Bell|Air|Statistics|Pfizer|Sanofi|Kraft|Rogers|Telus)\s+Canada\b")
+LAW_TITLE_RE = re.compile(rf"(?:{_CAP}\s+(?:{_LINK}\s+)*){{1,12}}(?:Act|Regulations|Rules|Code|Charter of Rights and Freedoms)\b"
+                          rf"|\b(?:Loi|Règlement|Règles|Code)\s+(?:sur|de|des|du|d'|relative?s?\s+(?:à|aux))\s*[^,;.\n]{{3,90}}")
+
+
+NAME_TREES = {"actor", "org", "law"}
+
+
+def context_spans(text: str) -> list[tuple[int, int, str]]:
+    spans = []
+    for kind, rx in (("citation", CITATION_RE), ("case_name", CASE_NAME_RE), ("law_title", LAW_TITLE_RE), ("org_name", ORG_NAME_RE)):
+        spans += [(m.start(), m.end(), kind) for m in rx.finditer(text)]
+    return sorted(spans)
+
+
+def _mark_context(hits: list[Hit], text: str) -> None:
+    spans = context_spans(text)
+    if not spans:
+        return
+    starts = [s for s, _, _ in spans]
+    import bisect
+
+    for h in hits:
+        k = bisect.bisect_right(starts, h.start)
+        for s, e, kind in reversed(spans[max(0, k - 12):k]):
+            if s <= h.start and h.end <= e:
+                if kind in ("org_name", "law_title") and h.topic.split(".", 1)[0] in NAME_TREES:
+                    continue   # the tag is itself a body or instrument ("Canada Border Services Agency"): its own words
+                h.context = kind
+                break
+
+
+def _locate(hits: list[Hit], chunks: ChunkResult) -> None:
+    paras = sorted(chunks.paragraphs, key=lambda p: p.start)
+    heads = sorted(chunks.headings, key=lambda h: h.start)
+    parts = sorted(chunks.parts, key=lambda p: p.start)
+    pi = hi = qi = 0
+    for h in sorted(hits, key=lambda x: x.start):
+        while pi < len(paras) and paras[pi].end <= h.start:
+            pi += 1
+        if pi < len(paras) and paras[pi].start <= h.start < paras[pi].end:
+            p = paras[pi]
+            h.paragraph_index, h.paragraph_number, h.para_start = p.index, p.number, h.start - p.start
+            h.heading_index = p.heading_index
+        while hi < len(heads) and heads[hi].end <= h.start:
+            hi += 1
+        if hi < len(heads) and heads[hi].start <= h.start < heads[hi].end:
+            h.in_heading, h.heading_index = True, heads[hi].index
+        while qi < len(parts) and parts[qi].end <= h.start:
+            qi += 1
+        if qi < len(parts) and parts[qi].start <= h.start < parts[qi].end:
+            h.part_index, h.part_kind = parts[qi].index, parts[qi].kind
+
+
+_DEFAULT: Matcher | None = None
+
+
+def default_matcher() -> Matcher:
+    global _DEFAULT
+    if _DEFAULT is None:
+        _DEFAULT = Matcher()
+    return _DEFAULT
+
+
+def tag_decision(text: str, court: str | None = None, language: str | None = None,
+                 chunks: ChunkResult | None = None, matcher: Matcher | None = None) -> list[Hit]:
+    """Every tag occurrence in one decision, with offsets, paragraph, part and heading."""
+    text = text or ""
+    m = matcher or default_matcher()
+    hits = m.find(text)
+    _mark_context(hits, text)
+    _locate(hits, chunks or chunk_decision(text, court, language))
+    return hits

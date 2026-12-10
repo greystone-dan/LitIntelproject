@@ -279,6 +279,26 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/statute_schema.sql` | TODO: describe this file |
 | `backend/ingest_v2/statute_store.py` | Where statute references and their link results will be stored in ingest_v2 (names only, for now) |
 | `backend/ingest_v2/store.py` | Write chunker v2 output into the ingest_v2 database section, and undo a run (plan: chunking-v2, section 2.6) |
+| `backend/ingest_v2/tag_schema.sql` | TODO: describe this file |
+| `backend/ingest_v2/tag_store.py` | Read, plan, write and undo a run of keyword tags in ingest_v2 (insert-only; the only deletes are the undo of a run's own rows) |
+| `backend/ingest_v2/tag_vocab.py` | Keyword tag vocabulary for pipeline v3: read the outline files, add spelling variants, check, and build the lookup |
+| `backend/ingest_v2/tag_vocab/01_issue.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/02_review.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/03_enforcement.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/04_proceeding.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/05_doctrine.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/06_standard.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/07_evidence.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/08_fact.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/09_org.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/10_actor.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/11_law.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/12_term.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/13_places.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/broad.list` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/broad_spellings.list` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/stop.list` | TODO: describe this file |
+| `backend/ingest_v2/tags.py` | Keyword tags for pipeline v3: find every vocabulary spelling in a decision and say exactly where it is |
 | `backend/ingest_v2/title_check.py` | Compare a case name the citation reader extracted with the library's own title for the same decision |
 | `backend/ingest_v2/treaty.py` | Treaties as stored laws (offline): the Refugee Convention (UNTS 189) and its 1967 Protocol (UNTS 606) |
 | `backend/ingestion.py` | Canonical create/merge policy and source provenance |

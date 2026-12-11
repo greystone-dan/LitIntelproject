@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 255
+Active scripts documented: 256
 
 ## Catalog
 
@@ -96,6 +96,7 @@ Active scripts documented: 255
 | `evaluate_statute_extraction.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\evaluate_statute_extraction.py --help` |
 | `evaluate_statute_sections.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\evaluate_statute_sections.py --help` |
 | `evidence_gate.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\evidence_gate.py --help` |
+| `export_audit_cells.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\export_audit_cells.py --help` |
 | `export_audit_old_new.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\export_audit_old_new.py --help` |
 | `export_fc_activity_package.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\export_fc_activity_package.py --help` |
 | `extract_a2aj_case_citations_resumable.py` | Citation extraction maintenance | database writer | `.\venv\Scripts\python.exe scripts\extract_a2aj_case_citations_resumable.py --help` |
@@ -1468,6 +1469,20 @@ Active scripts documented: 255
 
 ```powershell
 .\venv\Scripts\python.exe scripts\evidence_gate.py --help
+```
+
+## `scripts/export_audit_cells.py`
+
+**Purpose:** READ-ONLY export for the six-cell old-vs-new audit (2026-12-11, option B: 200 per cell). SELECT only (the transaction is set READ ONLY; nothing is created, updated or deleted). Writes into --out, a NEW folder (refuses if it exists), one .jsonl per table plus totals.txt. Cells: court (FC, FCA, SCC) x era (decision year before 2010, 2010 on). Scope FC, FCA, SCC only. Decision samples (chunks, metadata, outcomes, citations) come from ONE master ranking per cell: decisions held in the pipeline v3 tables are ranked by md5(case id + SEED); decisions from the first audit's fresh random draws go first within their cell (their reads can be reused), then hash order. Chunks, metadata and citations take rank <= --per-cell (200); outcomes take rank <= --outcome-per-cell (240, drawn 20% over because motions and costs orders cannot be scored). Because the ranking is fixed, the first 100 of every cell are a subset of the 200. Row-level samples (statutes, pinpoints) are drawn per cell the same way (fixed hash order, at most 3 rows per decision): new statute rows 200 linked + 100 could_not_determine per cell, old statute rows 200 per cell, new pinpoint rows 200 per cell, old pinpoint links 200 per cell. Law text: --law-per-group provisions in each of four groups (Acts or regulations x current_to 2024 or later or earlier; "regulations" = title with Regulations, Rules, Order, Orders, By-law). Tags: counts only per cell (no sample, nothing to read). cell_totals.jsonl: whole-library counts per cell for scaling the sample rates. Usage: python scripts/export_audit_cells.py --out D:\ilit_v2_trial\audit_cells_2026-12-11
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\export_audit_cells.py --help
 ```
 
 ## `scripts/export_audit_old_new.py`

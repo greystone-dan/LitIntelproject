@@ -24,6 +24,10 @@ import argparse, csv, json, sys
 from pathlib import Path
 from sqlalchemy import text
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 SEED = "audit-old-new-2026-12-11"
 COURTS = ("FC", "FCA", "SCC")
 IDS_DIR = Path(__file__).resolve().parent / "audit_ids"
@@ -169,7 +173,8 @@ def main():
                     join cases c on c.id = r.source_case_id
                     left join ingest_v2.law_provisions lp on lp.version_id = r.law_version_id and lp.provision_index = r.provision_index
                     left join ingest_v2.law_versions lv on lv.version_id = r.law_version_id
-                    where r.link_status = :s and v.court in ('FC','FCA','SCC') and r.held_out = false
+                    where r.run_id = (select max(run_id) from ingest_v2.statute_runs where state = 'finished')
+                      and r.link_status = :s and v.court in ('FC','FCA','SCC') and r.held_out = false
                     order by md5(r.ref_id::text || :seed) limit :n""", s=status, seed=SEED + "stat", n=n))
         for r in stat:
             r["context"] = window(r.pop("full_text"), r["offset_start"], r["offset_end"])
@@ -179,13 +184,14 @@ def main():
         out.jsonl("law_provisions_sample", dicts(q("""select lp.version_id, lv.law_id, lv.title, lv.current_to, lp.provision_index,
                 lp.zone, lp.level, lp.label, lp.address, lp.marginal_note, lp.text, lp.status
                 from ingest_v2.law_provisions lp join ingest_v2.law_versions lv on lv.version_id = lp.version_id
-                where lp.zone = 'body' order by md5(lp.version_id::text || ':' || lp.provision_index::text || :seed) limit 300""",
+                where lp.zone = 'body' and lv.version_id = (select max(x.version_id) from ingest_v2.law_versions x where x.law_id = lv.law_id)
+                order by md5(lp.version_id::text || ':' || lp.provision_index::text || :seed) limit 300""",
                 seed=SEED + "law")))
 
         # 6 tags: uniform over all hits (row-level Bernoulli draw, then fixed hash order)
         old_tags = dicts(q("""select t.id, t.case_id, t.category, t.value, t.evidence, t.offset_start, t.offset_end,
                 t.taxonomy_version, t.source, c.full_text from case_tags t join cases c on c.id = t.case_id
-                where t.id in (select id from case_tags tablesample bernoulli (0.06) repeatable (20261211))
+                where t.id in (select id from case_tags tablesample bernoulli (0.2) repeatable (20261211))
                 order by md5(t.id::text || :seed) limit 1500""", seed=SEED + "oldtag"))
         for r in old_tags:
             r["context"] = window(r.pop("full_text"), r["offset_start"], r["offset_end"])
@@ -274,7 +280,7 @@ def main():
             ("old case_tags rows", "select count(*) from case_tags"),
             ("old case_tags by taxonomy", "select taxonomy_version || ':' || count(*) from case_tags group by taxonomy_version"),
             ("new tag_hits rows", "select count(*) from ingest_v2.tag_hits"),
-            ("new statute_refs by link_status", "select link_status || ':' || count(*) from ingest_v2.statute_refs group by 1"),
+            ("new statute_refs by link_status", "select link_status || ':' || count(*) from ingest_v2.statute_refs group by link_status"),
             ("old citations rows", "select count(*) from citations"),
             ("new case_citations rows (all runs)", "select count(*) from ingest_v2.case_citations"),
             ("citation_resolve_runs finished", "select resolve_run_id::text || ' ' || resolver_version from ingest_v2.citation_resolve_runs where state='finished' order by 1"),

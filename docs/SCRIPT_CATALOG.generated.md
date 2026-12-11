@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 254
+Active scripts documented: 255
 
 ## Catalog
 
@@ -96,6 +96,7 @@ Active scripts documented: 254
 | `evaluate_statute_extraction.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\evaluate_statute_extraction.py --help` |
 | `evaluate_statute_sections.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\evaluate_statute_sections.py --help` |
 | `evidence_gate.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\evidence_gate.py --help` |
+| `export_audit_old_new.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\export_audit_old_new.py --help` |
 | `export_fc_activity_package.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\export_fc_activity_package.py --help` |
 | `extract_a2aj_case_citations_resumable.py` | Citation extraction maintenance | database writer | `.\venv\Scripts\python.exe scripts\extract_a2aj_case_citations_resumable.py --help` |
 | `extract_a2aj_provincial_acts.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\extract_a2aj_provincial_acts.py --help` |
@@ -1467,6 +1468,20 @@ Active scripts documented: 254
 
 ```powershell
 .\venv\Scripts\python.exe scripts\evidence_gate.py --help
+```
+
+## `scripts/export_audit_old_new.py`
+
+**Purpose:** READ-ONLY export for the large old-vs-new audit (2026-12-11). SELECT only (the transaction is set READ ONLY; nothing is created, updated or deleted). Writes into --out, a NEW folder (refuses if it exists), one .jsonl per table plus totals.txt. Every sample is drawn by this script in a fixed hash order (SEED below), so a re-run draws the same rows. FC, FCA and SCC decisions only for the decision samples; the tag samples run over every stored hit (including RPD and RAD) because the stored tag run covers them. Samples (see audit-old-vs-new/LARGE_AUDIT_PLAN_2026-12-11.md): chunks 100 decisions per court, old chunk rows and new parts/headings/paragraphs metadata 120 fresh per court + the 240 already hand-read ids (scripts/audit_ids/) outcomes 100 fresh per court + the already graded ids (scripts/audit_ids/) citations 100 fresh per court + the 300 wave-0 ids (scripts/audit_ids/); old rows, new rows, newest resolution of each new row, pinpoints statutes 400 linked + 200 could_not_determine new rows, with the law text they land on law text 300 random stored provisions tags about 1,500 old hits and 1,500 new hits, uniform over ALL hits extras 200 name_year links, 300 held short forms, 300 old and 300 new pinpoint rows, and every distinct citing-to-cited pair old and new (pairs_*.csv) Usage: python scripts/export_audit_old_new.py --out D:\ilit_v2_trial\audit_old_new_2026-12-11
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\export_audit_old_new.py --help
 ```
 
 ## `scripts/export_fc_activity_package.py`

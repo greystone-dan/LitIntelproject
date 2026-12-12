@@ -71,6 +71,15 @@ def cit_current(cc: str, tag: str = "", whole_table: bool = False) -> str:
     return f"{_cur_run_of(cc, tag)} AND cd{tag}.run_id = {cc}.run_id"
 
 
+def tag_current(h: str, alias: str) -> str:
+    """JOIN keeping only a tag hit from its decision's newest finished tag run (one index probe per hit row)."""
+    return (
+        "JOIN LATERAL (SELECT max(d.run_id) AS run_id FROM ingest_v2.tag_decisions d "
+        f"WHERE d.source_case_id = {h}.source_case_id AND d.read_status = 'read' AND d.run_id IN {FIN_TAG}) {alias} "
+        f"ON {alias}.run_id = {h}.run_id"
+    )
+
+
 def stat_current_join(s: str, ids_param: str) -> str:
     """JOIN keeping each listed decision's rows from its newest finished statute run (one index probe per decision)."""
     return (
@@ -400,7 +409,7 @@ def sql_has_tag(index: int) -> str:
     return (
         f"c.id IN (SELECT h{index}.source_case_id FROM ingest_v2.tag_topics tt{index} "
         f"JOIN ingest_v2.tag_hits h{index} ON h{index}.run_id = tt{index}.run_id AND h{index}.topic_key = tt{index}.topic_key "
-        f"JOIN {CUR_TAG} ct{index} ON ct{index}.source_case_id = h{index}.source_case_id AND ct{index}.run_id = h{index}.run_id "
+        f"{tag_current(f'h{index}', f'ct{index}')} "
         f"WHERE tt{index}.run_id IN {FIN_TAG} AND lower(tt{index}.name) IN (:tag_{index}_sp, :tag_{index}))"
     )
 

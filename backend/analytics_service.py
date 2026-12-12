@@ -1751,7 +1751,7 @@ def _fetch_analytics_search_cases(
 				query_fields += (
 					" OR c.id IN (SELECT h.source_case_id FROM ingest_v2.tag_hits h JOIN ingest_v2.tag_topics tt "
 					"ON tt.run_id = h.run_id AND tt.topic_key = h.topic_key "
-					f"JOIN {v3_read.CUR_TAG} ct ON ct.source_case_id = h.source_case_id AND ct.run_id = h.run_id "
+					f"{v3_read.tag_current('h', 'ct')} "
 					f"WHERE h.run_id IN {v3_read.FIN_TAG} "
 					f"AND lower(replace(tt.name, ' ', '_')) IN ({', '.join(names)}))"
 				)

@@ -237,7 +237,7 @@ def government(db: Session, case_id: int) -> dict[str, Any]:
     ruling = outcome(db, case_id)
     if not ruling:
         return {"role": None, "result": None, "winner": None}
-    raw = " and ".join(sorted({d["value"] for d in details(db, case_id) if d["key"] == "government_side"}))
+    raw = next((d["value"] for d in details(db, case_id) if d["key"] == "government_side"), None)  # first stored value, as the SQL does
     side = outcome_sides.normalize_side(raw)
     got = outcome_sides.decide(ruling["outcome"], side)
     return {"role": got.government_side, "result": got.government_result, "winner": got.winner_side}
@@ -256,8 +256,8 @@ _MD = "(SELECT m.fields FROM ingest_v2.case_metadata_all m WHERE m.case_id = c.i
 _OUT = "(SELECT o.outcome FROM ingest_v2.case_outcomes o WHERE o.case_id = c.id ORDER BY o.run_id DESC LIMIT 1)"
 def sql_side(raw: str) -> str:
     """SQL twin of outcome_sides.normalize_side: applicant | respondent | NULL from the stored government_side text."""
-    b = f"(coalesce({raw}, '') ~* '\\m(applicant|appellant|plaintiff)\\M')"
-    r = f"(coalesce({raw}, '') ~* '\\m(respondent|defendant)\\M')"
+    b = f"(coalesce({raw}, '') ~* '(^|[^a-z-])(applicant|appellant|plaintiff)($|[^a-z-])')"
+    r = f"(coalesce({raw}, '') ~* '(^|[^a-z-])(respondent|defendant)($|[^a-z-])')"
     return f"(CASE WHEN {b} AND NOT {r} THEN 'applicant' WHEN {r} AND NOT {b} THEN 'respondent' END)"
 
 

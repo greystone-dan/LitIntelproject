@@ -43,3 +43,22 @@ def test_normalize_side_appellant_and_intervener():
     assert n("intervener") is None
     assert n("applicant and respondent") is None
     assert n(None) is None
+
+
+def test_python_and_sql_side_rules_agree():
+    import sqlalchemy as sa
+
+    from backend import v3_read
+    from backend.ingest_v2.outcome_sides import normalize_side
+
+    cases = ["respondent.", "applicant/appellant", "non-appellant", "Appellant (respondent in the court below)",
+             "appellant and intervener", "Respondent", "intervener", ""]
+    expected = ["respondent", "applicant", None, None, "applicant", "respondent", None, None]
+    assert [normalize_side(c) for c in cases] == expected
+    import os
+    url = os.environ.get("ILIT_V3_TEST_URL")
+    if not url:
+        return
+    with sa.create_engine(url).connect() as c:
+        got = [c.execute(sa.text("select " + v3_read.sql_side(":x")), {"x": v}).scalar() for v in cases]
+    assert got == expected

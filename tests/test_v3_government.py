@@ -24,9 +24,9 @@ def test_one_side(monkeypatch):
     assert v3_read.government(_Db(), 1)["result"] == "won"
 
 
-def test_two_values_and_combined_value_are_undetermined(monkeypatch):
+def test_first_value_is_used_and_combined_value_is_undetermined(monkeypatch):
     _patch(monkeypatch, "granted", ["applicant", "respondent"])
-    assert v3_read.government(_Db(), 1)["role"] == "none"
+    assert v3_read.government(_Db(), 1)["role"] == "applicant"  # first stored value, as the SQL reads it
     _patch(monkeypatch, "granted", ["applicant and respondent"])
     assert v3_read.government(_Db(), 1)["role"] == "none"
 

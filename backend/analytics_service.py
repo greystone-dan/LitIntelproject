@@ -1450,9 +1450,10 @@ def _cited_by_arrays(db) -> tuple[list[int], list[int]]:
 		)
 		if v3_read.enabled():
 			cited_by_sql = (
-				"SELECT target_case_id, COUNT(DISTINCT source_case_id) AS n FROM ingest_v2.case_citation_resolutions "
-				"WHERE resolution = 'resolved' AND source_case_id <> target_case_id "
-				"AND resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished') GROUP BY target_case_id"
+				"SELECT r.target_case_id, COUNT(DISTINCT r.source_case_id) AS n FROM ingest_v2.case_citation_resolutions r "
+				+ v3_read.res_current("r", whole_table=True)
+				+ " WHERE r.resolution = 'resolved' AND r.source_case_id <> r.target_case_id "
+				f"AND r.resolve_run_id = {v3_read.RES_IDS} GROUP BY r.target_case_id"
 			)
 		rows = db.execute(sql_text(cited_by_sql)).all()
 		_CITED_BY_CACHE.update(at=time.monotonic(), ids=[int(row[0]) for row in rows], counts=[int(row[1]) for row in rows])
@@ -1511,15 +1512,16 @@ def _page_citation_counts(db, case_ids: list[int]) -> dict[int, dict[str, int]]:
 	).bindparams(bindparam("ids", expanding=True))
 	if v3_read.enabled():
 		outgoing = sql_text(
-			"""
+			f"""
 			SELECT cc.source_case_id AS case_id, COUNT(*) AS mentions,
 				COUNT(DISTINCT COALESCE(NULLIF(cc.normalized, ''), cc.citation_text)) AS authorities,
 				COUNT(DISTINCT r.target_case_id) AS targets
 			FROM ingest_v2.case_citations cc
+			{v3_read.cit_current("cc")}
 			LEFT JOIN LATERAL (SELECT target_case_id FROM ingest_v2.case_citation_resolutions x
-				WHERE x.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished')
+				WHERE x.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished' AND citation_run_id = cc.run_id)
 				AND x.cite_id = cc.cite_id LIMIT 1) r ON true
-			WHERE cc.source_case_id IN :ids AND cc.run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs WHERE state = 'finished')
+			WHERE cc.source_case_id IN :ids
 				AND r.target_case_id IS DISTINCT FROM cc.source_case_id
 			GROUP BY cc.source_case_id
 			"""
@@ -1537,12 +1539,13 @@ def _page_citation_counts(db, case_ids: list[int]) -> dict[int, dict[str, int]]:
 	).bindparams(bindparam("ids", expanding=True))
 	if v3_read.enabled():
 		incoming = sql_text(
-			"""
-			SELECT target_case_id AS case_id, COUNT(DISTINCT source_case_id) AS n
-			FROM ingest_v2.case_citation_resolutions
-			WHERE target_case_id IN :ids AND source_case_id <> target_case_id AND resolution = 'resolved'
-				AND resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished')
-			GROUP BY target_case_id
+			f"""
+			SELECT r.target_case_id AS case_id, COUNT(DISTINCT r.source_case_id) AS n
+			FROM ingest_v2.case_citation_resolutions r
+			{v3_read.res_current("r")}
+			WHERE r.target_case_id IN :ids AND r.source_case_id <> r.target_case_id AND r.resolution = 'resolved'
+				AND r.resolve_run_id = {v3_read.RES_IDS}
+			GROUP BY r.target_case_id
 			"""
 		).bindparams(bindparam("ids", expanding=True))
 	for row in db.execute(incoming, {"ids": case_ids}).mappings().all():
@@ -1852,7 +1855,8 @@ def _fetch_analytics_search_cases(
 	citation_count = (
 		(
 			"(SELECT COUNT(*) FROM ingest_v2.case_citations cited WHERE cited.source_case_id = c.id "
-			"AND cited.run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs WHERE state = 'finished') "
+			"AND cited.run_id = (SELECT max(d.run_id) FROM ingest_v2.citation_decisions d WHERE d.source_case_id = c.id "
+			f"AND d.read_status = 'read' AND d.run_id IN {v3_read.FIN_CIT}) "
 			"AND (cited.citation_text ILIKE :cites OR cited.normalized ILIKE :cites))"
 			if v3_read.enabled() else
 			"(SELECT COUNT(*) FROM citations cited WHERE cited.source_case_id = c.id "

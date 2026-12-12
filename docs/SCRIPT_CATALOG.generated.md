@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 245
+Active scripts documented: 246
 
 ## Catalog
 
@@ -171,6 +171,7 @@ Active scripts documented: 245
 | `ingest_v2_site_coverage_check.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_site_coverage_check.py --help` |
 | `ingest_v2_site_coverage_check2.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_site_coverage_check2.py --help` |
 | `ingest_v2_statute_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_create_tables.py --help` |
+| `ingest_v2_statute_export.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_export.py --help` |
 | `ingest_v2_statute_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_undo.py --help` |
 | `ingest_v2_statute_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_write.py --help` |
 | `ingest_v2_tags_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_tags_create_tables.py --help` |
@@ -2508,6 +2509,20 @@ Active scripts documented: 245
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_statute_create_tables.py --help
+```
+
+## `scripts/ingest_v2_statute_export.py`
+
+**Purpose:** Read-only export of the law references (statute rows) the citation reader finds, in the file format of ingest_v2_statute_write.py. Why: the statute writer loads an export file of reader rows. The first export was made by hand (statute_scoreboard.py over psql CSVs). The citation writer runs the very same reader (backend/ingest_v2/citations.py) and drops the law rows ("statute_family_left_out"), so this script runs the reader again and keeps exactly those rows. It writes nothing to any database. python scripts/ingest_v2_statute_export.py --courts RPD,RAD --site-dir C:\ilit\app --out-prefix OUT\statute_refs_rpdrad --workers 4 python scripts/ingest_v2_statute_export.py --courts RPD,RAD --cases-csv cases.csv --out-prefix OUT\x # from a CSV (tests) Output: OUT_part0.jsonl.gz ... (one JSON row per law reference: decision_id, court, start, end, text, result, rule, status, flags, group_index, group_size, law_note, instrument_key, normalized, provision, provision_to, law_id, reader_version; "rule" is the law-resolution rule (result_rule, e.g. "context:3"), as statute_rows.build_row expects; "extraction_rule" is the extractor's rule) and a manifest line with the row count (it must equal the citation plan's "law-family rows left to statute_refs"), per-court counts and each part's SHA-256.
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_statute_export.py --help
 ```
 
 ## `scripts/ingest_v2_statute_undo.py`

@@ -269,6 +269,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/outcome_ending.py` | Outcome reader 3.1.0 (the second reading and the cross-check; the first reading is outcome.py, 2.9.2): how the case ended (granted / dismissed / granted in part) with a true/false doubt flag |
 | `backend/ingest_v2/outcome_schema.sql` | TODO: describe this file |
 | `backend/ingest_v2/outcome_store.py` | Store how each decision ended (outcome reader 3.1.0) in ingest_v2, one row per decision, and undo a run |
+| `backend/ingest_v2/outcome_sides.py` | Draft, offline: which side the government is on and whether it won, from the stored ruling (not wired to any script or table yet) |
 | `backend/ingest_v2/runlib.py` | Small pure helpers shared by the ingest_v2 stores (chunking, metadata, all-fields metadata, outcome) |
 | `backend/ingest_v2/schema.sql` | Creates the ingest_v2 section (runs, versions, parts, headings, paragraphs, fixes). Not a migration: applied by hand once, with Daniel's yes |
 | `backend/ingest_v2/statute_check.py` | Offline checker for statute references: which federal Act, and does the cited section exist? |

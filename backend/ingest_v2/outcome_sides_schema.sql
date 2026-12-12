@@ -34,8 +34,9 @@ CREATE TABLE ingest_v2.case_outcome_sides (
     court              text NOT NULL CHECK (court IN ('FC', 'FCA', 'SCC', 'RPD', 'RAD')),
     source_sha256      text NOT NULL,               -- fingerprint of the full_text that was read
     ruling             text NOT NULL CHECK (ruling IN ('granted', 'dismissed', 'granted_in_part')),   -- copied from case_outcomes
-    government_side    text NOT NULL CHECK (government_side IN ('applicant', 'respondent', 'none', 'unknown')),
-                                                    -- none = no government party named (private parties); unknown = could not tell
+    government_side    text NOT NULL CHECK (government_side IN ('applicant', 'respondent', 'none')),
+                                                    -- none = the role rules found no government party (private parties, or the
+                                                    -- rules could not tell: the reader returns nothing in both cases)
     government_result  text NOT NULL CHECK (government_result IN ('won', 'lost', 'mixed', 'undetermined', 'no_government_party')),
     winner_side        text CHECK (winner_side IN ('applicant', 'respondent', 'mixed')),
     rule               text NOT NULL,               -- which cue found the government side (style of cause, between block, counsel line)

@@ -72,7 +72,7 @@ def cit_current(cc: str, tag: str = "", whole_table: bool = False) -> str:
 
 
 def tag_current(h: str, alias: str) -> str:
-    """JOIN keeping only a tag hit from its decision's newest finished tag run (one index probe per hit row)."""
+    """JOIN keeping only a tag hit from its decision's newest finished tag run (one index probe per row; give it distinct decisions)."""
     return (
         "JOIN LATERAL (SELECT max(d.run_id) AS run_id FROM ingest_v2.tag_decisions d "
         f"WHERE d.source_case_id = {h}.source_case_id AND d.read_status = 'read' AND d.run_id IN {FIN_TAG}) {alias} "
@@ -407,10 +407,11 @@ def where_cites_case(param: str = ":cites_case_id") -> str:
 def sql_has_tag(index: int) -> str:
     """Filter: the decision has a topic with this name (tags arrive as snake_case words in :tag_N / :tag_N_sp)."""
     return (
-        f"c.id IN (SELECT h{index}.source_case_id FROM ingest_v2.tag_topics tt{index} "
-        f"JOIN ingest_v2.tag_hits h{index} ON h{index}.run_id = tt{index}.run_id AND h{index}.topic_key = tt{index}.topic_key "
-        f"{tag_current(f'h{index}', f'ct{index}')} "
-        f"WHERE tt{index}.run_id IN {FIN_TAG} AND lower(tt{index}.name) IN (:tag_{index}_sp, :tag_{index}))"
+        f"c.id IN (SELECT x{index}.source_case_id FROM (SELECT DISTINCT h{index}.run_id, h{index}.source_case_id "
+        f"FROM ingest_v2.tag_topics tt{index} JOIN ingest_v2.tag_hits h{index} "
+        f"ON h{index}.run_id = tt{index}.run_id AND h{index}.topic_key = tt{index}.topic_key "
+        f"WHERE tt{index}.run_id IN {FIN_TAG} AND lower(tt{index}.name) IN (:tag_{index}_sp, :tag_{index})) x{index} "
+        f"{tag_current(f'x{index}', f'ct{index}')})"
     )
 
 

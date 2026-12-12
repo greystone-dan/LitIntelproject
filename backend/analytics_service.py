@@ -1749,11 +1749,11 @@ def _fetch_analytics_search_cases(
 				names.append(f":topic_tag_{index}")
 			if v3_read.enabled():
 				query_fields += (
-					" OR c.id IN (SELECT h.source_case_id FROM ingest_v2.tag_hits h JOIN ingest_v2.tag_topics tt "
-					"ON tt.run_id = h.run_id AND tt.topic_key = h.topic_key "
-					f"{v3_read.tag_current('h', 'ct')} "
+					" OR c.id IN (SELECT x.source_case_id FROM (SELECT DISTINCT h.run_id, h.source_case_id "
+					"FROM ingest_v2.tag_hits h JOIN ingest_v2.tag_topics tt ON tt.run_id = h.run_id AND tt.topic_key = h.topic_key "
 					f"WHERE h.run_id IN {v3_read.FIN_TAG} "
-					f"AND lower(replace(tt.name, ' ', '_')) IN ({', '.join(names)}))"
+					f"AND lower(replace(tt.name, ' ', '_')) IN ({', '.join(names)})) x "
+					f"{v3_read.tag_current('x', 'ct')})"
 				)
 			else:
 				query_fields += (

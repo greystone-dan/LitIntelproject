@@ -46,16 +46,38 @@ CUR_TAG = (
 FIN_STAT = "(SELECT run_id FROM ingest_v2.statute_runs WHERE state = 'finished')"
 
 
-def res_current(r: str, tag: str = "") -> str:
-    """JOINs that keep only a resolution row of the decision's current citation run and that run's newest resolve run."""
+def _cur_run_of(src: str, tag: str) -> str:
+    """LATERAL lookup of one decision's current citation run (an index probe on citation_decisions per row)."""
     return (
-        f"JOIN {CUR_CIT} cd{tag} ON cd{tag}.source_case_id = {r}.source_case_id "
-        f"JOIN {CUR_RES} cb{tag} ON cb{tag}.citation_run_id = cd{tag}.run_id AND cb{tag}.rid = {r}.resolve_run_id"
+        "JOIN LATERAL (SELECT max(d.run_id) AS run_id FROM ingest_v2.citation_decisions d "
+        f"WHERE d.source_case_id = {src}.source_case_id AND d.read_status = 'read' AND d.run_id IN {FIN_CIT}) cd{tag} ON true"
     )
 
 
-def cit_current(cc: str, tag: str = "") -> str:
-    return f"JOIN {CUR_CIT} cd{tag} ON cd{tag}.source_case_id = {cc}.source_case_id AND cd{tag}.run_id = {cc}.run_id"
+def res_current(r: str, tag: str = "", whole_table: bool = False) -> str:
+    """JOINs that keep only a resolution row of the decision's current citation run and that run's newest resolve run.
+
+    Per row by default (cheap for the few thousand rows of one case or a list of cases); whole_table=True builds the
+    current run of every decision once, for counts over every row."""
+    cur = (
+        f"JOIN {CUR_CIT} cd{tag} ON cd{tag}.source_case_id = {r}.source_case_id" if whole_table else _cur_run_of(r, tag)
+    )
+    return f"{cur} JOIN {CUR_RES} cb{tag} ON cb{tag}.citation_run_id = cd{tag}.run_id AND cb{tag}.rid = {r}.resolve_run_id"
+
+
+def cit_current(cc: str, tag: str = "", whole_table: bool = False) -> str:
+    if whole_table:
+        return f"JOIN {CUR_CIT} cd{tag} ON cd{tag}.source_case_id = {cc}.source_case_id AND cd{tag}.run_id = {cc}.run_id"
+    return f"{_cur_run_of(cc, tag)} AND cd{tag}.run_id = {cc}.run_id"
+
+
+def stat_current_join(s: str, ids_param: str) -> str:
+    """JOIN keeping each listed decision's rows from its newest finished statute run (one index probe per decision)."""
+    return (
+        f"JOIN (SELECT z.source_case_id, max(z.run_id) AS rid FROM ingest_v2.statute_refs z "
+        f"WHERE z.source_case_id = ANY({ids_param}) AND z.run_id IN {FIN_STAT} GROUP BY z.source_case_id) sm "
+        f"ON sm.source_case_id = {s}.source_case_id AND sm.rid = {s}.run_id"
+    )
 
 
 def stat_current(s: str) -> str:
@@ -249,7 +271,7 @@ def home_counts(db: Session) -> dict[str, int]:
         "paragraphs": "SELECT count(*) FROM ingest_v2.case_current c JOIN ingest_v2.paragraphs p ON p.version_id = c.version_id",
         "citations": f"SELECT coalesce(sum(d.citations_found), 0) FROM ingest_v2.citation_decisions d JOIN {CUR_CIT} cd ON cd.source_case_id = d.source_case_id AND cd.run_id = d.run_id",
         "linked_citations": (
-            "SELECT count(*) FROM ingest_v2.case_citation_resolutions r " + res_current("r") +
+            "SELECT count(*) FROM ingest_v2.case_citation_resolutions r " + res_current("r", whole_table=True) +
             f" WHERE r.resolution = 'resolved' AND r.resolve_run_id = {RES_IDS}"
         ),
         "statute_references": (

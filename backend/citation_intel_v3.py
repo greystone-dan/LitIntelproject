@@ -77,7 +77,7 @@ def overview(db: Session, case_id: int) -> dict[str, Any]:
         for ref, n in db.execute(
             text(
                 "SELECT s.normalized_reference, count(DISTINCT s.source_case_id) FROM ingest_v2.statute_refs s "
-                f"WHERE {v3_read.stat_current('s')} AND s.normalized_reference IS NOT NULL "
+                f"{v3_read.stat_current_join('s', ':ids')} WHERE s.normalized_reference IS NOT NULL "
                 "AND s.source_case_id = ANY(:ids) GROUP BY 1 ORDER BY 2 DESC LIMIT 1"
             ),
             {"ids": list(per_case)},
@@ -175,7 +175,7 @@ def statutes(db: Session, case_id: int, limit: int = 20) -> list[dict[str, Any]]
     rows = db.execute(
         text(
             "SELECT s.normalized_reference, count(DISTINCT s.source_case_id), count(*) FROM ingest_v2.statute_refs s "
-            f"WHERE {v3_read.stat_current('s')} AND s.normalized_reference IS NOT NULL "
+            f"{v3_read.stat_current_join('s', ':ids')} WHERE s.normalized_reference IS NOT NULL "
             "AND s.source_case_id = ANY(:ids) GROUP BY 1 ORDER BY 2 DESC, 3 DESC LIMIT :lim"
         ),
         {"ids": ids, "lim": limit},

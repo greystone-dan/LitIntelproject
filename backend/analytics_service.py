@@ -1451,7 +1451,7 @@ def _cited_by_arrays(db) -> tuple[list[int], list[int]]:
 		if v3_read.enabled():
 			cited_by_sql = (
 				"SELECT r.target_case_id, COUNT(DISTINCT r.source_case_id) AS n FROM ingest_v2.case_citation_resolutions r "
-				+ v3_read.res_current("r")
+				+ v3_read.res_current("r", whole_table=True)
 				+ " WHERE r.resolution = 'resolved' AND r.source_case_id <> r.target_case_id "
 				f"AND r.resolve_run_id = {v3_read.RES_IDS} GROUP BY r.target_case_id"
 			)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from . import v3_read
+
 import csv
 import os
 from collections import defaultdict
@@ -669,6 +671,9 @@ def similar_cases_by_authority(
 
 
 def co_cited_authorities(session: Session, authority_id: int, limit: int = 30) -> list[dict[str, Any]]:
+	if v3_read.enabled():
+		from . import citation_intel_v3
+		return citation_intel_v3.companions(session, authority_id, limit)
 	edges = _aggregated_edges()
 	base_sources = (
 		select(edges.c.source_case_id)
@@ -1983,6 +1988,9 @@ def _build_citation_intelligence_insights(
 
 def citation_intelligence_overview(session: Session, case_id: int) -> dict[str, Any]:
 	"""Core metrics for a single authority: citing case counts, occurrences, date range."""
+	if v3_read.enabled():
+		from . import citation_intel_v3
+		return citation_intel_v3.overview(session, case_id)
 	row = session.execute(
 		select(
 			func.count(func.distinct(Citation.source_case_id)).label("unique_citing_cases"),
@@ -2124,6 +2132,9 @@ def citation_intelligence_overview(session: Session, case_id: int) -> dict[str, 
 
 def citation_intelligence_timeline(session: Session, case_id: int) -> list[dict[str, Any]]:
 	"""Citing-case counts and total occurrences grouped by year."""
+	if v3_read.enabled():
+		from . import citation_intel_v3
+		return citation_intel_v3.timeline(session, case_id)
 	rows = session.execute(
 		select(
 			func.extract("year", Case.date).label("year"),
@@ -2143,6 +2154,9 @@ def citation_intelligence_timeline(session: Session, case_id: int) -> list[dict[
 
 def citation_intelligence_outcomes(session: Session, case_id: int) -> dict[str, Any]:
 	"""Government outcome breakdown across all cases citing this authority."""
+	if v3_read.enabled():
+		from . import citation_intel_v3
+		return citation_intel_v3.outcomes(session, case_id)
 	rows = session.execute(
 		select(
 			func.coalesce(
@@ -2188,6 +2202,9 @@ def citation_intelligence_outcomes(session: Session, case_id: int) -> dict[str, 
 
 def citation_intelligence_courts(session: Session, case_id: int) -> list[dict[str, Any]]:
 	"""Citation counts broken down by citing-case court."""
+	if v3_read.enabled():
+		from . import citation_intel_v3
+		return citation_intel_v3.courts(session, case_id)
 	rows = session.execute(
 		select(
 			Case.court.label("court"),
@@ -2213,6 +2230,9 @@ def citation_intelligence_courts(session: Session, case_id: int) -> list[dict[st
 
 def citation_intelligence_judges(session: Session, case_id: int, limit: int = 30) -> list[dict[str, Any]]:
 	"""Top judges citing this authority, via raw name in metadata_json."""
+	if v3_read.enabled():
+		from . import citation_intel_v3
+		return citation_intel_v3.judges(session, case_id, limit)
 	rows = session.execute(
 		select(
 			func.coalesce(
@@ -2253,6 +2273,9 @@ def citation_intelligence_judges(session: Session, case_id: int, limit: int = 30
 
 def citation_intelligence_statutes(session: Session, case_id: int, limit: int = 20) -> list[dict[str, Any]]:
 	"""Statute provisions most frequently co-cited alongside this authority."""
+	if v3_read.enabled():
+		from . import citation_intel_v3
+		return citation_intel_v3.statutes(session, case_id, limit)
 	# Source cases that cite this authority
 	citing_sources = (
 		select(Citation.source_case_id)
@@ -2295,6 +2318,12 @@ def citation_intelligence_table(
 	min_mentions: int = 1,
 ) -> dict[str, Any]:
 	"""Paginated evidence table: one row per citation where target is this authority."""
+	if v3_read.enabled():
+		from . import citation_intel_v3
+		return citation_intel_v3.table(
+			self_or_session, case_id, page=page, page_size=page_size, year=year, court=court, judge=judge,
+			gov_outcome=gov_outcome, min_mentions=min_mentions,
+		)
 	session = self_or_session
 	per_case_counts = (
 		select(

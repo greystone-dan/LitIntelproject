@@ -1,0 +1,356 @@
+"""Read layer for the pipeline v3 tables (schema ingest_v2). DRAFT, off by default (ILIT_READ_V3).
+
+The site reads the old enrichment tables today (case_chunks, citations, statute_references, case_tags, case_outcomes,
+paragraph_cited_by). When ILIT_READ_V3 is on, the reader, the case panel and the Home counts read the v3 tables
+instead, through this module. Map and reasons: /mnt/project-files/site-v3-map/SITE_TO_V3_MAP_2026-12-12.md.
+
+Read only: every statement here is a SELECT. Nothing here writes to any table. Each function takes a SQLAlchemy
+Session and returns plain dicts, so the callers keep their own response models.
+
+"Current" for a layer means the newest row for that decision: paragraphs follow case_current; citations, outcomes,
+tags and law references take the newest run that holds the decision; citation links and pinpoints take the newest
+resolve run and pin run per citation. A decision with no v3 rows gets empty lists and ``has_v3`` False, never a quiet
+fall back to the old tables (the reader shows "not yet processed").
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+_TRUE = {"1", "true", "yes", "on"}
+CHUNK_ID_BASE = 100_000  # a paragraph's reader id = version_id * CHUNK_ID_BASE + paragraph_index (the reader needs a number)
+
+
+def enabled() -> bool:
+    return os.getenv("ILIT_READ_V3", "").strip().lower() in _TRUE
+
+
+def paragraph_id(version_id: int, paragraph_index: int) -> int:
+    return int(version_id) * CHUNK_ID_BASE + int(paragraph_index)
+
+
+def _rows(db: Session, sql: str, params: dict[str, Any]) -> list[Any]:
+    return list(db.execute(text(sql), params).mappings())
+
+
+def current_version(db: Session, case_id: int) -> dict[str, Any] | None:
+    rows = _rows(
+        db,
+        "SELECT v.version_id, v.source_sha256, v.numbering, v.status, v.flags FROM ingest_v2.case_current c "
+        "JOIN ingest_v2.case_versions v ON v.version_id = c.version_id WHERE c.case_id = :c",
+        {"c": case_id},
+    )
+    return dict(rows[0]) if rows else None
+
+
+def paragraphs(db: Session, version_id: int) -> list[dict[str, Any]]:
+    """Paragraphs of one stored version in reading order, with their heading text."""
+    return [
+        dict(r)
+        for r in _rows(
+            db,
+            "SELECT p.paragraph_index, p.number, p.kind, p.start_offset, p.end_offset, p.text, h.text AS heading "
+            "FROM ingest_v2.paragraphs p LEFT JOIN ingest_v2.headings h "
+            "ON h.version_id = p.version_id AND h.heading_index = p.heading_index "
+            "WHERE p.version_id = :v ORDER BY p.paragraph_index",
+            {"v": version_id},
+        )
+    ]
+
+
+def citations(db: Session, case_id: int) -> list[dict[str, Any]]:
+    """What the decision cites: extraction, the newest link row per citation, the newest pinpoint row per link."""
+    return [
+        dict(r)
+        for r in _rows(
+            db,
+            """
+            WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.case_citations WHERE source_case_id = :c)
+            SELECT cc.cite_id, cc.offset_start, cc.offset_end, cc.kind, cc.citation_text, cc.normalized, cc.pinpoint,
+                   cc.case_name, cc.status AS extract_status, cc.paragraph_index,
+                   r.resolution, r.target_case_id, r.rung, r.reason AS unresolved_reason, r.resolution_id,
+                   t.title AS target_title, t.citation AS target_citation,
+                   pp.paragraphs AS pin_paragraphs, pp.label AS pin_label, pp.open_ended AS pin_open_ended,
+                   pp.capped AS pin_capped, pp.status AS pin_status, pp.found AS pin_found
+              FROM ingest_v2.case_citations cc
+              JOIN cur ON cur.run_id = cc.run_id
+              LEFT JOIN LATERAL (
+                    SELECT * FROM ingest_v2.case_citation_resolutions x
+                     WHERE x.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs)
+                       AND x.cite_id = cc.cite_id ORDER BY x.part_seq LIMIT 1) r ON true
+              LEFT JOIN LATERAL (
+                    SELECT * FROM ingest_v2.case_citation_pinpoints y
+                     WHERE y.pin_run_id = (SELECT max(pin_run_id) FROM ingest_v2.case_citation_pinpoints)
+                       AND y.resolution_id = r.resolution_id LIMIT 1) pp ON true
+              LEFT JOIN public.cases t ON t.id = r.target_case_id
+             WHERE cc.source_case_id = :c AND r.target_case_id IS DISTINCT FROM :c
+             ORDER BY cc.offset_start, cc.cite_id
+            """,
+            {"c": case_id},
+        )
+    ]
+
+
+def pinpoint_texts(db: Session, targets: dict[int, list[int]], limit_cases: int = 25) -> dict[tuple[int, int], str]:
+    """Text of the cited paragraphs: {(target_case_id, paragraph number): text}, from the target's current version."""
+    out: dict[tuple[int, int], str] = {}
+    for target_id, numbers in list(targets.items())[:limit_cases]:
+        if not numbers:
+            continue
+        rows = _rows(
+            db,
+            "SELECT p.number, p.text FROM ingest_v2.case_current c JOIN ingest_v2.paragraphs p ON p.version_id = c.version_id "
+            "WHERE c.case_id = :t AND p.number = ANY(:n) ORDER BY p.paragraph_index",
+            {"t": target_id, "n": sorted(set(numbers))},
+        )
+        for r in rows:
+            out.setdefault((target_id, int(r["number"])), r["text"])
+    return out
+
+
+def law_references(db: Session, case_id: int) -> list[dict[str, Any]]:
+    """Law references of the decision (newest statute run holding it), with the linked provision text."""
+    return [
+        dict(r)
+        for r in _rows(
+            db,
+            """
+            WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.statute_refs WHERE source_case_id = :c)
+            SELECT s.ref_id, s.offset_start, s.offset_end, s.reference_text, s.instrument_key, s.normalized_reference,
+                   s.pinpoint, s.link_status, s.link_level, s.law_version_id, s.address, s.provision_index,
+                   s.provision_section, s.provision_subsection, s.provision_paragraph, s.provision_is_range_or_list,
+                   lv.title AS law_title, lv.short_title AS law_short_title, lv.current_to AS law_current_to,
+                   lp.text AS provision_text, lp.label AS provision_label, lp.marginal_note
+              FROM ingest_v2.statute_refs s JOIN cur ON cur.run_id = s.run_id
+              LEFT JOIN ingest_v2.law_versions lv ON lv.version_id = s.law_version_id
+              LEFT JOIN ingest_v2.law_provisions lp ON lp.version_id = s.law_version_id AND lp.provision_index = s.provision_index
+             WHERE s.source_case_id = :c AND NOT s.held_out
+             ORDER BY s.offset_start, s.ref_id
+            """,
+            {"c": case_id},
+        )
+    ]
+
+
+def tags(db: Session, case_id: int, limit: int = 400) -> list[dict[str, Any]]:
+    """One row per topic found in the decision (first hit and hit count), newest tag run holding the decision."""
+    return [
+        dict(r)
+        for r in _rows(
+            db,
+            """
+            WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.tag_runs)
+            SELECT h.topic_key, t.name, t.tree_name, t.path, t.level, count(*) AS hits,
+                   min(h.offset_start) AS offset_start, min(h.offset_end) AS offset_end,
+                   (array_agg(h.surface ORDER BY h.offset_start))[1] AS surface
+              FROM ingest_v2.tag_hits h JOIN cur ON cur.run_id = h.run_id
+              JOIN ingest_v2.tag_topics t ON t.run_id = h.run_id AND t.topic_key = h.topic_key
+             WHERE h.source_case_id = :c
+             GROUP BY h.topic_key, t.name, t.tree_name, t.path, t.level
+             ORDER BY count(*) DESC, t.name LIMIT :lim
+            """,
+            {"c": case_id, "lim": limit},
+        )
+    ]
+
+
+def outcome(db: Session, case_id: int) -> dict[str, Any] | None:
+    rows = _rows(
+        db,
+        "SELECT outcome, flagged, reason, reader_version, run_id FROM ingest_v2.case_outcomes WHERE case_id = :c "
+        "ORDER BY run_id DESC LIMIT 1",
+        {"c": case_id},
+    )
+    return dict(rows[0]) if rows else None
+
+
+def details(db: Session, case_id: int) -> list[dict[str, Any]]:
+    """Every field kept by the details reader, flattened: [{key, value}], newest run holding the decision."""
+    return [
+        dict(r)
+        for r in _rows(
+            db,
+            """
+            SELECT f.key, v.value ->> 'value' AS value
+              FROM (SELECT fields FROM ingest_v2.case_metadata_all WHERE case_id = :c ORDER BY run_id DESC LIMIT 1) m,
+                   LATERAL jsonb_each(m.fields) AS f(key, arr),
+                   LATERAL jsonb_array_elements(f.arr) AS v(value)
+             ORDER BY f.key
+            """,
+            {"c": case_id},
+        )
+        if r["value"]
+    ]
+
+
+def cited_by_count(db: Session, case_id: int) -> int:
+    """Decisions that cite this one (distinct citing decisions, newest resolve run per citation)."""
+    row = db.execute(
+        text(
+            "SELECT count(DISTINCT r.source_case_id) FROM ingest_v2.case_citation_resolutions r "
+            "WHERE r.target_case_id = :c AND r.source_case_id <> :c AND r.resolution = 'resolved' "
+            "AND r.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs)"
+        ),
+        {"c": case_id},
+    ).scalar()
+    return int(row or 0)
+
+
+def home_counts(db: Session) -> dict[str, int]:
+    """Counts for Home from the v3 tables (current rows only)."""
+    sql = {
+        "cases": "SELECT count(*) FROM public.cases",
+        "paragraphs": "SELECT count(*) FROM ingest_v2.case_current c JOIN ingest_v2.paragraphs p ON p.version_id = c.version_id",
+        "citations": "SELECT count(*) FROM ingest_v2.case_citations WHERE run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs)",
+        "linked_citations": (
+            "SELECT count(*) FROM ingest_v2.case_citation_resolutions WHERE resolution = 'resolved' "
+            "AND resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs)"
+        ),
+        "statute_references": "SELECT count(*) FROM ingest_v2.statute_refs WHERE run_id = (SELECT max(run_id) FROM ingest_v2.statute_runs)",
+        "tag_hits": "SELECT count(*) FROM ingest_v2.tag_hits WHERE run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs)",
+    }
+    return {name: int(db.execute(text(q)).scalar() or 0) for name, q in sql.items()}
+
+
+def government(db: Session, case_id: int) -> dict[str, Any]:
+    """Government side and result for the case panel: the sides table when it exists, otherwise worked out from the
+    stored government_side detail and the stored ruling with the same logic the sides table will hold."""
+    from .ingest_v2 import outcome_sides
+
+    try:
+        with db.begin_nested():
+            rows = _rows(
+                db,
+                "SELECT government_side, government_result, winner_side FROM ingest_v2.case_outcome_sides "
+                "WHERE case_id = :c ORDER BY run_id DESC LIMIT 1",
+                {"c": case_id},
+            )
+        if rows:
+            r = rows[0]
+            return {"role": r["government_side"], "result": r["government_result"], "winner": r["winner_side"]}
+    except Exception:  # noqa: BLE001 - the table is not created yet: use the fallback below
+        pass
+    ruling = outcome(db, case_id)
+    if not ruling:
+        return {"role": None, "result": None, "winner": None}
+    values = {d["value"] for d in details(db, case_id) if d["key"] == "government_side"}
+    side = next(iter(values)) if len(values) == 1 else None  # "applicant and respondent" or two values: undetermined
+    side = side if side in ("applicant", "respondent") else None
+    got = outcome_sides.decide(ruling["outcome"], side)
+    return {"role": got.government_side, "result": got.government_result, "winner": got.winner_side}
+
+
+def panel_judge(db: Session, case_id: int) -> str | None:
+    for key in ("panel_judge", "author", "header_judge", "back_judge"):
+        for d in details(db, case_id):
+            if d["key"] == key:
+                return d["value"]
+    return None
+
+
+# SQL fragments for the search filters and result cards (alias c = public.cases). Scalar subqueries on indexed case ids.
+_MD = "(SELECT m.fields FROM ingest_v2.case_metadata_all m WHERE m.case_id = c.id ORDER BY m.run_id DESC LIMIT 1)"
+_OUT = "(SELECT o.outcome FROM ingest_v2.case_outcomes o WHERE o.case_id = c.id ORDER BY o.run_id DESC LIMIT 1)"
+SQL_JUDGE = (
+    f"coalesce({_MD} -> 'panel_judge' -> 0 ->> 'value', {_MD} -> 'author' -> 0 ->> 'value', "
+    f"{_MD} -> 'header_judge' -> 0 ->> 'value', {_MD} -> 'back_judge' -> 0 ->> 'value')"
+)
+# The old words: allowed / dismissed (granted in part reads "mixed").
+SQL_DECISION = f"(CASE {_OUT} WHEN 'granted' THEN 'allowed' WHEN 'dismissed' THEN 'dismissed' WHEN 'granted_in_part' THEN 'mixed' END)"
+# Government result from the ruling and the stored government side (same logic as ingest_v2/outcome_sides.py).
+SQL_GOVERNMENT = (
+    f"(CASE WHEN coalesce({_MD} -> 'government_side' -> 0 ->> 'value', '') NOT IN ('applicant', 'respondent') THEN NULL "
+    f"WHEN {_OUT} = 'granted_in_part' THEN 'mixed' "
+    f"WHEN {_OUT} = 'dismissed' THEN CASE {_MD} -> 'government_side' -> 0 ->> 'value' WHEN 'applicant' THEN 'lost' ELSE 'won' END "
+    f"WHEN {_OUT} = 'granted' THEN CASE {_MD} -> 'government_side' -> 0 ->> 'value' WHEN 'applicant' THEN 'won' ELSE 'lost' END END)"
+)
+
+
+_LATEST_DETAILS = (
+    "(SELECT DISTINCT ON (case_id) case_id, fields FROM ingest_v2.case_metadata_all ORDER BY case_id, run_id DESC)"
+)
+_LATEST_OUTCOMES = "(SELECT DISTINCT ON (case_id) case_id, outcome FROM ingest_v2.case_outcomes ORDER BY case_id, run_id DESC)"
+
+
+def where_government(param: str = ":government_outcome") -> str:
+    """Set-based filter (one pass over the two small per-decision tables, not a lookup per library decision)."""
+    side = "m.fields -> 'government_side' -> 0 ->> 'value'"
+    return (
+        f"c.id IN (SELECT m.case_id FROM {_LATEST_DETAILS} m JOIN {_LATEST_OUTCOMES} o ON o.case_id = m.case_id "
+        f"WHERE {side} IN ('applicant', 'respondent') AND (CASE WHEN o.outcome = 'granted_in_part' THEN 'mixed' "
+        f"WHEN o.outcome = 'dismissed' THEN CASE {side} WHEN 'applicant' THEN 'lost' ELSE 'won' END "
+        f"WHEN o.outcome = 'granted' THEN CASE {side} WHEN 'applicant' THEN 'won' ELSE 'lost' END END) = {param})"
+    )
+
+
+def where_decision(param: str = ":decision_outcome") -> str:
+    return (
+        f"c.id IN (SELECT o.case_id FROM {_LATEST_OUTCOMES} o WHERE "
+        f"(CASE o.outcome WHEN 'granted' THEN 'allowed' WHEN 'dismissed' THEN 'dismissed' WHEN 'granted_in_part' THEN 'mixed' END) = {param})"
+    )
+
+
+def where_judge(param: str = ":judge") -> str:
+    return (
+        f"c.id IN (SELECT m.case_id FROM {_LATEST_DETAILS} m WHERE coalesce(m.fields -> 'panel_judge' -> 0 ->> 'value', "
+        f"m.fields -> 'author' -> 0 ->> 'value', m.fields -> 'header_judge' -> 0 ->> 'value', "
+        f"m.fields -> 'back_judge' -> 0 ->> 'value') ILIKE {param})"
+    )
+
+
+def where_cites_text(param: str = ":cites") -> str:
+    return (
+        "c.id IN (SELECT cited.source_case_id FROM ingest_v2.case_citations cited "
+        "WHERE cited.run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs) "
+        f"AND (cited.citation_text ILIKE {param} OR cited.normalized ILIKE {param}))"
+    )
+
+
+def where_cites_case(param: str = ":cites_case_id") -> str:
+    return (
+        "c.id IN (SELECT r.source_case_id FROM ingest_v2.case_citation_resolutions r "
+        "WHERE r.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs) "
+        f"AND r.target_case_id = {param} AND r.resolution = 'resolved')"
+    )
+
+
+def sql_has_tag(index: int) -> str:
+    """Filter: the decision has a topic with this name (tags arrive as snake_case words in :tag_N / :tag_N_sp)."""
+    return (
+        f"c.id IN (SELECT h{index}.source_case_id FROM ingest_v2.tag_hits h{index} "
+        f"WHERE h{index}.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs) AND h{index}.topic_key IN ("
+        f"SELECT tt{index}.topic_key FROM ingest_v2.tag_topics tt{index} "
+        f"WHERE tt{index}.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs) "
+        f"AND lower(tt{index}.name) IN (:tag_{index}_sp, :tag_{index})))"
+    )
+
+
+def incoming_citation_rows(db: Session, case_id: int) -> list[dict[str, Any]]:
+    """Mentions of this decision in other decisions (newest resolve run), one row per resolved citation."""
+    return [
+        dict(r)
+        for r in _rows(
+            db,
+            """
+            SELECT cc.cite_id, r.source_case_id, r.target_case_id, cc.kind, cc.citation_text, cc.normalized,
+                   cc.offset_start, cc.offset_end
+              FROM ingest_v2.case_citation_resolutions r JOIN ingest_v2.case_citations cc ON cc.cite_id = r.cite_id
+             WHERE r.target_case_id = :c AND r.source_case_id <> :c AND r.resolution = 'resolved'
+               AND r.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs)
+             ORDER BY r.source_case_id, cc.offset_start
+            """,
+            {"c": case_id},
+        )
+    ]
+
+
+def out_degree(db: Session, case_id: int) -> int:
+    row = db.execute(
+        text("SELECT count(*) FROM ingest_v2.case_citations WHERE source_case_id = :c AND run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs)"),
+        {"c": case_id},
+    ).scalar()
+    return int(row or 0)

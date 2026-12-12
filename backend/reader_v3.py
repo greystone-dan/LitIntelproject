@@ -1,0 +1,215 @@
+"""The case reader on the v3 tables (ILIT_READ_V3). DRAFT, read only. Called from reader_service when the flag is on.
+
+Builds the same response the reader already expects (CaseReaderDataResponse), from the data in v3_read.py: paragraphs
+become the reader's paragraph "chunks", citations carry absolute offsets into the full text (the reader already
+handles a citation with no chunk), and tags, outcome, details, law references and the cited-by count come from v3.
+Nothing here touches the old enrichment tables. Parts with no v3 source yet (discussion-unit evidence, paragraph
+cited-by edges, pagerank) are left empty, as the map says.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from typing import Any
+
+from fastapi import HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import v3_read
+from .case_formatter import format_decision
+from .contextual_authority.case_structure import structure_outline
+from .contextual_authority.outline_v2 import citation_offset, tag_citation_sections
+from .database import Case
+from .document_structure import locate_chunk_layers, map_span_to_located_layers
+from .models import (
+	CaseReaderChunkResponse,
+	CaseReaderCitationResponse,
+	CaseReaderDataResponse,
+	CaseReaderMetadataFieldResponse,
+	CaseReaderTagResponse,
+	CaseResponse,
+	CitationMetricsResponse,
+)
+
+NOT_PROCESSED = "not_yet_processed"
+
+
+def _chunks(version: dict[str, Any] | None, paras: list[dict[str, Any]]) -> list[CaseReaderChunkResponse]:
+	now = datetime.now(timezone.utc)
+	out = []
+	for p in paras:
+		number = p["number"]
+		out.append(
+			CaseReaderChunkResponse(
+				id=v3_read.paragraph_id(version["version_id"], p["paragraph_index"]),
+				chunk_set="paragraph",
+				chunk_index=p["paragraph_index"],
+				chunk_label=p["heading"],
+				paragraph_start=number,
+				paragraph_end=number,
+				text=p["text"] or "",
+				text_length=len(p["text"] or ""),
+				token_estimate=len(p["text"] or "") // 4,
+				created_at=now,
+			)
+		)
+	return out
+
+
+def _citation_rows(db: Session, rows: list[dict[str, Any]]) -> list[CaseReaderCitationResponse]:
+	wanted: dict[int, list[int]] = {}
+	for r in rows:
+		if r["target_case_id"] and r["pin_paragraphs"]:
+			wanted.setdefault(int(r["target_case_id"]), []).extend(int(n) for n in r["pin_paragraphs"][:5])
+	texts = v3_read.pinpoint_texts(db, wanted)
+	out = []
+	for r in rows:
+		pins = [int(n) for n in (r["pin_paragraphs"] or [])]
+		first = pins[0] if pins else None
+		target = int(r["target_case_id"]) if r["target_case_id"] else None
+		out.append(
+			CaseReaderCitationResponse(
+				id=int(r["cite_id"]),
+				citation_kind=r["kind"] or "unknown",
+				chunk_id=None,
+				offset_start=r["offset_start"],
+				offset_end=r["offset_end"],
+				citation_text=r["citation_text"],
+				normalized_citation=r["normalized"],
+				pinpoint=r["pinpoint"],
+				target_case_id=target,
+				target_title=r["target_title"],
+				target_citation=r["target_citation"],
+				target_paragraph=first,
+				target_chunk_text=texts.get((target, first)) if target and first else None,
+				target_paragraphs=pins or None,
+				target_pinpoint_label=r["pin_label"],
+				target_pinpoint_open_ended=bool(r["pin_open_ended"]),
+				target_pinpoint_capped=bool(r["pin_capped"]),
+				target_chunk_texts={str(n): texts[(target, n)] for n in pins if target and (target, n) in texts} or None,
+				resolution_status=r["unresolved_reason"],
+				provenance="v3",
+				unresolved=r["resolution"] != "resolved",
+			)
+		)
+	return out
+
+
+def law_reference_responses(rows: list[dict[str, Any]]) -> list[CaseReaderCitationResponse]:
+	out = []
+	for r in rows:
+		linked = r["link_status"] == "linked" and r["provision_text"]
+		out.append(
+			CaseReaderCitationResponse(
+				id=int(r["ref_id"]),
+				citation_kind="statute",
+				chunk_id=None,
+				offset_start=r["offset_start"],
+				offset_end=r["offset_end"],
+				citation_text=r["reference_text"],
+				normalized_citation=r["normalized_reference"],
+				instrument_key=r["instrument_key"],
+				pinpoint=r["pinpoint"],
+				authority_document_title=r["law_title"],
+				authority_section_number=r["address"],
+				authority_section_text=r["provision_text"] if linked else None,
+				source_title=r["law_title"],
+				provision_text=r["provision_text"] if linked else None,
+				provision_section=r["provision_section"],
+				provision_subsection=r["provision_subsection"],
+				provision_paragraph=r["provision_paragraph"],
+				provision_is_range_or_list=r["provision_is_range_or_list"],
+				statute_version_label=str(r["law_current_to"]) if r["law_current_to"] else None,
+				resolution_status=r["link_status"],
+				provenance="v3",
+				unresolved=not linked,
+			)
+		)
+	return out
+
+
+def get_case_statute_references_v3(case_id: int, db: Session) -> list[CaseReaderCitationResponse]:
+	if db.scalar(select(Case.id).where(Case.id == case_id)) is None:
+		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+	return law_reference_responses(v3_read.law_references(db, case_id))
+
+
+def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataResponse:
+	case = db.scalar(select(Case).where(Case.id == case_id))
+	if case is None:
+		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+	version = v3_read.current_version(db, case_id)
+	paras = v3_read.paragraphs(db, version["version_id"]) if version else []
+	chunks = _chunks(version, paras) if version else []
+	citations = _citation_rows(db, v3_read.citations(db, case_id)) + law_reference_responses(v3_read.law_references(db, case_id))
+
+	case_text = case.full_text or ""
+	if version and chunks:
+		located = locate_chunk_layers(case_text, chunks)
+		for c in citations:
+			if c.offset_start is None or c.offset_end is None:
+				continue
+			spans = map_span_to_located_layers(len(case_text), c.offset_start, c.offset_end, located)
+			c.layer_spans = {
+				layer: {
+					"chunk_id": s.chunk_id,
+					"absolute_start": s.absolute_start,
+					"absolute_end": s.absolute_end,
+					"local_start": s.local_start,
+					"local_end": s.local_end,
+				}
+				for layer, s in spans.items()
+			}
+			para = spans.get("paragraph")
+			if para is not None:
+				c.chunk_id, c.offset_start, c.offset_end = para.chunk_id, para.local_start, para.local_end
+
+	tags = [
+		CaseReaderTagResponse(
+			chunk_id=None,
+			category=r["tree_name"],
+			value=r["name"],
+			score=float(r["hits"]),
+			evidence=r["surface"] or "",
+			offset_start=r["offset_start"],
+			offset_end=r["offset_end"],
+			source="v3_tags",
+			taxonomy_version="v3",
+		)
+		for r in v3_read.tags(db, case_id)
+	]
+	metadata = [CaseReaderMetadataFieldResponse(key=r["key"], value=r["value"], source="v3_details") for r in v3_read.details(db, case_id)]
+	outcome = v3_read.outcome(db, case_id)
+	if outcome:
+		metadata.append(CaseReaderMetadataFieldResponse(key="decision_outcome", value=outcome["outcome"], source="v3_outcomes"))
+
+	blocks = format_decision(case.full_text, {})
+	try:
+		outline = structure_outline(case.full_text, blocks)
+	except Exception:  # noqa: BLE001 - an outline problem must never break the reader
+		outline = []
+	if outline and outline[0].get("section"):
+		try:
+			tag_citation_sections(citations, outline, citation_offset, case.full_text)
+		except Exception:  # noqa: BLE001
+			pass
+
+	return CaseReaderDataResponse(
+		case=CaseResponse.model_validate(case, from_attributes=True),
+		case_type=None,
+		paragraph_cited_by=None,
+		format_blocks=blocks,
+		structure_outline=outline,
+		extracted_summary=[],
+		sources=[],
+		chunks=chunks,
+		citations=citations,
+		tags=tags,
+		extracted_metadata=metadata,
+		metrics=CitationMetricsResponse(case_id=case_id, in_degree=v3_read.cited_by_count(db, case_id), out_degree=None, pagerank=None),
+		formatted_html=None,
+		evidence_summary=None,
+		case_summary=None,
+	)

@@ -57,6 +57,7 @@ from .judge_issue_record import (
 	fetch_judge_profile_issues,
 	flagged_not_immigration_ids,
 )
+from . import v3_read
 from .legal_tagger_v3 import ACTIVE_TAG_TAXONOMY_VERSION
 from .case_types.display import case_type_payload
 from .case_types.taxonomy import TAXONOMY_VERSION, TYPES_BY_KEY
@@ -497,6 +498,18 @@ def fetch_data_explorer_analytics(
 
 
 def _fetch_about_stats_impl(db: Session) -> dict[str, int]:
+	result = _about_stats_old(db)
+	if v3_read.enabled():
+		# Counts of what the pipeline produces come from the v3 tables; judge, FC activity and source counts stay as they are.
+		counts = v3_read.home_counts(db)
+		result.update(
+			cases=counts["cases"], case_chunks=counts["paragraphs"], citations=counts["citations"],
+			linked_citations=counts["linked_citations"], statute_references=counts["statute_references"], case_tags=counts["tag_hits"],
+		)
+	return result
+
+
+def _about_stats_old(db: Session) -> dict[str, int]:
 	return {
 		"cases": int(db.scalar(select(func.count(Case.id))) or 0),
 		"case_chunks": int(db.scalar(select(func.count(CaseChunk.id))) or 0),
@@ -1419,6 +1432,11 @@ _CITED_BY_TTL_SECONDS = 6 * 3600
 _CITED_BY_LOCK = RLock()
 
 
+OLD_JUDGE_SQL = "c.metadata_json->'reader_extracted'->>'judge'"
+OLD_DECISION_SQL = "c.metadata_json->'reader_extracted'->>'decision outcome'"
+OLD_GOV_SQL = "c.metadata_json->'reader_extracted'->>'government outcome'"
+
+
 def _cited_by_arrays(db) -> tuple[list[int], list[int]]:
 	"""Distinct citing-case count per cited case, kept for six hours (counting 1.6M citation rows takes about 7 s).
 
@@ -1426,12 +1444,17 @@ def _cited_by_arrays(db) -> tuple[list[int], list[int]]:
 	with _CITED_BY_LOCK:
 		if _CITED_BY_CACHE["ids"] and time.monotonic() - _CITED_BY_CACHE["at"] < _CITED_BY_TTL_SECONDS:
 			return _CITED_BY_CACHE["ids"], _CITED_BY_CACHE["counts"]
-		rows = db.execute(
-			sql_text(
-				"SELECT target_case_id, COUNT(DISTINCT source_case_id) AS n FROM citations "
-				"WHERE target_case_id IS NOT NULL AND source_case_id <> target_case_id GROUP BY target_case_id"
+		cited_by_sql = (
+			"SELECT target_case_id, COUNT(DISTINCT source_case_id) AS n FROM citations "
+			"WHERE target_case_id IS NOT NULL AND source_case_id <> target_case_id GROUP BY target_case_id"
+		)
+		if v3_read.enabled():
+			cited_by_sql = (
+				"SELECT target_case_id, COUNT(DISTINCT source_case_id) AS n FROM ingest_v2.case_citation_resolutions "
+				"WHERE resolution = 'resolved' AND source_case_id <> target_case_id "
+				"AND resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs) GROUP BY target_case_id"
 			)
-		).all()
+		rows = db.execute(sql_text(cited_by_sql)).all()
 		_CITED_BY_CACHE.update(at=time.monotonic(), ids=[int(row[0]) for row in rows], counts=[int(row[1]) for row in rows])
 		return _CITED_BY_CACHE["ids"], _CITED_BY_CACHE["counts"]
 
@@ -1486,6 +1509,21 @@ def _page_citation_counts(db, case_ids: list[int]) -> dict[int, dict[str, int]]:
 		GROUP BY source_case_id
 		"""
 	).bindparams(bindparam("ids", expanding=True))
+	if v3_read.enabled():
+		outgoing = sql_text(
+			"""
+			SELECT cc.source_case_id AS case_id, COUNT(*) AS mentions,
+				COUNT(DISTINCT COALESCE(NULLIF(cc.normalized, ''), cc.citation_text)) AS authorities,
+				COUNT(DISTINCT r.target_case_id) AS targets
+			FROM ingest_v2.case_citations cc
+			LEFT JOIN LATERAL (SELECT target_case_id FROM ingest_v2.case_citation_resolutions x
+				WHERE x.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs)
+				AND x.cite_id = cc.cite_id LIMIT 1) r ON true
+			WHERE cc.source_case_id IN :ids AND cc.run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs)
+				AND r.target_case_id IS DISTINCT FROM cc.source_case_id
+			GROUP BY cc.source_case_id
+			"""
+		).bindparams(bindparam("ids", expanding=True))
 	for row in db.execute(outgoing, {"ids": case_ids}).mappings().all():
 		entry = counts[int(row["case_id"])]
 		entry["citation_mentions"] = int(row["mentions"] or 0)
@@ -1497,6 +1535,16 @@ def _page_citation_counts(db, case_ids: list[int]) -> dict[int, dict[str, int]]:
 		FROM citations WHERE target_case_id IN :ids AND source_case_id <> target_case_id GROUP BY target_case_id
 		"""
 	).bindparams(bindparam("ids", expanding=True))
+	if v3_read.enabled():
+		incoming = sql_text(
+			"""
+			SELECT target_case_id AS case_id, COUNT(DISTINCT source_case_id) AS n
+			FROM ingest_v2.case_citation_resolutions
+			WHERE target_case_id IN :ids AND source_case_id <> target_case_id AND resolution = 'resolved'
+				AND resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs)
+			GROUP BY target_case_id
+			"""
+		).bindparams(bindparam("ids", expanding=True))
 	for row in db.execute(incoming, {"ids": case_ids}).mappings().all():
 		counts[int(row["case_id"])]["cited_by_cases"] = int(row["n"] or 0)
 	return counts
@@ -1520,13 +1568,20 @@ def fetch_tag_suggestions(db, query: str, limit: int = 12) -> list[dict[str, Any
 	"""Stored tag values matching what was typed, with the number of decisions carrying each (cached for an hour)."""
 	now = time.monotonic()
 	if not _TAG_VOCABULARY_CACHE["rows"] or now - _TAG_VOCABULARY_CACHE["at"] > _TAG_VOCABULARY_TTL_SECONDS:
-		rows = db.execute(
-			sql_text(
+		if v3_read.enabled():
+			vocabulary_sql = (
+				"SELECT REPLACE(LOWER(t.name), ' ', '_') AS value, MIN(t.tree_name) AS category, SUM(c.n) AS n "
+				"FROM (SELECT topic_key, COUNT(DISTINCT source_case_id) AS n FROM ingest_v2.tag_hits "
+				"WHERE run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs) GROUP BY topic_key) c "
+				"JOIN ingest_v2.tag_topics t ON t.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs) "
+				"AND t.topic_key = c.topic_key AND :version = :version GROUP BY 1 ORDER BY n DESC"
+			)
+		else:
+			vocabulary_sql = (
 				"SELECT REPLACE(LOWER(value), ' ', '_') AS value, MIN(category) AS category, COUNT(DISTINCT case_id) AS n "
 				"FROM case_tags WHERE taxonomy_version = :version GROUP BY 1 ORDER BY n DESC"
-			),
-			{"version": ACTIVE_TAG_TAXONOMY_VERSION},
-		).mappings().all()
+			)
+		rows = db.execute(sql_text(vocabulary_sql), {"version": ACTIVE_TAG_TAXONOMY_VERSION}).mappings().all()
 		_TAG_VOCABULARY_CACHE["rows"] = [
 			{"value": str(r["value"]), "category": str(r["category"] or ""), "count": int(r["n"] or 0)} for r in rows
 		]
@@ -1689,14 +1744,24 @@ def _fetch_analytics_search_cases(
 			for index, value in enumerate(topic_values):
 				params[f"topic_tag_{index}"] = value
 				names.append(f":topic_tag_{index}")
-			query_fields += (
-				" OR c.id IN (SELECT tq.case_id FROM case_tags tq WHERE tq.taxonomy_version = :topic_tag_version "
-				f"AND tq.value IN ({', '.join(names)}))"
-			)
+			if v3_read.enabled():
+				query_fields += (
+					" OR c.id IN (SELECT h.source_case_id FROM ingest_v2.tag_hits h JOIN ingest_v2.tag_topics tt "
+					"ON tt.run_id = h.run_id AND tt.topic_key = h.topic_key "
+					"WHERE h.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs) "
+					f"AND lower(replace(tt.name, ' ', '_')) IN ({', '.join(names)}))"
+				)
+			else:
+				query_fields += (
+					" OR c.id IN (SELECT tq.case_id FROM case_tags tq WHERE tq.taxonomy_version = :topic_tag_version "
+					f"AND tq.value IN ({', '.join(names)}))"
+				)
 		filters.append(f"({query_fields})")
 	if cites:
 		params["cites"] = f"%{cites}%"
 		filters.append(
+			v3_read.where_cites_text()
+			if v3_read.enabled() else
 			"EXISTS (SELECT 1 FROM citations cited WHERE cited.source_case_id = c.id "
 			"AND (cited.citation_text ILIKE :cites OR cited.normalized_citation ILIKE :cites))"
 		)
@@ -1704,6 +1769,8 @@ def _fetch_analytics_search_cases(
 		# A case picked from the suggestions: decisions with a resolved citation to exactly that case.
 		params["cites_case_id"] = int(cites_case_id)
 		filters.append(
+			v3_read.where_cites_case()
+			if v3_read.enabled() else
 			"EXISTS (SELECT 1 FROM citations picked WHERE picked.source_case_id = c.id "
 			"AND picked.target_case_id = :cites_case_id)"
 		)
@@ -1713,6 +1780,8 @@ def _fetch_analytics_search_cases(
 		params[f"tag_{index}"] = tag_value
 		params[f"tag_{index}_sp"] = tag_value.replace("_", " ")
 		filters.append(
+			v3_read.sql_has_tag(index)
+			if v3_read.enabled() else
 			f"EXISTS (SELECT 1 FROM case_tags ct{index} WHERE ct{index}.case_id = c.id "
 			f"AND ct{index}.taxonomy_version = :tag_version "
 			f"AND ct{index}.value IN (:tag_{index}, :tag_{index}_sp))"
@@ -1720,16 +1789,16 @@ def _fetch_analytics_search_cases(
 		params["tag_version"] = ACTIVE_TAG_TAXONOMY_VERSION
 	if government_outcome in {"won", "lost"}:
 		params["government_outcome"] = government_outcome
-		filters.append("c.metadata_json->'reader_extracted'->>'government outcome' = :government_outcome")
+		filters.append(v3_read.where_government() if v3_read.enabled() else f"{OLD_GOV_SQL} = :government_outcome")
 	if decision_outcome in {"dismissed", "allowed", "granted"}:
 		params["decision_outcome"] = decision_outcome
-		filters.append("c.metadata_json->'reader_extracted'->>'decision outcome' = :decision_outcome")
+		filters.append(v3_read.where_decision() if v3_read.enabled() else f"{OLD_DECISION_SQL} = :decision_outcome")
 	if minister:
 		params["minister"] = f"%{minister}%"
 		filters.append(f"{minister_expression} ILIKE :minister")
 	if judge:
 		params["judge"] = f"%{judge}%"
-		filters.append("c.metadata_json->'reader_extracted'->>'judge' ILIKE :judge")
+		filters.append(v3_read.where_judge() if v3_read.enabled() else f"{OLD_JUDGE_SQL} ILIKE :judge")
 	# One or more courts, comma separated (a decision matches when its court is any of them).
 	court_values = [value.strip() for value in court.split(",") if value.strip()][:8]
 	if court_values:
@@ -1781,8 +1850,14 @@ def _fetch_analytics_search_cases(
 			_facet_cache_put(cache_key, facets)
 		return {"facets": facets}
 	citation_count = (
-		"(SELECT COUNT(*) FROM citations cited WHERE cited.source_case_id = c.id "
-		"AND (cited.citation_text ILIKE :cites OR cited.normalized_citation ILIKE :cites))"
+		(
+			"(SELECT COUNT(*) FROM ingest_v2.case_citations cited WHERE cited.source_case_id = c.id "
+			"AND cited.run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs) "
+			"AND (cited.citation_text ILIKE :cites OR cited.normalized ILIKE :cites))"
+			if v3_read.enabled() else
+			"(SELECT COUNT(*) FROM citations cited WHERE cited.source_case_id = c.id "
+			"AND (cited.citation_text ILIKE :cites OR cited.normalized_citation ILIKE :cites))"
+		)
 		if cites
 		else "0"
 	)
@@ -1865,9 +1940,9 @@ def _fetch_analytics_search_cases(
 		f"""
 		SELECT
 			c.id, c.title, c.citation, c.court, c.date,
-			c.metadata_json->'reader_extracted'->>'judge' AS judge,
-			c.metadata_json->'reader_extracted'->>'decision outcome' AS decision_outcome,
-			c.metadata_json->'reader_extracted'->>'government outcome' AS government_outcome,
+			{v3_read.SQL_JUDGE if v3_read.enabled() else OLD_JUDGE_SQL} AS judge,
+			{v3_read.SQL_DECISION if v3_read.enabled() else OLD_DECISION_SQL} AS decision_outcome,
+			{v3_read.SQL_GOVERNMENT if v3_read.enabled() else OLD_GOV_SQL} AS government_outcome,
 			{minister_expression} AS minister,
 			{citation_count} AS matching_citations
 			,{match_label} AS matched_on
@@ -2024,11 +2099,54 @@ def fetch_analytics_search_ministers(db: Session) -> dict[str, list[str]]:
 	return {"ministers": clean_minister_options([(str(name), int(n)) for name, n in rows if name])}
 
 
+def _search_case_detail_v3(db: Session, case: Case, full_text: str) -> dict[str, Any]:
+	"""The case panel beside the reader, from the v3 tables (ILIT_READ_V3)."""
+	rows = [r for r in v3_read.citations(db, case.id) if r["kind"] != "statute"]
+	highlights = [
+		{
+			"text": r["citation_text"],
+			"normalized": r["normalized"],
+			"offset_start": r["offset_start"],
+			"offset_end": r["offset_end"],
+			"target_case_id": r["target_case_id"],
+			"target_title": r["target_title"],
+			"target_citation": r["target_citation"],
+		}
+		for r in rows
+		if r["offset_start"] is not None and r["offset_end"] is not None and r["offset_end"] > r["offset_start"]
+	]
+	unique = {(r["normalized"] or r["citation_text"] or "").strip() for r in rows} - {""}
+	ruling = v3_read.outcome(db, case.id)
+	gov = v3_read.government(db, case.id)
+	return {
+		"case": {
+			"id": case.id,
+			"title": case.title,
+			"citation": case.citation,
+			"court": case.court,
+			"date": case.date,
+			"judge": v3_read.panel_judge(db, case.id),
+			"decision_outcome": ruling["outcome"] if ruling else None,
+			"government_outcome": gov["result"],
+			"government_role": gov["role"],
+			"full_text": full_text,
+		},
+		"citation_metrics": {
+			"citation_mentions": len(rows),
+			"unique_cited_authorities": len(unique),
+			"resolved_target_cases": len({r["target_case_id"] for r in rows if r["target_case_id"]}),
+		},
+		"citations": highlights,
+	}
+
+
 def fetch_analytics_search_case_detail(db: Session, case_id: int) -> dict[str, Any]:
 	case = db.scalar(select(Case).where(Case.id == case_id))
 	if case is None:
 		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 	full_text = case.full_text or case.summary or ""
+	if v3_read.enabled():
+		return _search_case_detail_v3(db, case, full_text)
 	reader_extracted = (case.metadata_json or {}).get("reader_extracted")
 	metadata: dict[str, Any] = reader_extracted if isinstance(reader_extracted, dict) else {}
 	citation_rows = list(

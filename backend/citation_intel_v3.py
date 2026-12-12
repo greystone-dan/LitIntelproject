@@ -19,9 +19,7 @@ from .ingest_v2 import outcome_sides
 
 _MENTIONS = text(
     """
-    WITH rr AS (SELECT max(resolve_run_id) AS id FROM ingest_v2.citation_resolve_runs),
-         mo AS (SELECT max(run_id) AS id FROM ingest_v2.case_metadata_all),
-         oo AS (SELECT max(run_id) AS id FROM ingest_v2.case_outcomes)
+    WITH rr AS (SELECT max(resolve_run_id) AS id FROM ingest_v2.citation_resolve_runs WHERE state = 'finished')
     SELECT r.resolution_id, r.cite_id, r.source_case_id, cc.citation_text, cc.paragraph_index,
            c.title, c.citation, c.court, c.date,
            coalesce(m.fields -> 'panel_judge' -> 0 ->> 'value', m.fields -> 'author' -> 0 ->> 'value',
@@ -33,8 +31,10 @@ _MENTIONS = text(
       JOIN rr ON rr.id = r.resolve_run_id
       JOIN ingest_v2.case_citations cc ON cc.cite_id = r.cite_id
       JOIN public.cases c ON c.id = r.source_case_id
-      LEFT JOIN ingest_v2.case_metadata_all m ON m.case_id = r.source_case_id AND m.run_id = (SELECT id FROM mo)
-      LEFT JOIN ingest_v2.case_outcomes o ON o.case_id = r.source_case_id AND o.run_id = (SELECT id FROM oo)
+      LEFT JOIN LATERAL (SELECT fields FROM ingest_v2.case_metadata_all
+                          WHERE case_id = r.source_case_id AND run_id IN (SELECT run_id FROM ingest_v2.metadata_all_runs WHERE state = 'finished') ORDER BY run_id DESC LIMIT 1) m ON true
+      LEFT JOIN LATERAL (SELECT outcome FROM ingest_v2.case_outcomes
+                          WHERE case_id = r.source_case_id ORDER BY run_id DESC LIMIT 1) o ON true
      WHERE r.target_case_id = :c AND r.resolution = 'resolved' AND r.source_case_id <> :c
      ORDER BY c.date DESC NULLS LAST, r.source_case_id, r.cite_id
     """
@@ -76,7 +76,7 @@ def overview(db: Session, case_id: int) -> dict[str, Any]:
         for ref, n in db.execute(
             text(
                 "SELECT s.normalized_reference, count(DISTINCT s.source_case_id) FROM ingest_v2.statute_refs s "
-                "WHERE s.run_id = (SELECT max(run_id) FROM ingest_v2.statute_runs) AND s.normalized_reference IS NOT NULL "
+                "WHERE s.run_id = (SELECT max(run_id) FROM ingest_v2.statute_runs WHERE state = 'finished') AND s.normalized_reference IS NOT NULL "
                 "AND s.source_case_id = ANY(:ids) GROUP BY 1 ORDER BY 2 DESC LIMIT 1"
             ),
             {"ids": list(per_case)},
@@ -174,7 +174,7 @@ def statutes(db: Session, case_id: int, limit: int = 20) -> list[dict[str, Any]]
     rows = db.execute(
         text(
             "SELECT s.normalized_reference, count(DISTINCT s.source_case_id), count(*) FROM ingest_v2.statute_refs s "
-            "WHERE s.run_id = (SELECT max(run_id) FROM ingest_v2.statute_runs) AND s.normalized_reference IS NOT NULL "
+            "WHERE s.run_id = (SELECT max(run_id) FROM ingest_v2.statute_runs WHERE state = 'finished') AND s.normalized_reference IS NOT NULL "
             "AND s.source_case_id = ANY(:ids) GROUP BY 1 ORDER BY 2 DESC, 3 DESC LIMIT :lim"
         ),
         {"ids": ids, "lim": limit},
@@ -190,7 +190,7 @@ def companions(db: Session, case_id: int, limit: int = 20) -> list[dict[str, Any
         text(
             "SELECT r.target_case_id, count(DISTINCT r.source_case_id) AS shared, count(*) AS occ "
             "FROM ingest_v2.case_citation_resolutions r "
-            "WHERE r.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs) "
+            "WHERE r.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished') "
             "AND r.resolution = 'resolved' AND r.source_case_id = ANY(:ids) AND r.target_case_id <> :c "
             "GROUP BY 1 ORDER BY 2 DESC, 3 DESC, 1 LIMIT :lim"
         ),

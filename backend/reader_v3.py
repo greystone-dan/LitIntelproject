@@ -151,7 +151,10 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 		for c in citations:
 			if c.offset_start is None or c.offset_end is None:
 				continue
-			spans = map_span_to_located_layers(len(case_text), c.offset_start, c.offset_end, located)
+			try:
+				spans = map_span_to_located_layers(len(case_text), c.offset_start, c.offset_end, located)
+			except Exception:
+				continue  # a bad offset skips this span instead of failing the reader
 			c.layer_spans = {
 				layer: {
 					"chunk_id": s.chunk_id,

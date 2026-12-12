@@ -1452,7 +1452,7 @@ def _cited_by_arrays(db) -> tuple[list[int], list[int]]:
 			cited_by_sql = (
 				"SELECT target_case_id, COUNT(DISTINCT source_case_id) AS n FROM ingest_v2.case_citation_resolutions "
 				"WHERE resolution = 'resolved' AND source_case_id <> target_case_id "
-				"AND resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs) GROUP BY target_case_id"
+				"AND resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished') GROUP BY target_case_id"
 			)
 		rows = db.execute(sql_text(cited_by_sql)).all()
 		_CITED_BY_CACHE.update(at=time.monotonic(), ids=[int(row[0]) for row in rows], counts=[int(row[1]) for row in rows])
@@ -1517,9 +1517,9 @@ def _page_citation_counts(db, case_ids: list[int]) -> dict[int, dict[str, int]]:
 				COUNT(DISTINCT r.target_case_id) AS targets
 			FROM ingest_v2.case_citations cc
 			LEFT JOIN LATERAL (SELECT target_case_id FROM ingest_v2.case_citation_resolutions x
-				WHERE x.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs)
+				WHERE x.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished')
 				AND x.cite_id = cc.cite_id LIMIT 1) r ON true
-			WHERE cc.source_case_id IN :ids AND cc.run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs)
+			WHERE cc.source_case_id IN :ids AND cc.run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs WHERE state = 'finished')
 				AND r.target_case_id IS DISTINCT FROM cc.source_case_id
 			GROUP BY cc.source_case_id
 			"""
@@ -1541,7 +1541,7 @@ def _page_citation_counts(db, case_ids: list[int]) -> dict[int, dict[str, int]]:
 			SELECT target_case_id AS case_id, COUNT(DISTINCT source_case_id) AS n
 			FROM ingest_v2.case_citation_resolutions
 			WHERE target_case_id IN :ids AND source_case_id <> target_case_id AND resolution = 'resolved'
-				AND resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs)
+				AND resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished')
 			GROUP BY target_case_id
 			"""
 		).bindparams(bindparam("ids", expanding=True))
@@ -1572,8 +1572,8 @@ def fetch_tag_suggestions(db, query: str, limit: int = 12) -> list[dict[str, Any
 			vocabulary_sql = (
 				"SELECT REPLACE(LOWER(t.name), ' ', '_') AS value, MIN(t.tree_name) AS category, SUM(c.n) AS n "
 				"FROM (SELECT topic_key, COUNT(DISTINCT source_case_id) AS n FROM ingest_v2.tag_hits "
-				"WHERE run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs) GROUP BY topic_key) c "
-				"JOIN ingest_v2.tag_topics t ON t.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs) "
+				"WHERE run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs WHERE state = 'finished') GROUP BY topic_key) c "
+				"JOIN ingest_v2.tag_topics t ON t.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs WHERE state = 'finished') "
 				"AND t.topic_key = c.topic_key AND :version = :version GROUP BY 1 ORDER BY n DESC"
 			)
 		else:
@@ -1748,7 +1748,7 @@ def _fetch_analytics_search_cases(
 				query_fields += (
 					" OR c.id IN (SELECT h.source_case_id FROM ingest_v2.tag_hits h JOIN ingest_v2.tag_topics tt "
 					"ON tt.run_id = h.run_id AND tt.topic_key = h.topic_key "
-					"WHERE h.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs) "
+					"WHERE h.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs WHERE state = 'finished') "
 					f"AND lower(replace(tt.name, ' ', '_')) IN ({', '.join(names)}))"
 				)
 			else:
@@ -1852,7 +1852,7 @@ def _fetch_analytics_search_cases(
 	citation_count = (
 		(
 			"(SELECT COUNT(*) FROM ingest_v2.case_citations cited WHERE cited.source_case_id = c.id "
-			"AND cited.run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs) "
+			"AND cited.run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs WHERE state = 'finished') "
 			"AND (cited.citation_text ILIKE :cites OR cited.normalized ILIKE :cites))"
 			if v3_read.enabled() else
 			"(SELECT COUNT(*) FROM citations cited WHERE cited.source_case_id = c.id "

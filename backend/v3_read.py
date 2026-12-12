@@ -237,9 +237,8 @@ def government(db: Session, case_id: int) -> dict[str, Any]:
     ruling = outcome(db, case_id)
     if not ruling:
         return {"role": None, "result": None, "winner": None}
-    values = {d["value"] for d in details(db, case_id) if d["key"] == "government_side"}
-    side = next(iter(values)) if len(values) == 1 else None  # "applicant and respondent" or two values: undetermined
-    side = side if side in ("applicant", "respondent") else None
+    raw = next((d["value"] for d in details(db, case_id) if d["key"] == "government_side"), None)  # first stored value, as the SQL does
+    side = outcome_sides.normalize_side(raw)
     got = outcome_sides.decide(ruling["outcome"], side)
     return {"role": got.government_side, "result": got.government_result, "winner": got.winner_side}
 
@@ -255,6 +254,14 @@ def panel_judge(db: Session, case_id: int) -> str | None:
 # SQL fragments for the search filters and result cards (alias c = public.cases). Scalar subqueries on indexed case ids.
 _MD = "(SELECT m.fields FROM ingest_v2.case_metadata_all m WHERE m.case_id = c.id AND m.run_id IN (SELECT run_id FROM ingest_v2.metadata_all_runs WHERE state = 'finished') ORDER BY m.run_id DESC LIMIT 1)"
 _OUT = "(SELECT o.outcome FROM ingest_v2.case_outcomes o WHERE o.case_id = c.id ORDER BY o.run_id DESC LIMIT 1)"
+def sql_side(raw: str) -> str:
+    """SQL twin of outcome_sides.normalize_side: applicant | respondent | NULL from the stored government_side text."""
+    b = f"(coalesce({raw}, '') ~* '(^|[^a-z-])(applicant|appellant|plaintiff)($|[^a-z-])')"
+    r = f"(coalesce({raw}, '') ~* '(^|[^a-z-])(respondent|defendant)($|[^a-z-])')"
+    return f"(CASE WHEN {b} AND NOT {r} THEN 'applicant' WHEN {r} AND NOT {b} THEN 'respondent' END)"
+
+
+_MD_SIDE = sql_side(f"{_MD} -> 'government_side' -> 0 ->> 'value'")
 SQL_JUDGE = (
     f"coalesce({_MD} -> 'panel_judge' -> 0 ->> 'value', {_MD} -> 'author' -> 0 ->> 'value', "
     f"{_MD} -> 'header_judge' -> 0 ->> 'value', {_MD} -> 'back_judge' -> 0 ->> 'value')"
@@ -263,10 +270,10 @@ SQL_JUDGE = (
 SQL_DECISION = f"(CASE {_OUT} WHEN 'granted' THEN 'allowed' WHEN 'dismissed' THEN 'dismissed' WHEN 'granted_in_part' THEN 'mixed' END)"
 # Government result from the ruling and the stored government side (same logic as ingest_v2/outcome_sides.py).
 SQL_GOVERNMENT = (
-    f"(CASE WHEN coalesce({_MD} -> 'government_side' -> 0 ->> 'value', '') NOT IN ('applicant', 'respondent') THEN NULL "
+    f"(CASE WHEN {_MD_SIDE} IS NULL THEN NULL "
     f"WHEN {_OUT} = 'granted_in_part' THEN 'mixed' "
-    f"WHEN {_OUT} = 'dismissed' THEN CASE {_MD} -> 'government_side' -> 0 ->> 'value' WHEN 'applicant' THEN 'lost' ELSE 'won' END "
-    f"WHEN {_OUT} = 'granted' THEN CASE {_MD} -> 'government_side' -> 0 ->> 'value' WHEN 'applicant' THEN 'won' ELSE 'lost' END END)"
+    f"WHEN {_OUT} = 'dismissed' THEN CASE {_MD_SIDE} WHEN 'applicant' THEN 'lost' ELSE 'won' END "
+    f"WHEN {_OUT} = 'granted' THEN CASE {_MD_SIDE} WHEN 'applicant' THEN 'won' ELSE 'lost' END END)"
 )
 
 
@@ -278,10 +285,10 @@ _LATEST_OUTCOMES = "(SELECT DISTINCT ON (case_id) case_id, outcome FROM ingest_v
 
 def where_government(param: str = ":government_outcome") -> str:
     """Set-based filter (one pass over the two small per-decision tables, not a lookup per library decision)."""
-    side = "m.fields -> 'government_side' -> 0 ->> 'value'"
+    side = sql_side("m.fields -> 'government_side' -> 0 ->> 'value'")
     return (
         f"c.id IN (SELECT m.case_id FROM {_LATEST_DETAILS} m JOIN {_LATEST_OUTCOMES} o ON o.case_id = m.case_id "
-        f"WHERE {side} IN ('applicant', 'respondent') AND (CASE WHEN o.outcome = 'granted_in_part' THEN 'mixed' "
+        f"WHERE {side} IS NOT NULL AND (CASE WHEN o.outcome = 'granted_in_part' THEN 'mixed' "
         f"WHEN o.outcome = 'dismissed' THEN CASE {side} WHEN 'applicant' THEN 'lost' ELSE 'won' END "
         f"WHEN o.outcome = 'granted' THEN CASE {side} WHEN 'applicant' THEN 'won' ELSE 'lost' END END) = {param})"
     )

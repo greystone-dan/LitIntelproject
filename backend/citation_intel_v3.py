@@ -45,7 +45,7 @@ def _mentions(db: Session, case_id: int) -> list[dict[str, Any]]:
     rows = [dict(r) for r in db.execute(_MENTIONS, {"c": case_id}).mappings()]
     for r in rows:
         r["judge"] = r["judge_a"] or r["judge_b"]
-        side = r["gov_side"] if r["gov_side"] in ("applicant", "respondent") else None
+        side = outcome_sides.normalize_side(r["gov_side"])
         r["gov_result"] = outcome_sides.decide(r["ruling"], side).government_result if r["ruling"] else None
     return rows
 

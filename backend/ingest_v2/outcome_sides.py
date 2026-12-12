@@ -36,6 +36,26 @@ def government_side(full_text: str) -> str | None:
     return mo._resolve_government_role(full_text or "", {})
 
 
+_BRINGERS = ("applicant", "appellant", "plaintiff")
+_RESPONDERS = ("respondent", "defendant")
+
+
+def normalize_side(raw: str | None) -> str | None:
+    """The stored government_side detail ("appellant", "respondent and intervener", ...) as applicant | respondent.
+
+    Applicant means the side that brought the proceeding or appeal (applicant, appellant, plaintiff); respondent means
+    the other side (respondent, defendant). Interveners and third parties say nothing about who won, so they are
+    ignored. A government on both sides, or on neither, is None (no side)."""
+    words = set((raw or "").lower().replace(",", " ").split())
+    bringer = any(w in words for w in _BRINGERS)
+    responder = any(w in words for w in _RESPONDERS)
+    if bringer and not responder:
+        return "applicant"
+    if responder and not bringer:
+        return "respondent"
+    return None
+
+
 def decide(ruling: str, side: str | None) -> SideResult:
     """The result from the stored ruling and the government side, with the old site's logic."""
     if ruling not in RULINGS:

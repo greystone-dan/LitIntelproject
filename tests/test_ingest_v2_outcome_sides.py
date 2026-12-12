@@ -31,3 +31,15 @@ def test_bad_input_is_refused():
         s.decide("withdrawn", "applicant")
     with pytest.raises(ValueError):
         s.decide("granted", "both")
+
+
+def test_normalize_side_appellant_and_intervener():
+    from backend.ingest_v2.outcome_sides import normalize_side as n
+
+    assert n("applicant") == "applicant"
+    assert n("appellant") == "applicant"
+    assert n("appellant and intervener") == "applicant"
+    assert n("respondent and intervener") == "respondent"
+    assert n("intervener") is None
+    assert n("applicant and respondent") is None
+    assert n(None) is None

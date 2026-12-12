@@ -28,7 +28,7 @@ from sqlalchemy.engine import Connection
 from backend.ingest_v2 import law_gap, law_link, statute_rows
 
 SCHEMA = "ingest_v2"
-SCOPE_COURTS = ("FC", "FCA", "SCC")  # RPD and RAD stay out (Daniel's scope rule)
+SCOPE_COURTS = ("FC", "FCA", "SCC", "RPD", "RAD")  # RPD and RAD added 12-12 (Daniel)
 KNOWN_ANSWERS = Path(__file__).with_name("statute_known_answers.json")
 INSERT_COLUMNS = ("run_id", "case_version_id", "paragraph_index", "law_version_id") + statute_rows.COLUMNS
 JSON_COLUMNS = ("extract_flags", "link_flags")
@@ -220,7 +220,7 @@ class Plan:
             ("a held-out row says why", all(b["hold_out_reason"] for b in self.built if b["held_out"]), ""),
             ("a provision- or parent-level row has an address and index", all(
                 b["address"] is not None and b["provision_index"] is not None for b in self.built if b["link_level"] in ("provision", "parent")), ""),
-            ("only FC, FCA and SCC rows", {b["_court"] for b in self.built} <= set(SCOPE_COURTS), ",".join(sorted({b["_court"] for b in self.built}))),
+            ("only in-scope court rows", {b["_court"] for b in self.built} <= set(SCOPE_COURTS), ",".join(sorted({b["_court"] for b in self.built}))),
         ]
         if self.overlay:
             n = len(self.overlay)

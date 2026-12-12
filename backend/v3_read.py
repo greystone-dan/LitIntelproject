@@ -321,7 +321,7 @@ def government(db: Session, case_id: int) -> dict[str, Any]:
 
 
 def panel_judge(db: Session, case_id: int) -> str | None:
-    for key in ("panel_judge", "author", "header_judge", "back_judge"):
+    for key in ("panel_judge", "author", "header_judge", "back_judge", "panel_member"):
         for d in details(db, case_id):
             if d["key"] == key:
                 return d["value"]
@@ -341,7 +341,7 @@ def sql_side(raw: str) -> str:
 _MD_SIDE = sql_side(f"{_MD} -> 'government_side' -> 0 ->> 'value'")
 SQL_JUDGE = (
     f"coalesce({_MD} -> 'panel_judge' -> 0 ->> 'value', {_MD} -> 'author' -> 0 ->> 'value', "
-    f"{_MD} -> 'header_judge' -> 0 ->> 'value', {_MD} -> 'back_judge' -> 0 ->> 'value')"
+    f"{_MD} -> 'header_judge' -> 0 ->> 'value', {_MD} -> 'back_judge' -> 0 ->> 'value', {_MD} -> 'panel_member' -> 0 ->> 'value')"
 )
 # The old words: allowed / dismissed (granted in part reads "mixed").
 SQL_DECISION = f"(CASE {_OUT} WHEN 'granted' THEN 'allowed' WHEN 'dismissed' THEN 'dismissed' WHEN 'granted_in_part' THEN 'mixed' END)"
@@ -382,7 +382,7 @@ def where_judge(param: str = ":judge") -> str:
     return (
         f"c.id IN (SELECT m.case_id FROM {_LATEST_DETAILS} m WHERE coalesce(m.fields -> 'panel_judge' -> 0 ->> 'value', "
         f"m.fields -> 'author' -> 0 ->> 'value', m.fields -> 'header_judge' -> 0 ->> 'value', "
-        f"m.fields -> 'back_judge' -> 0 ->> 'value') ILIKE {param})"
+        f"m.fields -> 'back_judge' -> 0 ->> 'value', m.fields -> 'panel_member' -> 0 ->> 'value') ILIKE {param})"
     )
 
 

@@ -1336,7 +1336,7 @@ const requestedTab=new URLSearchParams(location.search).get('tab');const request
 document.querySelectorAll('[data-tab]').forEach(tab=>tab.addEventListener('click',()=>{document.getElementById('caseReaderPanel').hidden=true;}));
 document.getElementById('readerFormatToggle')?.addEventListener('click',()=>{readerState.formatted=readerState.formatted===false;setReaderMode('normalized');});
 document.getElementById('readerViewToggle')?.addEventListener('click',()=>setReaderMode(readerState.mode==='chunks'?'normalized':'chunks'));
-function hoverParagraph(text,num){const t=String(text||''),mark=`[${num}]`,at=t.indexOf(mark);if(at<0)return t;let end=t.length;for(let i=at+mark.length;i<t.length;i++){if(t[i]==='['){let j=i+1;while(j<t.length&&t[j]>='0'&&t[j]<='9')j++;if(j>i+1&&t[j]===']'){end=i;break;}}}return t.slice(at,end);}
+function hoverParagraph(text,num){const t=String(text||''),mark=`[${num}]`,at=t.indexOf(mark);if(at<0)return t;let end=t.length;for(let i=at+mark.length;i<t.length;i++){if(t[i]==='['){let j=i+1;while(j<t.length&&t[j]>='0'&&t[j]<='9')j++;if(j>i+1&&t[j]===']'&&(t.slice(i+1,j)===String(Number(num)+1)||t[i-1]==='\\n')){end=i;break;}}}return t.slice(at,end);}
 function hoverClip(text,max){const words=String(text||'').split(String.fromCharCode(10)).join(' ').split(' ').filter(Boolean).join(' ');return words.length>max?words.slice(0,max).trimEnd()+'\u2026':words;}
 function hoverCitationInfo(item){
  if(['statute','instrument'].includes(item.citation_kind)||item.provenance==='statute_references'){

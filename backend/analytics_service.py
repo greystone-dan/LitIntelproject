@@ -1574,9 +1574,9 @@ def fetch_tag_suggestions(db, query: str, limit: int = 12) -> list[dict[str, Any
 		if v3_read.enabled():
 			vocabulary_sql = (
 				"SELECT REPLACE(LOWER(t.name), ' ', '_') AS value, MIN(t.tree_name) AS category, SUM(c.n) AS n "
-				"FROM (SELECT topic_key, COUNT(DISTINCT source_case_id) AS n FROM ingest_v2.tag_hits "
-				"WHERE run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs WHERE state = 'finished') GROUP BY topic_key) c "
-				"JOIN ingest_v2.tag_topics t ON t.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs WHERE state = 'finished') "
+				"FROM (SELECT run_id, topic_key, COUNT(DISTINCT source_case_id) AS n FROM ingest_v2.tag_hits "
+				f"WHERE run_id IN {v3_read.FIN_TAG} GROUP BY run_id, topic_key) c "
+				"JOIN ingest_v2.tag_topics t ON t.run_id = c.run_id "
 				"AND t.topic_key = c.topic_key AND :version = :version GROUP BY 1 ORDER BY n DESC"
 			)
 		else:
@@ -1749,10 +1749,11 @@ def _fetch_analytics_search_cases(
 				names.append(f":topic_tag_{index}")
 			if v3_read.enabled():
 				query_fields += (
-					" OR c.id IN (SELECT h.source_case_id FROM ingest_v2.tag_hits h JOIN ingest_v2.tag_topics tt "
-					"ON tt.run_id = h.run_id AND tt.topic_key = h.topic_key "
-					"WHERE h.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs WHERE state = 'finished') "
-					f"AND lower(replace(tt.name, ' ', '_')) IN ({', '.join(names)}))"
+					" OR c.id IN (SELECT x.source_case_id FROM (SELECT DISTINCT h.run_id, h.source_case_id "
+					"FROM ingest_v2.tag_hits h JOIN ingest_v2.tag_topics tt ON tt.run_id = h.run_id AND tt.topic_key = h.topic_key "
+					f"WHERE h.run_id IN {v3_read.FIN_TAG} "
+					f"AND lower(replace(tt.name, ' ', '_')) IN ({', '.join(names)})) x "
+					f"{v3_read.tag_current('x', 'ct')})"
 				)
 			else:
 				query_fields += (

@@ -39,3 +39,4 @@ UPDATE ingest_v2.citation_resolve_runs SET state='finished';
 UPDATE ingest_v2.statute_runs SET state='finished';
 UPDATE ingest_v2.tag_runs SET state='finished';
 UPDATE ingest_v2.metadata_all_runs SET state='finished';
+INSERT INTO ingest_v2.tag_decisions(run_id,source_case_id,case_version_id,court,source_sha256,source_length,read_status,hits_found,topics_found) SELECT run_id,1,1,'FC','a',10,'read',1,1 FROM ingest_v2.tag_runs LIMIT 1;

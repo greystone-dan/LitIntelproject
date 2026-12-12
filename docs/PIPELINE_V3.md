@@ -1,0 +1,47 @@
+# Pipeline v3: one command for new decisions
+
+Pipeline v3 is the set of rule-based readers that turn a decision's text into the tables the site reads (database schema `ingest_v2`; `ILIT_READ_V3=1`). No AI is used at any step. This page is the reference for running it. The audit behind it: `/mnt/project-files/pipeline-audit/PIPELINE_V3_AUDIT_2026-12-12.md` (project files).
+
+## The layers, in order
+
+| # | Layer | Reader | Writes (schema `ingest_v2`) |
+|---|---|---|---|
+| 1 | Paragraphs, headings, parts | `chunker.py`, `checks.py` | `runs`, `case_versions`, `parts`, `headings`, `paragraphs`, `case_current` |
+| 2 | Details (docket, date, judge, parties...) | `metadata.py` | `metadata_all_runs`, `case_metadata_all` |
+| 3 | Outcome | `outcome.py` + `outcome_ending.py` | `outcome_runs`, `case_outcomes` |
+| 4 | Case citations | `citations.py` | `citation_runs`, `citation_decisions`, `case_citations`, `citation_gaps` |
+| 5 | Links to library decisions | `citation_resolve.py` | `citation_resolve_runs`, `case_citation_resolutions` |
+| 6 | Pinpoints | `citation_pinpoints.py` | `case_citation_pinpoints` |
+| 7 | Law references | law rows of the same reader pass as layer 4; `statute_rows.py`, `law_link.py`, `law_gap.py` | `statute_runs`, `statute_refs` |
+| 8 | Tags | `tags.py`, `tag_vocab.py` | `tag_runs`, `tag_topics`, `tag_spellings`, `tag_decisions`, `tag_hits` |
+
+Not per decision (run on their own when needed): law text (`scripts/ingest_v2_laws_write.py`, when laws are added or updated) and table creation (`scripts/ingest_v2_*_create_tables.py`, once per database).
+
+Every layer is insert-only. A new run adds rows beside the old ones; the site reads, per decision, the newest finished run that holds it. Each run records its code commit and reader versions.
+
+## Taking new decisions in
+
+Step 1, add them to the library list (`public.cases`): `scripts/daily_intake.py --skip-activity` (its own dry run and approval). Since 12 Dec 2026 it no longer runs the old processing layers (`--old-layers` keeps them for the old pages).
+
+Step 2, one command through all eight layers: `scripts/ilit_ingest.py`.
+
+```
+# dry run (SELECT only): predicted rows per table, decisions held out, one line per decision, manifest SHA-256
+python scripts/ilit_ingest.py --site-dir C:\ilit\app --new --xml-root C:\ilit\law_xml_855cdfc6 --xml-root <Constitution folder> --code-commit <main SHA> --out D:\ilit_intake\<date>
+
+# apply (Daniel's typed yes to a post naming the command, the commit, the manifest SHA-256 and the predicted rows)
+python scripts/ilit_ingest.py ...same arguments... --apply --expect-manifest <SHA-256> --undo-file D:\ilit_intake\<date>\undo.json
+
+# undo one intake (dry run, then --apply --expect-total N with its own typed yes)
+python scripts/ilit_ingest.py --site-dir C:\ilit\app --undo D:\ilit_intake\<date>\undo.json
+```
+
+`--new` takes every decision with text and no stored paragraphs; `--ids FILE` takes a list. The apply computes the plan again and stops unless the manifest is identical to the approved one. Then each layer is one transaction: insert, count, and roll back and stop on any difference from the prediction. The undo record is saved after each layer, so a stop part-way says exactly what was kept.
+
+## What to know
+
+- **Links to a new decision from older ones.** The intake links the new decisions' own citations. Older decisions that cite a new decision keep "not in the library" until a full re-link of their citation run (`scripts/ingest_v2_citation_resolve.py`), which is its own run and approval.
+- **Law-reference rules.** New decisions get the rules in the repo. Statute run 3 also used about 57,000 picks made by scripts outside the repo (link-gap work of 4 Dec 2026). Until those rules are moved into `law_link.py` / `statute_rows.py`, a new decision is linked with run 2's rules.
+- **Chunking that fails its checks.** Such a decision gets no paragraphs and is left out of layers 4 to 8 (they need paragraphs); details and outcome are still written. The dry run names it.
+- **Tags.** Each tag run stores its own copy of the vocabulary (about 7,200 topics and 40,500 spellings), so a small intake run still writes those rows. The site must read tags per decision before the first small tag run (the other layers already are).
+- **Run modes.** The paragraphs layer's run table only allows `pilot`, `full` or `redo`; intake runs are stored as `redo` with the note `intake <manifest>`.

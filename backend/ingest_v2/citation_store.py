@@ -52,6 +52,25 @@ def read_decision(case_id: int, court: str, citation: str | None, date: str | No
     The reader is called with the same arguments as scripts/ingest_v2_citations_offline.py gives it (no library titles).
     One bad decision must not stop a run: an exception becomes a record with read_status 'failed'.
     """
+    return read_decision_and_laws(case_id, court, citation, date, language, full_text)[0]
+
+
+def law_export_row(r, case_id: int, court: str, date: str | None, reader_version: str) -> dict:
+    """One law-family reader row in the statute-reference export format that statute_loader.read_export and
+    statute_rows.build_row read (the same keys as the export files of statute runs 1 to 3)."""
+    return {
+        "decision_id": int(case_id), "court": court, "date": date, "paragraph": r.paragraph_number, "start": r.start, "end": r.end,
+        "text": r.text, "result": r.result, "rule": r.result_rule, "law_id": r.law_id, "law_candidates": list(r.law_candidates or ()),
+        "instrument_key": r.instrument_key, "normalized": r.normalized, "provision": r.provision, "provision_to": r.provision_to,
+        "status": r.status, "flags": list(r.flags), "extraction_rule": r.rule, "group_index": r.group_index, "group_size": r.group_size,
+        "law_note": r.law_note, "reader_version": reader_version,
+    }
+
+
+def read_decision_and_laws(case_id: int, court: str, citation: str | None, date: str | None, language: str | None,
+                           full_text: str) -> tuple[dict, list[dict]]:
+    """read_decision, plus the law-family rows it leaves out, in the statute export format (one reader pass for both).
+    A failed read gives no law rows."""
     from backend.ingest_v2.citations import CITATIONS_VERSION, read_citations
 
     rec = {
@@ -65,12 +84,14 @@ def read_decision(case_id: int, court: str, citation: str | None, date: str | No
     except Exception as exc:  # noqa: BLE001 - recorded, not hidden
         rec["read_status"] = "failed"
         rec["error"] = repr(exc)[:500]
-        return rec
+        return rec, []
     rec["decision_flags"] = list(res.flags)
+    laws: list[dict] = []
     seq = 0
     for r in res.rows:
         if r.kind == "statute":
             rec["statute_family_left_out"] += 1
+            laws.append(law_export_row(r, case_id, court, date, CITATIONS_VERSION))
             continue
         rec["rows"].append({
             "row_seq": seq, "paragraph_number": r.paragraph_number, "offset_start": r.start, "offset_end": r.end, "kind": r.kind,
@@ -82,7 +103,7 @@ def read_decision(case_id: int, court: str, citation: str | None, date: str | No
         seq += 1
     for seq, (s, e, words, reason) in enumerate(res.gaps):
         rec["gaps"].append({"gap_seq": seq, "offset_start": s, "offset_end": e, "words": words, "reason": reason})
-    return rec
+    return rec, laws
 
 
 def read_batch(items: list[tuple]) -> list[dict]:
@@ -344,16 +365,28 @@ class Resolved:
         self.lines: list[str] = []
 
 
-def resolve(conn: Connection, records: Iterable[dict], batch: int = 400) -> Resolved:
+class DatabaseLookup:
+    """Where resolve() finds each decision's version in use and its paragraphs: the database (the default). The intake
+    command (backend/ingest_v2/intake.py) passes a lookup that also knows the versions a dry run would write."""
+
+    def current_versions(self, conn: Connection, case_ids: list[int]) -> dict[int, tuple[int, str, str, int, int]]:
+        return current_versions(conn, case_ids)
+
+    def paragraph_spans(self, conn: Connection, version_ids: list[int]) -> dict[int, tuple[list[int], list[tuple[int, int]]]]:
+        return paragraph_spans(conn, version_ids)
+
+
+def resolve(conn: Connection, records: Iterable[dict], batch: int = 400, lookup: DatabaseLookup | None = None) -> Resolved:
     """Read-only. Decides, for each planned decision, the stored version it points at and the stored paragraph of each row."""
+    lookup = lookup or DatabaseLookup()
     res = Resolved()
     recs = list(records) if not isinstance(records, list) else records
     by_id = {r["case_id"]: r for r in recs}
     ids = sorted(by_id)
-    cur = current_versions(conn, ids)
+    cur = lookup.current_versions(conn, ids)
     for i in range(0, len(ids), batch):
         chunk = ids[i:i + batch]
-        spans = paragraph_spans(conn, [cur[c][0] for c in chunk if c in cur])
+        spans = lookup.paragraph_spans(conn, [cur[c][0] for c in chunk if c in cur])
         for c in chunk:
             rec = by_id[c]
             if c not in cur:

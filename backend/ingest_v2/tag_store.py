@@ -321,13 +321,14 @@ class Resolved:
         self.lines: list[str] = []
 
 
-def resolve_into(res: Resolved, conn: Connection, records: list[dict], keep: bool = True) -> None:
+def resolve_into(res: Resolved, conn: Connection, records: list[dict], keep: bool = True, lookup=None) -> None:
     """Read-only. For one batch of planned decisions: the stored version each points at and the stored paragraph of each hit.
-    keep=False only counts (the whole library's paragraph map would not fit in memory)."""
+    keep=False only counts (the whole library's paragraph map would not fit in memory). lookup: see citation_store.DatabaseLookup."""
     by_id = {r["case_id"]: r for r in records}
     ids = sorted(by_id)
-    cur = current_versions(conn, ids)
-    spans = paragraph_spans(conn, [cur[c][0] for c in ids if c in cur]) if cur else {}
+    cur = lookup.current_versions(conn, ids) if lookup else current_versions(conn, ids)
+    vids = [cur[c][0] for c in ids if c in cur]
+    spans = (lookup.paragraph_spans(conn, vids) if lookup else paragraph_spans(conn, vids)) if cur else {}
     for c in ids:
         rec = by_id[c]
         if c not in cur:
@@ -378,13 +379,13 @@ def batches(records: Iterable[dict], size: int = 400) -> Iterator[list[dict]]:
         yield b
 
 
-def resolve(conn: Connection, records: Iterable[dict], keep: bool = False) -> Resolved:
+def resolve(conn: Connection, records: Iterable[dict], keep: bool = False, lookup=None) -> Resolved:
     """Read-only, streaming over the records in batches."""
     res = Resolved()
     n = 0
     for b in batches(records):
         n += len(b)
-        resolve_into(res, conn, b, keep=keep)
+        resolve_into(res, conn, b, keep=keep, lookup=lookup)
     finish_lines(res, n)
     return res
 

@@ -6,9 +6,12 @@ One run does, in order:
 1. Cases. For each court (default FC, FCA, SCC) it asks Hugging Face whether the
    A2AJ partition has changed since the last completed run (one HEAD request,
    no download). Only if it changed does it download the partition, import
-   decisions newer than what the library holds (minus a small overlap), skip
-   anything already present, and run the deterministic processing layers
-   (chunks, metadata, outcome, citations, statutes, tags) on each new case.
+   decisions newer than what the library holds (minus a small overlap) and
+   skip anything already present. The new decisions are then taken into
+   pipeline v3 by its own command, with its own dry run and approval:
+   ``python scripts/ilit_ingest.py --new`` (see docs/PIPELINE_V3.md).
+   ``--old-layers`` still runs the old processing layers (old tables, which
+   the site no longer shows when ILIT_READ_V3=1); off by default since 12-12.
 2. FC activity. New IMM files are found by walking forward from the highest
    IMM number already stored for the current year, fetching each from the
    Federal Court registry until several numbers in a row do not exist. A few
@@ -369,9 +372,12 @@ def run_cases_stage(args: argparse.Namespace, budget: Budget) -> dict[str, Any]:
                 remaining -= counts["created"]
                 summary["action"] = "dry_run" if args.dry_run else "imported"
                 summary["fully_consumed"] = (not counts["capped"]) and counts["failed"] == 0 and not args.dry_run
-                if counts["case_ids"]:
+                if counts["case_ids"] and args.old_layers:
                     summary["processing"] = process_new_cases(counts["case_ids"], budget)
                     result["failed"] += summary["processing"]["failed"]
+                elif counts["case_ids"]:
+                    summary["processing"] = {"pipeline_v3": "pending: python scripts/ilit_ingest.py --new", "case_ids": counts["case_ids"]}
+                    logger.info("%s: %d new decisions; take them into pipeline v3 with scripts/ilit_ingest.py --new", court, len(counts["case_ids"]))
                 if summary["fully_consumed"] and not args.keep_downloads:
                     path.unlink(missing_ok=True)
                 logger.info("%s: %s", court, {k: v for k, v in summary.items() if k != "sample"})
@@ -807,6 +813,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     cases.add_argument("--download-dir", type=Path, default=DEFAULT_DOWNLOAD_DIR)
     cases.add_argument("--keep-downloads", action="store_true")
     cases.add_argument("--force-check", action="store_true", help="Download and compare even if upstream looks unchanged")
+    cases.add_argument("--old-layers", action="store_true", help="Also run the old processing layers (old tables) on new cases; pipeline v3 uses scripts/ilit_ingest.py --new instead")
     cases.add_argument("--download-in-dry-run", action="store_true", help="Let --dry-run download changed partitions (large) and list new cases")
 
     activity = parser.add_argument_group("fc activity")

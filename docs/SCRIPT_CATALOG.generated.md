@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 258
+Active scripts documented: 259
 
 ## Catalog
 
@@ -124,6 +124,7 @@ Active scripts documented: 258
 | `generate_api_reference.py` | Documentation generation | read-only | `.\venv\Scripts\python.exe scripts\generate_api_reference.py` |
 | `generate_schema_reference.py` | Documentation generation | read-only | `.\venv\Scripts\python.exe scripts\generate_schema_reference.py` |
 | `generate_script_catalog.py` | Documentation generation | read-only | `.\venv\Scripts\python.exe scripts\generate_script_catalog.py` |
+| `ilit_ingest.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\ilit_ingest.py --help` |
 | `import_a2aj_decisions.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\import_a2aj_decisions.py --help` |
 | `import_a2aj_full.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\import_a2aj_full.py --help` |
 | `import_canlaw_staging.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\import_canlaw_staging.py --help` |
@@ -1153,7 +1154,7 @@ Active scripts documented: 258
 
 ## `scripts/daily_intake.py`
 
-**Purpose:** Daily intake: new decisions from A2AJ, then new Federal Court (IMM) activity records. One run does, in order: 1. Cases. For each court (default FC, FCA, SCC) it asks Hugging Face whether the A2AJ partition has changed since the last completed run (one HEAD request, no download). Only if it changed does it download the partition, import decisions newer than what the library holds (minus a small overlap), skip anything already present, and run the deterministic processing layers (chunks, metadata, outcome, citations, statutes, tags) on each new case. 2. FC activity. New IMM files are found by walking forward from the highest IMM number already stored for the current year, fetching each from the Federal Court registry until several numbers in a row do not exist. A few recently active files are also re-fetched so their newest docket entries arrive. Touched files are re-classified with the existing rule classifier. Everything is deterministic: no AI or model calls. Each run writes one row to ingestion_runs (started, then finished with finished_at and counts). Caps keep a run small: --max-cases, --max-fc-requests, --max-minutes. Re-running is safe: existing cases and docket entries are never duplicated. Usage: python scripts/daily_intake.py --dry-run # report only, writes nothing python scripts/daily_intake.py # the real daily run python scripts/daily_intake.py --skip-activity # cases only python scripts/daily_intake.py --skip-cases # FC activity only
+**Purpose:** Daily intake: new decisions from A2AJ, then new Federal Court (IMM) activity records. One run does, in order: 1. Cases. For each court (default FC, FCA, SCC) it asks Hugging Face whether the A2AJ partition has changed since the last completed run (one HEAD request, no download). Only if it changed does it download the partition, import decisions newer than what the library holds (minus a small overlap) and skip anything already present. The new decisions are then taken into pipeline v3 by its own command, with its own dry run and approval: ``python scripts/ilit_ingest.py --new`` (see docs/PIPELINE_V3.md). ``--old-layers`` still runs the old processing layers (old tables, which the site no longer shows when ILIT_READ_V3=1); off by default since 12-12. 2. FC activity. New IMM files are found by walking forward from the highest IMM number already stored for the current year, fetching each from the Federal Court registry until several numbers in a row do not exist. A few recently active files are also re-fetched so their newest docket entries arrive. Touched files are re-classified with the existing rule classifier. Everything is deterministic: no AI or model calls. Each run writes one row to ingestion_runs (started, then finished with finished_at and counts). Caps keep a run small: --max-cases, --max-fc-requests, --max-minutes. Re-running is safe: existing cases and docket entries are never duplicated. Usage: python scripts/daily_intake.py --dry-run # report only, writes nothing python scripts/daily_intake.py # the real daily run python scripts/daily_intake.py --skip-activity # cases only python scripts/daily_intake.py --skip-cases # FC activity only
 
 **Operational class:** Utility
 
@@ -1863,6 +1864,20 @@ Active scripts documented: 258
 
 ```powershell
 .\venv\Scripts\python.exe scripts\generate_script_catalog.py
+```
+
+## `scripts/ilit_ingest.py`
+
+**Purpose:** Take decisions into pipeline v3: every layer, in order, insert-only. One command (backend/ingest_v2/intake.py). Three uses. Every one prints what it does; nothing is written without --apply. 1) DRY RUN (default). SELECT only. Reads the chosen decisions, runs every layer in memory and prints the predicted rows per table, the decisions held out and why, and one line per decision. Saves the manifest (the exact decisions, code versions and predictions) to --out and prints its SHA-256: the number the approval names. python scripts/ilit_ingest.py --site-dir C:\ilit\app --new --xml-root C:\ilit\law_xml_855cdfc6 --xml-root C:\ilit\law_xml_constitution --code-commit SHA --out D:\ilit_intake\2026-12-20 2) APPLY. Needs Daniel's typed yes to a post naming the command, the commit, the manifest SHA-256 and the predicted rows. Computes the plan again, stops unless the manifest is identical, then writes layer by layer (one transaction each, counted, rolled back on any difference). The undo record is saved after every layer. python scripts/ilit_ingest.py ... same arguments ... --apply --expect-manifest SHA256 --undo-file D:\ilit_intake\2026-12-20\undo.json 3) UNDO of one intake. Dry run by default (counts what would be removed, checks nothing else points at it); --apply with --expect-total N removes it in one transaction (its own typed yes: it deletes rows). python scripts/ilit_ingest.py --site-dir C:\ilit\app --undo D:\ilit_intake\2026-12-20\undo.json [--apply --expect-total N] Which decisions: --new = every decision of the chosen courts with text and no stored paragraphs yet (for example the ones scripts/daily_intake.py just imported); --ids FILE = these ids (one per line). New decisions come into the library list (public.cases) through scripts/daily_intake.py, which is its own step with its own yes. The database login comes from --site-dir (the site's own settings, never printed) or --database-url. --xml-root is the Justice law XML the law references are linked against (repeat it for the Constitution folder), as for the statute runs.
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ilit_ingest.py --help
 ```
 
 ## `scripts/import_a2aj_decisions.py`

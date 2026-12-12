@@ -243,6 +243,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/citation_store.py` | Read, plan, write and undo a run of case citations in ingest_v2 (insert-only; the only deletes are the undo of a run's own rows) |
 | `backend/ingest_v2/citations.py` | Citation reader for ingest_v2: finds the cases, statutes and other authorities a decision cites, and anchors each |
 | `backend/ingest_v2/constitution.py` | Constitution Acts text: Justice Laws "Constitutional Documents" page (HTML) in, Justice-style XML out (offline, pure) |
+| `backend/ingest_v2/intake.py` | One command for pipeline v3: take a set of decisions through every layer, in order, insert-only |
 | `backend/ingest_v2/law_alias.py` | Short-name table learned from the library itself (offline, pure) |
 | `backend/ingest_v2/law_cleanup.py` | Law references, extract step (statute wave E3): four cheap fixes for rows that are not law references as printed |
 | `backend/ingest_v2/law_context.py` | Wave R2 (resolve): "the Act" and bare numbers, by a short ladder instead of a guess |

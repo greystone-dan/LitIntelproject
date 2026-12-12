@@ -106,8 +106,13 @@ def sample_context(conn: Connection, ids: list[int], run: int) -> Iterator[dict]
 # ---------------------------------------------------------------- plan (offline)
 
 def load_targets(path: str | Path) -> dict[int, dict | None]:
+    return targets_from_records(read_plan(path))
+
+
+def targets_from_records(records: Iterable[dict]) -> dict[int, dict | None]:
+    """Target records (as export_targets yields them) -> {case id: {version_id, numbering, by_number} or None}."""
     out: dict[int, dict | None] = {}
-    for rec in read_plan(path):
+    for rec in records:
         if rec["version_id"] is None:
             out[rec["case_id"]] = None
             continue
@@ -119,7 +124,12 @@ def load_targets(path: str | Path) -> dict[int, dict | None]:
 
 
 def plan_records(cites_path: str | Path, targets: dict[int, dict | None]) -> Iterator[dict]:
-    for c in read_plan(cites_path):
+    return plan_from_cites(read_plan(cites_path), targets)
+
+
+def plan_from_cites(cites: Iterable[dict], targets: dict[int, dict | None]) -> Iterator[dict]:
+    """Cite records (as export_cites yields them) -> pinpoint records; a cite with nothing to record gives none."""
+    for c in cites:
         t = targets.get(c["target_case_id"])
         rec = cp.build(c["pinpoint"], t, merged_row=c["merged_row"])
         if rec is None:

@@ -85,6 +85,11 @@ html body #searchPanel .case-result.sp-row:hover{background:#f6f9fd;box-shadow:n
 #searchPanel .sp-more:hover{border-color:#3b7bd1;background:#eef4fc}
 #searchPanel .sp-more[hidden]{display:none}
 }
+@media(max-width:1180px){
+#searchPanel .sp-boxes{overflow:visible}
+#searchPanel .sp-bx{max-width:100%;overflow:visible;text-overflow:clip;white-space:normal;line-height:1.4;padding-top:1px;padding-bottom:1px}
+#searchPanel .case-result.sp-row{grid-template-columns:minmax(0,1fr) auto auto}
+}
 @media(max-width:920px){
 #searchPanel .sp-boxes{flex-wrap:wrap}
 #searchPanel .sp-bx{max-width:100%}

@@ -21,3 +21,15 @@ def test_export_count_equals_the_citation_readers_dropped_law_rows():
 
     rec = cs.read_decision(7, "RPD", "TA1-00001", "2015-01-01", "en", TEXT)
     assert len(EXP.read_batch([(7, "RPD", "TA1-00001", "2015-01-01", "en", TEXT)])) == rec["statute_family_left_out"]
+
+
+def test_rule_is_the_law_resolution_rule_not_the_extraction_rule():
+    """statute_rows.build_row holds out rows by the resolution rule (e.g. "context:3"); the export must carry that in "rule"."""
+    from backend.ingest_v2.citations import read_citations
+
+    res = read_citations(TEXT, "RPD", "en", "TA1-00001", 2015)
+    laws = [r for r in res.rows if r.kind == "statute"]
+    rows = EXP.read_batch([(7, "RPD", "TA1-00001", "2015-01-01", "en", TEXT)])
+    assert [r["rule"] for r in rows] == [(l.result_rule or None) for l in laws]
+    assert [r["extraction_rule"] for r in rows] == [(l.rule or None) for l in laws]
+    assert any(r["rule"] != r["extraction_rule"] for r in rows)

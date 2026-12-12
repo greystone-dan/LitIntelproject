@@ -8,7 +8,8 @@ script runs the reader again and keeps exactly those rows. It writes nothing to 
     python scripts/ingest_v2_statute_export.py --courts RPD,RAD --cases-csv cases.csv --out-prefix OUT\\x     # from a CSV (tests)
 
 Output: OUT_part0.jsonl.gz ... (one JSON row per law reference: decision_id, court, start, end, text, result, rule, status, flags,
-group_index, group_size, law_note, instrument_key, normalized, provision, provision_to, law_id, reader_version) and a manifest line
+group_index, group_size, law_note, instrument_key, normalized, provision, provision_to, law_id, reader_version; "rule" is the
+law-resolution rule (result_rule, e.g. "context:3"), as statute_rows.build_row expects; "extraction_rule" is the extractor's rule) and a manifest line
 with the row count (it must equal the citation plan's "law-family rows left to statute_refs"), per-court counts and each part's SHA-256.
 """
 
@@ -56,9 +57,9 @@ def read_batch(items: list[tuple]) -> list[dict]:
                 continue
             out.append({
                 "decision_id": int(case_id), "court": court, "start": r.start, "end": r.end, "text": r.text, "result": r.result,
-                "rule": r.rule or None, "status": r.status, "flags": list(r.flags), "group_index": r.group_index, "group_size": r.group_size,
+                "rule": getattr(r, "result_rule", None) or None, "extraction_rule": r.rule or None, "status": r.status, "flags": list(r.flags), "group_index": r.group_index, "group_size": r.group_size,
                 "law_note": getattr(r, "law_note", None), "instrument_key": r.instrument_key, "normalized": r.normalized,
-                "provision": r.provision, "provision_to": getattr(r, "provision_to", None), "law_id": r.law_id,
+                "provision": r.provision, "paragraph": r.paragraph_number, "law_candidates": list(getattr(r, "law_candidates", ()) or ()), "provision_to": getattr(r, "provision_to", None), "law_id": r.law_id,
                 "reader_version": CITATIONS_VERSION,
             })
     return out

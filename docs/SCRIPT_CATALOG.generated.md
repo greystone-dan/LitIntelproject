@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 259
+Active scripts documented: 246
 
 ## Catalog
 
@@ -124,6 +124,7 @@ Active scripts documented: 259
 | `generate_api_reference.py` | Documentation generation | read-only | `.\venv\Scripts\python.exe scripts\generate_api_reference.py` |
 | `generate_schema_reference.py` | Documentation generation | read-only | `.\venv\Scripts\python.exe scripts\generate_schema_reference.py` |
 | `generate_script_catalog.py` | Documentation generation | read-only | `.\venv\Scripts\python.exe scripts\generate_script_catalog.py` |
+| `ilit_ingest.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\ilit_ingest.py --help` |
 | `import_a2aj_decisions.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\import_a2aj_decisions.py --help` |
 | `import_a2aj_full.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\import_a2aj_full.py --help` |
 | `import_canlaw_staging.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\import_canlaw_staging.py --help` |
@@ -149,15 +150,11 @@ Active scripts documented: 259
 | `ingest_v2_constitution_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_constitution_offline.py --help` |
 | `ingest_v2_create_schema.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_create_schema.py --help` |
 | `ingest_v2_fingerprints.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_fingerprints.py --help` |
-| `ingest_v2_laws_alias_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_alias_offline.py --help` |
 | `ingest_v2_laws_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_create_tables.py --help` |
-| `ingest_v2_laws_guess_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_guess_offline.py --help` |
-| `ingest_v2_laws_guess_sample.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_guess_sample.py --help` |
 | `ingest_v2_laws_link_coverage.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_link_coverage.py --help` |
 | `ingest_v2_laws_link_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_link_offline.py --help` |
 | `ingest_v2_laws_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_offline.py --help` |
 | `ingest_v2_laws_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_undo.py --help` |
-| `ingest_v2_laws_wording_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_wording_offline.py --help` |
 | `ingest_v2_laws_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_laws_write.py --help` |
 | `ingest_v2_measures.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_measures.py --help` |
 | `ingest_v2_metadata_all_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_metadata_all_write.py --help` |
@@ -173,7 +170,6 @@ Active scripts documented: 259
 | `ingest_v2_side_by_side.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help` |
 | `ingest_v2_site_coverage_check.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_site_coverage_check.py --help` |
 | `ingest_v2_site_coverage_check2.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_site_coverage_check2.py --help` |
-| `ingest_v2_statute_check.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_check.py --help` |
 | `ingest_v2_statute_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_create_tables.py --help` |
 | `ingest_v2_statute_export.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_export.py --help` |
 | `ingest_v2_statute_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_undo.py --help` |
@@ -182,7 +178,6 @@ Active scripts documented: 259
 | `ingest_v2_tags_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_tags_offline.py --help` |
 | `ingest_v2_tags_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_tags_undo.py --help` |
 | `ingest_v2_tags_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_tags_write.py --help` |
-| `ingest_v2_treaty_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_treaty_offline.py --help` |
 | `ingest_v2_undo_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_undo_run.py --help` |
 | `ingest_v2_widen_courts.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_widen_courts.py --help` |
 | `ingest_v2_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_write.py --help` |
@@ -191,13 +186,6 @@ Active scripts documented: 259
 | `judge_alias_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\judge_alias_report.py --help` |
 | `judge_reconciliation_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\judge_reconciliation_report.py --help` |
 | `link_citation_pinpoints.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_citation_pinpoints.py --help` |
-| `link_gap_blind_sample.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_gap_blind_sample.py --help` |
-| `link_gap_chain_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_gap_chain_report.py --help` |
-| `link_gap_guards_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_guards_report.py --list-jobs` |
-| `link_gap_old_act_count.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_gap_old_act_count.py --help` |
-| `link_gap_worker_a_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_worker_a_report.py --list-jobs` |
-| `link_gap_worker_b_report.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_gap_worker_b_report.py --help` |
-| `link_gap_worker_c_report.py` | Orchestration | database/network job runner | `.\venv\Scripts\python.exe scripts\link_gap_worker_c_report.py --list-jobs` |
 | `link_refined_citations.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\link_refined_citations.py --help` |
 | `load_case_frames.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\load_case_frames.py --help` |
 | `load_core150_layers.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\load_core150_layers.py --help` |
@@ -257,7 +245,6 @@ Active scripts documented: 259
 | `seed_tour_fixture.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\seed_tour_fixture.py --help` |
 | `select_discussion_unit_cohort.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\select_discussion_unit_cohort.py --help` |
 | `set_dev_pin.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\set_dev_pin.py --help` |
-| `statute_scoreboard.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\statute_scoreboard.py --help` |
 | `study_name_only_context.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\study_name_only_context.py --help` |
 | `tag_cases.py` | Canonical enrichment or maintenance | database writer unless dry-run is documented | `.\venv\Scripts\python.exe scripts\tag_cases.py --help` |
 | `tag_cases_v2.py` | Canonical enrichment or maintenance | database writer unless dry-run is documented | `.\venv\Scripts\python.exe scripts\tag_cases_v2.py --help` |
@@ -1056,7 +1043,7 @@ Active scripts documented: 259
 
 ## `scripts/chunk_cases.py`
 
-**Purpose:** Create resumable text chunks for canonical cases without embedding calls.
+**Purpose:** LEGACY (old pipeline: writes the old tables, not pipeline v3; new cases go through scripts/ilit_ingest.py). Create resumable text chunks for canonical cases without embedding calls.
 
 **Operational class:** Canonical enrichment or maintenance
 
@@ -1154,7 +1141,7 @@ Active scripts documented: 259
 
 ## `scripts/daily_intake.py`
 
-**Purpose:** Daily intake: new decisions from A2AJ, then new Federal Court (IMM) activity records. One run does, in order: 1. Cases. For each court (default FC, FCA, SCC) it asks Hugging Face whether the A2AJ partition has changed since the last completed run (one HEAD request, no download). Only if it changed does it download the partition, import decisions newer than what the library holds (minus a small overlap), skip anything already present, and run the deterministic processing layers (chunks, metadata, outcome, citations, statutes, tags) on each new case. 2. FC activity. New IMM files are found by walking forward from the highest IMM number already stored for the current year, fetching each from the Federal Court registry until several numbers in a row do not exist. A few recently active files are also re-fetched so their newest docket entries arrive. Touched files are re-classified with the existing rule classifier. Everything is deterministic: no AI or model calls. Each run writes one row to ingestion_runs (started, then finished with finished_at and counts). Caps keep a run small: --max-cases, --max-fc-requests, --max-minutes. Re-running is safe: existing cases and docket entries are never duplicated. Usage: python scripts/daily_intake.py --dry-run # report only, writes nothing python scripts/daily_intake.py # the real daily run python scripts/daily_intake.py --skip-activity # cases only python scripts/daily_intake.py --skip-cases # FC activity only
+**Purpose:** Daily intake: new decisions from A2AJ, then new Federal Court (IMM) activity records. One run does, in order: 1. Cases. For each court (default FC, FCA, SCC) it asks Hugging Face whether the A2AJ partition has changed since the last completed run (one HEAD request, no download). Only if it changed does it download the partition, import decisions newer than what the library holds (minus a small overlap) and skip anything already present. The new decisions are then taken into pipeline v3 by its own command, with its own dry run and approval: ``python scripts/ilit_ingest.py --new`` (see docs/PIPELINE_V3.md). ``--old-layers`` still runs the old processing layers (old tables, which the site no longer shows when ILIT_READ_V3=1); off by default since 12-12. 2. FC activity. New IMM files are found by walking forward from the highest IMM number already stored for the current year, fetching each from the Federal Court registry until several numbers in a row do not exist. A few recently active files are also re-fetched so their newest docket entries arrive. Touched files are re-classified with the existing rule classifier. Everything is deterministic: no AI or model calls. Each run writes one row to ingestion_runs (started, then finished with finished_at and counts). Caps keep a run small: --max-cases, --max-fc-requests, --max-minutes. Re-running is safe: existing cases and docket entries are never duplicated. Usage: python scripts/daily_intake.py --dry-run # report only, writes nothing python scripts/daily_intake.py # the real daily run python scripts/daily_intake.py --skip-activity # cases only python scripts/daily_intake.py --skip-cases # FC activity only
 
 **Operational class:** Utility
 
@@ -1866,6 +1853,20 @@ Active scripts documented: 259
 .\venv\Scripts\python.exe scripts\generate_script_catalog.py
 ```
 
+## `scripts/ilit_ingest.py`
+
+**Purpose:** Take decisions into pipeline v3: every layer, in order, insert-only. One command (backend/ingest_v2/intake.py). Three uses. Every one prints what it does; nothing is written without --apply. 1) DRY RUN (default). SELECT only. Reads the chosen decisions, runs every layer in memory and prints the predicted rows per table, the decisions held out and why, and one line per decision. Saves the manifest (the exact decisions, code versions and predictions) to --out and prints its SHA-256: the number the approval names. python scripts/ilit_ingest.py --site-dir C:\ilit\app --new --xml-root C:\ilit\law_xml_855cdfc6 --xml-root C:\ilit\law_xml_constitution --code-commit SHA --out D:\ilit_intake\2026-12-20 2) APPLY. Needs Daniel's typed yes to a post naming the command, the commit, the manifest SHA-256 and the predicted rows. Computes the plan again, stops unless the manifest is identical, then writes layer by layer (one transaction each, counted, rolled back on any difference). The undo record is saved after every layer. python scripts/ilit_ingest.py ... same arguments ... --apply --expect-manifest SHA256 --undo-file D:\ilit_intake\2026-12-20\undo.json 3) UNDO of one intake. Dry run by default (counts what would be removed, checks nothing else points at it); --apply with --expect-total N removes it in one transaction (its own typed yes: it deletes rows). python scripts/ilit_ingest.py --site-dir C:\ilit\app --undo D:\ilit_intake\2026-12-20\undo.json [--apply --expect-total N] Which decisions: --new = every decision of the chosen courts with text and no stored paragraphs yet (for example the ones scripts/daily_intake.py just imported); --ids FILE = these ids (one per line). New decisions come into the library list (public.cases) through scripts/daily_intake.py, which is its own step with its own yes. The database login comes from --site-dir (the site's own settings, never printed) or --database-url. --xml-root is the Justice law XML the law references are linked against (repeat it for the Constitution folder), as for the statute runs.
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ilit_ingest.py --help
+```
+
 ## `scripts/import_a2aj_decisions.py`
 
 **Purpose:** Dry-run importer for A2AJ Canadian case law decisions. Demonstrates mapping from A2AJ HuggingFace dataset to iLit decision schema. Supports: RPD (Refugee Protection Division), RAD (Refugee Appeal Division), FC (Federal Court), FCA (Federal Court of Appeal), and other Canadian courts. Note: This is a dry-run proof-of-concept. Actual import would require: 1. Database write permissions 2. Deduplication against existing iLit decisions 3. Citation linking setup 4. Embedding generation
@@ -2216,20 +2217,6 @@ Active scripts documented: 259
 .\venv\Scripts\python.exe scripts\ingest_v2_fingerprints.py --help
 ```
 
-## `scripts/ingest_v2_laws_alias_offline.py`
-
-**Purpose:** Offline measure of the short-name table and the key-to-id table over a statute-reference export. Read only. * alias table: unresolved rows (legacy_no_law, R2_name_not_resolved) whose printed name is in the learned table take that law when the section then links exactly; * key table: rows with an instrument key but no law id take the id the key almost always has (law_id_missing); * hide test for the alias table: for ``named`` rows, would the table give back the known law from the printed name. Optional sealed blind sample (--blind-sample).
-
-**Operational class:** Source acquisition or canonical import
-
-**Write/network risk:** network and/or database writer
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\ingest_v2_laws_alias_offline.py --help
-```
-
 ## `scripts/ingest_v2_laws_create_tables.py`
 
 **Purpose:** Create the five empty ingest_v2 law-text tables from backend/ingest_v2/laws_schema.sql. DRY RUN BY DEFAULT, read only: prints the login it would use (never the password), whether the ingest_v2 section exists, whether the tables already exist, and the SHA-256 of laws_schema.sql. --apply runs laws_schema.sql in ONE transaction (all of it or nothing) and lists the tables created. It needs Daniel's typed yes, and --expect-sha256 equal to the file hash named in that post. It creates new, empty objects only, in ingest_v2 only; nothing in public.*. Undo (also needs his yes, while the tables are empty or after undoing their runs), in this order: DROP TABLE ingest_v2.law_provisions; DROP TABLE ingest_v2.law_headings; DROP TABLE ingest_v2.law_parts; DROP TABLE ingest_v2.law_versions; DROP TABLE ingest_v2.law_runs; Usage: python scripts/ingest_v2_laws_create_tables.py --site-dir C:\ilit\app [--apply --expect-sha256 HASH]
@@ -2242,34 +2229,6 @@ Active scripts documented: 259
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_laws_create_tables.py --help
-```
-
-## `scripts/ingest_v2_laws_guess_offline.py`
-
-**Purpose:** Offline measure of the whole-decision law guess over a statute-reference export (jsonl parts). Read only. For rows that name a section but no law, test the laws the same decision names in its own words (law_guess.py). Two measures: * coverage: how many unresolved section rows get exactly one fitting law, several, or none (per court); * hide-and-guess: take rows whose law is already known from the decision's own words, hide it, and see whether the rule gives it back. This flatters the rule, so it only decides which tags deserve a blind read. Optional sealed blind sample (--blind-sample) of rows the rule would assign, for the Reviewer. python scripts/ingest_v2_laws_guess_offline.py --rows 'EXPORT_part*.jsonl.gz' --xml-root FOLDER --out-prefix OUT/guess
-
-**Operational class:** Source acquisition or canonical import
-
-**Write/network risk:** network and/or database writer
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\ingest_v2_laws_guess_offline.py --help
-```
-
-## `scripts/ingest_v2_laws_guess_sample.py`
-
-**Purpose:** Sealed blind sample for the whole-decision guess, round 2: reads the variant picks written by ingest_v2_laws_guess_offline.py and draws N rows of one variant by a fixed seed (40/30/30 FC/FCA/SCC). Offline, read only. python scripts/ingest_v2_laws_guess_sample.py --picks OUT/guess_variant_picks.jsonl.gz --xml-root FOLDER --out-prefix OUT/g2 \ --variant V_cited --n 80 --exclude-decisions FILE
-
-**Operational class:** Source acquisition or canonical import
-
-**Write/network risk:** network and/or database writer
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\ingest_v2_laws_guess_sample.py --help
 ```
 
 ## `scripts/ingest_v2_laws_link_coverage.py`
@@ -2326,20 +2285,6 @@ Active scripts documented: 259
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_laws_undo.py --help
-```
-
-## `scripts/ingest_v2_laws_wording_offline.py`
-
-**Purpose:** Offline run of the quoted wording match (law_wording.py): numbers inside quoted law text take the law whose stored words the quote repeats. FC and FCA unless --courts says otherwise (the courts whose blind read passed; SCC was not read). Read only and offline: reads a statute-reference export (jsonl.gz parts; rows with decision_id, court, start, end, text, provision, result, rule, law_id, instrument_key, normalized), a decision-text file (jsonl or jsonl.gz, one object per line with decision_id and text; offsets must be the export's), and the Justice XML (--xml-root, folder with eng/acts and eng/regulations). Writes only the files named by --out-prefix (and --index when it does not exist yet). No database, no network, no model. Nothing is stored: the output is a list of proposed laws for a later gated step. python scripts/ingest_v2_laws_wording_offline.py --rows EXPORT_part*.jsonl.gz --texts TEXTS.jsonl.gz \ --xml-root FOLDER --index OUT/wording_index.npz --out-prefix OUT/wording_run
-
-**Operational class:** Source acquisition or canonical import
-
-**Write/network risk:** network and/or database writer
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\ingest_v2_laws_wording_offline.py --help
 ```
 
 ## `scripts/ingest_v2_laws_write.py`
@@ -2552,20 +2497,6 @@ Active scripts documented: 259
 .\venv\Scripts\python.exe scripts\ingest_v2_site_coverage_check2.py --help
 ```
 
-## `scripts/ingest_v2_statute_check.py`
-
-**Purpose:** Read-only checks before a statute-reference write (SELECT only; the connection is opened read-only; nothing is written). 1. every decision of the plan with no current stored copy: who it is, why (what the database holds about it), its references and, with --xml-root, their planned status, so the written counts without them can be worked out; 2. the references that do not sit inside one stored paragraph, by where they sit (crossing a paragraph boundary, in a heading, before the first or after the last paragraph, between paragraphs inside a part, outside every part), with reference and decision counts, and a random sample checked against the decision's source text (words at the offsets). python scripts/ingest_v2_statute_check.py --rows "EXPORT_part*.jsonl.gz" --site-dir C:\ilit\app --out check.txt [--xml-root DIR --xml-root DIR2] [--sample-size 300 --seed 20261203 --expect-outside 120130]
-
-**Operational class:** Source acquisition or canonical import
-
-**Write/network risk:** network and/or database writer
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\ingest_v2_statute_check.py --help
-```
-
 ## `scripts/ingest_v2_statute_create_tables.py`
 
 **Purpose:** Create the two empty ingest_v2 statute-reference tables from backend/ingest_v2/statute_schema.sql. DRY RUN BY DEFAULT, read only: prints the login it would use (never the password), whether the ingest_v2 section exists, whether the tables already exist, and the SHA-256 of statute_schema.sql. --apply runs statute_schema.sql in ONE transaction (all of it or nothing) and lists the tables created. It needs Daniel's typed yes, and --expect-sha256 equal to the file hash named in that post. It creates new, empty objects only, in ingest_v2 only; nothing in public.*. Undo (also needs his yes, while the tables are empty or after undoing their runs), in this order: DROP TABLE ingest_v2.statute_refs; DROP TABLE ingest_v2.statute_runs; Usage: python scripts/ingest_v2_statute_create_tables.py --site-dir C:\ilit\app [--apply --expect-sha256 HASH]
@@ -2582,7 +2513,7 @@ Active scripts documented: 259
 
 ## `scripts/ingest_v2_statute_export.py`
 
-**Purpose:** Read-only export of the law references (statute rows) the citation reader finds, in the file format of ingest_v2_statute_write.py. Why: the statute writer loads an export file of reader rows. The first export was made by hand (statute_scoreboard.py over psql CSVs). The citation writer runs the very same reader (backend/ingest_v2/citations.py) and drops the law rows ("statute_family_left_out"), so this script runs the reader again and keeps exactly those rows. It writes nothing to any database. python scripts/ingest_v2_statute_export.py --courts RPD,RAD --site-dir C:\ilit\app --out-prefix OUT\statute_refs_rpdrad --workers 4 python scripts/ingest_v2_statute_export.py --courts RPD,RAD --cases-csv cases.csv --out-prefix OUT\x # from a CSV (tests) Output: OUT_part0.jsonl.gz ... (one JSON row per law reference: decision_id, court, start, end, text, result, rule, status, flags, group_index, group_size, law_note, instrument_key, normalized, provision, provision_to, law_id, reader_version; "rule" is the law-resolution rule (result_rule, e.g. "context:3"), as statute_rows.build_row expects; "extraction_rule" is the extractor's rule) and a manifest line with the row count (it must equal the citation plan's "law-family rows left to statute_refs"), per-court counts and each part's SHA-256.
+**Purpose:** Read-only export of the law references (statute rows) the citation reader finds, in the file format of ingest_v2_statute_write.py. Why: the statute writer loads an export file of reader rows. The first export was made by hand (scripts/research/statute_scoreboard.py over psql CSVs). The citation writer runs the very same reader (backend/ingest_v2/citations.py) and drops the law rows ("statute_family_left_out"), so this script runs the reader again and keeps exactly those rows. It writes nothing to any database. python scripts/ingest_v2_statute_export.py --courts RPD,RAD --site-dir C:\ilit\app --out-prefix OUT\statute_refs_rpdrad --workers 4 python scripts/ingest_v2_statute_export.py --courts RPD,RAD --cases-csv cases.csv --out-prefix OUT\x # from a CSV (tests) Output: OUT_part0.jsonl.gz ... (one JSON row per law reference: decision_id, court, start, end, text, result, rule, status, flags, group_index, group_size, law_note, instrument_key, normalized, provision, provision_to, law_id, reader_version; "rule" is the law-resolution rule (result_rule, e.g. "context:3"), as statute_rows.build_row expects; "extraction_rule" is the extractor's rule) and a manifest line with the row count (it must equal the citation plan's "law-family rows left to statute_refs"), per-court counts and each part's SHA-256.
 
 **Operational class:** Source acquisition or canonical import
 
@@ -2676,20 +2607,6 @@ Active scripts documented: 259
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_tags_write.py --help
-```
-
-## `scripts/ingest_v2_treaty_offline.py`
-
-**Purpose:** Refugee Convention and Protocol as stored laws, offline: split the OCR text, write Justice-style XML and a manifest, and measure how many export references would link. python scripts/ingest_v2_treaty_offline.py --source-dir data/reference_library/non_xml_authorities --out-dir OUT [--vocab-root JUSTICE_XML_ROOT] [--rows 'EXPORT_part*.jsonl.gz'] Writes OUT/eng/treaties/UNTS-189.xml, UNTS-606.xml, OUT/batch_treaty_manifest.json and OUT/treaty_join_log.txt (every word rejoined across a line break and every OCR repair applied). --vocab-root (a Justice XML checkout, folder holding eng/) is the word list used to decide whether a line-end split is one word. Read only: no database, no network, no model.
-
-**Operational class:** Source acquisition or canonical import
-
-**Write/network risk:** network and/or database writer
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\ingest_v2_treaty_offline.py --help
 ```
 
 ## `scripts/ingest_v2_undo_run.py`
@@ -2802,104 +2719,6 @@ Active scripts documented: 259
 
 ```powershell
 .\venv\Scripts\python.exe scripts\link_citation_pinpoints.py --help
-```
-
-## `scripts/link_gap_blind_sample.py`
-
-**Purpose:** Draw the fresh blind-read sample for the link-gap T1/T2 output (Reviewer's gate). Offline; writes files only. python scripts/link_gap_blind_sample.py --run-dir D:/ilit_gap_2026-12-04 --decisions wide_cases.csv --out-dir OUT --exclude "D:/ilit_gap_2026-12-04/**/sample_*.csv" --exclude "D:/ilit_gap_2026-12-04/**/answers_*.csv" --exclude REVIEWER_T1_GRADES_blind.tsv ... Rows come from the ported guards and tiers WITH the reviewer findings on (same call as scripts/link_gap_guards_report.py), restricted to holdout decisions (decision_id % 10 in 6..9) that appear in no earlier sample (--exclude: any csv/tsv with a decision_id column; the sheet answer keys have it too). Main draw: N rows of T1 and N rows of T2 (default 120 each), random with the recorded seed. Extra draw: M rows (default 30) of each tier from the smallest rule families, not counted in the pass mark. Items are shuffled across both tiers. Outputs in --out-dir: blind_questions.tsv item, decision_id, start, end, reference_text, context (no run answer, no tier, no rule) blind_key_SEALED.tsv item, decision_id, start, end, provision, group_index, law, rules, tier, draw, topic_words (post its sha256 first, open after grading) blind_manifest.md seed, candidate counts, exclusions with their sha256, hashes of the two files The sha256 values are printed at the end.
-
-**Operational class:** Utility
-
-**Write/network risk:** inspect implementation before execution
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\link_gap_blind_sample.py --help
-```
-
-## `scripts/link_gap_chain_report.py`
-
-**Purpose:** FIXTURE-ONLY chain check of the link-gap port: workers A, B, C (ported) -> merge stage (ported) -> guards and tiers (ported), compared at each step with the run's own output (M/merged.pkl, N/final.jsonl.gz). Offline; writes one report file. python scripts/link_gap_chain_report.py --run-dir fx --decisions fx/fixture_decisions.jsonl.gz --reader-rows fx/fixture_reader_rows.jsonl.gz --planned-rows fx/fixture_planned_rows.jsonl.gz --out chain.md --run-dir (the fixture bundle from the PC) holds A/, B/, C/, M/, N/ files and constitution_labels.json. All pickles are the run's own. Not a full-data check: worker B's fit answers are replayed from the run's rows, the loose library habit for A's U2 is missing, and first.pkl/twin.pkl for C are the run's. Nothing here may be used to store anything.
-
-**Operational class:** Utility
-
-**Write/network risk:** inspect implementation before execution
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\link_gap_chain_report.py --help
-```
-
-## `scripts/link_gap_guards_report.py`
-
-**Purpose:** Offline dry run of the link-gap guards and tiers (T1/T2) over the overnight run's picks. Only reads local files and writes one report file. python scripts/link_gap_guards_report.py --run-dir D:/ilit_gap_2026-12-04 --decisions fixture_decisions.jsonl.gz --out link_gap_dry_run.md [--grades-dir DIR] [--no-findings] --decisions: a .jsonl.gz of {id, full_text} (the fixture) or the wide_cases.csv export (id, court, citation, date, language, full_text). --run-dir holds M/merged.pkl, M/tight.pkl, C/titles.pkl, A/acr.pkl, N/final.jsonl.gz (and N/answers_T1.csv, N/answers_T2.csv for the Reviewer grades). The pickles come from the run: load only that run's files. Only decisions that have text are scored; rows are compared by (decision, start, end, provision, group_index).
-
-**Operational class:** Orchestration
-
-**Write/network risk:** database/network job runner
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\link_gap_guards_report.py --list-jobs
-```
-
-## `scripts/link_gap_old_act_count.py`
-
-**Purpose:** Count T1/T2 rows that could be the "old Act matched to its successor" kind of error (blind-read item 245: the Unemployment Insurance Act read as the Employment Insurance Act). Offline, read-only; writes one report. Same inputs as scripts/link_gap_guards_report.py. python scripts/link_gap_old_act_count.py --run-dir D:/ilit_gap_2026-12-04 --decisions wide_cases.csv --out old_act_count.md For each successor law below, among the port's T1/T2 rows (reviewer findings on) that pick it, counts the rows by how close the old Act's title is: (a) the decision text names the old Act anywhere; (b) within 3,000 characters before the row; (c) within 400 characters of the row (the window guard 8 looks at). Lists 20 random (b) rows per law for reading. This is a count of exposure (rows that COULD be this error), not of errors. It does not change any pick.
-
-**Operational class:** Utility
-
-**Write/network risk:** inspect implementation before execution
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\link_gap_old_act_count.py --help
-```
-
-## `scripts/link_gap_worker_a_report.py`
-
-**Purpose:** Offline check of the ported link-gap worker A rules against the overnight run's own output. python scripts/link_gap_worker_a_report.py --run-dir D:/ilit_gap_2026-12-04 --decisions DECISIONS --reader-rows ROWS_OR_GLOB --planned-rows PLANNED_OR_GLOB --out report.md Inputs are files only; nothing is written except the report. --decisions: .jsonl.gz of {id, court, full_text} (the fixture) or wide_cases.csv. --reader-rows / --planned-rows: .jsonl.gz files (a glob is allowed) in the shape of the fixture's fixture_reader_rows / fixture_planned_rows (the reader export and planned_refs.jsonl.gz have the same fields). --run-dir needs A/fits.pkl, A/tables_dev.pkl, A/picks_all.jsonl.gz; optional A/ptext.pkl (topic words), A/lh.pkl (loose habit) and A/b9.pkl or constitution_labels.json (Charter and Constitution provision labels): without them the rules that need them (CH1, CO1, TP1-3, G5, U2) cannot fire and are reported as missing, not as errors. The pickles are the run's own files from Daniel's PC: never point this at pickles from anywhere else.
-
-**Operational class:** Orchestration
-
-**Write/network risk:** database/network job runner
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\link_gap_worker_a_report.py --list-jobs
-```
-
-## `scripts/link_gap_worker_b_report.py`
-
-**Purpose:** Compare the worker B port with the run's own output (rules_b.pkl) on the fixture decisions. Offline. python scripts/link_gap_worker_b_report.py --b-dir fx/B --decisions fx/fixture_decisions.jsonl.gz --out report.md Inputs come only from the run on the PC (rules_b.pkl, lib.pkl, key2id.json, longtitles.json). The pickles are loaded because the run produced them; never point this at other pickles. The fit of a label in the stored law needs the Justice XML, which is not in the fixture: the run's own answers are replayed from its rows (law, provision -> fit); a fit asked for that the run never made is counted as "fit_not_in_run".
-
-**Operational class:** Utility
-
-**Write/network risk:** inspect implementation before execution
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\link_gap_worker_b_report.py --help
-```
-
-## `scripts/link_gap_worker_c_report.py`
-
-**Purpose:** Offline check of the ported link-gap worker C rules against the overnight run's own assign*.pkl files. python scripts/link_gap_worker_c_report.py --run-dir D:/ilit_gap_2026-12-04/C --out report.md [--refs refs.pkl] [--texts texts.pkl] --run-dir holds lawidx.pkl, titles.pkl, defs.pkl, mentions.pkl, annual.pkl, annual2.pkl and the run's assign.pkl, assign2b.pkl, assign3.pkl, assign4.pkl, assign5.pkl; refs and texts default to refs.pkl / texts.pkl there (the fixture names refs_fixture_subset.pkl / texts_fixture_subset.pkl can be given). Optional first.pkl and twin.pkl in --run-dir (pickled dicts: FIRST = first year each law is named in the whole library, TWIN = Act -> its Regulations) give the full-library values when refs is only a part of the library; without them both are computed from the refs given. Only reads local files and writes one report file. The pickles are the run's own: never point this at anything else.
-
-**Operational class:** Orchestration
-
-**Write/network risk:** database/network job runner
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\link_gap_worker_c_report.py --list-jobs
 ```
 
 ## `scripts/link_refined_citations.py`
@@ -3576,7 +3395,7 @@ Active scripts documented: 259
 
 ## `scripts/run_v2_pipeline.py`
 
-**Purpose:** Run the complete V2 Pipeline with durable state and per-case quarantine.
+**Purpose:** LEGACY (old pipeline: writes the old tables, not pipeline v3; new cases go through scripts/ilit_ingest.py). Run the complete V2 Pipeline with durable state and per-case quarantine.
 
 **Operational class:** Orchestration
 
@@ -3590,7 +3409,7 @@ Active scripts documented: 259
 
 ## `scripts/run_v2_pipeline_case.py`
 
-**Purpose:** Run and compare the complete V2 Pipeline for one canonical case.
+**Purpose:** LEGACY (old pipeline: writes the old tables, not pipeline v3; new cases go through scripts/ilit_ingest.py). Run and compare the complete V2 Pipeline for one canonical case.
 
 **Operational class:** Utility
 
@@ -3728,20 +3547,6 @@ Active scripts documented: 259
 .\venv\Scripts\python.exe scripts\set_dev_pin.py --help
 ```
 
-## `scripts/statute_scoreboard.py`
-
-**Purpose:** Statute scoreboard: runs the law-reference reader over the decisions of the statute test split and prints the numbers used to judge each wave of the statute work (same numbers every wave). Offline: reads local files only, no database, no network, no model. Usage: python scripts/statute_scoreboard.py --split STATUTE_WAVE_SPLIT.csv --data-dir DIR_WITH_EXPORT_CSVS \ [--sets DEV_audit_read,DEV_open] [--rows-out rows.json.gz] [--misses-out misses.csv] [--summary-out summary.json] python scripts/statute_scoreboard.py --compare OLD_rows.json.gz NEW_rows.json.gz # changed-rows check The split file has one line per decision (case_id, court, language, year, source_file, set). Sets named TEST_* are the sealed blind-test blocks: they are refused unless named in --open-sealed, which is only for that wave's blind test. What it prints, for decisions from 2000 on and for older ones, and by court: * statute rows, how many are "sure", and the plain `result` of each row; * section mentions (see MENTION_RE) and how many have no statute row (the miss report); * with --rows-out, every statute row from 2000 on, with the words around it, so a reader can check the numbers. Numbers that need a person reading rows (wrong law among accepted rows, right section number) are not computed here.
-
-**Operational class:** Utility
-
-**Write/network risk:** inspect implementation before execution
-
-**Safe first command**
-
-```powershell
-.\venv\Scripts\python.exe scripts\statute_scoreboard.py --help
-```
-
 ## `scripts/study_name_only_context.py`
 
 **Purpose:** Read-only: how many name-only unlinked citations could be linked from the same decision. A name-only citation such as "Hunter v. Canada" often sits in a decision that also cites the same case in full ("Hunter v. Canada (MCI), 2010 FC 123") and that full citation is already linked. This study counts, for FC, FCA and SCC citing decisions, unlinked case citations without a formal citation and sorts them by what the same decision shows: SAME_DECISION_LINKED_UNIQUE one linked row with the same party names, one target SAME_DECISION_LINKED_CONFLICT linked rows with the same party names point at different targets SAME_DECISION_FULL_CITE_UNLINKED same names appear with a formal cite that is also unlinked SURNAME_ONLY_LINKED_UNIQUE single-word alias; one linked row in the decision shares the first surname NO_CONTEXT nothing in the decision to go on SELECTs only in a READ ONLY transaction; no model, no network, no writes. python scripts/study_name_only_context.py --output-dir C:\ilit_backups\unlinked_study
@@ -3758,7 +3563,7 @@ Active scripts documented: 259
 
 ## `scripts/tag_cases.py`
 
-**Purpose:** Build deterministic text and metadata tags for canonical cases.
+**Purpose:** LEGACY (old pipeline: writes the old tables, not pipeline v3; new cases go through scripts/ilit_ingest.py). Build deterministic text and metadata tags for canonical cases.
 
 **Operational class:** Canonical enrichment or maintenance
 
@@ -3772,7 +3577,7 @@ Active scripts documented: 259
 
 ## `scripts/tag_cases_v2.py`
 
-**Purpose:** Apply the independent Tagging V2 core whitelist to canonical cases.
+**Purpose:** LEGACY (old pipeline: writes the old tables, not pipeline v3; new cases go through scripts/ilit_ingest.py). Apply the independent Tagging V2 core whitelist to canonical cases.
 
 **Operational class:** Canonical enrichment or maintenance
 
@@ -3786,7 +3591,7 @@ Active scripts documented: 259
 
 ## `scripts/tag_cases_v3.py`
 
-**Purpose:** Apply the inactive Tagging V3 core whitelist to canonical cases.
+**Purpose:** LEGACY (old pipeline: writes the old tables, not pipeline v3; new cases go through scripts/ilit_ingest.py). Apply the inactive Tagging V3 core whitelist to canonical cases.
 
 **Operational class:** Canonical enrichment or maintenance
 

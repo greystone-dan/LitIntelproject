@@ -1,6 +1,6 @@
 """Read-only export of the law references (statute rows) the citation reader finds, in the file format of ingest_v2_statute_write.py.
 
-Why: the statute writer loads an export file of reader rows. The first export was made by hand (statute_scoreboard.py over psql CSVs).
+Why: the statute writer loads an export file of reader rows. The first export was made by hand (scripts/research/statute_scoreboard.py over psql CSVs).
 The citation writer runs the very same reader (backend/ingest_v2/citations.py) and drops the law rows ("statute_family_left_out"), so this
 script runs the reader again and keeps exactly those rows. It writes nothing to any database.
 

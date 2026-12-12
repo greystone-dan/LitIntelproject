@@ -9,8 +9,9 @@ answers are replayed from its rows (law, provision -> fit); a fit asked for that
 import argparse, collections, gzip, json, pickle, sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from backend.ingest_v2 import link_gap_worker_b as B, statute_check as sc
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from backend.ingest_v2 import statute_check as sc
+from backend.ingest_v2.research import link_gap_worker_b as B
 
 FIELDS = ("_rule", "_law", "_fit", "_reclass", "_why")
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.ingest_v2 import statute_checks as C
+from backend.ingest_v2.research import statute_checks as C
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,7 +33,7 @@ def test_classify_outside_each_category():
 def test_every_statement_in_the_checks_is_a_select():
     import re
 
-    for path in (ROOT / "backend" / "ingest_v2" / "statute_checks.py", ROOT / "scripts" / "ingest_v2_statute_check.py"):
+    for path in (ROOT / "backend" / "ingest_v2" / "research" / "statute_checks.py", ROOT / "scripts" / "research" / "ingest_v2_statute_check.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         docs = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.FunctionDef)) and ast.get_docstring(n, clean=False) is not None}
         strings = []
@@ -45,7 +45,7 @@ def test_every_statement_in_the_checks_is_a_select():
         sql = [x for x in strings if re.match(r"\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|TRUNCATE|SET)\b", x)]
         assert all(s.lstrip().startswith("SELECT") for s in sql), [s for s in sql if not s.lstrip().startswith("SELECT")]
         assert sql or path.name.startswith("ingest_v2_statute_check")  # the module holds the statements, the script holds none
-    assert "postgresql_readonly=True" in (ROOT / "scripts" / "ingest_v2_statute_check.py").read_text(encoding="utf-8")
+    assert "postgresql_readonly=True" in (ROOT / "scripts" / "research" / "ingest_v2_statute_check.py").read_text(encoding="utf-8")
 
 
 def throwaway_url():
@@ -103,7 +103,7 @@ def test_check_script_on_a_throwaway_database(tmp_path):
     rf = tmp_path / "rows.jsonl"
     rf.write_text("\n".join(json.dumps(r) for r in rows))
     try:
-        out = subprocess.run([sys.executable, str(ROOT / "scripts" / "ingest_v2_statute_check.py"), "--rows", str(rf), "--database-url", url, "--sample-size", "50"],
+        out = subprocess.run([sys.executable, str(ROOT / "scripts" / "research" / "ingest_v2_statute_check.py"), "--rows", str(rf), "--database-url", url, "--sample-size", "50"],
                              capture_output=True, text=True, cwd=ROOT)
         assert out.returncode == 0, out.stdout + out.stderr
         o = out.stdout

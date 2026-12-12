@@ -1,7 +1,7 @@
-"""Tests for backend/ingest_v2/link_gap_worker_c.py (link-gap worker C, offline). Small synthetic tables only."""
+"""Tests for backend/ingest_v2/research/link_gap_worker_c.py (link-gap worker C, offline). Small synthetic tables only."""
 import pytest
 
-from backend.ingest_v2 import link_gap_worker_c as W
+from backend.ingest_v2.research import link_gap_worker_c as W
 
 LAWIDX = {
     "acts/H-6": {"title": "Canadian Human Rights Act", "short": None, "kind": "act", "number": "H-6", "labels": ["13", "14", "15"], "repealed": [], "stub": False, "nsec": 3},

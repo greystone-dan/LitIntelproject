@@ -21,11 +21,12 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from backend.ingest_v2 import law_link, laws, treaty
+from backend.ingest_v2 import law_link, laws
+from backend.ingest_v2.research import treaty
 
 
 def vocabulary(root: Path | None) -> Counter:
@@ -69,7 +70,7 @@ def main() -> int:
     manifest = {
         "source": "United Nations Treaty Series vol. 189 (No. 2545) and vol. 606 (No. 8791), English text layer of the scans in data/reference_library/non_xml_authorities",
         "source_commit": "repository file, OCR text; unofficial source",
-        "note": "Treaty batch: 1951 Refugee Convention and 1967 Protocol, split by backend/ingest_v2/treaty.py. UNOFFICIAL source (OCR): the page says so.",
+        "note": "Treaty batch: 1951 Refugee Convention and 1967 Protocol, split by backend/ingest_v2/research/treaty.py. UNOFFICIAL source (OCR): the page says so.",
         "laws": entries,
     }
     (out / "batch_treaty_manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")

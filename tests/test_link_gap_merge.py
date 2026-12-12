@@ -1,5 +1,5 @@
 """Merge stage port: joins A, B and C picks to the planned could_not_determine rows."""
-from backend.ingest_v2 import link_gap_merge as MG
+from backend.ingest_v2.research import link_gap_merge as MG
 
 PLANNED = [
     {"source_case_id": "1", "offset_start": "10", "offset_end": "20", "pinpoint": "5", "group_index": "None", "link_status": "could_not_determine", "reason_code": "no_law", "reference_text": "s. 5", "extract_rule": "r"},

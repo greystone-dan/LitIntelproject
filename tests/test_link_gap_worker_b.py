@@ -1,7 +1,7 @@
-"""Worker B port: title resolver and rules on a small made-up table (the full comparison with the run is scripts/link_gap_worker_b_report.py)."""
+"""Worker B port: title resolver and rules on a small made-up table (the full comparison with the run is scripts/research/link_gap_worker_b_report.py)."""
 import pytest
 
-from backend.ingest_v2 import link_gap_worker_b as B
+from backend.ingest_v2.research import link_gap_worker_b as B
 
 INDEX = {
     "acts/I-2.5": {"t": "Immigration and Refugee Protection Act", "tf": "Loi sur l’immigration et la protection des réfugiés"},

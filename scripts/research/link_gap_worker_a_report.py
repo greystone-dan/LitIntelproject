@@ -23,8 +23,8 @@ import pickle
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from backend.ingest_v2 import link_gap_worker_a as W  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from backend.ingest_v2.research import link_gap_worker_a as W  # noqa: E402
 
 
 def _int(x):

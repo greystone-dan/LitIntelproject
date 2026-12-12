@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.ingest_v2 import law_wording
+from backend.ingest_v2.research import law_wording
 
 IRPA = Path(__file__).resolve().parents[1] / "data" / "reference_library" / "IRPA DATA" / "IRPA.xml"
 
@@ -69,7 +69,7 @@ def test_only_unresolved_quoted_rows_are_touched_and_plain_text_gets_nothing(ind
 
 
 def test_index_round_trip_and_offline_script(index, tmp_path):
-    import scripts.ingest_v2_laws_wording_offline as script
+    import scripts.research.ingest_v2_laws_wording_offline as script
 
     path = tmp_path / "idx.npz"
     index.save(path)

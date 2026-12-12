@@ -1,4 +1,4 @@
-"""Write the metadata reader's first fields (docket, decision date, judge) into ingest_v2, and undo a run.
+"""SUPERSEDED by metadata_all_store.py (case_metadata_all is what the site and the intake use). Write the metadata reader's first fields (docket, decision date, judge) into ingest_v2, and undo a run.
 
 Writes only to ingest_v2.metadata_runs and ingest_v2.case_metadata (backend/ingest_v2/metadata_schema.sql). It
 never writes to public.*; it reads public.cases only through the scripts that call it. Nothing in the site

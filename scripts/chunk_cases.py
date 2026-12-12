@@ -1,4 +1,4 @@
-"""Create resumable text chunks for canonical cases without embedding calls."""
+"""LEGACY (old pipeline: writes the old tables, not pipeline v3; new cases go through scripts/ilit_ingest.py). Create resumable text chunks for canonical cases without embedding calls."""
 
 from __future__ import annotations
 

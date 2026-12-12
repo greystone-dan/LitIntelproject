@@ -40,8 +40,8 @@ from typing import Iterable
 
 import numpy as np
 
-from . import law_thread, laws
-from .law_context import other_document_after
+from .. import law_thread, laws
+from ..law_context import other_document_after
 
 WORDING_VERSION = "0.1.3"  # 0.1.3 adds the shared report, manual, guideline and Statute stop; 0.1.2 added FCA to the default courts after blind read W5; 0.1.1 gave a status per court after blind read W3
 INDEX_VERSION = "0.1.0"  # the saved run table; changes only when ``runs`` or what is indexed changes

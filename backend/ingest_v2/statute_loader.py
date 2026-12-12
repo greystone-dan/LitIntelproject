@@ -416,10 +416,12 @@ class Resolved:
         self.lines: list[str] = []
 
 
-def resolve(conn: Connection, plan: Plan, batch_decisions: int = 400) -> Resolved:
+def resolve(conn: Connection, plan: Plan, batch_decisions: int = 400, lookup=None) -> Resolved:
+    """Read-only. lookup (optional) answers case_versions(conn, ids) and paragraph_lookup(conn, version_ids) like the
+    functions above; the intake command's dry run passes one that also knows the versions it would write."""
     res = Resolved()
     case_ids = sorted(plan.per_decision)
-    cur = current_case_versions(conn, case_ids)
+    cur = lookup.case_versions(conn, case_ids) if lookup else current_case_versions(conn, case_ids)
     laws_used = sorted({b["law_id"] for b in plan.built if b["law_id"]})
     res.law_version_ids = law_versions_in_use(conn, laws_used)
     if res.law_version_ids:
@@ -433,7 +435,8 @@ def resolve(conn: Connection, plan: Plan, batch_decisions: int = 400) -> Resolve
         by_case[b["source_case_id"]].append(b)
     for i in range(0, len(case_ids), batch_decisions):
         chunk = case_ids[i:i + batch_decisions]
-        par = paragraph_lookup(conn, [cur[c][0] for c in chunk if c in cur])
+        vids = [cur[c][0] for c in chunk if c in cur]
+        par = lookup.paragraph_lookup(conn, vids) if lookup else paragraph_lookup(conn, vids)
         for c in chunk:
             rows = by_case[c]
             if c not in cur:

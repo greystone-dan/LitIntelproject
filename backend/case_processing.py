@@ -1,3 +1,7 @@
+"""LEGACY (old pipeline): processing steps that write the old public tables. Pipeline v3 does not use this;
+new cases go through scripts/ilit_ingest.py. Kept for daily_intake.py --old-layers and the old site features.
+"""
+
 from __future__ import annotations
 
 from collections.abc import Callable

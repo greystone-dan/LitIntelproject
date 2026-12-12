@@ -45,7 +45,7 @@ CREATE TABLE ingest_v2.citation_decisions (
     run_id            bigint NOT NULL REFERENCES ingest_v2.citation_runs (run_id),
     source_case_id    bigint NOT NULL,          -- public.cases.id (no foreign key on purpose, as in case_versions)
     case_version_id   bigint NOT NULL REFERENCES ingest_v2.case_versions (version_id),
-    court             text NOT NULL CHECK (court IN ('FC', 'FCA', 'SCC')),
+    court             text NOT NULL CHECK (court IN ('FC', 'FCA', 'SCC', 'RPD', 'RAD')),
     citation          text,                     -- public.cases.citation at the time of the run
     source_sha256     text NOT NULL,            -- fingerprint of the full_text that was read
     source_length     integer NOT NULL,

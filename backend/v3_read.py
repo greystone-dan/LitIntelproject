@@ -80,12 +80,12 @@ def citations(db: Session, case_id: int) -> list[dict[str, Any]]:
               JOIN cur ON cur.run_id = cc.run_id
               LEFT JOIN LATERAL (
                     SELECT * FROM ingest_v2.case_citation_resolutions x
-                     WHERE x.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished')
+                     WHERE x.resolve_run_id = ANY(ARRAY(SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished' AND citation_run_id = ANY(ARRAY(SELECT max(run_id) FROM ingest_v2.citation_runs WHERE state = 'finished' GROUP BY scope)) GROUP BY citation_run_id))
                        AND x.cite_id = cc.cite_id ORDER BY x.part_seq LIMIT 1) r ON true
               LEFT JOIN LATERAL (
                     SELECT * FROM ingest_v2.case_citation_pinpoints y
-                     WHERE y.pin_run_id = (SELECT max(pin_run_id) FROM ingest_v2.case_citation_pinpoints)
-                       AND y.resolution_id = r.resolution_id LIMIT 1) pp ON true
+                     WHERE y.pin_run_id = ANY(ARRAY(SELECT generate_series(1, (SELECT max(pin_run_id) FROM ingest_v2.case_citation_pinpoints))))
+                       AND y.resolution_id = r.resolution_id ORDER BY y.pin_run_id DESC LIMIT 1) pp ON true
               LEFT JOIN public.cases t ON t.id = r.target_case_id
              WHERE cc.source_case_id = :c AND r.target_case_id IS DISTINCT FROM :c
              ORDER BY cc.offset_start, cc.cite_id
@@ -193,7 +193,7 @@ def cited_by_count(db: Session, case_id: int) -> int:
         text(
             "SELECT count(DISTINCT r.source_case_id) FROM ingest_v2.case_citation_resolutions r "
             "WHERE r.target_case_id = :c AND r.source_case_id <> :c AND r.resolution = 'resolved' "
-            "AND r.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished')"
+            "AND r.resolve_run_id = ANY(ARRAY(SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished' AND citation_run_id = ANY(ARRAY(SELECT max(run_id) FROM ingest_v2.citation_runs WHERE state = 'finished' GROUP BY scope)) GROUP BY citation_run_id))"
         ),
         {"c": case_id},
     ).scalar()
@@ -205,12 +205,12 @@ def home_counts(db: Session) -> dict[str, int]:
     sql = {
         "cases": "SELECT count(*) FROM public.cases",
         "paragraphs": "SELECT count(*) FROM ingest_v2.case_current c JOIN ingest_v2.paragraphs p ON p.version_id = c.version_id",
-        "citations": "SELECT count(*) FROM ingest_v2.case_citations WHERE run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs WHERE state = 'finished')",
+        "citations": "SELECT count(*) FROM ingest_v2.case_citations WHERE run_id = ANY(ARRAY(SELECT max(run_id) FROM ingest_v2.citation_runs WHERE state = 'finished' GROUP BY scope))",
         "linked_citations": (
             "SELECT count(*) FROM ingest_v2.case_citation_resolutions WHERE resolution = 'resolved' "
-            "AND resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished')"
+            "AND resolve_run_id = ANY(ARRAY(SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished' AND citation_run_id = ANY(ARRAY(SELECT max(run_id) FROM ingest_v2.citation_runs WHERE state = 'finished' GROUP BY scope)) GROUP BY citation_run_id))"
         ),
-        "statute_references": "SELECT count(*) FROM ingest_v2.statute_refs WHERE run_id = (SELECT max(run_id) FROM ingest_v2.statute_runs WHERE state = 'finished')",
+        "statute_references": "SELECT count(*) FROM ingest_v2.statute_refs WHERE run_id = ANY(ARRAY(SELECT max(run_id) FROM ingest_v2.statute_runs WHERE state = 'finished' GROUP BY scope))",
         "tag_hits": "SELECT count(*) FROM ingest_v2.tag_hits WHERE run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs WHERE state = 'finished')",
     }
     return {name: int(db.execute(text(q)).scalar() or 0) for name, q in sql.items()}
@@ -312,7 +312,7 @@ def where_judge(param: str = ":judge") -> str:
 def where_cites_text(param: str = ":cites") -> str:
     return (
         "c.id IN (SELECT cited.source_case_id FROM ingest_v2.case_citations cited "
-        "WHERE cited.run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs WHERE state = 'finished') "
+        "WHERE cited.run_id = ANY(ARRAY(SELECT max(run_id) FROM ingest_v2.citation_runs WHERE state = 'finished' GROUP BY scope)) "
         f"AND (cited.citation_text ILIKE {param} OR cited.normalized ILIKE {param}))"
     )
 
@@ -320,7 +320,7 @@ def where_cites_text(param: str = ":cites") -> str:
 def where_cites_case(param: str = ":cites_case_id") -> str:
     return (
         "c.id IN (SELECT r.source_case_id FROM ingest_v2.case_citation_resolutions r "
-        "WHERE r.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished') "
+        "WHERE r.resolve_run_id = ANY(ARRAY(SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished' AND citation_run_id = ANY(ARRAY(SELECT max(run_id) FROM ingest_v2.citation_runs WHERE state = 'finished' GROUP BY scope)) GROUP BY citation_run_id)) "
         f"AND r.target_case_id = {param} AND r.resolution = 'resolved')"
     )
 
@@ -347,7 +347,7 @@ def incoming_citation_rows(db: Session, case_id: int) -> list[dict[str, Any]]:
                    cc.offset_start, cc.offset_end
               FROM ingest_v2.case_citation_resolutions r JOIN ingest_v2.case_citations cc ON cc.cite_id = r.cite_id
              WHERE r.target_case_id = :c AND r.source_case_id <> :c AND r.resolution = 'resolved'
-               AND r.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished')
+               AND r.resolve_run_id = ANY(ARRAY(SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished' AND citation_run_id = ANY(ARRAY(SELECT max(run_id) FROM ingest_v2.citation_runs WHERE state = 'finished' GROUP BY scope)) GROUP BY citation_run_id))
              ORDER BY r.source_case_id, cc.offset_start
             """,
             {"c": case_id},
@@ -357,7 +357,7 @@ def incoming_citation_rows(db: Session, case_id: int) -> list[dict[str, Any]]:
 
 def out_degree(db: Session, case_id: int) -> int:
     row = db.execute(
-        text("SELECT count(*) FROM ingest_v2.case_citations WHERE source_case_id = :c AND run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs WHERE state = 'finished')"),
+        text("SELECT count(*) FROM ingest_v2.case_citations WHERE source_case_id = :c AND run_id = ANY(ARRAY(SELECT max(run_id) FROM ingest_v2.citation_runs WHERE state = 'finished' GROUP BY scope))"),
         {"c": case_id},
     ).scalar()
     return int(row or 0)

@@ -62,8 +62,8 @@ html body #searchPanel .case-result.sp-row{display:grid;grid-template-columns:mi
 html body #searchPanel .case-result.sp-row:hover{background:#f6f9fd;box-shadow:none;transform:none;border:0}
 #searchPanel .sp-row .rc-main{min-width:0}
 #searchPanel .sp-title-line{font:600 19px/1.3 "Newsreader",Georgia,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text,#202522)}
-#searchPanel .sp-boxes{display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:nowrap;overflow:hidden}
-#searchPanel .sp-bx{display:inline-block;border:1px solid var(--border,#d8d5ca);background:#f8f6ef;border-radius:4px;padding:0 9px;font-size:14px;line-height:23px;color:var(--text,#202522);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+#searchPanel .sp-boxes{display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap;overflow:hidden}
+#searchPanel .sp-bx{display:inline-block;border:1px solid var(--border,#d8d5ca);background:#f8f6ef;border-radius:4px;padding:0 9px;font-size:14px;line-height:23px;color:var(--text,#202522);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px;flex:0 0 auto}
 #searchPanel .sp-bx.cit{background:#e8eef7;border-color:#bcd1ee;color:#1f3d6b;font-weight:700}
 #searchPanel .sp-typeline{margin-top:5px}
 #searchPanel .sp-bx.type{max-width:100%;background:#f1f5ee;border-color:#c5d6bd;color:#2f4a28}

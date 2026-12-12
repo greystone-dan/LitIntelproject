@@ -31,3 +31,11 @@ INSERT INTO ingest_v2.tag_runs(code_commit,tagger_version,tagger_sha256,vocab_ve
 INSERT INTO ingest_v2.tag_topics(run_id,topic_key,name,tree,tree_name,level,path) VALUES (1,'t1','Procedural fairness','pf','Grounds',1,'Grounds > Procedural fairness');
 INSERT INTO ingest_v2.tag_spellings(run_id,spelling_id,spelling,topic_key,lang,mode,origin) VALUES (1,1,'intro','t1','en','ci','written');
 INSERT INTO ingest_v2.tag_hits(run_id,source_case_id,case_version_id,hit_seq,offset_start,offset_end,surface,spelling_id,topic_key,lang) VALUES (1,1,1,0,4,9,'Intro',1,'t1','en');
+
+-- Runs are read only once finished; the citing decision is listed in its citation run.
+INSERT INTO ingest_v2.citation_decisions(run_id,source_case_id,case_version_id,court,source_sha256,source_length,reader_version,read_status,citations_found) VALUES (1,1,1,'FC','a',10,'r','read',1);
+UPDATE ingest_v2.citation_runs SET state='finished';
+UPDATE ingest_v2.citation_resolve_runs SET state='finished';
+UPDATE ingest_v2.statute_runs SET state='finished';
+UPDATE ingest_v2.tag_runs SET state='finished';
+UPDATE ingest_v2.metadata_all_runs SET state='finished';

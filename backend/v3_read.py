@@ -38,6 +38,11 @@ CUR_RES = (
     "WHERE state = 'finished' GROUP BY citation_run_id)"
 )
 RES_IDS = f"ANY(ARRAY(SELECT rid FROM {CUR_RES} cr))"  # a few run ids: lets the run-id-leading indexes be used
+FIN_TAG = "(SELECT run_id FROM ingest_v2.tag_runs WHERE state = 'finished')"
+CUR_TAG = (
+    "(SELECT DISTINCT ON (d.source_case_id) d.source_case_id, d.run_id FROM ingest_v2.tag_decisions d "
+    f"WHERE d.read_status = 'read' AND d.run_id IN {FIN_TAG} ORDER BY d.source_case_id, d.run_id DESC)"
+)
 FIN_STAT = "(SELECT run_id FROM ingest_v2.statute_runs WHERE state = 'finished')"
 
 
@@ -179,7 +184,7 @@ def tags(db: Session, case_id: int, limit: int = 400) -> list[dict[str, Any]]:
         for r in _rows(
             db,
             """
-            WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.tag_runs WHERE state = 'finished')
+            WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.tag_decisions WHERE source_case_id = :c AND read_status = 'read' AND run_id IN (SELECT run_id FROM ingest_v2.tag_runs WHERE state = 'finished'))
             SELECT h.topic_key, t.name, t.tree_name, t.path, t.level, count(*) AS hits,
                    min(h.offset_start) AS offset_start, min(h.offset_end) AS offset_end,
                    (array_agg(h.surface ORDER BY h.offset_start))[1] AS surface
@@ -252,7 +257,7 @@ def home_counts(db: Session) -> dict[str, int]:
             f"FROM ingest_v2.statute_refs WHERE run_id IN {FIN_STAT} GROUP BY source_case_id) m "
             "ON m.source_case_id = s.source_case_id AND m.rid = s.run_id"
         ),
-        "tag_hits": "SELECT count(*) FROM ingest_v2.tag_hits WHERE run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs WHERE state = 'finished')",
+        "tag_hits": f"SELECT coalesce(sum(d.hits_found), 0) FROM ingest_v2.tag_decisions d JOIN {CUR_TAG} ct ON ct.source_case_id = d.source_case_id AND ct.run_id = d.run_id",
     }
     return {name: int(db.execute(text(q)).scalar() or 0) for name, q in sql.items()}
 
@@ -371,11 +376,10 @@ def where_cites_case(param: str = ":cites_case_id") -> str:
 def sql_has_tag(index: int) -> str:
     """Filter: the decision has a topic with this name (tags arrive as snake_case words in :tag_N / :tag_N_sp)."""
     return (
-        f"c.id IN (SELECT h{index}.source_case_id FROM ingest_v2.tag_hits h{index} "
-        f"WHERE h{index}.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs WHERE state = 'finished') AND h{index}.topic_key IN ("
-        f"SELECT tt{index}.topic_key FROM ingest_v2.tag_topics tt{index} "
-        f"WHERE tt{index}.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs WHERE state = 'finished') "
-        f"AND lower(tt{index}.name) IN (:tag_{index}_sp, :tag_{index})))"
+        f"c.id IN (SELECT h{index}.source_case_id FROM ingest_v2.tag_topics tt{index} "
+        f"JOIN ingest_v2.tag_hits h{index} ON h{index}.run_id = tt{index}.run_id AND h{index}.topic_key = tt{index}.topic_key "
+        f"JOIN {CUR_TAG} ct{index} ON ct{index}.source_case_id = h{index}.source_case_id AND ct{index}.run_id = h{index}.run_id "
+        f"WHERE tt{index}.run_id IN {FIN_TAG} AND lower(tt{index}.name) IN (:tag_{index}_sp, :tag_{index}))"
     )
 
 

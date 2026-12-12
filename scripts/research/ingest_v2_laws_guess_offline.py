@@ -23,11 +23,12 @@ from collections import Counter, defaultdict
 from functools import lru_cache
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from backend.ingest_v2 import law_guess, law_link  # noqa: E402
+from backend.ingest_v2 import law_link  # noqa: E402
+from backend.ingest_v2.research import law_guess  # noqa: E402
 from scripts.ingest_v2_laws_link_coverage import read_rows, pct  # noqa: E402
 
 BARE = {"R2_no_rule", "R2_inside_quoted_text", "R2_sentence_names_other_laws", "R2_no_single_law", "R2_law_named_after",

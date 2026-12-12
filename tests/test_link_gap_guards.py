@@ -1,7 +1,7 @@
-"""Known-answer and unit tests for backend/ingest_v2/link_gap_guards.py (link-gap T1/T2 port, offline)."""
+"""Known-answer and unit tests for backend/ingest_v2/research/link_gap_guards.py (link-gap T1/T2 port, offline)."""
 import pytest
 
-from backend.ingest_v2 import link_gap_guards as G
+from backend.ingest_v2.research import link_gap_guards as G
 
 TITLES = {
     "crown liability and proceedings act": "acts/C-50",
@@ -134,7 +134,7 @@ def test_year_sweep_counts_picks_that_depend_on_a_year():
 
 
 def test_year_sweep_try_years_adds_a_setting_per_year():
-    from backend.ingest_v2 import link_gap_guards as G
+    from backend.ingest_v2.research import link_gap_guards as G
     before = dict(G.YEAR)
     out = G.year_sweep({}, {}, {"acts/E-15": [1915, 1953]})
     assert out == {}

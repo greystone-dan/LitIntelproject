@@ -25,9 +25,9 @@ import random
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from backend.ingest_v2 import link_gap_guards as G  # noqa: E402
+from backend.ingest_v2.research import link_gap_guards as G  # noqa: E402
 
 
 def is_holdout(did):

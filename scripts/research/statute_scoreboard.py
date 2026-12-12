@@ -29,7 +29,7 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 TARGET_YEAR = 2000  # the target is decisions from 2000 on; older ones are counted on a separate line
 COURTS = ("FC", "FCA", "SCC")

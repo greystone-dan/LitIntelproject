@@ -19,9 +19,10 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parents[1]))
 sys.path.insert(0, str(HERE))
-from backend.ingest_v2 import link_gap_guards as G, link_gap_merge as MG, link_gap_worker_a as WA, link_gap_worker_b as WB, link_gap_worker_c as WC, statute_check as sc  # noqa: E402
+from backend.ingest_v2 import statute_check as sc  # noqa: E402
+from backend.ingest_v2.research import link_gap_guards as G, link_gap_merge as MG, link_gap_worker_a as WA, link_gap_worker_b as WB, link_gap_worker_c as WC  # noqa: E402
 import link_gap_worker_a_report as RA  # noqa: E402
 
 

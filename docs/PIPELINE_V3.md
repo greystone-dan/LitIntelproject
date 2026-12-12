@@ -45,3 +45,10 @@ python scripts/ilit_ingest.py --site-dir C:\ilit\app --undo D:\ilit_intake\<date
 - **Chunking that fails its checks.** Such a decision gets no paragraphs and is left out of layers 4 to 8 (they need paragraphs); details and outcome are still written. The dry run names it.
 - **Tags.** Each tag run stores its own copy of the vocabulary (about 7,200 topics and 40,500 spellings), so a small intake run still writes those rows. The site must read tags per decision before the first small tag run (the other layers already are).
 - **Run modes.** The paragraphs layer's run table only allows `pilot`, `full` or `redo`; intake runs are stored as `redo` with the note `intake <manifest>`.
+
+## Where the code lives
+
+- `backend/ingest_v2/`: the readers and stores the intake uses (`intake.py` imports them), plus `laws_store.py` (law text, loaded separately), `outcome_sides.py` (government side, read by the site), `statute_store.py` (table names) and `metadata_store.py` (superseded by `metadata_all_store.py`; kept for its existing run and undo).
+- `backend/ingest_v2/research/`: research-only code from the law-link rounds (law guesses, aliases, earlier wording, treaties, statute checks, link-gap guards and worker ports). Nothing in the intake or the site imports it.
+- `scripts/research/`: the offline reports and trials that use that code, and `statute_scoreboard.py` (how the law-reference export for run 2 was made).
+- Old pipeline (writes the old public tables, not pipeline v3), marked LEGACY at the top of each file: `backend/case_processing.py`, `scripts/run_v2_pipeline*.py`, `scripts/chunk_cases.py`, `scripts/tag_cases*.py`. `daily_intake.py` runs it only with `--old-layers`.

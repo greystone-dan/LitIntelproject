@@ -3,7 +3,7 @@
 from collections import Counter
 from types import SimpleNamespace
 
-from backend.ingest_v2 import law_alias, law_guess
+from backend.ingest_v2.research import law_alias, law_guess
 
 
 def _link(table):

@@ -1,4 +1,4 @@
-"""Apply the inactive Tagging V3 core whitelist to canonical cases."""
+"""LEGACY (old pipeline: writes the old tables, not pipeline v3; new cases go through scripts/ilit_ingest.py). Apply the inactive Tagging V3 core whitelist to canonical cases."""
 
 from __future__ import annotations
 

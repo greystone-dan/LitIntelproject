@@ -1,7 +1,7 @@
-"""Tests for backend/ingest_v2/link_gap_worker_a.py (link-gap worker A, offline). Synthetic decisions only."""
+"""Tests for backend/ingest_v2/research/link_gap_worker_a.py (link-gap worker A, offline). Synthetic decisions only."""
 import pytest
 
-from backend.ingest_v2 import link_gap_worker_a as W
+from backend.ingest_v2.research import link_gap_worker_a as W
 
 TITLES = {"acts/C-29": ("Citizenship Act", "Loi sur la citoyenneté"), "acts/I-2.5": ("Immigration and Refugee Protection Act", None)}
 FIT = {"acts/C-29": {"5", "5(1)", "5(1)(e)", "14"}, "acts/I-2.5": {"72", "72(1)", "96"}}
@@ -74,7 +74,7 @@ def test_fit_kind_and_generic_helpers():
 
 def test_defmap_fills_dpos_for_the_generic_rules():
     """decide() calls defmap(d) only for its side effect: it must set d['dpos'] (read right after). Do not 'clean up' that call."""
-    from backend.ingest_v2 import link_gap_worker_a as A
+    from backend.ingest_v2.research import link_gap_worker_a as A
 
     d = {"E": [{"start": 0, "end": 10, "key": "acts/I-2.5"}], "defs": [(12, "the Act", " (the Act)")]}
     A.defmap(d)

@@ -244,25 +244,17 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/citations.py` | Citation reader for ingest_v2: finds the cases, statutes and other authorities a decision cites, and anchors each |
 | `backend/ingest_v2/constitution.py` | Constitution Acts text: Justice Laws "Constitutional Documents" page (HTML) in, Justice-style XML out (offline, pure) |
 | `backend/ingest_v2/intake.py` | One command for pipeline v3: take a set of decisions through every layer, in order, insert-only |
-| `backend/ingest_v2/law_alias.py` | Short-name table learned from the library itself (offline, pure) |
 | `backend/ingest_v2/law_cleanup.py` | Law references, extract step (statute wave E3): four cheap fixes for rows that are not law references as printed |
 | `backend/ingest_v2/law_context.py` | Wave R2 (resolve): "the Act" and bare numbers, by a short ladder instead of a guess |
 | `backend/ingest_v2/law_extract.py` | Law references, extract step repairs (statute wave E1). Pure functions on the rows the finder returns plus the |
 | `backend/ingest_v2/law_gap.py` | References to a law that is identified but whose text iLit does not have (offline, pure) |
-| `backend/ingest_v2/law_guess.py` | Law guess from the whole decision (offline, pure, no database, no network, no model) |
 | `backend/ingest_v2/law_link.py` | Law links: tie a decision's law reference row to a stored provision (offline, no database, no network, no model) |
 | `backend/ingest_v2/law_resolve.py` | Law references, resolve step (statute wave R1): names. Which law do the row's own Act words name? |
 | `backend/ingest_v2/law_sweep.py` | Law references, extract step (statute wave E2): a row for every law reference, none for things that are not laws |
 | `backend/ingest_v2/law_thread.py` | Section thread: a bare section number takes the law its own decision ties that number to (offline, no database) |
-| `backend/ingest_v2/law_wording.py` | Quoted wording match: give a number inside quoted law text the law whose stored words the quote repeats |
 | `backend/ingest_v2/laws.py` | Offline reader for the text of federal laws: Justice Laws XML in, headings and provisions out |
 | `backend/ingest_v2/laws_schema.sql` | Draft of five new empty tables in ingest_v2 for the text of laws (runs, versions, parts, headings, provisions). Not a migration: applied by hand once, only with Daniel's yes |
 | `backend/ingest_v2/laws_store.py` | Store the text of laws (laws.py output) in ingest_v2, one law at a time, and undo a run |
-| `backend/ingest_v2/link_gap_guards.py` | Link-gap guards and tiers (T1/T2): the second stage of the 2026-12-04 overnight run, ported from research scripts |
-| `backend/ingest_v2/link_gap_merge.py` | Merge stage of the link-gap run (port of M/merge.py): join the picks of workers A, B and C to the planned rows that are |
-| `backend/ingest_v2/link_gap_worker_a.py` | Link-gap worker A (bare section numbers with no law named), ported from the 2026-12-04 overnight run (A/lib.py and |
-| `backend/ingest_v2/link_gap_worker_b.py` | Worker B of the link-gap run (port of B/rb.py and B/rules_b.py): rows that carry a printed title, short form or label but no stored law |
-| `backend/ingest_v2/link_gap_worker_c.py` | Link-gap worker C (short forms and bare numbers from decision-wide evidence), ported from the 2026-12-04 |
 | `backend/ingest_v2/metadata.py` | Metadata reader v2: decision-level facts (dates, file numbers, judges, parties, counsel and more) read by rules from FC, FCA, SCC, RPD and RAD decisions; no database, no model calls |
 | `backend/ingest_v2/metadata_all_schema.sql` | Creates the two all-fields metadata tables in ingest_v2 (runs, one row per decision). Not a migration: applied by hand once, with Daniel's yes |
 | `backend/ingest_v2/metadata_all_store.py` | Write EVERY field the metadata reader reads into ingest_v2, one row per decision, and undo a run |
@@ -275,10 +267,20 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/outcome_sides_schema.sql` | Draft, not applied: new empty tables for which side the government is on and whether it won |
 | `backend/ingest_v2/outcome_store.py` | Store how each decision ended (outcome reader 3.1.0) in ingest_v2, one row per decision, and undo a run |
 | `backend/ingest_v2/paragraph_search_schema.sql` | Draft, not applied: keyword index over v3 paragraphs (search stays on the old index for now) |
+| `backend/ingest_v2/research/__init__.py` | Research-only code from the pipeline v3 law-link rounds (offline reports, trials, ports of earlier runs) |
+| `backend/ingest_v2/research/law_alias.py` | Short-name table learned from the library itself (offline, pure) |
+| `backend/ingest_v2/research/law_guess.py` | Law guess from the whole decision (offline, pure, no database, no network, no model) |
+| `backend/ingest_v2/research/law_wording.py` | Quoted wording match: give a number inside quoted law text the law whose stored words the quote repeats |
+| `backend/ingest_v2/research/link_gap_guards.py` | Link-gap guards and tiers (T1/T2): the second stage of the 2026-12-04 overnight run, ported from research scripts |
+| `backend/ingest_v2/research/link_gap_merge.py` | Merge stage of the link-gap run (port of M/merge.py): join the picks of workers A, B and C to the planned rows that are |
+| `backend/ingest_v2/research/link_gap_worker_a.py` | Link-gap worker A (bare section numbers with no law named), ported from the 2026-12-04 overnight run (A/lib.py and |
+| `backend/ingest_v2/research/link_gap_worker_b.py` | Worker B of the link-gap run (port of B/rb.py and B/rules_b.py): rows that carry a printed title, short form or label but no stored law |
+| `backend/ingest_v2/research/link_gap_worker_c.py` | Link-gap worker C (short forms and bare numbers from decision-wide evidence), ported from the 2026-12-04 |
+| `backend/ingest_v2/research/statute_checks.py` | Read-only checks on a planned statute-reference run (SELECT only: no write, no temporary object, no key reading) |
+| `backend/ingest_v2/research/treaty.py` | Treaties as stored laws (offline): the Refugee Convention (UNTS 189) and its 1967 Protocol (UNTS 606) |
 | `backend/ingest_v2/runlib.py` | Small pure helpers shared by the ingest_v2 stores (chunking, metadata, all-fields metadata, outcome) |
 | `backend/ingest_v2/schema.sql` | Creates the ingest_v2 section (runs, versions, parts, headings, paragraphs, fixes). Not a migration: applied by hand once, with Daniel's yes |
 | `backend/ingest_v2/statute_check.py` | Offline checker for statute references: which federal Act, and does the cited section exist? |
-| `backend/ingest_v2/statute_checks.py` | Read-only checks on a planned statute-reference run (SELECT only: no write, no temporary object, no key reading) |
 | `backend/ingest_v2/statute_known_answers.json` | TODO: describe this file |
 | `backend/ingest_v2/statute_loader.py` | Plan, check, write and undo a run of ingest_v2.statute_refs (insert-only; the only deletes are the undo of a run's own rows) |
 | `backend/ingest_v2/statute_rows.py` | Turn statute-reference export rows into the rows of ingest_v2.statute_refs (pure, offline: no database, no network) |
@@ -306,7 +308,6 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/tag_vocab/stop.list` | TODO: describe this file |
 | `backend/ingest_v2/tags.py` | Keyword tags for pipeline v3: find every vocabulary spelling in a decision and say exactly where it is |
 | `backend/ingest_v2/title_check.py` | Compare a case name the citation reader extracted with the library's own title for the same decision |
-| `backend/ingest_v2/treaty.py` | Treaties as stored laws (offline): the Refugee Convention (UNTS 189) and its 1967 Protocol (UNTS 606) |
 | `backend/ingestion.py` | Canonical create/merge policy and source provenance |
 | `backend/instrument_resolver.py` | Map the act name in a stored statute reference to a registered instrument key, deterministically |
 | `backend/intelligence.py` | Derives case outcomes, roles, issues, and related metadata |

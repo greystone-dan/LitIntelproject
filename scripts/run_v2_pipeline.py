@@ -1,4 +1,4 @@
-"""Run the complete V2 Pipeline with durable state and per-case quarantine."""
+"""LEGACY (old pipeline: writes the old tables, not pipeline v3; new cases go through scripts/ilit_ingest.py). Run the complete V2 Pipeline with durable state and per-case quarantine."""
 
 from __future__ import annotations
 

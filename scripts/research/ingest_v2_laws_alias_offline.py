@@ -19,11 +19,12 @@ from collections import Counter, defaultdict
 from functools import lru_cache
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from backend.ingest_v2 import law_alias, law_link  # noqa: E402
+from backend.ingest_v2 import law_link  # noqa: E402
+from backend.ingest_v2.research import law_alias  # noqa: E402
 from scripts.ingest_v2_laws_link_coverage import read_rows, pct  # noqa: E402
 
 NAME_RULES = ("legacy_no_law", "R2_name_not_resolved")

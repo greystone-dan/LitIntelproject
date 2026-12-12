@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from backend.ingest_v2 import law_link, treaty
+from backend.ingest_v2 import law_link
+from backend.ingest_v2.research import treaty
 
 SRC = Path(__file__).resolve().parents[1] / "data" / "reference_library" / "non_xml_authorities"
 

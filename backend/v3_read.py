@@ -178,8 +178,8 @@ def details(db: Session, case_id: int) -> list[dict[str, Any]]:
             SELECT f.key, v.value ->> 'value' AS value
               FROM (SELECT fields FROM ingest_v2.case_metadata_all WHERE case_id = :c AND run_id IN (SELECT run_id FROM ingest_v2.metadata_all_runs WHERE state = 'finished') ORDER BY run_id DESC LIMIT 1) m,
                    LATERAL jsonb_each(m.fields) AS f(key, arr),
-                   LATERAL jsonb_array_elements(f.arr) AS v(value)
-             ORDER BY f.key
+                   LATERAL jsonb_array_elements(f.arr) WITH ORDINALITY AS v(value, ord)
+             ORDER BY f.key, v.ord
             """,
             {"c": case_id},
         )

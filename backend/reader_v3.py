@@ -184,6 +184,9 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 		for r in v3_read.tags(db, case_id)
 	]
 	metadata = [CaseReaderMetadataFieldResponse(key=r["key"], value=r["value"], source="v3_details") for r in v3_read.details(db, case_id)]
+	judge = v3_read.panel_judge(db, case_id)  # the same judge the search card shows
+	if judge:
+		metadata.append(CaseReaderMetadataFieldResponse(key="judge", value=judge, source="v3_details"))
 	outcome = v3_read.outcome(db, case_id)
 	if outcome:
 		metadata.append(CaseReaderMetadataFieldResponse(key="decision_outcome", value=outcome["outcome"], source="v3_outcomes"))

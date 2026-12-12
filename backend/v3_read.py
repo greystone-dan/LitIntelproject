@@ -321,10 +321,11 @@ def where_cites_case(param: str = ":cites_case_id") -> str:
 def sql_has_tag(index: int) -> str:
     """Filter: the decision has a topic with this name (tags arrive as snake_case words in :tag_N / :tag_N_sp)."""
     return (
-        f"EXISTS (SELECT 1 FROM ingest_v2.tag_hits h{index} JOIN ingest_v2.tag_topics tt{index} "
-        f"ON tt{index}.run_id = h{index}.run_id AND tt{index}.topic_key = h{index}.topic_key "
-        f"WHERE h{index}.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs) AND h{index}.source_case_id = c.id "
-        f"AND lower(tt{index}.name) IN (:tag_{index}_sp, :tag_{index}))"
+        f"c.id IN (SELECT h{index}.source_case_id FROM ingest_v2.tag_hits h{index} "
+        f"WHERE h{index}.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs) AND h{index}.topic_key IN ("
+        f"SELECT tt{index}.topic_key FROM ingest_v2.tag_topics tt{index} "
+        f"WHERE tt{index}.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs) "
+        f"AND lower(tt{index}.name) IN (:tag_{index}_sp, :tag_{index})))"
     )
 
 

@@ -1570,9 +1570,11 @@ def fetch_tag_suggestions(db, query: str, limit: int = 12) -> list[dict[str, Any
 	if not _TAG_VOCABULARY_CACHE["rows"] or now - _TAG_VOCABULARY_CACHE["at"] > _TAG_VOCABULARY_TTL_SECONDS:
 		if v3_read.enabled():
 			vocabulary_sql = (
-				"SELECT REPLACE(LOWER(t.name), ' ', '_') AS value, MIN(t.tree_name) AS category, COUNT(DISTINCT h.source_case_id) AS n "
-				"FROM ingest_v2.tag_hits h JOIN ingest_v2.tag_topics t ON t.run_id = h.run_id AND t.topic_key = h.topic_key "
-				"WHERE h.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs) AND :version = :version GROUP BY 1 ORDER BY n DESC"
+				"SELECT REPLACE(LOWER(t.name), ' ', '_') AS value, MIN(t.tree_name) AS category, SUM(c.n) AS n "
+				"FROM (SELECT topic_key, COUNT(DISTINCT source_case_id) AS n FROM ingest_v2.tag_hits "
+				"WHERE run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs) GROUP BY topic_key) c "
+				"JOIN ingest_v2.tag_topics t ON t.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs) "
+				"AND t.topic_key = c.topic_key AND :version = :version GROUP BY 1 ORDER BY n DESC"
 			)
 		else:
 			vocabulary_sql = (

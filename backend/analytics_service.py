@@ -1516,8 +1516,9 @@ def _page_citation_counts(db, case_ids: list[int]) -> dict[int, dict[str, int]]:
 				COUNT(DISTINCT COALESCE(NULLIF(cc.normalized, ''), cc.citation_text)) AS authorities,
 				COUNT(DISTINCT r.target_case_id) AS targets
 			FROM ingest_v2.case_citations cc
-			LEFT JOIN LATERAL (SELECT target_case_id FROM ingest_v2.case_citation_resolutions x WHERE x.cite_id = cc.cite_id
-				ORDER BY x.resolve_run_id DESC LIMIT 1) r ON true
+			LEFT JOIN LATERAL (SELECT target_case_id FROM ingest_v2.case_citation_resolutions x
+				WHERE x.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs)
+				AND x.cite_id = cc.cite_id LIMIT 1) r ON true
 			WHERE cc.source_case_id IN :ids AND cc.run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs)
 				AND r.target_case_id IS DISTINCT FROM cc.source_case_id
 			GROUP BY cc.source_case_id
@@ -1757,9 +1758,7 @@ def _fetch_analytics_search_cases(
 	if cites:
 		params["cites"] = f"%{cites}%"
 		filters.append(
-			"EXISTS (SELECT 1 FROM ingest_v2.case_citations cited WHERE cited.source_case_id = c.id "
-			"AND cited.run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs) "
-			"AND (cited.citation_text ILIKE :cites OR cited.normalized ILIKE :cites))"
+			v3_read.where_cites_text()
 			if v3_read.enabled() else
 			"EXISTS (SELECT 1 FROM citations cited WHERE cited.source_case_id = c.id "
 			"AND (cited.citation_text ILIKE :cites OR cited.normalized_citation ILIKE :cites))"
@@ -1768,9 +1767,7 @@ def _fetch_analytics_search_cases(
 		# A case picked from the suggestions: decisions with a resolved citation to exactly that case.
 		params["cites_case_id"] = int(cites_case_id)
 		filters.append(
-			"EXISTS (SELECT 1 FROM ingest_v2.case_citation_resolutions picked WHERE picked.source_case_id = c.id "
-			"AND picked.target_case_id = :cites_case_id AND picked.resolution = 'resolved' "
-			"AND picked.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs))"
+			v3_read.where_cites_case()
 			if v3_read.enabled() else
 			"EXISTS (SELECT 1 FROM citations picked WHERE picked.source_case_id = c.id "
 			"AND picked.target_case_id = :cites_case_id)"
@@ -1790,16 +1787,16 @@ def _fetch_analytics_search_cases(
 		params["tag_version"] = ACTIVE_TAG_TAXONOMY_VERSION
 	if government_outcome in {"won", "lost"}:
 		params["government_outcome"] = government_outcome
-		filters.append(f"{v3_read.SQL_GOVERNMENT if v3_read.enabled() else OLD_GOV_SQL} = :government_outcome")
+		filters.append(v3_read.where_government() if v3_read.enabled() else f"{OLD_GOV_SQL} = :government_outcome")
 	if decision_outcome in {"dismissed", "allowed", "granted"}:
 		params["decision_outcome"] = decision_outcome
-		filters.append(f"{v3_read.SQL_DECISION if v3_read.enabled() else OLD_DECISION_SQL} = :decision_outcome")
+		filters.append(v3_read.where_decision() if v3_read.enabled() else f"{OLD_DECISION_SQL} = :decision_outcome")
 	if minister:
 		params["minister"] = f"%{minister}%"
 		filters.append(f"{minister_expression} ILIKE :minister")
 	if judge:
 		params["judge"] = f"%{judge}%"
-		filters.append(f"{v3_read.SQL_JUDGE if v3_read.enabled() else OLD_JUDGE_SQL} ILIKE :judge")
+		filters.append(v3_read.where_judge() if v3_read.enabled() else f"{OLD_JUDGE_SQL} ILIKE :judge")
 	# One or more courts, comma separated (a decision matches when its court is any of them).
 	court_values = [value.strip() for value in court.split(",") if value.strip()][:8]
 	if court_values:

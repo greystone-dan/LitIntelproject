@@ -79,11 +79,13 @@ def citations(db: Session, case_id: int) -> list[dict[str, Any]]:
               FROM ingest_v2.case_citations cc
               JOIN cur ON cur.run_id = cc.run_id
               LEFT JOIN LATERAL (
-                    SELECT * FROM ingest_v2.case_citation_resolutions x WHERE x.cite_id = cc.cite_id
-                     ORDER BY x.resolve_run_id DESC, x.part_seq LIMIT 1) r ON true
+                    SELECT * FROM ingest_v2.case_citation_resolutions x
+                     WHERE x.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs)
+                       AND x.cite_id = cc.cite_id ORDER BY x.part_seq LIMIT 1) r ON true
               LEFT JOIN LATERAL (
-                    SELECT * FROM ingest_v2.case_citation_pinpoints y WHERE y.resolution_id = r.resolution_id
-                     ORDER BY y.pin_run_id DESC LIMIT 1) pp ON true
+                    SELECT * FROM ingest_v2.case_citation_pinpoints y
+                     WHERE y.pin_run_id = (SELECT max(pin_run_id) FROM ingest_v2.case_citation_pinpoints)
+                       AND y.resolution_id = r.resolution_id LIMIT 1) pp ON true
               LEFT JOIN public.cases t ON t.id = r.target_case_id
              WHERE cc.source_case_id = :c AND r.target_case_id IS DISTINCT FROM :c
              ORDER BY cc.offset_start, cc.cite_id
@@ -141,7 +143,7 @@ def tags(db: Session, case_id: int, limit: int = 400) -> list[dict[str, Any]]:
         for r in _rows(
             db,
             """
-            WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.tag_hits WHERE source_case_id = :c)
+            WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.tag_runs)
             SELECT h.topic_key, t.name, t.tree_name, t.path, t.level, count(*) AS hits,
                    min(h.offset_start) AS offset_start, min(h.offset_end) AS offset_end,
                    (array_agg(h.surface ORDER BY h.offset_start))[1] AS surface
@@ -236,7 +238,7 @@ def government(db: Session, case_id: int) -> dict[str, Any]:
     if not ruling:
         return {"role": None, "result": None, "winner": None}
     values = {d["value"] for d in details(db, case_id) if d["key"] == "government_side"}
-    side = values.pop() if len(values) == 1 and values <= {"applicant", "respondent"} or len(values) == 0 else None
+    side = next(iter(values)) if len(values) == 1 else None  # "applicant and respondent" or two values: undetermined
     side = side if side in ("applicant", "respondent") else None
     got = outcome_sides.decide(ruling["outcome"], side)
     return {"role": got.government_side, "result": got.government_result, "winner": got.winner_side}
@@ -261,11 +263,59 @@ SQL_JUDGE = (
 SQL_DECISION = f"(CASE {_OUT} WHEN 'granted' THEN 'allowed' WHEN 'dismissed' THEN 'dismissed' WHEN 'granted_in_part' THEN 'mixed' END)"
 # Government result from the ruling and the stored government side (same logic as ingest_v2/outcome_sides.py).
 SQL_GOVERNMENT = (
-    f"(CASE WHEN {_MD} -> 'government_side' -> 0 ->> 'value' NOT IN ('applicant', 'respondent') OR {_MD} -> 'government_side' IS NULL THEN NULL "
+    f"(CASE WHEN coalesce({_MD} -> 'government_side' -> 0 ->> 'value', '') NOT IN ('applicant', 'respondent') THEN NULL "
     f"WHEN {_OUT} = 'granted_in_part' THEN 'mixed' "
     f"WHEN {_OUT} = 'dismissed' THEN CASE {_MD} -> 'government_side' -> 0 ->> 'value' WHEN 'applicant' THEN 'lost' ELSE 'won' END "
     f"WHEN {_OUT} = 'granted' THEN CASE {_MD} -> 'government_side' -> 0 ->> 'value' WHEN 'applicant' THEN 'won' ELSE 'lost' END END)"
 )
+
+
+_LATEST_DETAILS = (
+    "(SELECT DISTINCT ON (case_id) case_id, fields FROM ingest_v2.case_metadata_all ORDER BY case_id, run_id DESC)"
+)
+_LATEST_OUTCOMES = "(SELECT DISTINCT ON (case_id) case_id, outcome FROM ingest_v2.case_outcomes ORDER BY case_id, run_id DESC)"
+
+
+def where_government(param: str = ":government_outcome") -> str:
+    """Set-based filter (one pass over the two small per-decision tables, not a lookup per library decision)."""
+    side = "m.fields -> 'government_side' -> 0 ->> 'value'"
+    return (
+        f"c.id IN (SELECT m.case_id FROM {_LATEST_DETAILS} m JOIN {_LATEST_OUTCOMES} o ON o.case_id = m.case_id "
+        f"WHERE {side} IN ('applicant', 'respondent') AND (CASE WHEN o.outcome = 'granted_in_part' THEN 'mixed' "
+        f"WHEN o.outcome = 'dismissed' THEN CASE {side} WHEN 'applicant' THEN 'lost' ELSE 'won' END "
+        f"WHEN o.outcome = 'granted' THEN CASE {side} WHEN 'applicant' THEN 'won' ELSE 'lost' END END) = {param})"
+    )
+
+
+def where_decision(param: str = ":decision_outcome") -> str:
+    return (
+        f"c.id IN (SELECT o.case_id FROM {_LATEST_OUTCOMES} o WHERE "
+        f"(CASE o.outcome WHEN 'granted' THEN 'allowed' WHEN 'dismissed' THEN 'dismissed' WHEN 'granted_in_part' THEN 'mixed' END) = {param})"
+    )
+
+
+def where_judge(param: str = ":judge") -> str:
+    return (
+        f"c.id IN (SELECT m.case_id FROM {_LATEST_DETAILS} m WHERE coalesce(m.fields -> 'panel_judge' -> 0 ->> 'value', "
+        f"m.fields -> 'author' -> 0 ->> 'value', m.fields -> 'header_judge' -> 0 ->> 'value', "
+        f"m.fields -> 'back_judge' -> 0 ->> 'value') ILIKE {param})"
+    )
+
+
+def where_cites_text(param: str = ":cites") -> str:
+    return (
+        "c.id IN (SELECT cited.source_case_id FROM ingest_v2.case_citations cited "
+        "WHERE cited.run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs) "
+        f"AND (cited.citation_text ILIKE {param} OR cited.normalized ILIKE {param}))"
+    )
+
+
+def where_cites_case(param: str = ":cites_case_id") -> str:
+    return (
+        "c.id IN (SELECT r.source_case_id FROM ingest_v2.case_citation_resolutions r "
+        "WHERE r.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs) "
+        f"AND r.target_case_id = {param} AND r.resolution = 'resolved')"
+    )
 
 
 def sql_has_tag(index: int) -> str:

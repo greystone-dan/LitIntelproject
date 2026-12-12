@@ -361,13 +361,19 @@ _LATEST_OUTCOMES = "(SELECT DISTINCT ON (case_id) case_id, outcome FROM ingest_v
 
 
 def where_government(param: str = ":government_outcome") -> str:
-    """Set-based filter (one pass over the two small per-decision tables, not a lookup per library decision)."""
-    side = sql_side("m.fields -> 'government_side' -> 0 ->> 'value'")
+    """Set-based filter. Only the small government_side text goes through the per-decision sort (not the whole
+    metadata document), and the side is worked out once per row."""
+    side = sql_side("g.gside")
     return (
-        f"c.id IN (SELECT m.case_id FROM {_LATEST_DETAILS} m JOIN {_LATEST_OUTCOMES} o ON o.case_id = m.case_id "
-        f"WHERE {side} IS NOT NULL AND (CASE WHEN o.outcome = 'granted_in_part' THEN 'mixed' "
-        f"WHEN o.outcome = 'dismissed' THEN CASE {side} WHEN 'applicant' THEN 'lost' ELSE 'won' END "
-        f"WHEN o.outcome = 'granted' THEN CASE {side} WHEN 'applicant' THEN 'won' ELSE 'lost' END END) = {param})"
+        "c.id IN (SELECT g.case_id FROM (SELECT DISTINCT ON (case_id) case_id, "
+        "fields -> 'government_side' -> 0 ->> 'value' AS gside FROM ingest_v2.case_metadata_all "
+        "WHERE run_id IN (SELECT run_id FROM ingest_v2.metadata_all_runs WHERE state = 'finished') "
+        "ORDER BY case_id, run_id DESC) g "
+        f"JOIN {_LATEST_OUTCOMES} o ON o.case_id = g.case_id "
+        f"JOIN LATERAL (SELECT {side} AS s) sd ON true "
+        "WHERE sd.s IS NOT NULL AND (CASE WHEN o.outcome = 'granted_in_part' THEN 'mixed' "
+        "WHEN o.outcome = 'dismissed' THEN CASE sd.s WHEN 'applicant' THEN 'lost' ELSE 'won' END "
+        f"WHEN o.outcome = 'granted' THEN CASE sd.s WHEN 'applicant' THEN 'won' ELSE 'lost' END END) = {param})"
     )
 
 

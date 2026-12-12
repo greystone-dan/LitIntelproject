@@ -27,6 +27,7 @@ from backend.ingest_v2 import citation_store as cs, store
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run-id", type=int, required=True)
+    ap.add_argument("--courts", default="FC,FCA,SCC", help="FC,FCA,SCC (baseline tables) or RPD,RAD (irb_ tables)")
     ap.add_argument("--database-url", default=None)
     ap.add_argument("--site-dir", default=None)
     ap.add_argument("--apply", action="store_true")
@@ -34,6 +35,7 @@ def main() -> int:
     ap.add_argument("--expect-citations", type=int, default=None)
     ap.add_argument("--expect-gaps", type=int, default=None)
     args = ap.parse_args()
+    cs.use_tables([c.strip().upper() for c in args.courts.split(",") if c.strip()])
     expect = {"citation_decisions": args.expect_decisions, "case_citations": args.expect_citations, "citation_gaps": args.expect_gaps}
     if args.apply and any(v is None for v in expect.values()):
         raise SystemExit("--apply needs --expect-decisions, --expect-citations and --expect-gaps (the counts the dry run showed)")

@@ -30,15 +30,21 @@ from backend.batch_safety import make_limited_engine
 from backend.ingest_v2 import citation_store, store
 
 SCHEMA_FILE = PROJECT_ROOT / "backend" / "ingest_v2" / "citation_schema.sql"
+IRB_SCHEMA_FILE = PROJECT_ROOT / "backend" / "ingest_v2" / "citation_schema_irb.sql"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--irb", action="store_true", help="the RPD/RAD table set (citation_schema_irb.sql, tables irb_*) instead of the FC/FCA/SCC set")
     parser.add_argument("--apply", action="store_true", help="create (default: dry run)")
     parser.add_argument("--expect-sha256", default=None, help="with --apply: citation_schema.sql must have this hash")
     parser.add_argument("--database-url", default=None)
     parser.add_argument("--site-dir", default=None, help="use the site's own database login, read from its settings in this folder (never printed)")
     args = parser.parse_args()
+    global SCHEMA_FILE
+    if args.irb:
+        SCHEMA_FILE = IRB_SCHEMA_FILE
+        citation_store.use_tables(citation_store.IRB_SCOPE)
     sql = SCHEMA_FILE.read_text(encoding="utf-8")
     digest = hashlib.sha256(SCHEMA_FILE.read_bytes()).hexdigest()
     if args.apply and not args.expect_sha256:

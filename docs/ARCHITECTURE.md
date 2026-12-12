@@ -239,6 +239,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/citation_resolve_schema.sql` | Two new empty ingest_v2 tables (resolve runs and one resolution row per stored citation), applied by hand after a typed yes |
 | `backend/ingest_v2/citation_resolve_store.py` | Plan, write and undo a run of citation resolutions in ingest_v2 (insert-only; the only deletes are the undo of a run's own rows) |
 | `backend/ingest_v2/citation_schema.sql` | The four ingest_v2 tables for the baseline case-citation run (applied by hand, insert-only; a record, not a migration) |
+| `backend/ingest_v2/citation_schema_irb.sql` | The same four tables for RPD and RAD, named irb_* (new and empty; applied by hand after Daniel's typed yes; a record, not a migration) |
 | `backend/ingest_v2/citation_store.py` | Read, plan, write and undo a run of case citations in ingest_v2 (insert-only; the only deletes are the undo of a run's own rows) |
 | `backend/ingest_v2/citations.py` | Citation reader for ingest_v2: finds the cases, statutes and other authorities a decision cites, and anchors each |
 | `backend/ingest_v2/constitution.py` | Constitution Acts text: Justice Laws "Constitutional Documents" page (HTML) in, Justice-style XML out (offline, pure) |

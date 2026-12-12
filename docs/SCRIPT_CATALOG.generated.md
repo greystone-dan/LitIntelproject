@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 256
+Active scripts documented: 258
 
 ## Catalog
 
@@ -171,6 +171,8 @@ Active scripts documented: 256
 | `ingest_v2_outcome_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_undo.py --help` |
 | `ingest_v2_outcome_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_write.py --help` |
 | `ingest_v2_side_by_side.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help` |
+| `ingest_v2_site_coverage_check.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_site_coverage_check.py --help` |
+| `ingest_v2_site_coverage_check2.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_site_coverage_check2.py --help` |
 | `ingest_v2_statute_check.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_check.py --help` |
 | `ingest_v2_statute_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_create_tables.py --help` |
 | `ingest_v2_statute_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_undo.py --help` |
@@ -2519,6 +2521,34 @@ Active scripts documented: 256
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help
+```
+
+## `scripts/ingest_v2_site_coverage_check.py`
+
+**Purpose:** Coverage check for moving the site to the v3 tables. READ ONLY, counts and names only: no decision text, no keys. For each v3 layer (paragraphs, details, outcomes, tags, citations, law references, pinpoints) it counts, per court, how many library decisions with text have a row, and lists the first 20 decision ids that have none. It also prints the latest run id of each layer, the indexes on the ingest_v2 tables, the field names held in case_metadata_all, the outcome reason codes with counts, estimated row counts, and how much of the old paragraph keyword index covers the old paragraph chunks (the search stays on the old index for now). Written for step 1 of the ordered plan (/mnt/project-files/site-v3-map/SITE_TO_V3_MAP_2026-12-12.md, section 4). This script cannot write: it holds only SELECT statements, no apply option, no INSERT, UPDATE, DELETE or DDL. It needs the site's database login, so it runs only after the PC thread has posted this command and Daniel has typed his yes there. Usage: python scripts/ingest_v2_site_coverage_check.py --site-dir "C:\Users\danny\OneDrive\Desktop\AI CaseLibrary" --out coverage.txt
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_site_coverage_check.py --help
+```
+
+## `scripts/ingest_v2_site_coverage_check2.py`
+
+**Purpose:** Second coverage check (follow-up to ingest_v2_site_coverage_check.py). READ ONLY: SELECT statements, counts and ids only. Settles which "missing" rows in the first check are real gaps and which are natural (a decision with no citations has no citation links; a decision naming no law has no law references): 1. decisions where citations were found but no citation link row exists, by court (plus 20 ids); 2. resolved citations that print a pinpoint but have no pinpoint row, by court of the citing decision; 3. decisions with zero citations found (so no links expected), by court; 4. what each statute run covered (scope text cut to 300 characters, run counts, rows); 5. decisions whose text names IRPA or the Regulations (plain text match, counted only) but have no law reference row, by court. It cannot write. It needs the site login, so it runs only after the PC thread posts this command and Daniel types his yes. Usage: python scripts/ingest_v2_site_coverage_check2.py --site-dir "C:\Users\danny\OneDrive\Desktop\AI CaseLibrary" --out coverage2.txt
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_site_coverage_check2.py --help
 ```
 
 ## `scripts/ingest_v2_statute_check.py`

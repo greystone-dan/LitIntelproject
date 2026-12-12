@@ -173,6 +173,7 @@ test checks that these paths continue to exist.
 | `backend/case_types/classifier.py` | Deterministic "what type of case is this" classifier |
 | `backend/case_types/display.py` | Turn a stored case_type_labels row into what the site shows. Reads stored data only; no classification, no AI |
 | `backend/case_types/taxonomy.py` | Case-type taxonomy for Canadian immigration and refugee decisions |
+| `backend/citation_intel_v3.py` | Citation Intelligence (the panel inside the reader) on the v3 tables (ILIT_READ_V3). DRAFT, read only |
 | `backend/citation_intelligence_prompts.py` | Improved LLM prompts for citation intelligence analysis (unit-level issue assessment) |
 | `backend/citation_map.py` | Citation graph and authority analytics |
 | `backend/citation_pipeline/__init__.py` | Citation-extraction package exports |
@@ -268,8 +269,10 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/outcome.py` | Outcome reader for ingest_v2: what the court ordered on the proceeding, with a safety flag for every doubt |
 | `backend/ingest_v2/outcome_ending.py` | Outcome reader 3.1.0 (the second reading and the cross-check; the first reading is outcome.py, 2.9.2): how the case ended (granted / dismissed / granted in part) with a true/false doubt flag |
 | `backend/ingest_v2/outcome_schema.sql` | TODO: describe this file |
-| `backend/ingest_v2/outcome_store.py` | Store how each decision ended (outcome reader 3.1.0) in ingest_v2, one row per decision, and undo a run |
 | `backend/ingest_v2/outcome_sides.py` | Draft, offline: which side the government is on and whether it won, from the stored ruling (not wired to any script or table yet) |
+| `backend/ingest_v2/outcome_sides_schema.sql` | Draft, not applied: new empty tables for which side the government is on and whether it won |
+| `backend/ingest_v2/outcome_store.py` | Store how each decision ended (outcome reader 3.1.0) in ingest_v2, one row per decision, and undo a run |
+| `backend/ingest_v2/paragraph_search_schema.sql` | Draft, not applied: keyword index over v3 paragraphs (search stays on the old index for now) |
 | `backend/ingest_v2/runlib.py` | Small pure helpers shared by the ingest_v2 stores (chunking, metadata, all-fields metadata, outcome) |
 | `backend/ingest_v2/schema.sql` | Creates the ingest_v2 section (runs, versions, parts, headings, paragraphs, fixes). Not a migration: applied by hand once, with Daniel's yes |
 | `backend/ingest_v2/statute_check.py` | Offline checker for statute references: which federal Act, and does the cited section exist? |
@@ -443,6 +446,7 @@ test checks that these paths continue to exist.
 | `backend/reader_keyword_tags.py` | The reader's fixed keyword tags (forum, statute, issue, analysis) for a piece of text |
 | `backend/reader_layers.py` | Stored layers for one decision in the reader: decided issues and one-line paragraph notes |
 | `backend/reader_service.py` | Case-reader, citation-pass, and metadata formatting services |
+| `backend/reader_v3.py` | The case reader on the v3 tables (ILIT_READ_V3). DRAFT, read only. Called from reader_service when the flag is on |
 | `backend/request_context.py` | Request ID generation, validation, and optional slow-request logging for observability |
 | `backend/resource_limits.py` | Upload and parsed-document size limits and validation |
 | `backend/routes.py` | API contracts, request orchestration, and page integration |
@@ -462,6 +466,8 @@ test checks that these paths continue to exist.
 | `backend/tour_cache.py` | A short-lived server cache for the site tour's fixed demo requests |
 | `backend/tour_window.py` | The "Take a tour" window: a recorded walk through the real site |
 | `backend/unit_keyword_search.py` | Find the discussion unit, not just the case (no model, no AI call) |
+| `backend/v3_read.py` | Read layer for the pipeline v3 tables (schema ingest_v2). DRAFT, off by default (ILIT_READ_V3) |
+| `backend/citation_intel_v3.py` | Citation Intelligence panels (overview, years, courts, judges, outcomes, statutes, companions, table) from the v3 tables |
 | `backend/workbench.py` | Workbench: a demo analyst's own space (case list with activity flags, pinned decisions, notes) |
 
 The test suite validates this inventory and the README route list against the

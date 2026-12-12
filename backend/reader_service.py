@@ -31,6 +31,7 @@ from .citations import (
 	parse_legislation_citation,
 	resolve_legislation_reference,
 )
+from . import reader_v3, v3_read
 from .case_formatter import format_decision
 from .pinpoint_fields import MAX_PINPOINT_TEXT_CASES, MAX_PINPOINT_TEXT_PARAGRAPHS, _pinpoint_response_fields  # noqa: F401 - re-exported
 from .reader_keyword_tags import keyword_tags
@@ -923,6 +924,8 @@ def get_case_metadata_pass(
 
 
 def get_case_statute_references(case_id: int, db: Session) -> list[CaseReaderCitationResponse]:
+	if v3_read.enabled():
+		return reader_v3.get_case_statute_references_v3(case_id, db)
 	if db.scalar(select(Case.id).where(Case.id == case_id)) is None:
 		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 	rows = db.scalars(
@@ -1017,6 +1020,8 @@ def get_case_statute_references(case_id: int, db: Session) -> list[CaseReaderCit
 
 
 def build_case_reader_data(case_id: int, db: Session, include_evidence: bool = True) -> CaseReaderDataResponse:
+	if v3_read.enabled():
+		return reader_v3.build_case_reader_data_v3(case_id, db)
 	case = db.scalar(select(Case).where(Case.id == case_id))
 	if case is None:
 		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
@@ -1330,6 +1335,8 @@ def build_case_reader_data(case_id: int, db: Session, include_evidence: bool = T
 
 def build_case_evidence(case_id: int, db: Session) -> dict[str, Any]:
 	"""Discussion-unit evidence and case summary alone, so the reader can load them after the decision text."""
+	if v3_read.enabled():
+		return {"evidence_summary": None, "case_summary": None}  # no v3 source for discussion units yet (map, gap)
 	if db.scalar(select(Case.id).where(Case.id == case_id)) is None:
 		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 	all_chunks = list(

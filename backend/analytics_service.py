@@ -57,6 +57,7 @@ from .judge_issue_record import (
 	fetch_judge_profile_issues,
 	flagged_not_immigration_ids,
 )
+from . import v3_read
 from .legal_tagger_v3 import ACTIVE_TAG_TAXONOMY_VERSION
 from .case_types.display import case_type_payload
 from .case_types.taxonomy import TAXONOMY_VERSION, TYPES_BY_KEY
@@ -497,6 +498,26 @@ def fetch_data_explorer_analytics(
 
 
 def _fetch_about_stats_impl(db: Session) -> dict[str, int]:
+	result = _about_stats_old(db)
+	if v3_read.enabled():
+		# Counts of what the pipeline produces come from the v3 tables; judge, FC activity and source counts stay as they are.
+		counts = v3_read.home_counts(db)
+		result.update(
+			cases=counts["cases"], case_chunks=counts["paragraphs"], citations=counts["citations"],
+			linked_citations=counts["linked_citations"], statute_references=counts["statute_references"], case_tags=counts["tag_hits"],
+		)
+	return result
+
+
+def _about_stats_old(db: Session) -> dict[str, int]:
+	return {
+			"cases": counts["cases"],
+			"case_chunks": counts["paragraphs"],
+			"citations": counts["citations"],
+			"linked_citations": counts["linked_citations"],
+			"statute_references": counts["statute_references"],
+			"case_tags": counts["tag_hits"],
+		}
 	return {
 		"cases": int(db.scalar(select(func.count(Case.id))) or 0),
 		"case_chunks": int(db.scalar(select(func.count(CaseChunk.id))) or 0),
@@ -1486,6 +1507,20 @@ def _page_citation_counts(db, case_ids: list[int]) -> dict[int, dict[str, int]]:
 		GROUP BY source_case_id
 		"""
 	).bindparams(bindparam("ids", expanding=True))
+	if v3_read.enabled():
+		outgoing = sql_text(
+			"""
+			SELECT cc.source_case_id AS case_id, COUNT(*) AS mentions,
+				COUNT(DISTINCT COALESCE(NULLIF(cc.normalized, ''), cc.citation_text)) AS authorities,
+				COUNT(DISTINCT r.target_case_id) AS targets
+			FROM ingest_v2.case_citations cc
+			LEFT JOIN LATERAL (SELECT target_case_id FROM ingest_v2.case_citation_resolutions x WHERE x.cite_id = cc.cite_id
+				ORDER BY x.resolve_run_id DESC LIMIT 1) r ON true
+			WHERE cc.source_case_id IN :ids AND cc.run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs)
+				AND r.target_case_id IS DISTINCT FROM cc.source_case_id
+			GROUP BY cc.source_case_id
+			"""
+		).bindparams(bindparam("ids", expanding=True))
 	for row in db.execute(outgoing, {"ids": case_ids}).mappings().all():
 		entry = counts[int(row["case_id"])]
 		entry["citation_mentions"] = int(row["mentions"] or 0)
@@ -1497,6 +1532,16 @@ def _page_citation_counts(db, case_ids: list[int]) -> dict[int, dict[str, int]]:
 		FROM citations WHERE target_case_id IN :ids AND source_case_id <> target_case_id GROUP BY target_case_id
 		"""
 	).bindparams(bindparam("ids", expanding=True))
+	if v3_read.enabled():
+		incoming = sql_text(
+			"""
+			SELECT target_case_id AS case_id, COUNT(DISTINCT source_case_id) AS n
+			FROM ingest_v2.case_citation_resolutions
+			WHERE target_case_id IN :ids AND source_case_id <> target_case_id AND resolution = 'resolved'
+				AND resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs)
+			GROUP BY target_case_id
+			"""
+		).bindparams(bindparam("ids", expanding=True))
 	for row in db.execute(incoming, {"ids": case_ids}).mappings().all():
 		counts[int(row["case_id"])]["cited_by_cases"] = int(row["n"] or 0)
 	return counts
@@ -2024,11 +2069,54 @@ def fetch_analytics_search_ministers(db: Session) -> dict[str, list[str]]:
 	return {"ministers": clean_minister_options([(str(name), int(n)) for name, n in rows if name])}
 
 
+def _search_case_detail_v3(db: Session, case: Case, full_text: str) -> dict[str, Any]:
+	"""The case panel beside the reader, from the v3 tables (ILIT_READ_V3)."""
+	rows = [r for r in v3_read.citations(db, case.id) if r["kind"] != "statute"]
+	highlights = [
+		{
+			"text": r["citation_text"],
+			"normalized": r["normalized"],
+			"offset_start": r["offset_start"],
+			"offset_end": r["offset_end"],
+			"target_case_id": r["target_case_id"],
+			"target_title": r["target_title"],
+			"target_citation": r["target_citation"],
+		}
+		for r in rows
+		if r["offset_start"] is not None and r["offset_end"] is not None and r["offset_end"] > r["offset_start"]
+	]
+	unique = {(r["normalized"] or r["citation_text"] or "").strip() for r in rows} - {""}
+	ruling = v3_read.outcome(db, case.id)
+	gov = v3_read.government(db, case.id)
+	return {
+		"case": {
+			"id": case.id,
+			"title": case.title,
+			"citation": case.citation,
+			"court": case.court,
+			"date": case.date,
+			"judge": v3_read.panel_judge(db, case.id),
+			"decision_outcome": ruling["outcome"] if ruling else None,
+			"government_outcome": gov["result"],
+			"government_role": gov["role"],
+			"full_text": full_text,
+		},
+		"citation_metrics": {
+			"citation_mentions": len(rows),
+			"unique_cited_authorities": len(unique),
+			"resolved_target_cases": len({r["target_case_id"] for r in rows if r["target_case_id"]}),
+		},
+		"citations": highlights,
+	}
+
+
 def fetch_analytics_search_case_detail(db: Session, case_id: int) -> dict[str, Any]:
 	case = db.scalar(select(Case).where(Case.id == case_id))
 	if case is None:
 		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 	full_text = case.full_text or case.summary or ""
+	if v3_read.enabled():
+		return _search_case_detail_v3(db, case, full_text)
 	reader_extracted = (case.metadata_json or {}).get("reader_extracted")
 	metadata: dict[str, Any] = reader_extracted if isinstance(reader_extracted, dict) else {}
 	citation_rows = list(

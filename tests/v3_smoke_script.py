@@ -1,0 +1,33 @@
+import os, sys, json
+os.environ["ILIT_READ_V3"] = "1"
+sys.path.insert(0, "/home/user/LitIntelproject")
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from backend import v3_read, reader_v3, citation_intel_v3, analytics_service
+e = create_engine(sys.argv[1])
+with Session(e) as db:
+    r = reader_v3.build_case_reader_data_v3(1, db)
+    print("chunks", [(c.id, c.paragraph_start, c.chunk_label) for c in r.chunks])
+    for c in r.citations:
+        print("cit", c.citation_kind, c.citation_text, c.target_case_id, c.target_paragraphs, (c.target_chunk_text or "")[:30], c.chunk_id, c.offset_start, c.unresolved, list((c.layer_spans or {}).keys()))
+    print("tags", [(t.category, t.value, t.score) for t in r.tags])
+    print("meta", [(m.key, m.value) for m in r.extracted_metadata])
+    print("metrics", r.metrics)
+    print("cited by of case 2:", v3_read.cited_by_count(db, 2))
+    print("gov", v3_read.government(db, 1))
+    print("panel", json.dumps(analytics_service._search_case_detail_v3(db, db.get(analytics_service.Case, 1), "x"), default=str)[:400])
+    print("overview", json.dumps(citation_intel_v3.overview(db, 2), default=str)[:500])
+    print("timeline", citation_intel_v3.timeline(db, 2), "outcomes", citation_intel_v3.outcomes(db, 2))
+    print("courts", citation_intel_v3.courts(db, 2), "judges", citation_intel_v3.judges(db, 2), "statutes", citation_intel_v3.statutes(db, 2))
+    print("companions", citation_intel_v3.companions(db, 2), "table", citation_intel_v3.table(db, 2)["rows"][:1])
+    print("home", v3_read.home_counts(db))
+    print("stats", analytics_service._page_citation_counts(db, [1, 2]))
+    from backend.reader_service import build_case_reader_data, get_case_statute_references
+    d = build_case_reader_data(1, db)
+    print("json bytes", len(d.model_dump_json()), "statute refs", [(c.citation_text, c.provision_text) for c in get_case_statute_references(1, db)])
+    # a decision with no v3 rows must not fall back to old data
+    from sqlalchemy import text
+    db.execute(text("insert into cases(id,title,court,date,full_text,processing_status,language,created_at,source_type,source_name,source_id,dataset_version,upstream_license,jurisdiction) values (9,'None yet','FC','2020-01-01','[1] x','ready','en',now(),'x','x','9','1','x','CA')")); db.flush()
+    e9 = build_case_reader_data(9, db)
+    print("case without v3 rows:", len(e9.chunks), len(e9.citations), len(e9.tags))
+    db.rollback()

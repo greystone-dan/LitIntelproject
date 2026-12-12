@@ -65,6 +65,10 @@ def _label(term: str) -> str:
 
 
 def build_similar_cases(db: Session, case_id: int, index: FingerprintIndex | None = None) -> dict[str, Any]:
+    from . import v3_read
+
+    if v3_read.enabled():  # fingerprints are built from the old chunks and citations: no v3 source yet
+        return {"available": False, "case_id": case_id, "similar": [], "shares_authorities": []}
     index = index if index is not None else get_index(db)
     empty = {"available": False, "case_id": case_id, "similar": [], "shares_authorities": []}
     if index is None or not index.has(case_id):

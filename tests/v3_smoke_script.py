@@ -5,6 +5,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from backend import v3_read, reader_v3, citation_intel_v3, analytics_service
 e = create_engine(sys.argv[1])
+from backend.database import CaseTypeLabel
+CaseTypeLabel.__table__.create(e, checkfirst=True)  # the search facets read this old table
 with Session(e) as db:
     r = reader_v3.build_case_reader_data_v3(1, db)
     print("chunks", [(c.id, c.paragraph_start, c.chunk_label) for c in r.chunks])
@@ -30,4 +32,14 @@ with Session(e) as db:
     db.execute(text("insert into cases(id,title,court,date,full_text,processing_status,language,created_at,source_type,source_name,source_id,dataset_version,upstream_license,jurisdiction) values (9,'None yet','FC','2020-01-01','[1] x','ready','en',now(),'x','x','9','1','x','CA')")); db.flush()
     e9 = build_case_reader_data(9, db)
     print("case without v3 rows:", len(e9.chunks), len(e9.citations), len(e9.tags))
+    db.rollback()
+    from backend import routes
+    print("out", [(c.id, c.target_case_id, c.unresolved) for c in routes.get_case_outgoing_citations(1, db)])
+    print("in", [(c.id, c.source_case_id) for c in routes.get_case_incoming_citations(2, db, None)])
+    print("pass", len(routes.get_case_citation_passages(1, db)), "metrics", routes.get_case_citation_metrics(2, db))
+    print("treat", routes.get_citation_treatment(1, db), "sim", routes.get_similar_paragraphs(1, 1, 10, db).results)
+    for kw in ({"government_outcome": "won"}, {"decision_outcome": "dismissed"}, {"judge": "Smith"}, {"tags": "procedural_fairness"}, {"cites_case_id": 2}, {"cites": "Baker"}, {"court": "FC"}):
+        res = analytics_service.fetch_analytics_search_cases(db, **kw)
+        print("search", kw, [(r.get("case_id", r.get("id")), r["judge"], r["decision_outcome"], r["government_outcome"]) for r in res["results"]])
+    print("tags", analytics_service.fetch_tag_suggestions(db, "proc"))
     db.rollback()

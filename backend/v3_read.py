@@ -248,3 +248,58 @@ def panel_judge(db: Session, case_id: int) -> str | None:
             if d["key"] == key:
                 return d["value"]
     return None
+
+
+# SQL fragments for the search filters and result cards (alias c = public.cases). Scalar subqueries on indexed case ids.
+_MD = "(SELECT m.fields FROM ingest_v2.case_metadata_all m WHERE m.case_id = c.id ORDER BY m.run_id DESC LIMIT 1)"
+_OUT = "(SELECT o.outcome FROM ingest_v2.case_outcomes o WHERE o.case_id = c.id ORDER BY o.run_id DESC LIMIT 1)"
+SQL_JUDGE = (
+    f"coalesce({_MD} -> 'panel_judge' -> 0 ->> 'value', {_MD} -> 'author' -> 0 ->> 'value', "
+    f"{_MD} -> 'header_judge' -> 0 ->> 'value', {_MD} -> 'back_judge' -> 0 ->> 'value')"
+)
+# The old words: allowed / dismissed (granted in part reads "mixed").
+SQL_DECISION = f"(CASE {_OUT} WHEN 'granted' THEN 'allowed' WHEN 'dismissed' THEN 'dismissed' WHEN 'granted_in_part' THEN 'mixed' END)"
+# Government result from the ruling and the stored government side (same logic as ingest_v2/outcome_sides.py).
+SQL_GOVERNMENT = (
+    f"(CASE WHEN {_MD} -> 'government_side' -> 0 ->> 'value' NOT IN ('applicant', 'respondent') OR {_MD} -> 'government_side' IS NULL THEN NULL "
+    f"WHEN {_OUT} = 'granted_in_part' THEN 'mixed' "
+    f"WHEN {_OUT} = 'dismissed' THEN CASE {_MD} -> 'government_side' -> 0 ->> 'value' WHEN 'applicant' THEN 'lost' ELSE 'won' END "
+    f"WHEN {_OUT} = 'granted' THEN CASE {_MD} -> 'government_side' -> 0 ->> 'value' WHEN 'applicant' THEN 'won' ELSE 'lost' END END)"
+)
+
+
+def sql_has_tag(index: int) -> str:
+    """Filter: the decision has a topic with this name (tags arrive as snake_case words in :tag_N / :tag_N_sp)."""
+    return (
+        f"EXISTS (SELECT 1 FROM ingest_v2.tag_hits h{index} JOIN ingest_v2.tag_topics tt{index} "
+        f"ON tt{index}.run_id = h{index}.run_id AND tt{index}.topic_key = h{index}.topic_key "
+        f"WHERE h{index}.run_id = (SELECT max(run_id) FROM ingest_v2.tag_runs) AND h{index}.source_case_id = c.id "
+        f"AND lower(tt{index}.name) IN (:tag_{index}_sp, :tag_{index}))"
+    )
+
+
+def incoming_citation_rows(db: Session, case_id: int) -> list[dict[str, Any]]:
+    """Mentions of this decision in other decisions (newest resolve run), one row per resolved citation."""
+    return [
+        dict(r)
+        for r in _rows(
+            db,
+            """
+            SELECT cc.cite_id, r.source_case_id, r.target_case_id, cc.kind, cc.citation_text, cc.normalized,
+                   cc.offset_start, cc.offset_end
+              FROM ingest_v2.case_citation_resolutions r JOIN ingest_v2.case_citations cc ON cc.cite_id = r.cite_id
+             WHERE r.target_case_id = :c AND r.source_case_id <> :c AND r.resolution = 'resolved'
+               AND r.resolve_run_id = (SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs)
+             ORDER BY r.source_case_id, cc.offset_start
+            """,
+            {"c": case_id},
+        )
+    ]
+
+
+def out_degree(db: Session, case_id: int) -> int:
+    row = db.execute(
+        text("SELECT count(*) FROM ingest_v2.case_citations WHERE source_case_id = :c AND run_id = (SELECT max(run_id) FROM ingest_v2.citation_runs)"),
+        {"c": case_id},
+    ).scalar()
+    return int(row or 0)

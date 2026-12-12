@@ -23,7 +23,8 @@ from sqlalchemy import Text, func, or_, select, text as sql_text
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 from .citation_source import incoming_citations, outgoing_citations
-from .models import ParagraphSimilarityResponse
+from .models import ParagraphSimilarityCoverage, ParagraphSimilarityResponse
+from . import v3_read
 from .paragraph_similarity import similar_paragraphs
 from .precedent_finder import (
 	MAX_BODY_BYTES as PRECEDENT_BODY_BYTES,
@@ -1016,6 +1017,9 @@ def get_similar_paragraphs(
 ) -> ParagraphSimilarityResponse:
 	if case_id < 1 or n < 1:
 		raise HTTPException(status_code=422, detail="Case and paragraph numbers must be positive")
+	if v3_read.enabled():
+		# Similar paragraphs use stored text embeddings of the old chunks; no v3 source, so none are offered.
+		return ParagraphSimilarityResponse(results=[], coverage=ParagraphSimilarityCoverage(partial=False, candidate_cases_checked=0, source_row_budget=0, signal_budget=0, postings_per_signal=0, candidate_case_budget=0, paragraph_row_budget=0, note="No similar paragraphs are offered on the new data yet."))
 	return similar_paragraphs(case_id, n, limit, db)
 
 
@@ -1153,9 +1157,19 @@ def _get_case_or_404(case_id: int, db: Session) -> Case:
 	return case
 
 
+def _v3_citation_response(case_id: int, r: dict[str, Any]) -> CitationResponse:
+	return CitationResponse(
+		id=r["cite_id"], source_case_id=case_id, target_case_id=r["target_case_id"], citation_kind=r["kind"] or "unknown",
+		citation_text=r["citation_text"], normalized_citation=r["normalized"], provenance="v3",
+		offset_start=r["offset_start"], offset_end=r["offset_end"], unresolved=r["resolution"] != "resolved",
+	)
+
+
 @router.get("/cases/{case_id}/citations/outgoing", response_model=list[CitationResponse])
 def get_case_outgoing_citations(case_id: int, db: Session = Depends(get_db)) -> list[CitationResponse]:
 	_get_case_or_404(case_id, db)
+	if v3_read.enabled():
+		return [_v3_citation_response(case_id, r) for r in v3_read.citations(db, case_id)]
 	return [CitationResponse.model_validate(citation, from_attributes=True) for citation in outgoing_citations(db, case_id)]
 
 
@@ -1166,6 +1180,17 @@ def get_case_incoming_citations(
 	limit: int | None = Query(default=None, ge=1, le=10000),
 ) -> list[CitationResponse]:
 	_get_case_or_404(case_id, db)
+	if v3_read.enabled():
+		found = v3_read.incoming_citation_rows(db, case_id)
+		found = found[:limit] if isinstance(limit, int) else found
+		return [
+			CitationResponse(
+				id=r["cite_id"], source_case_id=r["source_case_id"], target_case_id=r["target_case_id"],
+				citation_kind=r["kind"] or "unknown", citation_text=r["citation_text"], normalized_citation=r["normalized"],
+				provenance="v3", offset_start=r["offset_start"], offset_end=r["offset_end"], unresolved=False,
+			)
+			for r in found
+		]
 	rows = incoming_citations(db, case_id)
 	if isinstance(limit, int):  # direct calls leave the Query default in place
 		rows = rows[:limit]
@@ -1175,6 +1200,8 @@ def get_case_incoming_citations(
 @router.get("/cases/{case_id}/citations/passages", response_model=list[CitationResponse])
 def get_case_citation_passages(case_id: int, db: Session = Depends(get_db)) -> list[CitationResponse]:
 	_get_case_or_404(case_id, db)
+	if v3_read.enabled():
+		return [_v3_citation_response(case_id, r) for r in v3_read.citations(db, case_id) if r["paragraph_index"] is not None]
 	rows = list(
 		db.execute(
 			select(Citation).where(Citation.source_case_id == case_id, Citation.chunk_id.is_not(None)).order_by(Citation.chunk_id, Citation.offset_start)
@@ -1186,6 +1213,10 @@ def get_case_citation_passages(case_id: int, db: Session = Depends(get_db)) -> l
 @router.get("/cases/{case_id}/citation-metrics", response_model=CitationMetricsResponse)
 def get_case_citation_metrics(case_id: int, db: Session = Depends(get_db)) -> CitationMetricsResponse:
 	_get_case_or_404(case_id, db)
+	if v3_read.enabled():
+		return CitationMetricsResponse(
+			case_id=case_id, in_degree=v3_read.cited_by_count(db, case_id), out_degree=v3_read.out_degree(db, case_id), pagerank=None
+		)
 	metrics = db.scalar(select(CitationMetrics).where(CitationMetrics.case_id == case_id))
 	if metrics is None:
 		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Citation metrics not found")
@@ -1201,6 +1232,8 @@ def get_citation_treatment(case_id: int, db: Session = Depends(get_db)) -> dict[
 	No UI, citation metrics, stored data or source offsets are changed.
 	"""
 	_get_case_or_404(case_id, db)
+	if v3_read.enabled():
+		return {"case_id": case_id, "available": False, "note": "Citation treatment has no v3 source yet."}
 	return citation_treatment_summary(db, case_id)
 
 

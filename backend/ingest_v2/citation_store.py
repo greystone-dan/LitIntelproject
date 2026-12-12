@@ -35,7 +35,7 @@ from backend.ingest_v2.runlib import sha256_text
 
 SCHEMA = "ingest_v2"
 TABLES = ("citation_runs", "citation_decisions", "case_citations", "citation_gaps")
-SCOPE = ("FC", "FCA", "SCC")  # RPD and RAD stay out (Daniel's scope rule)
+SCOPE = ("FC", "FCA", "SCC", "RPD", "RAD")  # RPD and RAD added 12-12 (Daniel: "all of them fix them")
 STATUSES = ("sure", "flagged")
 ROW_FIELDS = (
     "row_seq", "paragraph_number", "offset_start", "offset_end", "kind", "citation_text", "normalized", "normalized_base",

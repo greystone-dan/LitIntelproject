@@ -42,7 +42,7 @@ def test_new_objects_are_in_ingest_v2_and_nothing_points_into_public():
         assert f"CREATE TABLE ingest_v2.{t} " in SQL
     refs = re.findall(r"REFERENCES ([a-z0-9_.]+) ", SQL)
     assert sorted(set(refs)) == ["ingest_v2.case_versions", "ingest_v2.citation_runs", "ingest_v2.runs"]
-    assert "CHECK (court IN ('FC', 'FCA', 'SCC'))" in SQL  # RPD and RAD stay out
+    assert "CHECK (court IN ('FC', 'FCA', 'SCC', 'RPD', 'RAD'))" in SQL
 
 
 def test_every_row_field_has_a_column():

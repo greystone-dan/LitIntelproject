@@ -143,7 +143,7 @@ def tags(db: Session, case_id: int, limit: int = 400) -> list[dict[str, Any]]:
         for r in _rows(
             db,
             """
-            WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.tag_runs)
+            WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.tag_runs WHERE state = 'finished')
             SELECT h.topic_key, t.name, t.tree_name, t.path, t.level, count(*) AS hits,
                    min(h.offset_start) AS offset_start, min(h.offset_end) AS offset_end,
                    (array_agg(h.surface ORDER BY h.offset_start))[1] AS surface

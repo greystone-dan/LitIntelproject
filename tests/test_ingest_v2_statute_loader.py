@@ -267,3 +267,20 @@ def test_dry_run_write_and_undo_scripts_on_a_throwaway_database(xml_root, tmp_pa
             conn.execute(text("DROP SCHEMA IF EXISTS ingest_v2 CASCADE"))
             conn.commit()
         engine.dispose()
+
+
+def test_known_answers_are_not_asked_of_a_batch_without_their_courts(xml_root, tmp_path):
+    """The hand-checked items are FC, FCA and SCC. A batch of RPD and RAD only gets a clear 'not applicable'; an FC batch that lacks an item still fails."""
+    store = law_link.LawStore(xml_root)
+    rows = export_rows()
+    items = {"items": [{"source": "t", "item": 1, "decision_id": 999999, "start": 1, "end": 2, "pinpoint": "1",
+                        "expect": {"link_status": "linked", "link_level": "provision", "law_id": "acts/I-2.5", "address": "1"}, "note": ""}]}
+    path = tmp_path / "k.json"
+    path.write_text(json.dumps(items))
+    refugee_rows = [dict(r, court="RPD") for r in rows]
+    checks = L.Plan(refugee_rows, store, known_path=path).known_answer_checks()
+    assert all(ok for _, ok, _ in checks) and "not applicable" in checks[0][2]
+    fc_rows = [dict(r, court="FC") for r in rows]
+    assert not all(ok for _, ok, _ in L.Plan(fc_rows, store, known_path=path).known_answer_checks())
+    mixed = fc_rows + [dict(rows[0], court="RPD", decision_id=555)]
+    assert not all(ok for _, ok, _ in L.Plan(mixed, store, known_path=path).known_answer_checks())

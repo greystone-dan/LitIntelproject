@@ -233,6 +233,13 @@ class Plan:
     def known_answer_checks(self) -> list[tuple[str, bool, str]]:
         data = json.loads(Path(self.known_path).read_text(encoding="utf-8"))
         wrong, missing = [], []
+        # The hand-checked items are all FC, FCA and SCC decisions (an item may name its "court"). A batch holding none of those
+        # courts (RPD and RAD only) has nothing to check them against: say so, and the batch is read on a sample of its rows instead.
+        batch_courts = {b["_court"] for b in self.built}
+        items = [it for it in data["items"] if set((it.get("court") or "FC,FCA,SCC").split(",")) & batch_courts]
+        if data["items"] and not items:
+            return [(f"known answers: none of the {len(data['items'])} hand-checked references is in this batch's courts ({','.join(sorted(batch_courts))}); read a sample of projected rows instead", True, "not applicable")]
+        data = {**data, "items": items}
         for it in data["items"]:
             b = self.index.get((it["decision_id"], it["start"], it["end"], it["pinpoint"]))
             if b is None:

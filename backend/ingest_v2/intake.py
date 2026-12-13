@@ -271,6 +271,17 @@ def _link_tally(records) -> links.Tally:
 
 # ---------------------------------------------------------------------------------------------------- the plan
 
+def reader_versions() -> dict:
+    from backend.ingest_v2 import tag_vocab
+    from backend.ingest_v2 import tags as tagger
+    from backend.ingest_v2.citations import CITATIONS_VERSION
+
+    return {"chunker": CHUNKER_VERSION, "metadata": details.reader.METADATA_VERSION, "outcome": outcomes.reader.OUTCOME_VERSION,
+            "citations": CITATIONS_VERSION, "resolver": resolver.RESOLVER_VERSION, "pinpoints": PIN_VERSION,
+            "law_link": laws.law_link.LAW_LINK_VERSION, "law_gap": laws.law_gap.LAW_GAP_VERSION,
+            "row_builder": laws.statute_rows.ROW_BUILDER_VERSION, "tagger": tagger.TAGS_VERSION, "vocabulary": tag_vocab.VOCAB_VERSION}
+
+
 def build_plan(conn: Connection, decisions: list[Decision], *, law_store, code_commit: str, selection: str,
                withheld=details.WITHHELD_DEFAULT) -> IntakePlan:
     """Dry run: every layer in memory, SELECT only. Returns the plan and its manifest."""
@@ -289,10 +300,7 @@ def build_plan(conn: Connection, decisions: list[Decision], *, law_store, code_c
         "intake_version": INTAKE_VERSION, "code_commit": code_commit, "selection": selection,
         "decisions": [[d.id, d.court, d.citation, len(d.full_text), hashlib.sha256(d.full_text.encode("utf-8")).hexdigest()] for d in decisions],
         "by_court": dict(sorted(Counter(d.court for d in decisions).items())),
-        "readers": {"chunker": CHUNKER_VERSION, "metadata": details.reader.METADATA_VERSION, "outcome": outcomes.reader.OUTCOME_VERSION,
-                    "citations": CITATIONS_VERSION, "resolver": resolver.RESOLVER_VERSION, "pinpoints": PIN_VERSION,
-                    "law_link": laws.law_link.LAW_LINK_VERSION, "law_gap": laws.law_gap.LAW_GAP_VERSION,
-                    "row_builder": laws.statute_rows.ROW_BUILDER_VERSION, "tagger": tagger.TAGS_VERSION, "vocabulary": tag_vocab.VOCAB_VERSION},
+        "readers": reader_versions(),
         "layers": {},
         "made_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
@@ -460,6 +468,80 @@ def per_decision_rows(plan: IntakePlan) -> list[tuple]:
             for d in plan.decisions]
 
 
+# ---------------------------------------------------------------------------------------------------- resume
+
+RESUME_LAYERS = ("pinpoints", "law_references", "tags")
+
+
+def resume_plan(conn: Connection, record: dict, manifest: dict, *, law_store, code_commit: str) -> tuple[IntakePlan, int, list[str]]:
+    """Read only. For an intake that stopped after layer 5: check that layers 1 to 5 still stand exactly as the undo record says,
+    that the decisions, their text and the readers are the manifest's, and rebuild what layers 6 to 8 need.
+    Returns (plan, the links run the pinpoints read, the layers still to write). Raises StopIntake on any difference."""
+    from backend.ingest_v2 import tag_vocab
+
+    sha = manifest_sha256(manifest)
+    if record.get("manifest_sha256") != sha:
+        raise StopIntake(f"the manifest is {sha}, the undo record names {record.get('manifest_sha256')}")
+    done = {r["layer"]: r for r in record["runs"]}
+    if "links" not in done:
+        raise StopIntake("the undo record has no links run: layers 1 to 5 did not finish, resume does not apply")
+    todo = [x for x in RESUME_LAYERS if x not in done]
+    if not todo:
+        raise StopIntake("the undo record already holds pinpoints, law references and tags: nothing to resume")
+    if manifest["readers"] != reader_versions():
+        raise StopIntake(f"the readers differ from the manifest's: manifest {manifest['readers']}, code {reader_versions()}")
+    # layers 1 to 5 stand as written
+    for layer, item in done.items():
+        now = _row_count(conn, layer, item["run_id"])
+        drop = ("case_current",) if layer == "paragraphs" else ()
+        if {k: v for k, v in now.items() if k not in drop} != {k: v for k, v in item["rows"].items() if k not in drop}:
+            raise StopIntake(f"{layer} run {item['run_id']}: rows now {now}, the undo record says {item['rows']}")
+    conn.rollback()
+    # the decisions and their text are the manifest's
+    ids = [d[0] for d in manifest["decisions"]]
+    decisions = fetch_decisions(conn, ids, tuple(manifest["by_court"]))
+    got = [[d.id, d.court, d.citation, len(d.full_text), hashlib.sha256(d.full_text.encode("utf-8")).hexdigest()] for d in decisions]
+    if got != manifest["decisions"]:
+        raise StopIntake("the decisions or their text differ from the manifest (public.cases changed since the dry run)")
+    plan = IntakePlan(decisions=decisions, manifest=manifest)
+    L = manifest["layers"]
+    usable = set(chunks.current_fingerprints(conn, ids))
+    conn.rollback()
+    if "law_references" in todo:
+        law_rows: list[dict] = []
+        for d in decisions:
+            _rec, lrows = cites.read_decision_and_laws(d.id, d.court, d.citation, d.date, d.language, d.full_text)
+            if d.id in usable:
+                law_rows.extend(lrows)
+        if law_rows:
+            plan.law_plan = laws.Plan(law_rows, law_store, known_path=None)
+            if plan.law_plan.fingerprint != L["law_references"].get("fingerprint"):
+                raise StopIntake("the law rows differ from the manifest's (fingerprint)")
+        elif L["law_references"].get("statute_refs"):
+            raise StopIntake("no law rows now, but the manifest predicted law references")
+    if "tags" in todo:
+        vocab = tag_vocab.build()
+        if vocab.problems:
+            raise StopIntake(f"the tag vocabulary has {len(vocab.problems)} problems, first: {vocab.problems[:3]}")
+        plan.tag_vocab = tags.vocab_record(vocab)
+        plan.tag_records = [tags.read_decision(d.id, d.court, d.citation, d.language, d.full_text) for d in decisions]
+        if plan.tag_vocab["vocab_sha256"] != L["tags"]["vocab_sha256"] or _sha([tags.record_line(r) for r in plan.tag_records]) != L["tags"]["fingerprint"]:
+            raise StopIntake("the tag vocabulary or the tag reading differs from the manifest's (fingerprint)")
+    return plan, int(done["links"]["run_id"]), todo
+
+
+def resume_run(conn: Connection, undo_file: Path, manifest: dict, *, law_store, code_commit: str, note: str, apply: bool, say=print) -> dict:
+    """Layers 6 to 8 only, for an intake stopped after layer 5. Never touches layers 1 to 5; stops on any count difference;
+    adds each new run to the same undo record. apply=False checks everything and writes nothing."""
+    record = json.loads(Path(undo_file).read_text(encoding="utf-8"))
+    plan, resolve_run, todo = resume_plan(conn, record, manifest, law_store=law_store, code_commit=code_commit)
+    say(f"resume of intake {record['intake']} (manifest {record['manifest_sha256']}): layers still to do: {', '.join(todo)}")
+    undo = UndoRecord.resume(undo_file, record["manifest_sha256"]) if apply else None
+    actual: dict = {}
+    conn.rollback()
+    return apply_tail(conn, plan, resolve_run=resolve_run, code_commit=code_commit, note=note, undo=undo, actual=actual, say=say, write=apply, layers=tuple(todo))
+
+
 # ---------------------------------------------------------------------------------------------------- apply
 
 class UndoRecord:
@@ -471,6 +553,18 @@ class UndoRecord:
         if self.path.exists():
             raise StopIntake(f"{self.path} exists already: never overwritten")
         self.save()
+
+    @classmethod
+    def resume(cls, path: Path, manifest_sha: str) -> "UndoRecord":
+        """Open an existing undo record to add the layers a stopped intake did not reach (nothing already in it is changed)."""
+        self = cls.__new__(cls)
+        self.path = Path(path)
+        if not self.path.exists():
+            raise StopIntake(f"{self.path} does not exist: nothing to resume")
+        self.data = json.loads(self.path.read_text(encoding="utf-8"))
+        if self.data.get("manifest_sha256") != manifest_sha:
+            raise StopIntake(f"{self.path} belongs to manifest {self.data.get('manifest_sha256')}, not {manifest_sha}")
+        return self
 
     def add(self, layer: str, run_id: int, rows: dict) -> None:
         self.data["runs"].append({"layer": layer, "run_id": int(run_id), "rows": rows})
@@ -580,15 +674,25 @@ def apply_plan(conn: Connection, plan: IntakePlan, *, code_commit: str, note: st
             actual["links"] = {"run_id": resolve_run, "case_citation_resolutions": got}
             say(f"  5 links: resolve run {resolve_run} case_citation_resolutions {got}")
 
+    apply_tail(conn, plan, resolve_run=resolve_run, code_commit=code_commit, note=note, undo=undo, actual=actual, say=say)
+    return actual
+
+
+def apply_tail(conn: Connection, plan: IntakePlan, *, resolve_run: int | None, code_commit: str, note: str, undo: "UndoRecord | None",
+               actual: dict, say=print, write: bool = True, layers=("pinpoints", "law_references", "tags")) -> dict:
+    """Layers 6 to 8. Each is read, compared with the manifest, and (write=True) written in its own transaction.
+    write=False is the read-only dry run of the same checks. Used by apply_plan and by the resume path."""
+    L = plan.manifest["layers"]
+
     # 6 pinpoints (read back from the stored links, as scripts/ingest_v2_citation_pinpoints.py --step export does)
-    if resolve_run is not None:
-        # export_cites streams (it sets stream_results on the connection it is given), so it reads on its own connection
-        with conn.engine.connect() as reading:
-            pcites = list(pins.export_cites(reading, resolve_run))
-            targets = pins.targets_from_records(pins.export_targets(reading, sorted({c["target_case_id"] for c in pcites})))
+    if "pinpoints" in layers and resolve_run is not None:
+        # one connection only (the command's engine allows no second one), so read without streaming
+        pcites = list(pins.export_cites(conn, resolve_run, stream=False))
+        targets = pins.targets_from_records(pins.export_targets(conn, sorted({c["target_case_id"] for c in pcites})))
         precords = list(pins.plan_from_cites(pcites, targets))
         _same("pinpoints (before writing)", L["pinpoints"], _pin_tally(precords).counts())
-        if precords:
+        say(f"  6 pinpoints: {len(precords)} rows planned, equal to the manifest")
+        if precords and write:
             pin_run = pins.next_run(conn)
             with conn.begin():
                 n = pins.insert_run(conn, precords, pin_run, code_commit)
@@ -600,12 +704,13 @@ def apply_plan(conn: Connection, plan: IntakePlan, *, code_commit: str, note: st
             say(f"  6 pinpoints: pin run {pin_run} case_citation_pinpoints {got}")
 
     # 7 law references
-    if plan.law_plan is not None:
+    if "law_references" in layers and plan.law_plan is not None:
         lres = laws.resolve(conn, plan.law_plan)
         conn.rollback()
         _same("law references (before writing)", {k: v for k, v in L["law_references"].items() if k not in ("fingerprint", "checks_failed", "problems")},
               _law_counts(lres))
-        if lres.rows:
+        say(f"  7 law references: {_law_counts(lres)['statute_refs']} refs planned, equal to the manifest")
+        if lres.rows and write:
             from backend.ingest_v2.citations import CITATIONS_VERSION
 
             rules = {"row_builder": laws.statute_rows.ROW_BUILDER_VERSION, "fingerprint": plan.law_plan.fingerprint,
@@ -623,11 +728,14 @@ def apply_plan(conn: Connection, plan: IntakePlan, *, code_commit: str, note: st
     # 8 tags
     from backend.ingest_v2 import tags as tagger
 
+    if "tags" not in layers:
+        return actual
     tres = tags.resolve(conn, plan.tag_records, keep=False)
     conn.rollback()
     _same("tags (before writing)", {k: v for k, v in L["tags"].items() if k not in ("vocab_sha256", "fingerprint", "failed_reads")},
           _tag_counts(tres, plan.tag_vocab))
-    if tres.written_decisions:
+    say(f"  8 tags: {_tag_counts(tres, plan.tag_vocab)} planned, equal to the manifest")
+    if tres.written_decisions and write:
         ttally = tags.Tally(plan.tag_vocab)
         for rec in plan.tag_records:
             ttally.add(rec)

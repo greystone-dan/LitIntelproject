@@ -19,6 +19,12 @@ Three uses. Every one prints what it does; nothing is written without --apply.
 
      python scripts/ilit_ingest.py --site-dir C:\\ilit\\app --undo D:\\ilit_intake\\2026-12-20\\undo.json [--apply --expect-total N]
 
+4) RESUME of an intake that stopped after layer 5 (for example "QueuePool limit"). Writes only pinpoints, law references and
+   tags, for the decisions of the saved manifest, and adds their runs to the same undo file. Never rewrites layers 1 to 5;
+   stops on any count difference from the manifest. Dry run by default; --apply needs --expect-manifest (the manifest's SHA).
+
+     python scripts/ilit_ingest.py --site-dir C:\\ilit\\app --resume UNDO.json --manifest MANIFEST.json --xml-root ... --code-commit SHA [--apply --expect-manifest SHA256]
+
 Which decisions: --new = every decision of the chosen courts with text and no stored paragraphs yet (for example the ones
 scripts/daily_intake.py just imported); --ids FILE = these ids (one per line). New decisions come into the library list
 (public.cases) through scripts/daily_intake.py, which is its own step with its own yes.
@@ -51,12 +57,48 @@ def read_ids(path: str) -> list[int]:
     return ids
 
 
+def resume(a, engine, url) -> int:
+    """--resume UNDO_FILE --manifest MANIFEST.json [--apply --expect-manifest SHA]: layers 6 to 8 only (see intake.resume_run)."""
+    if not (a.manifest and a.code_commit and a.xml_root):
+        raise SystemExit("--resume needs --manifest, --code-commit and --xml-root")
+    if a.apply and not a.expect_manifest:
+        raise SystemExit("--resume --apply needs --expect-manifest")
+    manifest = json.loads(Path(a.manifest).read_text(encoding="utf-8"))
+    sha = intake.manifest_sha256(manifest)
+    print(f"manifest SHA-256: {sha}")
+    if a.apply and sha != a.expect_manifest.lower():
+        print(f"STOP: the manifest file is {sha}, the approved one is {a.expect_manifest}. Nothing written.")
+        return 2
+    from backend.ingest_v2 import law_link
+    from backend.ingest_v2 import statute_loader
+
+    xml = statute_loader.union_root(a.xml_root)
+    law_store = law_link.LawStore(xml.name)
+    note = f"intake {sha[:12]} resumed (layers 6-8)" + (f"; {a.note}" if a.note else "")
+    with engine.connect() as conn:
+        missing = intake.missing_tables(conn)
+        if missing:
+            raise SystemExit(f"STOP: ingest_v2 lacks {', '.join(missing)}")
+        try:
+            intake.resume_run(conn, Path(a.resume), manifest, law_store=law_store, code_commit=a.code_commit, note=note, apply=a.apply)
+        except Exception as exc:  # report, stop; whatever was written is in the undo record
+            print(f"STOP: {exc}")
+            if a.apply:
+                print(f"Kept so far is listed in {a.resume}; undo with: python scripts/ilit_ingest.py --site-dir <site folder> --undo {a.resume}")
+            return 3
+    print("predicted and actual rows match on every layer. Undo record extended: " + a.resume if a.apply else "dry run: nothing written")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     which = ap.add_mutually_exclusive_group(required=True)
     which.add_argument("--new", action="store_true", help="every decision with text and no stored paragraphs yet")
     which.add_argument("--ids", help="a file with one decision id per line")
     which.add_argument("--undo", help="undo the intake recorded in this undo file")
+    which.add_argument("--resume", help="finish an intake that stopped after layer 5: write only pinpoints, law references and tags, "
+                                         "adding them to this undo file (needs --manifest)")
+    ap.add_argument("--manifest", default=None, help="with --resume: the manifest_<sha12>.json the stopped intake was approved on")
     ap.add_argument("--courts", default=",".join(intake.COURTS), help="default FC,FCA,SCC,RPD,RAD")
     ap.add_argument("--site-dir", default=None, help="use the site's own database login from its settings in this folder (never printed)")
     ap.add_argument("--database-url", default=None)
@@ -100,6 +142,8 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("--code-commit is needed (it is recorded in every run)")
     if not a.xml_root:
         raise SystemExit("--xml-root is needed (the law text the law references are linked against)")
+    if a.resume:
+        return resume(a, engine, url)
     if a.apply and not (a.expect_manifest and a.undo_file):
         raise SystemExit("--apply needs --expect-manifest and --undo-file")
 

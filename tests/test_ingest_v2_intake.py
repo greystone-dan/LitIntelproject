@@ -47,9 +47,10 @@ def db(tmp_path):
     url = os.environ.get("INGEST_V2_TEST_DATABASE_URL")
     if not url:
         pytest.skip("INGEST_V2_TEST_DATABASE_URL not set (a throwaway Postgres database is needed)")
-    from sqlalchemy import create_engine
+    from backend.batch_safety import make_limited_engine
 
-    engine = create_engine(url)
+    # the same one-connection engine the command line uses: a layer that opens a second connection fails here
+    engine = make_limited_engine(url, statement_timeout_ms=600_000, application_name="ilit-intake-test")
     with engine.connect() as conn:
         conn.exec_driver_sql("DROP SCHEMA IF EXISTS ingest_v2 CASCADE")
         conn.exec_driver_sql("DROP TABLE IF EXISTS public.cases")
@@ -233,3 +234,82 @@ def test_report_lines_many_decisions_with_one_held_out(monkeypatch):
     out = intake.report_lines(SimpleNamespace(manifest=manifest))
     ids = [int(l.split()[1]) for l in out if l.startswith("  id ")]
     assert ids[:3] == [80, 79, 78] and len(ids) == 40
+
+
+def test_resume_writes_only_layers_six_to_eight(db, tmp_path):
+    """An intake that stopped after layer 5 is finished by --resume: layers 1 to 5 are not touched, counts equal the manifest,
+    the undo record is extended, and the whole intake can then be undone."""
+    from backend.ingest_v2 import law_link
+    from sqlalchemy import text
+
+    engine, conn = db
+    if not IRPA_XML.exists():
+        pytest.skip("IRPA XML not in the repo snapshot")
+    xml_root = tmp_path / "xml"
+    _load_irpa(conn, xml_root)
+    _add_cases(conn, [
+        {"id": 2, "court": "FC", "citation": "2023 FC 20", "title": "Jones v. Canada (Citizenship and Immigration)", "date": "2023-01-10",
+         "docket": "IMM-5-22", "full_text": TEXT_B},
+        {"id": 1, "court": "FC", "citation": "2024 FC 10", "title": "Smith v. Canada (Citizenship and Immigration)", "date": "2024-01-05",
+         "docket": "IMM-11-23", "full_text": TEXT_A}])
+    law_store = law_link.LawStore(xml_root)
+    plan = intake.build_plan(conn, intake.fetch_decisions(conn, [1, 2]), law_store=law_store, code_commit="test", selection="both")
+    sha = intake.manifest_sha256(plan.manifest)
+    manifest_file = tmp_path / "manifest.json"
+    manifest_file.write_text(json.dumps(plan.manifest, indent=2, sort_keys=True), encoding="utf-8")
+    undo_file = tmp_path / "undo.json"
+    undo = intake.UndoRecord(undo_file, "both", sha)
+    intake.apply_plan(conn, plan, code_commit="test", note="t", undo=undo, say=lambda *_: None)
+    full = _counts(conn)
+    L = plan.manifest["layers"]
+    assert L["pinpoints"]["rows"] >= 1 and L["law_references"]["statute_refs"] >= 1
+
+    # make it look as if the run stopped after layer 5: take layers 6-8 out again and cut the record
+    record = json.loads(undo_file.read_text())
+    from backend.ingest_v2 import citation_pinpoint_store as pins, tag_store as tags, statute_loader as laws
+    with conn.begin():
+        for item in reversed(record["runs"]):
+            if item["layer"] == "tags":
+                tags.undo_run(conn, item["run_id"], item["rows"])
+            elif item["layer"] == "law_references":
+                laws.undo_run(conn, item["run_id"], item["rows"]["statute_refs"])
+            elif item["layer"] == "pinpoints":
+                pins.undo_run(conn, item["run_id"], item["rows"]["case_citation_pinpoints"])
+    record["runs"] = [r for r in record["runs"] if r["layer"] in intake.LAYERS[:5]]
+    undo_file.write_text(json.dumps(record, indent=2, sort_keys=True))
+    conn.rollback()
+    stopped = _counts(conn)
+    first_five = ("case_versions", "case_current", "paragraphs", "case_metadata_all", "case_outcomes", "case_citations", "citation_decisions",
+                  "case_citation_resolutions")
+    assert all(stopped[k] == full[k] for k in first_five) and stopped["case_citation_pinpoints"] == 0 and stopped["tag_hits"] == 0
+
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("ilit_ingest", ROOT / "scripts" / "ilit_ingest.py")
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    args = ["--database-url", os.environ["INGEST_V2_TEST_DATABASE_URL"], "--resume", str(undo_file), "--manifest", str(manifest_file),
+            "--xml-root", str(xml_root), "--code-commit", "test"]
+    assert cli.main(args) == 0                                              # dry run: checks everything, writes nothing
+    assert _counts(conn) == stopped
+    assert cli.main(args + ["--apply", "--expect-manifest", "0" * 64]) == 2  # wrong manifest SHA: nothing written
+    assert _counts(conn) == stopped
+
+    # a changed decision text stops the resume
+    conn.execute(text("UPDATE public.cases SET full_text = full_text || ' x' WHERE id = 2"))
+    conn.commit()
+    assert cli.main(args + ["--apply", "--expect-manifest", sha]) == 3
+    assert _counts(conn) == stopped
+    conn.execute(text("UPDATE public.cases SET full_text = :t WHERE id = 2"), {"t": TEXT_B})
+    conn.commit()
+
+    assert cli.main(args + ["--apply", "--expect-manifest", sha]) == 0
+    done = _counts(conn)
+    assert {k: v for k, v in done.items() if k != "tag_topics"} == {k: v for k, v in full.items() if k != "tag_topics"}
+    after = json.loads(undo_file.read_text())
+    assert [r["layer"] for r in after["runs"]] == list(intake.LAYERS)
+    assert after["runs"][:5] == record["runs"]                             # the first five entries are untouched
+    assert cli.main(args + ["--apply", "--expect-manifest", sha]) == 3     # nothing left to resume
+    assert _counts(conn) == done
+    lines, stops, total = intake.undo_check(conn, after)
+    assert stops == [] and total > 0

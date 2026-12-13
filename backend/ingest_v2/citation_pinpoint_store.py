@@ -52,8 +52,10 @@ TARGET_PARAS_SQL = text(
     f"SELECT version_id, number, paragraph_index FROM {SCHEMA}.paragraphs WHERE version_id = ANY(:v) AND number IS NOT NULL ORDER BY version_id, paragraph_index")
 
 
-def export_cites(conn: Connection, run: int) -> Iterator[dict]:
-    result = conn.execution_options(stream_results=True).execute(CITES_SQL, {"run": run})
+def export_cites(conn: Connection, run: int, stream: bool = True) -> Iterator[dict]:
+    """stream=True reads row by row (sets stream_results on the connection it is given, so give it a connection of its own);
+    stream=False reads on the connection as it is, for a caller that holds the only one (a one-connection engine)."""
+    result = (conn.execution_options(stream_results=True) if stream else conn).execute(CITES_SQL, {"run": run})
     for r in result:
         yield {"resolution_id": r[0], "cite_id": r[1], "source_case_id": r[2], "target_case_id": r[3], "merged_row": bool(r[4]), "pinpoint": r[5]}
     conn.rollback()

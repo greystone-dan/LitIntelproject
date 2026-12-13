@@ -214,3 +214,22 @@ def test_pending_lookup_answers_for_versions_not_yet_written():
         assert len(starts) == len(rows.paragraphs) and starts == sorted(starts)
     finally:
         citation_store.current_versions, citation_store.paragraph_spans = real_cv, real_ps
+
+
+def test_report_lines_many_decisions_with_one_held_out(monkeypatch):
+    """More than 60 decisions, one with no paragraphs (held out by chunking): the 'most citations' list must not crash."""
+    from collections import defaultdict
+    from types import SimpleNamespace
+
+    rows = [(i, "FC", f"2024 FC {i}", None if i == 7 else 10, i, 0, 0, 0, "granted") for i in range(1, 81)]
+    monkeypatch.setattr(intake, "per_decision_rows", lambda plan: rows)
+    monkeypatch.setattr(intake, "problems_in", lambda m: [])
+    layers = defaultdict(lambda: defaultdict(lambda: 0))
+    layers["paragraphs"]["held_out_failed_checks"] = [7]
+    layers["details"]["status"] = layers["outcome"]["answers"] = {}
+    layers["links"]["by_rung"] = {}
+    manifest = {"intake_version": "t", "code_commit": "c", "selection": "s", "decisions": list(range(80)), "by_court": {"FC": 80},
+                "readers": {}, "layers": layers}
+    out = intake.report_lines(SimpleNamespace(manifest=manifest))
+    ids = [int(l.split()[1]) for l in out if l.startswith("  id ")]
+    assert ids[:3] == [80, 79, 78] and len(ids) == 40

@@ -440,7 +440,7 @@ def report_lines(plan: IntakePlan) -> list[str]:
         "Per decision (paragraphs, citations, links resolved, law references, tag hits, outcome):",
     ]
     per = per_decision_rows(plan)
-    shown = per if len(per) <= 60 else (sorted(per, key=lambda r: -r[3])[:20] + sorted(per, key=lambda r: hashlib.md5(str(r[0]).encode()).hexdigest())[:20])
+    shown = per if len(per) <= 60 else (sorted(per, key=lambda r: -(r[4] or 0))[:20] + sorted(per, key=lambda r: hashlib.md5(str(r[0]).encode()).hexdigest())[:20])
     if len(per) > 60:
         out.append(f"  ({len(per)} decisions: the 20 with most citations, then 20 in a fixed random order)")
     for r in shown:

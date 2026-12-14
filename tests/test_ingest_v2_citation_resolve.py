@@ -496,3 +496,30 @@ def test_0_10_landmark_rule_needs_a_landmark_and_no_lower_court_words_and_no_par
     off.pop("cited_by")
     assert _run_vavilov("Vavilov", off)[2, 0]["reason"] == "short_form_competing_names"
     assert _run_vavilov("Vavilov", _vavilov_lib(), title="Vavilov v. Canada (Citizenship and Immigration)")[2, 0]["target_case_id"] != 1
+
+
+def test_0_10_landmark_rule_skips_when_the_sentence_names_a_lower_court():
+    rows = _vavilov_rows("Vavilov")
+    rows[2]["context"] = "The Federal Court of Appeal in Vavilov held otherwise. Next sentence."
+    rows[2]["context_pos"] = 27
+    out = {(p["row_seq"], p["part_seq"]): p for p in cr.resolve_decision(rows, 100, _vavilov_lib())}
+    assert out[2, 0]["reason"] == "short_form_competing_names"
+    rows[2]["context"] = "Before it. In Vavilov the Court set the standard. The Federal Court was not involved here."
+    rows[2]["context_pos"] = 16
+    out = {(p["row_seq"], p["part_seq"]): p for p in cr.resolve_decision(rows, 100, _vavilov_lib())}
+    assert out[2, 0]["target_case_id"] == 1
+
+
+def test_0_10_plan_record_keeps_the_sentence_and_the_tally_spreads_flips():
+    lib = _vavilov_lib()
+    db_rows = []
+    for i, r in enumerate(_vavilov_rows("Vavilov")):
+        db_rows.append(SimpleNamespace(cite_id=10 + i, row_seq=r["row_seq"], kind=r["kind"], citation_text=r["citation_text"], normalized=r["normalized"],
+                                       identifiers=r["identifiers"], case_name=r["case_name"], offset_start=i * 100, offset_end=i * 100 + 5,
+                                       confidence=1.0, flags=[], context="Before. In Vavilov the Court spoke. After.", context_pos=11))
+    rec = rs.plan_one(100, db_rows, lib)
+    flipped = [p for p in rec["parts"] if p["name_check"] == "landmark_scc"]
+    assert len(flipped) == 1 and "In Vavilov the Court spoke." in flipped[0]["sentence"]
+    tally = rs.Tally()
+    tally.add(rec)
+    assert tally.landmark_counts() == {1: 1} and len(tally.landmark_flips()) == 1

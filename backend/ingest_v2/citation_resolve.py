@@ -468,7 +468,18 @@ def _prints_own_key(r: dict, target: dict) -> bool:
 
 
 LANDMARK_MIN_CITED_BY = 100   # 0.10.0: an SCC decision cited by at least this many library decisions counts as a landmark
-_LOWER_COURT_WORDS = re.compile(r"\b(FCA|FC|CAF|CF|Federal Court|Federal Court of Appeal|Cour f\u00e9d\u00e9rale)\b")
+_LOWER_COURT_WORDS = re.compile(r"\b(FCA|FC|CAF|CF|Federal Court(?: of Appeal)?|Cour f\u00e9d\u00e9rale(?: d.appel)?)\b")
+
+
+def _sentence_around(context: str | None, pos: int | None) -> str:
+    """The sentence holding position pos in a text window (a window with no position is taken whole)."""
+    if not context:
+        return ""
+    if pos is None or not 0 <= pos <= len(context):
+        return context
+    start = max(context.rfind(". ", 0, pos), context.rfind("\n", 0, pos)) + 1
+    ends = [i for i in (context.find(". ", pos), context.find("\n", pos)) if i >= 0]
+    return context[start:(min(ends) + 1 if ends else len(context))]
 
 
 def _landmark_scc_stage(r: dict, p: dict, toks: set, full: list[dict], lib: dict, source_title: str | None) -> int | None:
@@ -483,7 +494,9 @@ def _landmark_scc_stage(r: dict, p: dict, toks: set, full: list[dict], lib: dict
     if source_title and toks <= _tokens(source_title):
         return None                                   # a party of the citing case, not a reference
     if _LOWER_COURT_WORDS.search(r.get("citation_text") or ""):
-        return None                                   # the text points to a lower court
+        return None                                   # the printed words name a lower court
+    if _LOWER_COURT_WORDS.search(_sentence_around(r.get("context"), r.get("context_pos"))):
+        return None                                   # the sentence around it names a lower court
     info = lib["info"]
     targets = {f["part"]["target_case_id"] for f in full if toks <= f["tokens"]}
     if not targets or None in targets or p["target_case_id"] not in targets:

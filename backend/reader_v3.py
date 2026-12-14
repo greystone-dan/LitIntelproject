@@ -183,6 +183,22 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 		)
 		for r in v3_read.tags(db, case_id)
 	]
+	if version and chunks:
+		# Tag offsets count characters of the stored version text, like citation offsets: move each onto its paragraph
+		# (chunk id plus local offsets) the same way, so the reader highlights the exact words.
+		for t in tags:
+			if t.offset_start is None or t.offset_end is None:
+				continue
+			try:
+				para = map_span_to_located_layers(len(case_text), t.offset_start, t.offset_end, located).get("paragraph")
+			except Exception:
+				para = None
+			if para is not None:
+				t.chunk_id, t.offset_start, t.offset_end = para.chunk_id, para.local_start, para.local_end
+			else:
+				# a hit in a heading or the front page lies outside the numbered paragraphs the reader draws: a raw offset would
+				# land on the wrong words, so keep the tag for the topic chips and give it no position to highlight
+				t.offset_start = t.offset_end = None
 	metadata = [CaseReaderMetadataFieldResponse(key=r["key"], value=r["value"], source="v3_details") for r in v3_read.details(db, case_id)]
 	judge = v3_read.panel_judge(db, case_id)  # the same judge the search card shows
 	if judge:

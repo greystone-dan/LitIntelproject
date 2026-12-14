@@ -173,7 +173,12 @@ def read_view_cookie(value: str | None, now: int | None = None) -> str | None:
 _SERVER_READER_PATHS = frozenset({"/live-analysis/reader", "/live-analysis/reader-text"})
 
 
+_WORKBENCH_PATH = re.compile(r"^/workbench(?:/.*)?$")
+
+
 def is_demo_closed(path: str) -> bool:
+    if research_demo_on() and _WORKBENCH_PATH.match(path):
+        return False  # the research demo shows the Workbench (its own page and /workbench/api/*)
     if os.getenv("ILIT_BROWSER_LIVE") == "1" and path.rstrip("/") in _SERVER_READER_PATHS:
         return True  # the in-browser reader replaces the server one in the demo: no route takes a document
     return bool(_DEMO_CLOSED.match(path))
@@ -251,9 +256,15 @@ def apply_demo_view_to_page(html: str) -> str:
     html = re.sub(r'<button[^>]*id="(?:siteExperimentalToggle|readerExperimentalToggle)"[^>]*>.*?</button>', "", html, flags=re.S)
     html = re.sub(r'<a[^>]*class="primary-link"[^>]*href="/workbench"[^>]*>.*?</a>', "", html, flags=re.S)
     research = research_demo_on()
-    html = html.replace("</head>", _DEMO_PAGE_HEAD + (_RESEARCH_DEMO_HEAD if research else "") + "</head>", 1)
+    head = _DEMO_PAGE_HEAD
+    if research:
+        for hidden in ("#v6SaveWb,", 'a[href^="/workbench"],'):  # the research demo shows the Workbench
+            head = head.replace(hidden, "", 1)
+        head += _RESEARCH_DEMO_HEAD
+    html = html.replace("</head>", head + "</head>", 1)
     if research:
         html = _drop_coming_soon_tab(html)
+        html = _add_workbench_link(html)
     else:
         html = _add_coming_soon_tab(html)
     html = _swap_demo_home(html)
@@ -337,6 +348,53 @@ _HOME_ADDS_NEW = ", and the Court's record on every file."
 def _drop_coming_soon_tab(html: str) -> str:
     """Research demo: no Coming Soon tab. The Home sub-tab button that pointed at the roadmap goes too, as in the plain demo."""
     return re.sub(r'<button[^>]*data-tab="roadmap-overview"[^>]*>.*?</button>', "", html, flags=re.S)
+
+
+def _add_workbench_link(html: str) -> str:
+    """Research demo: Workbench sits in the top bar after Research. It is a page of its own, not a tab of this one."""
+    return re.sub(
+        r'(<button[^>]*data-group="research"[^>]*>.*?</button>)',
+        lambda m: m.group(1) + '\n<a class="primary-link" href="/workbench">Workbench</a>',
+        html, count=1, flags=re.S,
+    )
+
+
+# Workbench page in the research demo: Home, Research and Workbench in the top bar, the two document tools (Live analysis and
+# De-identifier) and the "coming soon" cards left out of sight, small grey text made readable. Nothing is removed from the page's
+# own source; the pieces are hidden here so they can come back.
+_WB_TAPE = '<span class="tape"><b>COMING SOON</b></span>'
+_WB_SWAPS = (
+    ("Immigration Litigation Intelligence System", "Immigration Litigation Intelligence Tool"),
+    ('<a href="/data-explorer?tab=judge-profile">Intelligence / Statistics</a>\n', ""),
+    ("const VIEWS=['home','live','deid'];", "const VIEWS=['home'];"),
+    ("pinned decisions, notes, and the two document tools.", "pinned decisions and notes."),
+    (" Documents you open in Live analysis or the De-identifier are never saved.", " Anyone who enters the same name sees the same list."),
+    ("<h2>Case list</h2>" + _WB_TAPE, "<h2>Case list</h2>"),
+    ('<div class="card"><header><div class="ttlrow"><h2>Deadlines</h2>', '<div class="card hidden"><header><div class="ttlrow"><h2>Deadlines</h2>'),
+    ('<div class="card"><header><div class="ttlrow"><h2>Shared Team Space</h2>', '<div class="card hidden"><header><div class="ttlrow"><h2>Shared Team Space</h2>'),
+)
+_WB_CSS = """<style id="researchDemoWorkbench">
+.subtabs,#view-live,#view-deid,.demo-flag,#appView>.eyebrow,#appView>.lead{display:none!important}
+.brand-sub{font-size:14px!important;color:#202522!important}
+.topnav a{font-size:14px!important;color:#202522}.topnav a.active{color:#fff}
+.hint,.pin .meta,.soc small,.mini,.timeline,.chk,.demo-note,.empty{font-size:14px!important;color:#202522!important}
+label.fl{font-size:13px!important;color:#202522!important}
+.pill{font-size:13px!important;border-radius:4px!important}
+.tile span,.userpill,.userpill .linkbtn,.btn,.btn.small,.linkbtn{font-size:14px!important}
+.tile span,.userpill{color:#202522!important}
+#tiles>:nth-child(4){display:none}#tiles{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+#compareGo,[data-pick],a[href*="tab=fc-history"],a[href*="tab=judge-profile"]{display:none!important}
+</style>
+"""
+
+
+def research_workbench_page(html: str) -> str:
+    """The Workbench page for a visitor of the research demo; the signed-in view and the plain demo get the page unchanged."""
+    if not research_demo_on() or is_full_view():
+        return html
+    for old, new in _WB_SWAPS:
+        html = html.replace(old, new)
+    return html.replace("</head>", _WB_CSS + "</head>", 1)
 
 
 def _research_demo_home(html: str) -> str:

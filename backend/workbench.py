@@ -662,5 +662,6 @@ def brief_all(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
 @router.get("/workbench", response_class=HTMLResponse, include_in_schema=False)
 def workbench_page() -> HTMLResponse:
 	from .pages.workbench import workbench_page_html
+	from .site_view import research_workbench_page
 
-	return HTMLResponse(content=workbench_page_html(), headers=_NO_STORE)
+	return HTMLResponse(content=research_workbench_page(workbench_page_html()), headers=_NO_STORE)

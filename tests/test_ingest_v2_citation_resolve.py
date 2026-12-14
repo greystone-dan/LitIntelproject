@@ -479,8 +479,8 @@ def _vavilov_rows(short_text, context=None, pos=None, full_cites=True):
     return rows + [short]
 
 
-def _run_vavilov(rows, title=None, source=100, lib=None):
-    return {(p["row_seq"], p["part_seq"]): p for p in cr.resolve_decision(rows, source, lib or _vavilov_lib(), None, title)}
+def _run_vavilov(rows, title=None, source=100, lib=None, date="2021-03-01"):
+    return {(p["row_seq"], p["part_seq"]): p for p in cr.resolve_decision(rows, source, lib or _vavilov_lib(), date, title)}
 
 
 def test_0_10_vavilov_short_form_goes_to_the_scc_decision():
@@ -503,8 +503,20 @@ def test_0_10_vavilov_rule_leaves_other_stages_party_words_and_other_names_alone
     assert other[2, 0]["target_case_id"] == 1
 
 
+def test_0_10_vavilov_rule_needs_a_citing_decision_dated_after_the_scc_decision():
+    older = _run_vavilov(_vavilov_rows("Vavilov"), date="2018-05-01")
+    assert older[2, 0]["target_case_id"] != 1 and older[2, 0]["vavilov_date_refused"] is True
+    assert _run_vavilov(_vavilov_rows("Vavilov"), date=None)[2, 0]["target_case_id"] != 1
+    assert _run_vavilov(_vavilov_rows("Vavilov"), date="2019-12-19")[2, 0]["target_case_id"] == 1
+    rec_tally = rs.Tally()
+    rec_tally.add({"case_id": 100, "rows_not_resolved_kind": 0, "parts": [
+        dict(cite_id=1, part_seq=0, target_case_id=None, rung=None, reason="short_form_competing_names", matched_key=None, name_check=None,
+             candidate_case_id=21, anchor_cite_id=None, merged_row=False, competing=1, kind="case_short", vavilov_date_refused=True)]})
+    assert rec_tally.vavilov_date_refused == 1
+
+
 def test_0_10_plan_record_keeps_the_sentence_and_the_tally_counts_vavilov_links():
-    lib = _vavilov_lib()
+    lib = cr.build_library(list(_vavilov_lib()["info"].values()) + [dict(id=100, court="FC", citation="2022 FC 1", secondary_citation=None, title="Someone v. Canada", date="2022-01-01")])
     db_rows = []
     for i, r in enumerate(_vavilov_rows("Vavilov", "Before. In Vavilov the Court spoke. After.", 11)):
         db_rows.append(SimpleNamespace(cite_id=10 + i, row_seq=r["row_seq"], kind=r["kind"], citation_text=r["citation_text"], normalized=r["normalized"],

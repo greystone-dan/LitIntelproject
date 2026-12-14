@@ -94,6 +94,8 @@ def plan_one(case_id: int, db_rows: Iterable, lib: dict) -> dict:
             "merged_row": bool(p["merged_row"]), "competing": p.get("competing", 0),
             "kind": next(r["kind"] for r in rows if r["row_seq"] == p["row_seq"]),
         })
+        if p.get("vavilov_date_refused"):        # 0.10.0: counted in the dry run, never inserted
+            out[-1]["vavilov_date_refused"] = True
         if p["name_check"] == "vavilov_scc":     # 0.10.0: keep the sentence for the dry-run read (plan file only, never inserted)
             row = next(r for r in rows if r["row_seq"] == p["row_seq"])
             out[-1]["shown"] = row["citation_text"]
@@ -119,6 +121,7 @@ class Tally:
         self.flip_counts: Counter = Counter()
         self.flip_was: Counter = Counter()
         self.flip_no_window = 0
+        self.vavilov_date_refused = 0
 
     def add(self, rec: dict) -> None:
         self.decisions += 1
@@ -134,6 +137,7 @@ class Tally:
             if p["target_case_id"]:
                 self.targets[p["target_case_id"]] += 1
             key = hashlib.md5(f"{p['cite_id']}:{p['part_seq']}:resolve-2026-12-05".encode()).hexdigest()
+            self.vavilov_date_refused += bool(p.get("vavilov_date_refused"))
             if p.get("name_check") == "vavilov_scc":
                 self.flip_counts[p["target_case_id"]] += 1
                 self.flip_was[p.get("was_reason")] += 1

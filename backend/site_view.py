@@ -10,6 +10,10 @@ one, so a site running with ``ILIT_DEMO_VIEW=1`` is the demo view for everybody.
 ``ILIT_VIEW_SECRET`` is set (32 characters or more), its signature matches, and it has not expired. A missing or
 short secret means no cookie is ever valid: the check fails closed.
 
+``ILIT_RESEARCH_DEMO=1`` (with ``ILIT_DEMO_VIEW=1``) narrows the demo view to Home and Research for the research alpha: no Coming
+Soon tab, tour button, Live reader or FC Activity, and no greyed or "coming soon" leftovers. It hides and never deletes; unset it
+and the plain demo view is back. The signed-in view is not touched by it.
+
 Two roles: ``owner`` sees everything; ``claude`` is a working session for a Claude thread and can only read, plus
 the explicit list of POST routes that do not write the database (``CLAUDE_READ_ONLY_POSTS``).
 """
@@ -96,6 +100,15 @@ if(t==='citation-intelligence'||t==='fc-history'||t==='fc-analytics'||t==='judge
 
 def demo_view_on() -> bool:
     return os.getenv("ILIT_DEMO_VIEW", "").strip().lower() in _TRUE
+
+
+def research_demo_on() -> bool:
+    """The research demo: the demo view cut down to Home and Research (search, then the reader with Citation Intelligence).
+
+    ``ILIT_RESEARCH_DEMO=1`` on top of ``ILIT_DEMO_VIEW=1``. Nothing is deleted: Coming Soon, the tour, the Live reader and FC
+    Activity stay in the code and come back when the switch is unset. The signed-in (full) view is never changed by it.
+    """
+    return demo_view_on() and os.getenv("ILIT_RESEARCH_DEMO", "").strip().lower() in _TRUE
 
 
 def current_role() -> str | None:
@@ -237,10 +250,17 @@ def apply_demo_view_to_page(html: str) -> str:
     html = re.sub(r'<button[^>]*data-group="(?:intel|dev)"[^>]*>.*?</button>', "", html, flags=re.S)
     html = re.sub(r'<button[^>]*id="(?:siteExperimentalToggle|readerExperimentalToggle)"[^>]*>.*?</button>', "", html, flags=re.S)
     html = re.sub(r'<a[^>]*class="primary-link"[^>]*href="/workbench"[^>]*>.*?</a>', "", html, flags=re.S)
-    html = html.replace("</head>", _DEMO_PAGE_HEAD + "</head>", 1)
-    html = _add_coming_soon_tab(html)
+    research = research_demo_on()
+    html = html.replace("</head>", _DEMO_PAGE_HEAD + (_RESEARCH_DEMO_HEAD if research else "") + "</head>", 1)
+    if research:
+        html = _drop_coming_soon_tab(html)
+    else:
+        html = _add_coming_soon_tab(html)
     html = _swap_demo_home(html)
-    html = _demo_fc_activity_header(html)
+    if research:
+        html = _research_demo_home(html)
+    else:
+        html = _demo_fc_activity_header(html)
     html = html.replace(_BRAND_SYSTEM, _BRAND_TOOL)
     html = grey_closed_links(html)
     at = html.rfind("</body>")
@@ -280,6 +300,52 @@ def _swap_demo_home(html: str) -> str:
 def demo_about_page_html() -> str:
     """Demo view: the first Coming Soon sub-tab is the "Where iLit is going" page (demo notice, what works, the phases)."""
     return (Path(__file__).resolve().parent / "pages" / "coming_soon_demo_about.html").read_text(encoding="utf-8")
+
+
+# Research demo (ILIT_RESEARCH_DEMO=1): the pages a visitor sees are Home and Research. Hidden with CSS and by leaving the
+# Coming Soon tab out of the page; every file behind them stays in the repository.
+_RESEARCH_DEMO_HEAD = """<style id="researchDemo">
+/* The top bar already names the site, so the page does not repeat its name, a label and a grey line above the search */
+main.center-pane>.page-header>:not(#researchViews){display:none!important}
+main.center-pane>.page-header{margin:0;padding:0}
+/* No small grey text: the site name, the menu, the browse links and the sign-in link read at body size in dark ink */
+.brand-sub{font-size:14px!important;letter-spacing:.02em!important;text-transform:none!important;color:#202522!important}
+.research-nav button,.research-nav a{font-size:14px!important}
+.research-nav button:not(.active),.research-nav a:not(.active){color:#202522!important}
+.sp-quick,.sp-quick span{font-size:15px!important;color:#202522!important}
+.sp-quick .sp-quick-link{font-size:15px!important}
+#devLink{font-size:14px!important;color:#202522!important;opacity:1!important}
+/* The full Citation Intelligence page is closed in the demo; the panel inside the reader is the feature, so no greyed label */
+span.v6-link.v6-link-off{display:none!important}
+/* The reader's yellow COMING SOON tape (on the Outline) is a development marker */
+.v6-tape{display:none!important}
+/* Links to pages the demo closes (Saved searches, Open Citation Map) are left out rather than shown greyed */
+a[data-demo-greyed]{display:none!important}
+/* Reader side panel: labels and captions at 14px in dark ink instead of 12 to 13px grey */
+.v6-sec>h4,.v6-ol,.v6-ctile span,.v6-ot,.v6-srcline{font-size:14px!important;color:#202522!important}
+/* The statute "i" button opens a placeholder page that only says Coming soon */
+.v6-ibtn[data-v6-i="stat"]{display:none!important}
+</style>
+"""
+
+_TOUR_BUTTON = re.compile(r'<button\b[^>]*data-ilit-tour-start[^>]*>.*?</button>', re.S)
+_HOME_SOON_BAND = re.compile(r'<section class="ha-sec ha-soon" id="homeButtons">.*?</section>\s*', re.S)
+_HOME_ADDS_OLD = ", the Court's record on every file, and a preview of a citation check for a document you paste."
+_HOME_ADDS_NEW = ", and the Court's record on every file."
+
+
+def _drop_coming_soon_tab(html: str) -> str:
+    """Research demo: no Coming Soon tab. The Home sub-tab button that pointed at the roadmap goes too, as in the plain demo."""
+    return re.sub(r'<button[^>]*data-tab="roadmap-overview"[^>]*>.*?</button>', "", html, flags=re.S)
+
+
+def _research_demo_home(html: str) -> str:
+    """Research demo: Home loses what points at hidden pages (the tour, "See what is coming", the pasted-document preview)."""
+    html = _TOUR_BUTTON.sub("", html)
+    html = _HOME_SOON_BAND.sub("", html, count=1)
+    html = html.replace(_HOME_ADDS_OLD, _HOME_ADDS_NEW, 1)
+    # With the tour button gone, Search the library is the one button, so it takes the filled style.
+    return html.replace('class="ha-btn ha-alt" href="/data-explorer?tab=search', 'class="ha-btn" href="/data-explorer?tab=search', 1)
 
 
 _ANCHOR = re.compile(r'<a\b([^>]*?)\shref=(["\'])(/[^"\']*)\2([^>]*)>', re.I)

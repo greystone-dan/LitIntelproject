@@ -462,3 +462,37 @@ def test_v090_party_word_only_when_no_candidate_and_competing_names_branch_is_un
     ]
     out = _by_seq(cr.resolve_decision(rows, 100, _lib_with_second_hunter(), None, "Hunter v. Another"))
     assert out[2, 0]["reason"] == "short_form_competing_names"     # a competing-names row is never relabelled as a party word
+
+
+def _vavilov_lib(cited=500):
+    lib = cr.build_library(list(LIB["info"].values()) + [
+        dict(id=21, court="FCA", citation="2017 FCA 132", secondary_citation=None, title="Vavilov v. Canada (Minister of Citizenship and Immigration)", date="2017-06-01")])
+    lib["cited_by"] = {1: cited}
+    return lib
+
+
+def _vavilov_rows(short_text):
+    return [
+        row(0, "case", "Vavilov v. Canada, 2017 FCA 132", "2017 FCA 132", name="Vavilov v. Canada"),
+        row(1, "case", "Canada v. Vavilov, 2019 SCC 65", "2019 SCC 65", name="Canada v. Vavilov"),
+        row(2, "case_short", short_text, "2017 FCA 132", norm="Vavilov v. Canada, 2017 FCA 132"),
+    ]
+
+
+def _run_vavilov(short_text, lib, title=None):
+    return {(p["row_seq"], p["part_seq"]): p for p in cr.resolve_decision(_vavilov_rows(short_text), 100, lib, None, title)}
+
+
+def test_0_10_landmark_scc_stage_wins_for_a_short_form():
+    out = _run_vavilov("Vavilov", _vavilov_lib())
+    assert out[2, 0]["target_case_id"] == 1 and out[2, 0]["rung"] == "short_anchor" and out[2, 0]["name_check"] == "landmark_scc"
+    assert out[2, 0]["candidate_case_id"] == 21
+
+
+def test_0_10_landmark_rule_needs_a_landmark_and_no_lower_court_words_and_no_party_word():
+    assert _run_vavilov("Vavilov", _vavilov_lib(cited=5))[2, 0]["reason"] == "short_form_competing_names"
+    assert _run_vavilov("Vavilov FCA", _vavilov_lib())[2, 0]["target_case_id"] != 1
+    off = _vavilov_lib()
+    off.pop("cited_by")
+    assert _run_vavilov("Vavilov", off)[2, 0]["reason"] == "short_form_competing_names"
+    assert _run_vavilov("Vavilov", _vavilov_lib(), title="Vavilov v. Canada (Citizenship and Immigration)")[2, 0]["target_case_id"] != 1

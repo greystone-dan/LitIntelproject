@@ -27,6 +27,11 @@ TABLES = ("citation_resolve_runs", "case_citation_resolutions")
 RESOLVE_KINDS = ("case", "case_short", "case_name", "neutral")
 
 LIB_SQL = text("SELECT id, court, citation, secondary_citation, title, date, docket_number FROM cases WHERE court IN ('FC','FCA','SCC') ORDER BY id")
+CITED_BY_SQL = text(
+    f"SELECT r.target_case_id, count(DISTINCT r.source_case_id) FROM {SCHEMA}.case_citation_resolutions r "
+    f"JOIN {SCHEMA}.citation_resolve_runs rr ON rr.resolve_run_id = r.resolve_run_id AND rr.state = 'finished' "
+    "JOIN public.cases c ON c.id = r.target_case_id AND c.court = 'SCC' "
+    "WHERE r.target_case_id IS NOT NULL GROUP BY 1 HAVING count(DISTINCT r.source_case_id) >= :m")
 ROWS_SQL = text(
     f"SELECT cite_id, source_case_id, row_seq, kind, citation_text, normalized, identifiers, case_name, offset_start, offset_end, confidence, flags FROM {SCHEMA}.case_citations "
     "WHERE run_id = :r AND source_case_id = ANY(:ids) ORDER BY source_case_id, row_seq")
@@ -36,7 +41,11 @@ def load_library(conn: Connection) -> dict:
     rows = [dict(id=r.id, court=r.court, citation=r.citation, secondary_citation=r.secondary_citation, title=r.title, date=r.date, docket_number=r.docket_number)
             for r in conn.execute(LIB_SQL)]
     conn.rollback()
-    return cr.build_library(rows)
+    lib = cr.build_library(rows)
+    # 0.10.0: how many library decisions cite each SCC decision (newest finished resolve run of each extraction run), for the landmark rule
+    lib["cited_by"] = {int(r[0]): int(r[1]) for r in conn.execute(CITED_BY_SQL, {"m": cr.LANDMARK_MIN_CITED_BY})}
+    conn.rollback()
+    return lib
 
 
 def extraction_run(conn: Connection, run_id: int) -> dict:

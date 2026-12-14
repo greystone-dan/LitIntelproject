@@ -36,7 +36,7 @@ from backend.citation_refine.models import RefinedCitation
 from backend.citation_refine.resolution import build_case_index, resolve_case_rows
 from backend.ingest_v2.title_check import _tokens, compare_name
 
-RESOLVER_VERSION = "0.9.0"
+RESOLVER_VERSION = "0.10.0"
 # B01/B02 release, narrowed (0.5.0): a full citation that prints the library decision's own key links although the printed name
 # differs, but only when the FIRST-named party of the printed name fits the first party of the library title. Offline blind reads
 # (2026-12-07): 497 right, 0 wrong, 20 unsure of 517 rows. The wider release (any shared word) read 0.3% wrong and 9% unsure and
@@ -436,7 +436,12 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
                 others = set()          # 0.7.0: the candidate is the first fitting citation and the only one before this short form
                 p["name_check"] = p.get("name_check") or "first_only"
             if others:
-                p.update(candidate_case_id=p["target_case_id"], target_case_id=None, rung=None, reason="short_form_competing_names")
+                scc = _landmark_scc_stage(r, p, toks, full, lib, source_title)
+                if scc is not None:
+                    p.update(candidate_case_id=p["target_case_id"], target_case_id=scc, rung="short_anchor", reason=None,
+                             name_check="landmark_scc")
+                else:
+                    p.update(candidate_case_id=p["target_case_id"], target_case_id=None, rung=None, reason="short_form_competing_names")
     for p in out:
         if p["target_case_id"] is None and p["reason"] in ("not_in_library", "pre2001_not_held", "other_court_neutral", "other_reporter"):
             r = by_seq[p["row_seq"]]
@@ -460,6 +465,35 @@ def _rung(method: str | None, key: str | None) -> str:
 def _prints_own_key(r: dict, target: dict) -> bool:
     text = f"{r.get('citation_text') or ''} {r.get('normalized') or ''}"
     return bool(target.get("citation") and target["citation"] in text)
+
+
+LANDMARK_MIN_CITED_BY = 100   # 0.10.0: an SCC decision cited by at least this many library decisions counts as a landmark
+_LOWER_COURT_WORDS = re.compile(r"\b(FCA|FC|CAF|CF|Federal Court|Federal Court of Appeal|Cour f\u00e9d\u00e9rale)\b")
+
+
+def _landmark_scc_stage(r: dict, p: dict, toks: set, full: list[dict], lib: dict, source_title: str | None) -> int | None:
+    """0.10.0 (Daniel, 2026-12-14): a short form whose words fit the lower-court stage and the Supreme Court stage of the same
+    dispute ("Vavilov": 2017 FCA 132 and 2019 SCC 65) goes to the SCC decision when it is a landmark, unless the printed words
+    name a lower court or the word is a party of the citing case. Returns the SCC decision id, else None.
+    Every fitting full citation must be a library decision: exactly one SCC (cited by LANDMARK_MIN_CITED_BY or more decisions),
+    all others FC or FCA."""
+    cited = lib.get("cited_by")
+    if not cited or not toks:
+        return None
+    if source_title and toks <= _tokens(source_title):
+        return None                                   # a party of the citing case, not a reference
+    if _LOWER_COURT_WORDS.search(r.get("citation_text") or ""):
+        return None                                   # the text points to a lower court
+    info = lib["info"]
+    targets = {f["part"]["target_case_id"] for f in full if toks <= f["tokens"]}
+    if not targets or None in targets or p["target_case_id"] not in targets:
+        return None
+    scc = [t for t in targets if (info.get(t) or {}).get("court") == "SCC"]
+    if len(scc) != 1 or any((info.get(t) or {}).get("court") not in ("SCC", "FC", "FCA") for t in targets):
+        return None
+    if len(targets) < 2 or cited.get(scc[0], 0) < LANDMARK_MIN_CITED_BY:
+        return None
+    return scc[0]
 
 
 def _short_form_first_and_only(r: dict, p: dict, toks: set, full: list[dict], lib: dict) -> bool:

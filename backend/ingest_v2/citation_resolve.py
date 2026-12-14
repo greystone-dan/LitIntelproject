@@ -95,7 +95,9 @@ def build_library(rows: Iterable[dict]) -> dict:
         family[toks] += 1
         for w in toks:
             freq[w] += 1
-    return {"index": build_case_index(recs), "info": info, "forms": load_forms(), "title_family": family, "word_freq": freq}
+    vavilov = [i for i, v in info.items() if v.get("court") == "SCC" and (v.get("citation") == VAVILOV_KEY or v.get("secondary_citation") == VAVILOV_KEY)]
+    return {"index": build_case_index(recs), "info": info, "forms": load_forms(), "title_family": family, "word_freq": freq,
+            "vavilov_id": vavilov[0] if len(vavilov) == 1 else None}
 
 
 def _refined(r: dict) -> RefinedCitation:
@@ -436,12 +438,12 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
                 others = set()          # 0.7.0: the candidate is the first fitting citation and the only one before this short form
                 p["name_check"] = p.get("name_check") or "first_only"
             if others:
-                scc = _landmark_scc_stage(r, p, toks, full, lib, source_title)
-                if scc is not None:
-                    p.update(candidate_case_id=p["target_case_id"], target_case_id=scc, rung="short_anchor", reason=None,
-                             name_check="landmark_scc")
-                else:
-                    p.update(candidate_case_id=p["target_case_id"], target_case_id=None, rung=None, reason="short_form_competing_names")
+                p.update(candidate_case_id=p["target_case_id"], target_case_id=None, rung=None, reason="short_form_competing_names")
+    vav = lib.get("vavilov_id")
+    for p in out:
+        r = by_seq[p["row_seq"]]
+        if r["kind"] == "case_short" and _vavilov_short_form(r, p, _tokens(_short_name(r)), vav, source_case_id, source_title):
+            p.update(was_reason=p["reason"], target_case_id=vav, rung="short_anchor", reason=None, name_check="vavilov_scc", competing=0)
     for p in out:
         if p["target_case_id"] is None and p["reason"] in ("not_in_library", "pre2001_not_held", "other_court_neutral", "other_reporter"):
             r = by_seq[p["row_seq"]]
@@ -467,8 +469,9 @@ def _prints_own_key(r: dict, target: dict) -> bool:
     return bool(target.get("citation") and target["citation"] in text)
 
 
-LANDMARK_MIN_CITED_BY = 100   # 0.10.0: an SCC decision cited by at least this many library decisions counts as a landmark
-_LOWER_COURT_WORDS = re.compile(r"\b(FCA|FC|CAF|CF|Federal Court(?: of Appeal)?|Cour f\u00e9d\u00e9rale(?: d.appel)?)\b")
+VAVILOV_KEY = "2019 SCC 65"   # 0.10.0 (Daniel, 2026-12-14): a short form that is just "Vavilov" means this decision
+_VAVILOV_HELD = ("short_form_competing_names", "short_form_no_anchor", "short_form_ambiguous", "no_key_name_only")
+_STAGE_WORDS = re.compile(r"\b(FCA|FC|CAF|CF|Federal Court(?: of Appeal)?|Court of Appeal|Cour f\u00e9d\u00e9rale(?: d.appel)?|2017 FCA 132)\b")
 
 
 def _sentence_around(context: str | None, pos: int | None) -> str:
@@ -482,31 +485,18 @@ def _sentence_around(context: str | None, pos: int | None) -> str:
     return context[start:(min(ends) + 1 if ends else len(context))]
 
 
-def _landmark_scc_stage(r: dict, p: dict, toks: set, full: list[dict], lib: dict, source_title: str | None) -> int | None:
-    """0.10.0 (Daniel, 2026-12-14): a short form whose words fit the lower-court stage and the Supreme Court stage of the same
-    dispute ("Vavilov": 2017 FCA 132 and 2019 SCC 65) goes to the SCC decision when it is a landmark, unless the printed words
-    name a lower court or the word is a party of the citing case. Returns the SCC decision id, else None.
-    Every fitting full citation must be a library decision: exactly one SCC (cited by LANDMARK_MIN_CITED_BY or more decisions),
-    all others FC or FCA."""
-    cited = lib.get("cited_by")
-    if not cited or not toks:
-        return None
+def _vavilov_short_form(r: dict, p: dict, toks: set, vavilov_id: int | None, source_case_id: int, source_title: str | None) -> bool:
+    """0.10.0: a short form that is only the word Vavilov, held without a link, goes to the Supreme Court decision (2019 SCC 65)
+    unless the printed words or the sentence around them say otherwise (name the Federal Court, the Court of Appeal or 2017 FCA 132)."""
+    if vavilov_id is None or toks != {"vavilov"} or p["target_case_id"] is not None or source_case_id == vavilov_id:
+        return False
+    if p["reason"] not in _VAVILOV_HELD:
+        return False
     if source_title and toks <= _tokens(source_title):
-        return None                                   # a party of the citing case, not a reference
-    if _LOWER_COURT_WORDS.search(r.get("citation_text") or ""):
-        return None                                   # the printed words name a lower court
-    if _LOWER_COURT_WORDS.search(_sentence_around(r.get("context"), r.get("context_pos"))):
-        return None                                   # the sentence around it names a lower court
-    info = lib["info"]
-    targets = {f["part"]["target_case_id"] for f in full if toks <= f["tokens"]}
-    if not targets or None in targets or p["target_case_id"] not in targets:
-        return None
-    scc = [t for t in targets if (info.get(t) or {}).get("court") == "SCC"]
-    if len(scc) != 1 or any((info.get(t) or {}).get("court") not in ("SCC", "FC", "FCA") for t in targets):
-        return None
-    if len(targets) < 2 or cited.get(scc[0], 0) < LANDMARK_MIN_CITED_BY:
-        return None
-    return scc[0]
+        return False                                  # Vavilov is a party of the citing case
+    if _STAGE_WORDS.search(r.get("citation_text") or "") or _STAGE_WORDS.search(_sentence_around(r.get("context"), r.get("context_pos"))):
+        return False                                  # the text specifies another stage
+    return True
 
 
 def _short_form_first_and_only(r: dict, p: dict, toks: set, full: list[dict], lib: dict) -> bool:

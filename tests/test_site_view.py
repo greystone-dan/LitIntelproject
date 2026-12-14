@@ -627,9 +627,39 @@ def test_research_demo_is_plain_css_and_hides_without_deleting(research):
     assert "font-size:11px" not in css and "font-size:12px" not in css and "#8a8f8c" not in css  # no small or grey text added
 
 
-def test_research_demo_leaves_the_signed_in_view_and_closed_routes_alone(research):
-    assert research.get("/workbench").status_code == 404  # Workbench writes per-name lists: still closed to visitors
-    assert research.get("/live-analysis/analyze").status_code in (404, 405)
+def test_research_demo_leaves_the_signed_in_view_and_other_closed_routes_alone(research):
+    for path in ("/deidentify", "/saved-searches-ui", "/citation-map", "/api/fc-activity/judges", "/lab"):
+        assert research.get(path).status_code == 404, path
+    assert research.post("/live-analysis/analyze").status_code == 404
     research.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
     full = research.get("/data-explorer").text
     assert 'id="researchDemo"' not in full and "data-ilit-tour-start" in full and 'id="homeConnects"' in full
+    assert 'id="researchDemoWorkbench"' not in research.get("/workbench").text
+
+
+def test_plain_demo_keeps_the_workbench_closed(demo):
+    assert demo.get("/workbench").status_code == 404 and demo.get("/workbench/api/me").status_code == 404
+
+
+def test_research_demo_opens_the_workbench_with_its_own_pages_only(research):
+    assert research.get("/workbench/api/me").status_code == 200
+    page = research.get("/workbench")
+    assert page.status_code == 200
+    html = page.text
+    assert 'id="researchDemoWorkbench"' in html
+    assert "const VIEWS=['home'];" in html and "Intelligence / Statistics" not in html and "Immigration Litigation Intelligence Tool" in html
+    assert '<h2>Case list</h2><span class="tape">' not in html  # no COMING SOON tape on the case list
+    assert '<div class="card hidden"><header><div class="ttlrow"><h2>Deadlines</h2>' in html
+    assert '<div class="card hidden"><header><div class="ttlrow"><h2>Shared Team Space</h2>' in html
+    assert "the two document tools" not in html and "Anyone who enters the same name sees the same list." in html
+    assert ".subtabs,#view-live,#view-deid" in html  # the Live analysis and De-identifier tabs are hidden, not removed
+    assert 'id="view-live"' in html and 'id="view-deid"' in html
+
+
+def test_research_demo_explorer_links_the_workbench_and_shows_save_to_workbench(research):
+    html = research.get("/data-explorer").text
+    assert '<a class="primary-link" href="/workbench">Workbench</a>' in html
+    hide = html[html.index('id="demoViewOff"'):]
+    hide = hide[: hide.index("</style>")]
+    assert "#v6SaveWb" not in hide and 'a[href^="/workbench"]' not in hide
+    assert '#saveCurrentSearch' in hide  # saved searches stay hidden

@@ -145,6 +145,20 @@ def _parse_date(value: Any) -> date | None:
 		return None
 
 
+def _label(value: Any, *keys: str) -> str | None:
+	"""Short text from a stored classification field. The classifier stores objects such as
+	{"status": "closed", "status_kind": "discontinued", "date": ...} or {"status": ..., "result": "refused"}; older rows may
+	hold a plain string. The first of ``keys`` that holds text wins. Never returns a dict (the database column is varchar)."""
+	if isinstance(value, str):
+		return value.strip()[:80] or None
+	if isinstance(value, dict):
+		for key in keys:
+			found = value.get(key)
+			if isinstance(found, str) and found.strip():
+				return found.strip()[:80]
+	return None
+
+
 def fc_state(db: Session, imm: str) -> dict[str, Any]:
 	"""What the stored FC data says about one IMM file right now (read only, no network)."""
 	history = db.scalar(select(FCProceduralHistory).where(FCProceduralHistory.imm_number == imm))
@@ -172,9 +186,9 @@ def fc_state(db: Session, imm: str) -> dict[str, Any]:
 			"known": True,
 			"source": "classified",
 			"style_of_cause": classified.case_name,
-			"status": data.get("lifecycle_status"),
-			"leave": data.get("leave_decision") if isinstance(data.get("leave_decision"), str) else None,
-			"judicial_review": data.get("judicial_review_result") if isinstance(data.get("judicial_review_result"), str) else None,
+			"status": _label(data.get("lifecycle_status"), "status_kind", "status"),
+			"leave": _label(data.get("leave_decision"), "result", "status"),
+			"judicial_review": _label(data.get("judicial_review_result"), "result", "status"),
 			"judge": None,
 			"entries": len(timeline),
 			"latest_activity": None,
@@ -218,7 +232,7 @@ def milestones(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _snapshot(row: WorkbenchCase, state: dict[str, Any]) -> None:
 	row.last_seen_entries = int(state["entries"] or 0)
 	row.last_seen_activity_date = state["latest_activity"]
-	row.last_seen_status = state["status"]
+	row.last_seen_status = str(state["status"])[:80] if state["status"] else None
 	row.last_viewed_at = datetime.now(timezone.utc)
 
 

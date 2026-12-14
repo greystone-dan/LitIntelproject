@@ -247,3 +247,42 @@ def test_pin_cited_by_is_counted_live_not_from_the_stored_column(env):
 	_sign_in(client)
 	client.post("/workbench/api/pins", json={"case_id": 7})
 	assert client.get("/workbench/api/pins").json()["pins"][0]["cited_by"] == 2
+
+
+def _classified(Session, imm, **fields):
+	"""A classified file in the shape the classifier really stores: status, leave and review fields are objects, not strings."""
+	data = {
+		"lifecycle_status": {"status": "closed", "status_kind": "discontinued", "date": "2017-01-20", "evidence_doc_id": 7},
+		"leave_decision": {"status": "decided", "result": "refused", "decision_date": "2017-01-10", "evidence_doc_id": 5},
+		"judicial_review_result": {"status": "not_reached", "result": None, "decision_date": None, "evidence_doc_id": None},
+		"timeline": {"filed": "2016-12-01"},
+	}
+	data.update(fields)
+	with Session() as db:
+		source = FCActivityCase(source_key=f"k-{imm}", citation=None)
+		db.add(source)
+		db.flush()
+		db.add(FCActivityClassification(source_case_id=source.id, source_key=f"k-{imm}", imm_number=imm, case_name="DOE v. MCI", classification_json=data, classifier_version="t"))
+		db.commit()
+
+
+def test_classified_file_with_object_status_adds_and_lists(env):
+	client, Session = env
+	_classified(Session, "IMM-4321-17")
+	_sign_in(client)
+	assert client.post("/workbench/api/cases", json={"text": "IMM-4321-17"}).json()["added"] == ["IMM-4321-17"]
+	item = client.get("/workbench/api/cases").json()["cases"][0]
+	assert item["known"] and item["status"] == "discontinued" and item["leave"] == "refused"
+	assert item["judicial_review"] == "not_reached" and item["style_of_cause"] == "DOE v. MCI"
+	with Session() as db:
+		assert db.query(WorkbenchCase).one().last_seen_status == "discontinued"  # a string, not the stored object
+	assert client.get(f"/workbench/api/cases/{item['id']}").status_code == 200
+	assert client.get("/workbench/api/summary").status_code == 200
+
+
+def test_label_never_returns_an_object():
+	assert workbench._label({"status": "closed", "status_kind": "discontinued"}, "status_kind", "status") == "discontinued"
+	assert workbench._label({"status": "closed", "status_kind": None}, "status_kind", "status") == "closed"
+	assert workbench._label({"result": None, "status": "pending"}, "result", "status") == "pending"
+	assert workbench._label("Active", "x") == "Active" and workbench._label({"a": {"b": 1}}, "a") is None and workbench._label(None) is None
+	assert len(workbench._label("x" * 200)) == 80

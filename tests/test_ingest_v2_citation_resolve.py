@@ -462,3 +462,69 @@ def test_v090_party_word_only_when_no_candidate_and_competing_names_branch_is_un
     ]
     out = _by_seq(cr.resolve_decision(rows, 100, _lib_with_second_hunter(), None, "Hunter v. Another"))
     assert out[2, 0]["reason"] == "short_form_competing_names"     # a competing-names row is never relabelled as a party word
+
+
+def _vavilov_lib():
+    return cr.build_library(list(LIB["info"].values()) + [
+        dict(id=21, court="FCA", citation="2017 FCA 132", secondary_citation=None, title="Vavilov v. Canada (Minister of Citizenship and Immigration)", date="2017-06-01")])
+
+
+def _vavilov_rows(short_text, context=None, pos=None, full_cites=True):
+    rows = []
+    if full_cites:
+        rows += [row(0, "case", "Vavilov v. Canada, 2017 FCA 132", "2017 FCA 132", name="Vavilov v. Canada"),
+                 row(1, "case", "Canada v. Vavilov, 2019 SCC 65", "2019 SCC 65", name="Canada v. Vavilov")]
+    short = row(len(rows), "case_short", short_text, "2017 FCA 132" if full_cites else "", norm="Vavilov v. Canada, 2017 FCA 132" if full_cites else short_text)
+    short["context"], short["context_pos"] = context, pos
+    return rows + [short]
+
+
+def _run_vavilov(rows, title=None, source=100, lib=None, date="2021-03-01"):
+    return {(p["row_seq"], p["part_seq"]): p for p in cr.resolve_decision(rows, source, lib or _vavilov_lib(), date, title)}
+
+
+def test_0_10_vavilov_short_form_goes_to_the_scc_decision():
+    out = _run_vavilov(_vavilov_rows("Vavilov"))
+    assert out[2, 0]["target_case_id"] == 1 and out[2, 0]["rung"] == "short_anchor" and out[2, 0]["name_check"] == "vavilov_scc"
+    assert out[2, 0]["was_reason"] == "short_form_competing_names"
+    # with no full citation at all in the decision it still means the SCC decision
+    out = _run_vavilov(_vavilov_rows("Vavilov, at para 10", full_cites=False))
+    assert out[0, 0]["target_case_id"] == 1 and out[0, 0]["was_reason"] == "short_form_no_anchor"
+
+
+def test_0_10_vavilov_rule_leaves_other_stages_party_words_and_other_names_alone():
+    assert _run_vavilov(_vavilov_rows("Vavilov FCA"))[2, 0]["target_case_id"] != 1
+    sentence = _run_vavilov(_vavilov_rows("Vavilov", "The Federal Court of Appeal in Vavilov held otherwise. Next.", 27))
+    assert sentence[2, 0]["reason"] == "short_form_competing_names"
+    assert _run_vavilov(_vavilov_rows("Vavilov"), title="Vavilov v. Canada (Citizenship and Immigration)")[2, 0]["target_case_id"] != 1
+    assert _run_vavilov(_vavilov_rows("Vavilov"), source=1)[2, 0]["target_case_id"] != 1
+    assert _run_vavilov(_vavilov_rows("Moresby"))[2, 0]["name_check"] != "vavilov_scc"
+    other = _run_vavilov(_vavilov_rows("Vavilov", "Before it. In Vavilov the Court set the standard. The Federal Court was not involved.", 16))
+    assert other[2, 0]["target_case_id"] == 1
+
+
+def test_0_10_vavilov_rule_needs_a_citing_decision_dated_after_the_scc_decision():
+    older = _run_vavilov(_vavilov_rows("Vavilov"), date="2018-05-01")
+    assert older[2, 0]["target_case_id"] != 1 and older[2, 0]["vavilov_date_refused"] is True
+    assert _run_vavilov(_vavilov_rows("Vavilov"), date=None)[2, 0]["target_case_id"] != 1
+    assert _run_vavilov(_vavilov_rows("Vavilov"), date="2019-12-19")[2, 0]["target_case_id"] == 1
+    rec_tally = rs.Tally()
+    rec_tally.add({"case_id": 100, "rows_not_resolved_kind": 0, "parts": [
+        dict(cite_id=1, part_seq=0, target_case_id=None, rung=None, reason="short_form_competing_names", matched_key=None, name_check=None,
+             candidate_case_id=21, anchor_cite_id=None, merged_row=False, competing=1, kind="case_short", vavilov_date_refused=True)]})
+    assert rec_tally.vavilov_date_refused == 1
+
+
+def test_0_10_plan_record_keeps_the_sentence_and_the_tally_counts_vavilov_links():
+    lib = cr.build_library(list(_vavilov_lib()["info"].values()) + [dict(id=100, court="FC", citation="2022 FC 1", secondary_citation=None, title="Someone v. Canada", date="2022-01-01")])
+    db_rows = []
+    for i, r in enumerate(_vavilov_rows("Vavilov", "Before. In Vavilov the Court spoke. After.", 11)):
+        db_rows.append(SimpleNamespace(cite_id=10 + i, row_seq=r["row_seq"], kind=r["kind"], citation_text=r["citation_text"], normalized=r["normalized"],
+                                       identifiers=r["identifiers"], case_name=r["case_name"], offset_start=i * 100, offset_end=i * 100 + 5,
+                                       confidence=1.0, flags=[], context=r.get("context"), context_pos=r.get("context_pos")))
+    rec = rs.plan_one(100, db_rows, lib)
+    flipped = [p for p in rec["parts"] if p["name_check"] == "vavilov_scc"]
+    assert len(flipped) == 1 and "In Vavilov the Court spoke." in flipped[0]["sentence"] and flipped[0]["was_reason"] == "short_form_competing_names"
+    tally = rs.Tally()
+    tally.add(rec)
+    assert tally.vavilov_counts() == {1: 1} and len(tally.vavilov_links()) == 1 and tally.flip_no_window == 0

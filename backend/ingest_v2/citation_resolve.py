@@ -36,7 +36,7 @@ from backend.citation_refine.models import RefinedCitation
 from backend.citation_refine.resolution import build_case_index, resolve_case_rows
 from backend.ingest_v2.title_check import _tokens, compare_name
 
-RESOLVER_VERSION = "0.9.0"
+RESOLVER_VERSION = "0.10.0"
 # B01/B02 release, narrowed (0.5.0): a full citation that prints the library decision's own key links although the printed name
 # differs, but only when the FIRST-named party of the printed name fits the first party of the library title. Offline blind reads
 # (2026-12-07): 497 right, 0 wrong, 20 unsure of 517 rows. The wider release (any shared word) read 0.3% wrong and 9% unsure and
@@ -95,7 +95,9 @@ def build_library(rows: Iterable[dict]) -> dict:
         family[toks] += 1
         for w in toks:
             freq[w] += 1
-    return {"index": build_case_index(recs), "info": info, "forms": load_forms(), "title_family": family, "word_freq": freq}
+    vavilov = [i for i, v in info.items() if v.get("court") == "SCC" and (v.get("citation") == VAVILOV_KEY or v.get("secondary_citation") == VAVILOV_KEY)]
+    return {"index": build_case_index(recs), "info": info, "forms": load_forms(), "title_family": family, "word_freq": freq,
+            "vavilov_id": vavilov[0] if len(vavilov) == 1 else None}
 
 
 def _refined(r: dict) -> RefinedCitation:
@@ -437,6 +439,16 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
                 p["name_check"] = p.get("name_check") or "first_only"
             if others:
                 p.update(candidate_case_id=p["target_case_id"], target_case_id=None, rung=None, reason="short_form_competing_names")
+    vav = lib.get("vavilov_id")
+    for p in out:
+        r = by_seq[p["row_seq"]]
+        if r["kind"] != "case_short":
+            continue
+        ok, date_refused = _vavilov_short_form(r, p, _tokens(_short_name(r)), vav, source_case_id, source_title, source_date, lib)
+        if date_refused:
+            p["vavilov_date_refused"] = True
+        if ok:
+            p.update(was_reason=p["reason"], target_case_id=vav, rung="short_anchor", reason=None, name_check="vavilov_scc", competing=0)
     for p in out:
         if p["target_case_id"] is None and p["reason"] in ("not_in_library", "pre2001_not_held", "other_court_neutral", "other_reporter"):
             r = by_seq[p["row_seq"]]
@@ -460,6 +472,41 @@ def _rung(method: str | None, key: str | None) -> str:
 def _prints_own_key(r: dict, target: dict) -> bool:
     text = f"{r.get('citation_text') or ''} {r.get('normalized') or ''}"
     return bool(target.get("citation") and target["citation"] in text)
+
+
+VAVILOV_KEY = "2019 SCC 65"   # 0.10.0 (Daniel, 2026-12-14): a short form that is just "Vavilov" means this decision
+_VAVILOV_HELD = ("short_form_competing_names", "short_form_no_anchor", "short_form_ambiguous", "no_key_name_only")
+_STAGE_WORDS = re.compile(r"\b(FCA|FC|CAF|CF|Federal Court(?: of Appeal)?|Court of Appeal|Cour f\u00e9d\u00e9rale(?: d.appel)?|2017 FCA 132)\b")
+
+
+def _sentence_around(context: str | None, pos: int | None) -> str:
+    """The sentence holding position pos in a text window (a window with no position is taken whole)."""
+    if not context:
+        return ""
+    if pos is None or not 0 <= pos <= len(context):
+        return context
+    start = max(context.rfind(". ", 0, pos), context.rfind("\n", 0, pos)) + 1
+    ends = [i for i in (context.find(". ", pos), context.find("\n", pos)) if i >= 0]
+    return context[start:(min(ends) + 1 if ends else len(context))]
+
+
+def _vavilov_short_form(r: dict, p: dict, toks: set, vavilov_id: int | None, source_case_id: int, source_title: str | None,
+                        source_date: str | None, lib: dict) -> tuple[bool, str | None]:
+    """0.10.0: a short form that is only the word Vavilov, held without a link, goes to the Supreme Court decision (2019 SCC 65)
+    unless the printed words or the sentence around them say otherwise (name the Federal Court, the Court of Appeal or 2017 FCA 132),
+    and only when the citing decision is dated on or after the SCC decision (a missing date refuses). Returns (link it, refused by the date guard)."""
+    if vavilov_id is None or toks != {"vavilov"} or p["target_case_id"] is not None or source_case_id == vavilov_id:
+        return False, False
+    if p["reason"] not in _VAVILOV_HELD:
+        return False, False
+    if source_title and toks <= _tokens(source_title):
+        return False, False                           # Vavilov is a party of the citing case
+    if _STAGE_WORDS.search(r.get("citation_text") or "") or _STAGE_WORDS.search(_sentence_around(r.get("context"), r.get("context_pos"))):
+        return False, False                           # the text specifies another stage
+    scc_date = (lib["info"].get(vavilov_id) or {}).get("date")
+    if not source_date or not scc_date or str(scc_date) > str(source_date):
+        return False, True                            # the citing decision is older than 2019 SCC 65: it cannot mean it
+    return True, False
 
 
 def _short_form_first_and_only(r: dict, p: dict, toks: set, full: list[dict], lib: dict) -> bool:

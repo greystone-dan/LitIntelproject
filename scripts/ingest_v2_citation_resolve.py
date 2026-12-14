@@ -56,6 +56,14 @@ def report(tally: rs.Tally, lib: dict, plan_path: str, plan_sha: str, fingerprin
     say("\n20 random parts (fixed order by md5):")
     for p in tally.random_parts():
         say(f"  decision {p['case_id']} | cite {p['cite_id']}.{p['part_seq']} | {p['kind']} | -> {p['target_case_id']} {p['rung'] or p['reason']} | key {p['matched_key']} | name {p['name_check']} | cand {p['candidate_case_id']} | merged {p['merged_row']} | competing {p['competing']}")
+    lm = tally.vavilov_counts()
+    say(f"\nheld Vavilov short forms refused by the date guard (citing decision older than 2019 SCC 65, or no date): {tally.vavilov_date_refused}")
+    if lm:
+        say(f"\nPREDICTED Vavilov links (resolver 0.10.0, name check vavilov_scc): {sum(lm.values())} short-form rows now go to the SCC decision {list(lm)}")
+        say(f"  held reasons they come from: {dict(tally.flip_was)}; rows with no paragraph window (sentence check skipped): {tally.flip_no_window}")
+        say("up to 100 of them (decision | cite | printed words | -> decision (was candidate) | sentence):")
+        for p in tally.vavilov_links():
+            say(f"  {p['case_id']} | {p['cite_id']} | {p.get('shown')} | -> {p['target_case_id']} (was {p['candidate_case_id']}, held as {p.get('was_reason')}) | {(p.get('sentence') or '').strip()[:300]!r}")
     say("\n20 most-cited library decisions (id: times):")
     say("  " + ", ".join(f"{i}: {n}" for i, n in tally.most_cited()))
 

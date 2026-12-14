@@ -28,8 +28,15 @@ RESOLVE_KINDS = ("case", "case_short", "case_name", "neutral")
 
 LIB_SQL = text("SELECT id, court, citation, secondary_citation, title, date, docket_number FROM cases WHERE court IN ('FC','FCA','SCC') ORDER BY id")
 ROWS_SQL = text(
-    f"SELECT cite_id, source_case_id, row_seq, kind, citation_text, normalized, identifiers, case_name, offset_start, offset_end, confidence, flags FROM {SCHEMA}.case_citations "
-    "WHERE run_id = :r AND source_case_id = ANY(:ids) ORDER BY source_case_id, row_seq")
+    "SELECT cc.cite_id, cc.source_case_id, cc.row_seq, cc.kind, cc.citation_text, cc.normalized, cc.identifiers, cc.case_name, cc.offset_start, "
+    "cc.offset_end, cc.confidence, cc.flags, "
+    # 0.10.0: a window of the paragraph around a short form (250 characters each side) and where the short form sits in it
+    "CASE WHEN cc.kind = 'case_short' THEN substr(p.text, greatest(1, cc.offset_start - p.start_offset + 1 - 250), 500) END AS context, "
+    "CASE WHEN cc.kind = 'case_short' THEN cc.offset_start - p.start_offset - (greatest(1, cc.offset_start - p.start_offset + 1 - 250) - 1) END AS context_pos "
+    f"FROM {SCHEMA}.case_citations cc "
+    f"LEFT JOIN {SCHEMA}.case_current cu ON cu.case_id = cc.source_case_id AND cc.kind = 'case_short' "
+    f"LEFT JOIN {SCHEMA}.paragraphs p ON p.version_id = cu.version_id AND p.paragraph_index = cc.paragraph_index "
+    "WHERE cc.run_id = :r AND cc.source_case_id = ANY(:ids) ORDER BY cc.source_case_id, cc.row_seq")
 
 
 def load_library(conn: Connection) -> dict:
@@ -72,7 +79,8 @@ def plan_one(case_id: int, db_rows: Iterable, lib: dict) -> dict:
         if r.kind in RESOLVE_KINDS:
             rows.append({"row_seq": r.row_seq, "kind": r.kind, "citation_text": r.citation_text, "normalized": r.normalized,
                          "identifiers": list(r.identifiers or []), "case_name": r.case_name, "offset_start": r.offset_start,
-                         "offset_end": r.offset_end, "confidence": r.confidence, "flags": list(r.flags or [])})
+                         "offset_end": r.offset_end, "confidence": r.confidence, "flags": list(r.flags or []),
+                         "context": getattr(r, "context", None), "context_pos": getattr(r, "context_pos", None)})
         else:
             other += 1
     parts = cr.resolve_decision(rows, case_id, lib, (lib['info'].get(case_id) or {}).get('date'), (lib['info'].get(case_id) or {}).get('title'))
@@ -86,6 +94,14 @@ def plan_one(case_id: int, db_rows: Iterable, lib: dict) -> dict:
             "merged_row": bool(p["merged_row"]), "competing": p.get("competing", 0),
             "kind": next(r["kind"] for r in rows if r["row_seq"] == p["row_seq"]),
         })
+        if p.get("vavilov_date_refused"):        # 0.10.0: counted in the dry run, never inserted
+            out[-1]["vavilov_date_refused"] = True
+        if p["name_check"] == "vavilov_scc":     # 0.10.0: keep the sentence for the dry-run read (plan file only, never inserted)
+            row = next(r for r in rows if r["row_seq"] == p["row_seq"])
+            out[-1]["shown"] = row["citation_text"]
+            out[-1]["sentence"] = cr._sentence_around(row.get("context"), row.get("context_pos"))
+            out[-1]["was_reason"] = p.get("was_reason")
+            out[-1]["no_window"] = not row.get("context")
     return {"case_id": case_id, "parts": out, "rows_not_resolved_kind": other}
 
 
@@ -101,6 +117,11 @@ class Tally:
         self.skipped_kinds = 0
         self.targets = Counter()
         self.samples: list[tuple[str, dict]] = []
+        self.flips: dict[int, list[tuple[str, dict]]] = defaultdict(list)
+        self.flip_counts: Counter = Counter()
+        self.flip_was: Counter = Counter()
+        self.flip_no_window = 0
+        self.vavilov_date_refused = 0
 
     def add(self, rec: dict) -> None:
         self.decisions += 1
@@ -116,6 +137,15 @@ class Tally:
             if p["target_case_id"]:
                 self.targets[p["target_case_id"]] += 1
             key = hashlib.md5(f"{p['cite_id']}:{p['part_seq']}:resolve-2026-12-05".encode()).hexdigest()
+            self.vavilov_date_refused += bool(p.get("vavilov_date_refused"))
+            if p.get("name_check") == "vavilov_scc":
+                self.flip_counts[p["target_case_id"]] += 1
+                self.flip_was[p.get("was_reason")] += 1
+                self.flip_no_window += bool(p.get("no_window"))
+                lst = self.flips[p["target_case_id"]]
+                lst.append((key, {**p, "case_id": rec["case_id"]}))
+                if len(lst) > 200:
+                    self.flips[p["target_case_id"]] = sorted(lst, key=lambda t: t[0])[:20]
             self.samples.append((key, {**p, "case_id": rec["case_id"]}))
             if len(self.samples) > 2000:
                 self.samples = sorted(self.samples, key=lambda t: t[0])[:20]
@@ -132,6 +162,18 @@ class Tally:
 
     def random_parts(self, n: int = 20) -> list[dict]:
         return [t[1] for t in sorted(self.samples, key=lambda t: t[0])[:n]]
+
+    def vavilov_links(self, per_target: int = 6, total: int = 100) -> list[dict]:
+        """Rows the 0.10.0 Vavilov rule links, a fixed spread (md5 order) over the citing decisions."""
+        picked, rounds = [], [sorted(v, key=lambda t: t[0]) for _, v in sorted(self.flips.items())]
+        for i in range(per_target):
+            for lst in rounds:
+                if i < len(lst) and len(picked) < total:
+                    picked.append(lst[i][1])
+        return picked
+
+    def vavilov_counts(self) -> dict:
+        return dict(sorted(self.flip_counts.items()))
 
     def most_cited(self, n: int = 20) -> list[tuple[int, int]]:
         return sorted(self.targets.items(), key=lambda t: (-t[1], t[0]))[:n]

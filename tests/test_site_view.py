@@ -579,3 +579,57 @@ def test_owner_cookie_still_allowed_judge_outcome_and_citation_pass(demo, monkey
 @pytest.mark.parametrize("outcome", ["decision_outcome=granted", "government_outcome=won"])
 def test_judge_with_outcome_is_404_on_every_search_path(demo, path, outcome):
     assert demo.get(f"{path}?judge=Smith&{outcome}").status_code == 404, path
+
+
+# ---- Research demo (ILIT_RESEARCH_DEMO=1): the demo view cut down to Home and Research ----
+
+@pytest.fixture
+def research(demo, monkeypatch):
+    monkeypatch.setenv("ILIT_RESEARCH_DEMO", "1")
+    return demo
+
+
+def test_research_demo_is_off_unless_switched_on(demo, monkeypatch):
+    html = demo.get("/data-explorer").text
+    assert 'id="researchDemo"' not in html
+    assert 'data-group="csoon"' in html and "data-ilit-tour-start" in html and 'id="homeButtons"' in html
+    monkeypatch.delenv("ILIT_DEMO_VIEW", raising=False)
+    monkeypatch.setenv("ILIT_RESEARCH_DEMO", "1")
+    assert site_view.research_demo_on() is False  # the switch only narrows the demo view; it never turns it on
+
+
+def test_research_demo_page_has_only_home_and_research(research):
+    html = research.get("/data-explorer").text
+    assert 'id="researchDemo"' in html
+    assert 'data-group="info"' in html and 'data-group="research"' in html
+    for gone in ('data-group="csoon"', 'data-tab="cs-', "Coming Soon</button>", "PREVIEW", 'id="demoPhases"'):
+        assert gone not in html, gone
+    assert 'data-tab="search"' in html  # search and the reader stay
+
+
+def test_research_demo_home_drops_what_points_at_hidden_pages(research):
+    html = research.get("/data-explorer").text
+    start, end = html.index('<section id="homeAboutPanel"'), html.index('<section id="aboutPanel"')
+    home = html[start:end]
+    assert "data-ilit-tour-start" not in home and "Take the tour" not in home
+    assert 'id="homeButtons"' not in home and "See what is coming" not in home and "still being built" not in home
+    assert "document you paste" not in home and "and the Court's record on every file." in home
+    assert 'class="ha-btn" href="/data-explorer?tab=search' in home and "ha-alt" not in home.split("</style>")[1].split('id="homeAboutIntro"')[0]
+    assert "no AI is used when you search" in home and "A research aid, not legal advice. Not official." in home
+
+
+def test_research_demo_is_plain_css_and_hides_without_deleting(research):
+    html = research.get("/data-explorer").text
+    css = html[html.index('id="researchDemo"'):]
+    css = css[: css.index("</style>")]
+    for rule in ("page-header>:not(#researchViews)", ".v6-tape{display:none", 'a[data-demo-greyed]{display:none', '.v6-ibtn[data-v6-i="stat"]{display:none'):
+        assert rule in css, rule
+    assert "font-size:11px" not in css and "font-size:12px" not in css and "#8a8f8c" not in css  # no small or grey text added
+
+
+def test_research_demo_leaves_the_signed_in_view_and_closed_routes_alone(research):
+    assert research.get("/workbench").status_code == 404  # Workbench writes per-name lists: still closed to visitors
+    assert research.get("/live-analysis/analyze").status_code in (404, 405)
+    research.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
+    full = research.get("/data-explorer").text
+    assert 'id="researchDemo"' not in full and "data-ilit-tour-start" in full and 'id="homeConnects"' in full

@@ -208,22 +208,23 @@ def law_references(db: Session, case_id: int) -> list[dict[str, Any]]:
     ]
 
 
-def tags(db: Session, case_id: int, limit: int = 400) -> list[dict[str, Any]]:
-    """One row per topic found in the decision (first hit and hit count), newest tag run holding the decision."""
+def tags(db: Session, case_id: int, limit: int = 20000) -> list[dict[str, Any]]:
+    """One row per tag occurrence (offsets in the full text), newest finished tag run holding the decision.
+
+    The reader highlights each row it is given, so every occurrence must come back, not only the first one of each topic.
+    """
     return [
         dict(r)
         for r in _rows(
             db,
             """
             WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.tag_decisions WHERE source_case_id = :c AND read_status = 'read' AND run_id IN (SELECT run_id FROM ingest_v2.tag_runs WHERE state = 'finished'))
-            SELECT h.topic_key, t.name, t.tree_name, t.path, t.level, count(*) AS hits,
-                   min(h.offset_start) AS offset_start, min(h.offset_end) AS offset_end,
-                   (array_agg(h.surface ORDER BY h.offset_start))[1] AS surface
+            SELECT h.topic_key, t.name, t.tree_name, t.path, t.level, 1 AS hits,
+                   h.offset_start, h.offset_end, h.surface
               FROM ingest_v2.tag_hits h JOIN cur ON cur.run_id = h.run_id
               JOIN ingest_v2.tag_topics t ON t.run_id = h.run_id AND t.topic_key = h.topic_key
-             WHERE h.source_case_id = :c
-             GROUP BY h.topic_key, t.name, t.tree_name, t.path, t.level
-             ORDER BY count(*) DESC, t.name LIMIT :lim
+             WHERE h.source_case_id = :c AND h.offset_end > h.offset_start
+             ORDER BY h.offset_start, h.offset_end DESC LIMIT :lim
             """,
             {"c": case_id, "lim": limit},
         )

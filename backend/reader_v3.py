@@ -180,6 +180,9 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 			offset_end=r["offset_end"],
 			source="v3_tags",
 			taxonomy_version="v3",
+			topic_key=r["topic_key"],
+			path=r["path"],
+			sibling_count=r["sibling_count"],
 		)
 		for r in v3_read.tags(db, case_id)
 	]

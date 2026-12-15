@@ -363,7 +363,7 @@ def test_paragraph_note_must_have_text_and_a_paragraph_number(env):
 def test_library_page_is_served_and_the_classic_page_is_kept(env):
 	client, _ = env
 	library = client.get("/workbench/library").text
-	assert "Why I saved it" in library and "Open in the reader" in library and "Export" not in library and "Copy citation" not in library
+	assert "Why it is here" in library and "Open in the reader" in library and "Export" not in library and "Copy citation" not in library
 	assert "Analyst home" not in library
 	classic = client.get("/workbench/classic").text
 	assert "Analyst home" in classic and "Live analysis" in classic

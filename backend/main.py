@@ -31,6 +31,7 @@ from .request_context import (
 from .overruling_risk_routes import router as overruling_risk_router
 from .routes import router
 from .workbench import router as workbench_router
+from .shared_library import router as shared_library_router
 from .security_headers import SecurityHeadersMiddleware
 from .tour_cache import TourCacheMiddleware
 
@@ -172,6 +173,7 @@ from .browser_live import router as browser_live_router
 app.include_router(browser_live_router)
 app.include_router(overruling_risk_router)
 app.include_router(workbench_router)
+app.include_router(shared_library_router)
 app.include_router(dev_login_router)
 app.include_router(pin_login_router)
 

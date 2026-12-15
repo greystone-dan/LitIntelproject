@@ -2,11 +2,11 @@
 
 This file is generated from `backend.main:app.openapi()` by `scripts/generate_api_reference.py`. Do not edit it manually.
 
-Generated: 2026-12-15T12:42:02.298472+00:00
+Generated: 2026-12-15T12:57:36.546858+00:00
 OpenAPI title: FastAPI
 OpenAPI version: 0.1.0
 OpenAPI operations: 142 across 139 paths
-Hidden operations: 133 excluded from OpenAPI
+Hidden operations: 143 excluded from OpenAPI
 
 The live OpenAPI UI is available at `/docs`. This appendix records the route contract present when it was generated. Request/response component definitions remain available in the live schema. Routes deliberately hidden from OpenAPI are appended with their handler signature.
 
@@ -3765,6 +3765,166 @@ Handler: `backend.workbench.add_paragraph_note`
 - `pin_id` (int; required)
 - `body` (ParagraphNoteRequest; required)
 - `owner` (str; default `Depends(current_owner)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /workbench/api/shared/items`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.shared_library.shared_items`
+
+**Handler parameters**
+
+- `me` (Member; default `Depends(member)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `POST /workbench/api/shared/items`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.shared_library.shared_save`
+
+**Handler parameters**
+
+- `body` (SaveRequest; required)
+- `me` (Member; default `Depends(member)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `DELETE /workbench/api/shared/items/{item_id}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.shared_library.shared_remove`
+
+**Handler parameters**
+
+- `item_id` (int; required)
+- `me` (Member; default `Depends(member)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /workbench/api/shared/items/{item_id}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.shared_library.shared_detail`
+
+**Handler parameters**
+
+- `item_id` (int; required)
+- `me` (Member; default `Depends(member)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `PATCH /workbench/api/shared/items/{item_id}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.shared_library.shared_update`
+
+**Handler parameters**
+
+- `item_id` (int; required)
+- `body` (ItemUpdate; required)
+- `me` (Member; default `Depends(member)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `POST /workbench/api/shared/items/{item_id}/notes`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.shared_library.shared_add_note`
+
+**Handler parameters**
+
+- `item_id` (int; required)
+- `body` (NoteRequest; required)
+- `me` (Member; default `Depends(member)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /workbench/api/shared/me`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.shared_library.shared_me`
+
+**Handler parameters**
+
+- `request` (Request; required)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `DELETE /workbench/api/shared/notes/{note_id}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.shared_library.shared_delete_note`
+
+**Handler parameters**
+
+- `note_id` (int; required)
+- `me` (Member; default `Depends(member)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `PATCH /workbench/api/shared/notes/{note_id}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.shared_library.shared_edit_note`
+
+**Handler parameters**
+
+- `note_id` (int; required)
+- `body` (NoteUpdate; required)
+- `me` (Member; default `Depends(member)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /workbench/api/shared/state`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.shared_library.shared_state`
+
+**Handler parameters**
+
+- `request` (Request; required)
+- `case_id` (int; required)
 - `db` (Session; default `Depends(get_db)`)
 
 **Responses**

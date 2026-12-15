@@ -1262,6 +1262,39 @@ class WorkbenchPin(Base):
 	pinned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
+class SharedLibraryItem(Base):
+	"""A decision saved to the shared JRU library, with who saved it and why (one row per decision per library)."""
+
+	__tablename__ = "shared_library_items"
+	__table_args__ = (UniqueConstraint("library", "case_id", name="uq_shared_library_item_case"),)
+
+	id: Mapped[int] = mapped_column(Integer, primary_key=True)
+	library: Mapped[str] = mapped_column(String(40), nullable=False, server_default="jru", index=True)
+	case_id: Mapped[int] = mapped_column(Integer, ForeignKey("cases.id", ondelete="CASCADE"), nullable=False, index=True)
+	why: Mapped[str | None] = mapped_column(Text, nullable=True)
+	why_by: Mapped[str | None] = mapped_column(String(60), nullable=True)
+	why_owner: Mapped[str | None] = mapped_column(String(80), nullable=True)
+	folder: Mapped[str | None] = mapped_column(String(80), nullable=True)
+	added_by: Mapped[str] = mapped_column(String(60), nullable=False)
+	added_owner: Mapped[str] = mapped_column(String(80), nullable=False)
+	added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class SharedLibraryNote(Base):
+	"""One note on a shared-library decision: a general note, or a note on one numbered paragraph. The author is the typed sign-in name."""
+
+	__tablename__ = "shared_library_notes"
+
+	id: Mapped[int] = mapped_column(Integer, primary_key=True)
+	item_id: Mapped[int] = mapped_column(Integer, ForeignKey("shared_library_items.id", ondelete="CASCADE"), nullable=False, index=True)
+	paragraph: Mapped[int | None] = mapped_column(Integer, nullable=True)
+	body: Mapped[str] = mapped_column(Text, nullable=False)
+	author: Mapped[str] = mapped_column(String(60), nullable=False)
+	author_owner: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+	created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+	updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class WorkbenchPinNote(Base):
 	"""An analyst's own note on one numbered paragraph of a saved decision (written from the case reader)."""
 

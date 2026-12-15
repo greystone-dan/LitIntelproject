@@ -528,3 +528,71 @@ def test_0_10_plan_record_keeps_the_sentence_and_the_tally_counts_vavilov_links(
     tally = rs.Tally()
     tally.add(rec)
     assert tally.vavilov_counts() == {1: 1} and len(tally.vavilov_links()) == 1 and tally.flip_no_window == 0
+
+
+# 0.11.0 chain rules: one case at different court levels, released by paragraph numbers that exist in only one decision
+def _mason_lib(para_max=True):
+    return cr.build_library(list(LIB["info"].values()) + [
+        dict(id=30, court="FC", citation="2019 FC 1251", secondary_citation=None, title="Mason v. Canada (Citizenship and Immigration)", date="2019-10-02"),
+        dict(id=31, court="SCC", citation="2023 SCC 21", secondary_citation=None, title="Mason v. Canada (Citizenship and Immigration)", date="2023-09-27"),
+        dict(id=32, court="FCA", citation="2021 FCA 156", secondary_citation=None, title="Mason v. Canada (Citizenship and Immigration)", date="2021-06-01"),
+    ], {30: 71, 31: 189, 32: 80} if para_max else None)
+
+
+def _mason_rows(shorts):
+    rows = [row(0, "case", "Mason v. Canada (Citizenship and Immigration), 2019 FC 1251", "2019 FC 1251", name="Mason v. Canada (Citizenship and Immigration)"),
+            row(1, "case", "Mason v. Canada (Citizenship and Immigration), 2023 SCC 21", "2023 SCC 21", name="Mason v. Canada (Citizenship and Immigration)")]
+    for i, text in enumerate(shorts):
+        r = row(2 + i, "case_short", text, "2019 FC 1251", norm="Mason v. Canada (Citizenship and Immigration), 2019 FC 1251")
+        r["offset_start"] = 1000 + 100 * i
+        rows.append(r)
+    return rows
+
+
+def _run_mason(shorts, lib=None, date="2024-04-12", title="Weldemariam v. Canada"):
+    return {p["row_seq"]: p for p in cr.resolve_decision(_mason_rows(shorts), 100, lib or _mason_lib(), date, title)}
+
+
+def test_0_11_chain_pin_links_the_one_decision_that_has_the_paragraph():
+    out = _run_mason(["Mason, above at para. 117"])
+    assert out[2]["target_case_id"] == 31 and out[2]["name_check"] == "chain_pin" and out[2]["rung"] == "short_anchor"
+    assert out[2]["was_reason"] == "short_form_competing_names"
+    both = _run_mason(["Mason, above at para. 60"])                   # the paragraph exists in both decisions: nothing is proved
+    assert both[2]["reason"] == "short_form_competing_names" and both[2]["target_case_id"] is None
+    rows = _mason_rows(["Mason at para. 100"])
+    rows.insert(2, row(9, "case", "Mason v. Canada (Citizenship and Immigration), 2021 FCA 156", "2021 FCA 156", name="Mason v. Canada (Citizenship and Immigration)"))
+    for off, r in enumerate(rows):
+        r["offset_start"] = 10 + off if r["kind"] != "case_short" else 1000
+    lib3 = cr.build_library(list(_mason_lib()["info"].values()), {30: 71, 31: 189, 32: 150})
+    three = {p["row_seq"]: p for p in cr.resolve_decision(rows, 100, lib3, "2024-04-12", "Weldemariam v. Canada")}
+    assert three[2]["reason"] == "short_form_competing_names"         # three levels cited and paragraph 100 exists in two of them
+
+
+def test_0_11_chain_rules_stay_off_without_paragraph_counts_stage_words_dates_and_other_titles():
+    assert _run_mason(["Mason, above at para. 117"], lib=_mason_lib(para_max=False))[2]["reason"] == "short_form_competing_names"
+    staged = _mason_rows(["Mason, above at para. 117"])
+    staged[2]["context"], staged[2]["context_pos"] = "The Federal Court in Mason, above at para. 117 held otherwise.", 21
+    out = {p["row_seq"]: p for p in cr.resolve_decision(staged, 100, _mason_lib(), "2024-04-12", "Weldemariam v. Canada")}
+    assert out[2]["reason"] == "short_form_competing_names"             # the sentence names the court itself
+    assert _run_mason(["Mason, above at para. 117"], date="2022-01-01")[2]["reason"] == "short_form_competing_names"   # older than the SCC decision
+    assert _run_mason(["Mason, above at para. 117"], date=None)[2]["reason"] == "short_form_competing_names"
+    other = cr.build_library(list(_mason_lib()["info"].values()) + [dict(id=33, court="FC", citation="2018 FC 5", secondary_citation=None, title="Mason v. Someone Else", date="2018-01-01")],
+                             {30: 71, 31: 189, 33: 20})
+    assert other["para_max"][31] == 189 and _run_mason(["Mason, above at para. 117"], lib=other)[2]["name_check"] == "chain_pin"   # a different title is not a competitor
+
+
+def test_0_11_chain_follow_needs_three_unanimous_proofs_then_releases_the_unpinned_short_forms():
+    shorts = ["Mason, above at para. 117", "Mason, above at para. 110", "Mason at para. 121", "Mason", "Mason, above at para. 60"]
+    out = _run_mason(shorts)
+    assert [out[i]["target_case_id"] for i in (2, 3, 4)] == [31, 31, 31] and out[2]["name_check"] == "chain_pin"
+    assert out[5]["target_case_id"] == 31 and out[5]["name_check"] == "chain_follow"          # no paragraph: follows the three proofs
+    assert out[6]["target_case_id"] == 31 and out[6]["name_check"] == "chain_follow"          # para 60 exists in both: follows too
+    few = _run_mason(shorts[:1] + shorts[3:])
+    assert few[2]["name_check"] == "chain_pin" and few[3]["reason"] == "short_form_competing_names"   # one proof is not enough
+
+
+def test_0_11_chain_follow_stops_when_the_proofs_disagree():
+    rows = _mason_rows(["Mason at para. 117", "Mason at para. 110", "Mason at para. 121", "Mason"])
+    lib = cr.build_library(list(_mason_lib()["info"].values()), {30: 71, 31: 60, 32: 80})     # 117 fits only if the FC had it: now none fits
+    out = {p["row_seq"]: p for p in cr.resolve_decision(rows, 100, lib, "2024-04-12", "Weldemariam v. Canada")}
+    assert all(out[i]["reason"] == "short_form_competing_names" for i in (2, 3, 4, 5))

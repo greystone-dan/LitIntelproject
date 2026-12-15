@@ -39,11 +39,17 @@ ROWS_SQL = text(
     "WHERE cc.run_id = :r AND cc.source_case_id = ANY(:ids) ORDER BY cc.source_case_id, cc.row_seq")
 
 
+# 0.11.0: the highest printed paragraph number of each stored decision (current version, numbered decisions only) for the chain rules
+PARA_MAX_SQL = text(f"SELECT cu.case_id, max(p.number) FROM {SCHEMA}.case_current cu JOIN {SCHEMA}.paragraphs p ON p.version_id = cu.version_id "
+                    "WHERE p.number IS NOT NULL GROUP BY cu.case_id")
+
+
 def load_library(conn: Connection) -> dict:
     rows = [dict(id=r.id, court=r.court, citation=r.citation, secondary_citation=r.secondary_citation, title=r.title, date=r.date, docket_number=r.docket_number)
             for r in conn.execute(LIB_SQL)]
+    para_max = {r[0]: r[1] for r in conn.execute(PARA_MAX_SQL)}
     conn.rollback()
-    return cr.build_library(rows)
+    return cr.build_library(rows, para_max)
 
 
 def extraction_run(conn: Connection, run_id: int) -> dict:
@@ -96,7 +102,8 @@ def plan_one(case_id: int, db_rows: Iterable, lib: dict) -> dict:
         })
         if p.get("vavilov_date_refused"):        # 0.10.0: counted in the dry run, never inserted
             out[-1]["vavilov_date_refused"] = True
-        if p["name_check"] == "vavilov_scc":     # 0.10.0: keep the sentence for the dry-run read (plan file only, never inserted)
+        # 0.10.0 Vavilov and 0.11.0 chain rules: keep the sentence for the dry-run read (plan file only, never inserted)
+        if p["name_check"] in ("vavilov_scc", "chain_pin", "chain_follow"):
             row = next(r for r in rows if r["row_seq"] == p["row_seq"])
             out[-1]["shown"] = row["citation_text"]
             out[-1]["sentence"] = cr._sentence_around(row.get("context"), row.get("context_pos"))
@@ -122,6 +129,7 @@ class Tally:
         self.flip_was: Counter = Counter()
         self.flip_no_window = 0
         self.vavilov_date_refused = 0
+        self.chain: list[tuple[str, dict]] = []      # 0.11.0 chain-rule links, for the dry-run read
 
     def add(self, rec: dict) -> None:
         self.decisions += 1
@@ -146,6 +154,10 @@ class Tally:
                 lst.append((key, {**p, "case_id": rec["case_id"]}))
                 if len(lst) > 200:
                     self.flips[p["target_case_id"]] = sorted(lst, key=lambda t: t[0])[:20]
+            if p.get("name_check") in ("chain_pin", "chain_follow"):
+                self.chain.append((key, {**p, "case_id": rec["case_id"]}))
+                if len(self.chain) > 5000:
+                    self.chain = sorted(self.chain, key=lambda t: t[0])[:500]
             self.samples.append((key, {**p, "case_id": rec["case_id"]}))
             if len(self.samples) > 2000:
                 self.samples = sorted(self.samples, key=lambda t: t[0])[:20]
@@ -171,6 +183,10 @@ class Tally:
                 if i < len(lst) and len(picked) < total:
                     picked.append(lst[i][1])
         return picked
+
+    def chain_links(self, total: int = 100) -> list[dict]:
+        """Rows the 0.11.0 chain rules link: a fixed spread (md5 order) of up to 100."""
+        return [t[1] for t in sorted(self.chain, key=lambda t: t[0])[:total]]
 
     def vavilov_counts(self) -> dict:
         return dict(sorted(self.flip_counts.items()))

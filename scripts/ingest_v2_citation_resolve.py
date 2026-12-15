@@ -64,6 +64,12 @@ def report(tally: rs.Tally, lib: dict, plan_path: str, plan_sha: str, fingerprin
         say("up to 100 of them (decision | cite | printed words | -> decision (was candidate) | sentence):")
         for p in tally.vavilov_links():
             say(f"  {p['case_id']} | {p['cite_id']} | {p.get('shown')} | -> {p['target_case_id']} (was {p['candidate_case_id']}, held as {p.get('was_reason')}) | {(p.get('sentence') or '').strip()[:300]!r}")
+    chain = {k: v for k, v in c["name_check"].items() if k in ("chain_pin", "chain_follow")}
+    if chain:
+        say(f"\nPREDICTED chain-rule links (resolver 0.11.0, one case at different court levels): {chain}")
+        say("up to 100 of them (decision | cite | printed words | -> decision (was candidate) | rule | sentence):")
+        for p in tally.chain_links():
+            say(f"  {p['case_id']} | {p['cite_id']} | {p.get('shown')} | -> {p['target_case_id']} (was {p['candidate_case_id']}) | {p['name_check']} | {(p.get('sentence') or '').strip()[:300]!r}")
     say("\n20 most-cited library decisions (id: times):")
     say("  " + ", ".join(f"{i}: {n}" for i, n in tally.most_cited()))
 

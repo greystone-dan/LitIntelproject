@@ -33,10 +33,11 @@ from pathlib import Path
 from typing import Iterable
 
 from backend.citation_refine.models import RefinedCitation
+from backend.citation_refine.pinpoints import parse_all_pinpoints
 from backend.citation_refine.resolution import build_case_index, resolve_case_rows
 from backend.ingest_v2.title_check import _tokens, compare_name
 
-RESOLVER_VERSION = "0.10.0"
+RESOLVER_VERSION = "0.11.0"
 # B01/B02 release, narrowed (0.5.0): a full citation that prints the library decision's own key links although the printed name
 # differs, but only when the FIRST-named party of the printed name fits the first party of the library title. Offline blind reads
 # (2026-12-07): 497 right, 0 wrong, 20 unsure of 517 rows. The wider release (any shared word) read 0.3% wrong and 9% unsure and
@@ -78,8 +79,9 @@ GAP_REASONS = ("gap_irb_tribunal", "gap_pre2001_fc_fca", "gap_in_scope_not_held"
 KIND_RESOLVED = ("case", "case_short", "case_name", "neutral")
 
 
-def build_library(rows: Iterable[dict]) -> dict:
-    """rows: dicts with id, court, citation, secondary_citation, title, date (iso text or date), docket_number."""
+def build_library(rows: Iterable[dict], para_max: dict | None = None) -> dict:
+    """rows: dicts with id, court, citation, secondary_citation, title, date (iso text or date), docket_number.
+    para_max: {case id: highest printed paragraph number of the stored decision} (0.11.0; absent = the chain rules stay off)."""
     recs, info = [], {}
     for r in rows:
         if r.get("court") not in SCOPE:
@@ -97,7 +99,7 @@ def build_library(rows: Iterable[dict]) -> dict:
             freq[w] += 1
     vavilov = [i for i, v in info.items() if v.get("court") == "SCC" and (v.get("citation") == VAVILOV_KEY or v.get("secondary_citation") == VAVILOV_KEY)]
     return {"index": build_case_index(recs), "info": info, "forms": load_forms(), "title_family": family, "word_freq": freq,
-            "vavilov_id": vavilov[0] if len(vavilov) == 1 else None}
+            "vavilov_id": vavilov[0] if len(vavilov) == 1 else None, "para_max": dict(para_max or {})}
 
 
 def _refined(r: dict) -> RefinedCitation:
@@ -449,6 +451,8 @@ def resolve_decision(rows: list[dict], source_case_id: int, lib: dict, source_da
             p["vavilov_date_refused"] = True
         if ok:
             p.update(was_reason=p["reason"], target_case_id=vav, rung="short_anchor", reason=None, name_check="vavilov_scc", competing=0)
+    if CHAIN_RELEASE and lib.get("para_max"):
+        _chain_release(out, by_seq, full, lib, source_date)
     for p in out:
         if p["target_case_id"] is None and p["reason"] in ("not_in_library", "pre2001_not_held", "other_court_neutral", "other_reporter"):
             r = by_seq[p["row_seq"]]
@@ -507,6 +511,78 @@ def _vavilov_short_form(r: dict, p: dict, toks: set, vavilov_id: int | None, sou
     if not source_date or not scc_date or str(scc_date) > str(source_date):
         return False, True                            # the citing decision is older than 2019 SCC 65: it cannot mean it
     return True, False
+
+
+# 0.11.0 (Daniel, 2026-12-15): a held short form whose competing full citations are ONE case at different court levels (same title, FC then
+# FCA then SCC, decided in that order) is released by evidence in the text, never by court level or by order of citation:
+#   chain_pin     the short form prints paragraph numbers that exist in only one of the decisions ("Mason, above at para 117": the Federal
+#                 Court decision has 71 paragraphs, the Supreme Court decision 189);
+#   chain_follow  the same decision has three or more such pinned short forms, all proving the same decision, so its other held short forms
+#                 for this pair take it.
+# Offline blind read 2026-12-15 (one reader, 142 fresh mentions in 111 decisions): chain_pin 27 right of 27 decided, chain_follow with three
+# or more proofs 11 of 11 (with fewer proofs 9 of 12, so the floor is three). Rules tested and refused: SCC for any same-case pair 84% right,
+# nearest earlier full citation 34% right, first full citation 76% right. A short form that names a party, not the case, is not released
+# by a rule that never reads it: only the proof rows and decisions with three proofs release others.
+CHAIN_RELEASE = True
+FOLLOW_MIN_PROOFS = 3
+_COURT_RANK = {"FC": 0, "FCA": 1, "SCC": 2}
+
+
+def _chain_members(p: dict, toks: set, full: list[dict], lib: dict, source_date: str | None) -> frozenset | None:
+    """The library decisions one held short form could mean when they are one case at different court levels, else None."""
+    info = lib["info"]
+    members = {p.get("candidate_case_id")} | {f["part"]["target_case_id"] for f in full if toks and toks <= f["tokens"] and f["part"]["target_case_id"]}
+    if len(members) < 2 or not all(isinstance(m, int) and m in info for m in members):
+        return None
+    titles = {frozenset(_tokens(info[m].get("title") or "")) for m in members}
+    courts = [info[m].get("court") for m in members]
+    if len(titles) != 1 or not next(iter(titles)) or len(set(courts)) != len(courts) or any(c not in _COURT_RANK for c in courts):
+        return None
+    ordered = sorted(members, key=lambda m: _COURT_RANK[info[m]["court"]])
+    dates = [info[m].get("date") for m in ordered]
+    if any(d is None for d in dates) or dates != sorted(dates):
+        return None                                   # not an appeal chain (a repeat case of the same title)
+    if not source_date or str(source_date) < str(dates[-1]):
+        return None                                   # the citing decision is older than the last of them
+    return frozenset(members)
+
+
+def _pin_answer(text_: str | None, members: frozenset, para_max: dict) -> int | None:
+    """The one member whose stored decision has every paragraph number the short form prints, else None."""
+    nums = [v for pin in parse_all_pinpoints(text_ or "") if pin.kind == "paragraph" for v in pin.values]
+    if not nums or any(not para_max.get(m) for m in members):
+        return None
+    fits = [m for m in members if max(nums) <= para_max[m]]
+    return fits[0] if len(fits) == 1 else None
+
+
+def _chain_release(out: list[dict], by_seq: dict, full: list[dict], lib: dict, source_date: str | None) -> None:
+    para_max = lib["para_max"]
+    held: list[tuple[dict, frozenset, int | None]] = []
+    for p in out:
+        if p["reason"] != "short_form_competing_names":
+            continue
+        r = by_seq[p["row_seq"]]
+        if r["kind"] != "case_short":
+            continue
+        members = _chain_members(p, _tokens(_short_name(r)), full, lib, source_date)
+        if members is None:
+            continue
+        if _STAGE_WORDS.search(r.get("citation_text") or "") or _STAGE_WORDS.search(_sentence_around(r.get("context"), r.get("context_pos"))):
+            continue                                  # the text names the stage itself
+        held.append((p, members, _pin_answer(r.get("citation_text"), members, para_max)))
+    proofs: dict[frozenset, set] = {}
+    count: Counter = Counter()
+    for _, members, ans in held:
+        if ans is not None:
+            proofs.setdefault(members, set()).add(ans)
+            count[members] += 1
+    for p, members, ans in held:
+        check = "chain_pin" if ans is not None else None
+        if ans is None and count[members] >= FOLLOW_MIN_PROOFS and len(proofs[members]) == 1:
+            ans, check = next(iter(proofs[members])), "chain_follow"
+        if ans is not None:
+            p.update(was_reason=p["reason"], target_case_id=ans, rung="short_anchor", reason=None, name_check=check, competing=0)
 
 
 def _short_form_first_and_only(r: dict, p: dict, toks: set, full: list[dict], lib: dict) -> bool:

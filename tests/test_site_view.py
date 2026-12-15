@@ -645,7 +645,7 @@ def test_research_demo_opens_the_workbench_with_its_own_pages_only(research):
     assert research.get("/workbench/api/me").status_code == 200
     library = research.get("/workbench")
     assert library.status_code == 200
-    assert "Why I saved it" in library.text and "Analyst home" not in library.text  # visitors get the library page
+    assert "Why it is here" in library.text and "Analyst home" not in library.text  # visitors get the library page
     assert research.get("/workbench/library").status_code == 200
     page = research.get("/workbench/classic")  # the earlier page is kept, with the demo's hiding applied
     assert page.status_code == 200

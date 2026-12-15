@@ -2,8 +2,8 @@
 
 This file is generated from `backend.database.Base.metadata` by `scripts/generate_schema_reference.py`. Do not edit it manually.
 
-Generated: 2026-12-15T12:35:07.644893+00:00
-Tables: 50
+Generated: 2026-12-15T12:57:38.051849+00:00
+Tables: 52
 
 The reference documents the ORM schema declared in this repository. Apply Alembic migrations for deployment changes; use database inspection as the final authority for an already-running environment.
 
@@ -555,6 +555,28 @@ erDiagram
         DATETIME discovered_at
         DATETIME created_at
     }
+    shared_library_items {
+        Integer id PK
+        String(40) library
+        Integer case_id  FK
+        TEXT why
+        String(60) why_by
+        String(80) why_owner
+        String(80) folder
+        String(60) added_by
+        String(80) added_owner
+        DATETIME added_at
+    }
+    shared_library_notes {
+        Integer id PK
+        Integer item_id  FK
+        Integer paragraph
+        TEXT body
+        String(60) author
+        String(80) author_owner
+        DATETIME created_at
+        DATETIME updated_at
+    }
     statute_references {
         Integer id PK
         Integer source_case_id  FK
@@ -721,6 +743,8 @@ erDiagram
     cases ||--o{ search_alerts : "case_id"
     case_chunks ||--o{ search_alerts : "chunk_id"
     saved_searches ||--o{ search_alerts : "search_id"
+    cases ||--o{ shared_library_items : "case_id"
+    shared_library_items ||--o{ shared_library_notes : "item_id"
     case_chunks ||--o{ statute_references : "chunk_id"
     cases ||--o{ statute_references : "source_case_id"
     statute_versions ||--o{ statute_references : "statute_version_id"
@@ -779,6 +803,8 @@ erDiagram
 | `recent_case_chunk_embeddings` | 10 | `chunk_id` |
 | `saved_searches` | 9 | `id` |
 | `search_alerts` | 8 | `id` |
+| `shared_library_items` | 10 | `id` |
+| `shared_library_notes` | 8 | `id` |
 | `statute_references` | 18 | `id` |
 | `statute_references_refined` | 24 | `id` |
 | `statute_sections` | 10 | `id` |
@@ -1995,6 +2021,60 @@ erDiagram
 - `case_id` -> `cases.id`; on delete `CASCADE`
 - `chunk_id` -> `case_chunks.id`; on delete `CASCADE`
 - `search_id` -> `saved_searches.id`; on delete `CASCADE`
+
+## `shared_library_items`
+
+### Columns
+
+| Column | Type | Nullable | Constraints and defaults |
+| --- | --- | --- | --- |
+| `id` | `Integer` | no | PK; NOT NULL |
+| `library` | `String(40)` | no | NOT NULL; default=jru |
+| `case_id` | `Integer` | no | FK -> cases.id; NOT NULL |
+| `why` | `TEXT` | yes | - |
+| `why_by` | `String(60)` | yes | - |
+| `why_owner` | `String(80)` | yes | - |
+| `folder` | `String(80)` | yes | - |
+| `added_by` | `String(60)` | no | NOT NULL |
+| `added_owner` | `String(80)` | no | NOT NULL |
+| `added_at` | `DATETIME` | no | NOT NULL; default=now() |
+
+### Indexes
+
+- `ix_shared_library_items_case_id`: index on `case_id`
+- `ix_shared_library_items_library`: index on `library`
+
+### Unique Constraints
+
+- `uq_shared_library_item_case`: `library`, `case_id`
+
+### Foreign Keys
+
+- `case_id` -> `cases.id`; on delete `CASCADE`
+
+## `shared_library_notes`
+
+### Columns
+
+| Column | Type | Nullable | Constraints and defaults |
+| --- | --- | --- | --- |
+| `id` | `Integer` | no | PK; NOT NULL |
+| `item_id` | `Integer` | no | FK -> shared_library_items.id; NOT NULL |
+| `paragraph` | `Integer` | yes | - |
+| `body` | `TEXT` | no | NOT NULL |
+| `author` | `String(60)` | no | NOT NULL |
+| `author_owner` | `String(80)` | no | NOT NULL |
+| `created_at` | `DATETIME` | no | NOT NULL; default=now() |
+| `updated_at` | `DATETIME` | yes | - |
+
+### Indexes
+
+- `ix_shared_library_notes_author_owner`: index on `author_owner`
+- `ix_shared_library_notes_item_id`: index on `item_id`
+
+### Foreign Keys
+
+- `item_id` -> `shared_library_items.id`; on delete `CASCADE`
 
 ## `statute_references`
 

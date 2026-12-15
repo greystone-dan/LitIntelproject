@@ -396,6 +396,8 @@ test checks that these paths continue to exist.
 | `backend/pages/quick_search.py` | Lightweight search page builder |
 | `backend/pages/reader_frame.css` | TODO: describe this file |
 | `backend/pages/reader_frame.js` | TODO: describe this file |
+| `backend/pages/reader_library.css` | Styles for the reader's JRU library box and paragraph notes. |
+| `backend/pages/reader_library.js` | Reader: Save to the JRU library with a reason, and notes on single paragraphs (does nothing while the library is closed). |
 | `backend/pages/reader_positions.css` | TODO: describe this file |
 | `backend/pages/reader_positions.js` | TODO: describe this file |
 | `backend/pages/reader_sources.py` | The reader's "Where each piece comes from" strip |

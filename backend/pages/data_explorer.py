@@ -1813,6 +1813,11 @@ window.addEventListener('afterprint',()=>{
   v6_js = (here / 'reader_v6.js').read_text(encoding='utf-8')
   html = html.replace('</head>', '<style>\n' + v6_css + '</style>\n</head>', 1)
   html = html.replace('</body>', '<script>\n' + v6_js + '</script>\n</body>', 1)
+  # JRU library in the reader: Save with a reason and notes on paragraphs. Does nothing unless the shared library is switched on (ILIT_SHARED_LIBRARY).
+  lib_css = (here / 'reader_library.css').read_text(encoding='utf-8')
+  lib_js = (here / 'reader_library.js').read_text(encoding='utf-8')
+  html = html.replace('</head>', '<style>\n' + lib_css + '</style>\n</head>', 1)
+  html = html.replace('</body>', '<script>\n' + lib_js + '</script>\n</body>', 1)
   # Whose-position tags (preview): one switch above the decision, drawn the same way for stored decisions and Live Analysis.
   pos_css = (here / 'reader_positions.css').read_text(encoding='utf-8')
   pos_js = (here / 'reader_positions.js').read_text(encoding='utf-8')

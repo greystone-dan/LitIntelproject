@@ -619,3 +619,19 @@ def test_0_11_1_follow_is_off_when_any_short_form_of_the_pair_names_a_stage():
     clean = rows[:6]
     out = {p["row_seq"]: p for p in cr.resolve_decision(clean, 100, _mason_lib(), "2024-04-12", "Weldemariam v. Canada")}
     assert out[5]["name_check"] == "chain_follow"
+
+
+def test_0_11_2_follow_taint_needs_a_stage_attached_to_the_short_form_and_ignores_other_cases_neutral_cites():
+    base = ["Mason at para. 117", "Mason at para. 110", "Mason at para. 121", "Mason"]
+    far = _mason_rows(base)
+    far[5]["context"], far[5]["context_pos"] = "Neither the ID nor the Federal Court had the benefit of the Supreme Court's recent decision in Mason", 98
+    out = {p["row_seq"]: p for p in cr.resolve_decision(far, 100, _mason_lib(), "2024-04-12", "Weldemariam v. Canada")}
+    assert out[5]["reason"] == "short_form_competing_names"                         # its own sentence names the Federal Court: left held
+    far2 = _mason_rows(base + ["Mason"])
+    far2[5]["context"], far2[5]["context_pos"] = "Neither the ID nor the Federal Court had the benefit of the Supreme Court's recent decision in Mason", 98
+    out = {p["row_seq"]: p for p in cr.resolve_decision(far2, 100, _mason_lib(), "2024-04-12", "Weldemariam v. Canada")}
+    assert out[6]["name_check"] == "chain_follow"                                   # but that far-away court word does not switch follow off for the others
+    other = _mason_rows(base)
+    other[5]["context"], other[5]["context_pos"] = "As in Galindo Camayo, 2022 FCA 50 at para 40, and in Mason", 55
+    out = {p["row_seq"]: p for p in cr.resolve_decision(other, 100, _mason_lib(), "2024-04-12", "Weldemariam v. Canada")}
+    assert out[5]["name_check"] == "chain_follow"                                   # another case's neutral citation is not this case's stage

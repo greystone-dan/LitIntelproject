@@ -219,10 +219,12 @@ def tags(db: Session, case_id: int, limit: int = 20000) -> list[dict[str, Any]]:
             db,
             """
             WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.tag_decisions WHERE source_case_id = :c AND read_status = 'read' AND run_id IN (SELECT run_id FROM ingest_v2.tag_runs WHERE state = 'finished'))
+            , sib AS (SELECT parent_key, tree, count(*) AS n FROM ingest_v2.tag_topics WHERE run_id = (SELECT run_id FROM cur) GROUP BY parent_key, tree)
             SELECT h.topic_key, t.name, t.tree_name, t.path, t.level, 1 AS hits,
-                   h.offset_start, h.offset_end, h.surface
+                   h.offset_start, h.offset_end, h.surface, greatest(coalesce(sib.n, 1) - 1, 0) AS sibling_count
               FROM ingest_v2.tag_hits h JOIN cur ON cur.run_id = h.run_id
               JOIN ingest_v2.tag_topics t ON t.run_id = h.run_id AND t.topic_key = h.topic_key
+              LEFT JOIN sib ON sib.parent_key IS NOT DISTINCT FROM t.parent_key AND sib.tree = t.tree
              WHERE h.source_case_id = :c AND h.offset_end > h.offset_start
              ORDER BY h.offset_start, h.offset_end DESC LIMIT :lim
             """,

@@ -333,6 +333,9 @@ class CaseReaderTagResponse(BaseModel):
 	source: str
 	taxonomy_version: str
 	created_at: datetime | None = None
+	topic_key: str | None = None
+	path: str | None = None  # "Criminal conduct at issue > Tax and customs offences > Strict liability offence"
+	sibling_count: int | None = None  # other tags directly under the same parent
 
 
 class CaseReaderMetadataFieldResponse(BaseModel):

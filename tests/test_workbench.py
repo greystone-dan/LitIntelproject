@@ -15,12 +15,14 @@ from backend import workbench
 from backend.database import (
 	Base,
 	Case,
+	CaseOutcome,
 	Citation,
 	FCActivityCase,
 	FCActivityClassification,
 	FCProceduralHistory,
 	WorkbenchCase,
 	WorkbenchPin,
+	WorkbenchPinNote,
 	get_db,
 )
 
@@ -35,7 +37,7 @@ def env():
 	engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 	Base.metadata.create_all(
 		engine,
-		tables=[t.__table__ for t in (Case, Citation, FCActivityCase, FCActivityClassification, FCProceduralHistory, WorkbenchCase, WorkbenchPin)],
+		tables=[t.__table__ for t in (Case, CaseOutcome, Citation, FCActivityCase, FCActivityClassification, FCProceduralHistory, WorkbenchCase, WorkbenchPin, WorkbenchPinNote)],
 	)
 	Session = sessionmaker(bind=engine)
 	app = FastAPI()
@@ -286,3 +288,82 @@ def test_label_never_returns_an_object():
 	assert workbench._label({"result": None, "status": "pending"}, "result", "status") == "pending"
 	assert workbench._label("Active", "x") == "Active" and workbench._label({"a": {"b": 1}}, "a") is None and workbench._label(None) is None
 	assert len(workbench._label("x" * 200)) == 80
+
+
+_DECISION = """FEDERAL COURT
+
+Doe v. Canada
+
+REASONS
+
+[1] This is the first paragraph of the reasons.
+
+[2] The officer was required to address the medical evidence directly.
+The reasons do not show that this was done.
+
+[3] The application is allowed.
+"""
+
+
+def _library_pin(client, Session, **case_fields):
+	with Session() as db:
+		db.add(Case(id=7, title="Doe v. Canada", court="FC", date=date(2024, 1, 2), citation="2024 FC 1", full_text=_DECISION, **case_fields))
+		db.add(CaseOutcome(case_id=7, classifier_version="v1", government_outcome="lost"))
+		db.commit()
+	_sign_in(client)
+	return client.post("/workbench/api/pins", json={"case_id": 7, "why": "  Best case on officer reasons.  "}).json()
+
+
+def test_library_keeps_why_notes_collection_and_outcome(env):
+	client, Session = env
+	pin = _library_pin(client, Session)
+	assert pin["why"] == "Best case on officer reasons."
+	listed = client.get("/workbench/api/pins").json()["pins"][0]
+	assert listed["why"] == "Best case on officer reasons." and listed["outcome"] == "Individual won" and listed["paragraph_notes"] == 0
+	updated = client.patch(f"/workbench/api/pins/{pin['id']}", json={"why": "Use for s. 44(2).", "notes": "Compare 2025 FC 313.", "folder": "Reasonableness review"}).json()
+	assert (updated["why"], updated["notes"], updated["folder"]) == ("Use for s. 44(2).", "Compare 2025 FC 313.", "Reasonableness review")
+	cleared = client.patch(f"/workbench/api/pins/{pin['id']}", json={"why": "   "}).json()
+	assert cleared["why"] == ""
+	assert "Why saved" in client.get("/workbench/api/pins/export.csv").text
+
+
+def test_paragraph_notes_carry_the_paragraph_text_and_belong_to_one_owner(env):
+	client, Session = env
+	pin = _library_pin(client, Session)
+	made = client.post(f"/workbench/api/pins/{pin['id']}/paragraph-notes", json={"paragraph": 2, "note": "Officer ignored the letter."})
+	assert made.status_code == 201
+	notes = made.json()["paragraph_note_list"]
+	assert len(notes) == 1 and notes[0]["paragraph"] == 2 and notes[0]["note"] == "Officer ignored the letter."
+	assert notes[0]["quote"].startswith("The officer was required to address the medical evidence directly.")
+	assert "[2]" not in notes[0]["quote"] and "allowed" not in notes[0]["quote"]
+	assert client.get("/workbench/api/pins").json()["pins"][0]["paragraph_notes"] == 1
+	detail = client.get(f"/workbench/api/pins/{pin['id']}").json()
+	assert detail["paragraph_note_list"][0]["id"] == notes[0]["id"]
+	edited = client.patch(f"/workbench/api/paragraph-notes/{notes[0]['id']}", json={"note": "Changed."}).json()
+	assert edited["paragraph_note_list"][0]["note"] == "Changed."
+	missing = client.post(f"/workbench/api/pins/{pin['id']}/paragraph-notes", json={"paragraph": 99, "note": "No such paragraph"}).json()
+	assert [n["quote"] for n in missing["paragraph_note_list"] if n["paragraph"] == 99] == [""]
+	_sign_in(client, "Someone else")
+	assert client.get(f"/workbench/api/pins/{pin['id']}").status_code == 404
+	assert client.delete(f"/workbench/api/paragraph-notes/{notes[0]['id']}").status_code == 404
+	assert client.post(f"/workbench/api/pins/{pin['id']}/paragraph-notes", json={"paragraph": 1, "note": "x"}).status_code == 404
+	_sign_in(client)
+	gone = client.delete(f"/workbench/api/paragraph-notes/{notes[0]['id']}").json()
+	assert [n["id"] for n in gone["paragraph_note_list"]] == [n["id"] for n in missing["paragraph_note_list"] if n["paragraph"] == 99]
+
+
+def test_paragraph_note_must_have_text_and_a_paragraph_number(env):
+	client, Session = env
+	pin = _library_pin(client, Session)
+	url = f"/workbench/api/pins/{pin['id']}/paragraph-notes"
+	assert client.post(url, json={"paragraph": 0, "note": "x"}).status_code == 422
+	assert client.post(url, json={"paragraph": 2, "note": ""}).status_code == 422
+
+
+def test_library_page_is_served_and_the_classic_page_is_kept(env):
+	client, _ = env
+	library = client.get("/workbench/library").text
+	assert "Why I saved it" in library and "Open in the reader" in library and "Export" not in library and "Copy citation" not in library
+	assert "Analyst home" not in library
+	classic = client.get("/workbench/classic").text
+	assert "Analyst home" in classic and "Live analysis" in classic

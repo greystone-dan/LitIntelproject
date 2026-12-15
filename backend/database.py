@@ -1255,7 +1255,21 @@ class WorkbenchPin(Base):
 	id: Mapped[int] = mapped_column(Integer, primary_key=True)
 	owner: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
 	case_id: Mapped[int] = mapped_column(Integer, ForeignKey("cases.id", ondelete="CASCADE"), nullable=False, index=True)
+	why: Mapped[str | None] = mapped_column(Text, nullable=True)
 	notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 	tags: Mapped[list | None] = mapped_column(JSON, nullable=True)
 	folder: Mapped[str | None] = mapped_column(String(80), nullable=True)
 	pinned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class WorkbenchPinNote(Base):
+	"""An analyst's own note on one numbered paragraph of a saved decision (written from the case reader)."""
+
+	__tablename__ = "workbench_pin_notes"
+
+	id: Mapped[int] = mapped_column(Integer, primary_key=True)
+	owner: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+	pin_id: Mapped[int] = mapped_column(Integer, ForeignKey("workbench_pins.id", ondelete="CASCADE"), nullable=False, index=True)
+	paragraph: Mapped[int] = mapped_column(Integer, nullable=False)
+	note: Mapped[str] = mapped_column(Text, nullable=False)
+	created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

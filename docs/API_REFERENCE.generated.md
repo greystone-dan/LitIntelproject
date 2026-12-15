@@ -2,11 +2,11 @@
 
 This file is generated from `backend.main:app.openapi()` by `scripts/generate_api_reference.py`. Do not edit it manually.
 
-Generated: 2026-11-10T19:14:38.757881+00:00
+Generated: 2026-12-15T12:42:02.298472+00:00
 OpenAPI title: FastAPI
 OpenAPI version: 0.1.0
 OpenAPI operations: 142 across 139 paths
-Hidden operations: 127 excluded from OpenAPI
+Hidden operations: 133 excluded from OpenAPI
 
 The live OpenAPI UI is available at `/docs`. This appendix records the route contract present when it was generated. Request/response component definitions remain available in the live schema. Routes deliberately hidden from OpenAPI are appended with their handler signature.
 
@@ -3610,6 +3610,39 @@ Handler: `backend.workbench.workbench_me`
 
 - Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
 
+### `DELETE /workbench/api/paragraph-notes/{note_id}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.workbench.delete_paragraph_note`
+
+**Handler parameters**
+
+- `note_id` (int; required)
+- `owner` (str; default `Depends(current_owner)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `PATCH /workbench/api/paragraph-notes/{note_id}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.workbench.update_paragraph_note`
+
+**Handler parameters**
+
+- `note_id` (int; required)
+- `body` (ParagraphNoteUpdate; required)
+- `owner` (str; default `Depends(current_owner)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
 ### `GET /workbench/api/pins`
 
 **Hidden from OpenAPI.**
@@ -3688,6 +3721,22 @@ Handler: `backend.workbench.delete_pin`
 
 - Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
 
+### `GET /workbench/api/pins/{pin_id}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.workbench.pin_detail`
+
+**Handler parameters**
+
+- `pin_id` (int; required)
+- `owner` (str; default `Depends(current_owner)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
 ### `PATCH /workbench/api/pins/{pin_id}`
 
 **Hidden from OpenAPI.**
@@ -3698,6 +3747,23 @@ Handler: `backend.workbench.update_pin`
 
 - `pin_id` (int; required)
 - `body` (ItemUpdate; required)
+- `owner` (str; default `Depends(current_owner)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `POST /workbench/api/pins/{pin_id}/paragraph-notes`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.workbench.add_paragraph_note`
+
+**Handler parameters**
+
+- `pin_id` (int; required)
+- `body` (ParagraphNoteRequest; required)
 - `owner` (str; default `Depends(current_owner)`)
 - `db` (Session; default `Depends(get_db)`)
 
@@ -3770,6 +3836,26 @@ Handler: `backend.workbench.brief_case`
 - `case_id` (int; required)
 - `request` (Request; required)
 - `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /workbench/classic`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.workbench.workbench_classic_page`
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /workbench/library`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.workbench.workbench_library_page`
 
 **Responses**
 

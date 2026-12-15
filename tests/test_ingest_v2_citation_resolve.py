@@ -596,3 +596,26 @@ def test_0_11_chain_follow_stops_when_the_proofs_disagree():
     lib = cr.build_library(list(_mason_lib()["info"].values()), {30: 71, 31: 60, 32: 80})     # 117 fits only if the FC had it: now none fits
     out = {p["row_seq"]: p for p in cr.resolve_decision(rows, 100, lib, "2024-04-12", "Weldemariam v. Canada")}
     assert all(out[i]["reason"] == "short_form_competing_names" for i in (2, 3, 4, 5))
+
+
+def test_0_11_1_dotted_court_forms_name_the_stage():
+    for form in ("(C.A.)", "(F.C.A.)", "(F.C.)", "(T.D.)", "Trial Division"):
+        staged = _mason_rows(["Mason, above at para. 117"])
+        staged[2]["context"], staged[2]["context_pos"] = f"As the Mason {form} explained, above at para. 117.", 25
+        out = {p["row_seq"]: p for p in cr.resolve_decision(staged, 100, _mason_lib(), "2024-04-12", "Weldemariam v. Canada")}
+        assert out[2]["reason"] == "short_form_competing_names", form
+    plain = _mason_rows(["Mason, above at para. 117"])
+    plain[2]["context"], plain[2]["context_pos"] = "As the Supreme Court said in Mason, above at para. 117.", 31
+    assert {p["row_seq"]: p for p in cr.resolve_decision(plain, 100, _mason_lib(), "2024-04-12", "Weldemariam v. Canada")}[2]["name_check"] == "chain_pin"
+
+
+def test_0_11_1_follow_is_off_when_any_short_form_of_the_pair_names_a_stage():
+    rows = _mason_rows(["Mason at para. 117", "Mason at para. 110", "Mason at para. 121", "Mason", "Mason (C.A.)"])
+    rows[6]["context"], rows[6]["context_pos"] = "In Mason (C.A.) the Court of Appeal said so.", 3
+    out = {p["row_seq"]: p for p in cr.resolve_decision(rows, 100, _mason_lib(), "2024-04-12", "Weldemariam v. Canada")}
+    assert [out[i]["name_check"] for i in (2, 3, 4)] == ["chain_pin"] * 3          # each pinned row still proves itself
+    assert out[5]["reason"] == "short_form_competing_names"                         # the bare one does not follow
+    assert out[6]["reason"] == "short_form_competing_names"                         # the staged one stays held
+    clean = rows[:6]
+    out = {p["row_seq"]: p for p in cr.resolve_decision(clean, 100, _mason_lib(), "2024-04-12", "Weldemariam v. Canada")}
+    assert out[5]["name_check"] == "chain_follow"

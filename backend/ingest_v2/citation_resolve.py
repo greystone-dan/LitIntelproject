@@ -37,7 +37,7 @@ from backend.citation_refine.pinpoints import parse_all_pinpoints
 from backend.citation_refine.resolution import build_case_index, resolve_case_rows
 from backend.ingest_v2.title_check import _tokens, compare_name
 
-RESOLVER_VERSION = "0.11.0"
+RESOLVER_VERSION = "0.11.1"
 # B01/B02 release, narrowed (0.5.0): a full citation that prints the library decision's own key links although the printed name
 # differs, but only when the FIRST-named party of the printed name fits the first party of the library title. Offline blind reads
 # (2026-12-07): 497 right, 0 wrong, 20 unsure of 517 rows. The wider release (any shared word) read 0.3% wrong and 9% unsure and
@@ -556,9 +556,19 @@ def _pin_answer(text_: str | None, members: frozenset, para_max: dict) -> int | 
     return fits[0] if len(fits) == 1 else None
 
 
+# 0.11.1 (Reviewer, 2026-12-15): the chain rules also read the dotted court forms of older decisions ("(C.A.)", "(F.C.A.)", "(F.C.)",
+# "(T.D.)", "Trial Division"), which the Vavilov rule's word list never needed. Kept apart so the Vavilov rule is unchanged.
+_CHAIN_STAGE_WORDS = re.compile(_STAGE_WORDS.pattern + r"|\b(?:F\.C\.A\.|F\.C\.|C\.A\.F\.|C\.F\.|C\.A\.|T\.D\.)|\bTrial Division\b|\bCA\b")
+
+
+def _names_stage(r: dict) -> bool:
+    return bool(_CHAIN_STAGE_WORDS.search(r.get("citation_text") or "") or _CHAIN_STAGE_WORDS.search(_sentence_around(r.get("context"), r.get("context_pos"))))
+
+
 def _chain_release(out: list[dict], by_seq: dict, full: list[dict], lib: dict, source_date: str | None) -> None:
     para_max = lib["para_max"]
-    held: list[tuple[dict, frozenset, int | None]] = []
+    held: list[tuple[dict, dict, frozenset]] = []
+    groups: dict[frozenset, frozenset] = {}                 # members -> the words of their one shared title
     for p in out:
         if p["reason"] != "short_form_competing_names":
             continue
@@ -568,18 +578,33 @@ def _chain_release(out: list[dict], by_seq: dict, full: list[dict], lib: dict, s
         members = _chain_members(p, _tokens(_short_name(r)), full, lib, source_date)
         if members is None:
             continue
-        if _STAGE_WORDS.search(r.get("citation_text") or "") or _STAGE_WORDS.search(_sentence_around(r.get("context"), r.get("context_pos"))):
-            continue                                  # the text names the stage itself
-        held.append((p, members, _pin_answer(r.get("citation_text"), members, para_max)))
-    proofs: dict[frozenset, set] = {}
+        held.append((p, r, members))
+        groups[members] = frozenset(_tokens((lib["info"][next(iter(members))].get("title")) or ""))
+    if not held:
+        return
+    # 0.11.1: follow-through is off for a pair when ANY short form of its name in this decision names a court stage (held or linked):
+    # the author is then telling the two levels apart ("Janssen-Ortho (C.A.)") and a pinned level must not be carried to the others.
+    tainted: set[frozenset] = set()
+    for r in by_seq.values():
+        if r["kind"] == "case_short" and _names_stage(r):
+            toks = _tokens(_short_name(r))
+            tainted.update(m for m, tt in groups.items() if toks and toks <= tt)
+    proofs: dict[frozenset, set] = {}                       # every pinned level in the decision, stage words or not
     count: Counter = Counter()
-    for _, members, ans in held:
+    answers: list[tuple[dict, frozenset, int | None, bool]] = []
+    for p, r, members in held:
+        ans = _pin_answer(r.get("citation_text"), members, para_max)
+        staged = _names_stage(r)
+        answers.append((p, members, ans, staged))
         if ans is not None:
             proofs.setdefault(members, set()).add(ans)
-            count[members] += 1
-    for p, members, ans in held:
+            if not staged:
+                count[members] += 1
+    for p, members, ans, staged in answers:
+        if staged:
+            continue                                         # the text names the stage itself: left held
         check = "chain_pin" if ans is not None else None
-        if ans is None and count[members] >= FOLLOW_MIN_PROOFS and len(proofs[members]) == 1:
+        if (ans is None and members not in tainted and count[members] >= FOLLOW_MIN_PROOFS and len(proofs[members]) == 1):
             ans, check = next(iter(proofs[members])), "chain_follow"
         if ans is not None:
             p.update(was_reason=p["reason"], target_case_id=ans, rung="short_anchor", reason=None, name_check=check, competing=0)

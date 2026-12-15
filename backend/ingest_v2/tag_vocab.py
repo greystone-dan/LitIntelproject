@@ -31,7 +31,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 VOCAB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tag_vocab")
-VOCAB_VERSION = "tags-v5.0.0"
+VOCAB_VERSION = "tags-v5.1.0"
 # French is parked (Daniel, 9 Dec 2026: "park French for now, focus on English"). The fr: spellings stay in the outline
 # files and French names stay on the topics, but only the languages listed here become spellings the matcher uses.
 LANGUAGES = ("en",)

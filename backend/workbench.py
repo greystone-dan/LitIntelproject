@@ -23,11 +23,13 @@ from sqlalchemy.orm import Session
 
 from .database import (
 	Case,
+	CaseOutcome,
 	Citation,
 	FCActivityClassification,
 	FCProceduralHistory,
 	WorkbenchCase,
 	WorkbenchPin,
+	WorkbenchPinNote,
 	get_db,
 )
 
@@ -40,6 +42,7 @@ _IMM = re.compile(r"\bIMM\s*-?\s*(\d{1,6})\s*-\s*(\d{2,4})\b", re.IGNORECASE)
 _BARE = re.compile(r"(?<![\w-])(\d{1,6})\s*-\s*(\d{2})(?![\w-])")
 MAX_CASES = 500
 MAX_TAGS = 12
+MAX_PARAGRAPH_NOTES = 200
 
 
 def normalize_imm(value: str) -> str | None:
@@ -294,7 +297,78 @@ def live_cited_by(db: Session, case_ids: list[int]) -> dict[int, int]:
 	return {int(target): int(count) for target, count in rows}
 
 
-def pin_payload(pin: WorkbenchPin, case: Case | None, cited_by: int | None = None) -> dict[str, Any]:
+def _outcome_text(government_outcome: str | None) -> str | None:
+	"""The same wording the case reader uses: which side the stored outcome favoured, or nothing when unknown."""
+	return {"won": "Government won", "lost": "Individual won", "mixed": "Mixed"}.get(str(government_outcome or "").lower())
+
+
+def outcome_labels(db: Session, case_ids: list[int]) -> dict[int, str]:
+	if not case_ids:
+		return {}
+	rows = db.execute(
+		select(CaseOutcome.case_id, CaseOutcome.government_outcome).where(CaseOutcome.case_id.in_(case_ids)).order_by(CaseOutcome.id)
+	).all()
+	labels: dict[int, str] = {}
+	for case_id, outcome in rows:
+		text = _outcome_text(outcome)
+		if text:
+			labels[int(case_id)] = text
+		else:
+			labels.pop(int(case_id), None)
+	return labels
+
+
+def note_counts(db: Session, pin_ids: list[int]) -> dict[int, int]:
+	if not pin_ids:
+		return {}
+	rows = db.execute(
+		select(WorkbenchPinNote.pin_id, func.count()).where(WorkbenchPinNote.pin_id.in_(pin_ids)).group_by(WorkbenchPinNote.pin_id)
+	).all()
+	return {int(pin): int(count) for pin, count in rows}
+
+
+_PARA_MARK = re.compile(r"^\s*(?:\[\s*\d+\s*\]|\d+\s*[.)])\s*")
+
+
+def paragraph_texts(case: Case | None, numbers: set[int]) -> dict[int, str]:
+	"""The printed text of the wanted numbered paragraphs, read from the stored decision text (no model, no network)."""
+	text = (case.full_text if case else "") or ""
+	if not text or not numbers:
+		return {}
+	from .live_decision import decision_format_blocks
+
+	try:
+		blocks = decision_format_blocks(text)
+	except Exception:  # an odd decision must not break the list
+		return {}
+	found: dict[int, str] = {}
+	for index, block in enumerate(blocks):
+		number = block.get("num")
+		if block.get("type") != "para" or number not in numbers or number in found:
+			continue
+		end = block["end"]
+		for follower in blocks[index + 1 :]:
+			if follower.get("type") not in {"text", "quote", "listitem"}:
+				break
+			end = follower["end"]
+		found[number] = _PARA_MARK.sub("", " ".join(text[block["start"] : end].split()))[:1500]
+	return found
+
+
+def note_payload(note: WorkbenchPinNote, quote_text: str | None) -> dict[str, Any]:
+	return {
+		"id": note.id,
+		"pin_id": note.pin_id,
+		"paragraph": note.paragraph,
+		"note": note.note,
+		"quote": quote_text or "",
+		"created_at": note.created_at.isoformat() if note.created_at else None,
+	}
+
+
+def pin_payload(
+	pin: WorkbenchPin, case: Case | None, cited_by: int | None = None, *, outcome: str | None = None, paragraph_notes: int = 0
+) -> dict[str, Any]:
 	return {
 		"id": pin.id,
 		"case_id": pin.case_id,
@@ -304,11 +378,30 @@ def pin_payload(pin: WorkbenchPin, case: Case | None, cited_by: int | None = Non
 		"date": case.date.isoformat() if case and case.date else None,
 		"docket": case.docket_number if case else None,
 		"cited_by": cited_by if case else None,
+		"outcome": outcome,
+		"why": pin.why or "",
 		"notes": pin.notes or "",
 		"tags": pin.tags or [],
 		"folder": pin.folder or "",
+		"paragraph_notes": paragraph_notes,
 		"pinned_at": pin.pinned_at.isoformat() if pin.pinned_at else None,
 	}
+
+
+def full_pin_payload(db: Session, pin: WorkbenchPin) -> dict[str, Any]:
+	"""One saved decision with its paragraph notes, each carrying the paragraph's own text."""
+	case = db.get(Case, pin.case_id)
+	notes = db.scalars(select(WorkbenchPinNote).where(WorkbenchPinNote.pin_id == pin.id).order_by(WorkbenchPinNote.paragraph, WorkbenchPinNote.id)).all()
+	quotes = paragraph_texts(case, {n.paragraph for n in notes})
+	payload = pin_payload(
+		pin,
+		case,
+		live_cited_by(db, [pin.case_id]).get(pin.case_id, 0),
+		outcome=outcome_labels(db, [pin.case_id]).get(pin.case_id),
+		paragraph_notes=len(notes),
+	)
+	payload["paragraph_note_list"] = [note_payload(n, quotes.get(n.paragraph)) for n in notes]
+	return payload
 
 
 # ---------------------------------------------------------------- request models
@@ -325,6 +418,7 @@ class AddCasesRequest(BaseModel):
 
 class ItemUpdate(BaseModel):
 	label: str | None = Field(default=None, max_length=255)
+	why: str | None = Field(default=None, max_length=2000)
 	notes: str | None = Field(default=None, max_length=20000)
 	tags: list[str] | None = None
 	folder: str | None = Field(default=None, max_length=80)
@@ -335,12 +429,24 @@ class ItemUpdate(BaseModel):
 class PinRequest(BaseModel):
 	case_id: int
 	folder: str | None = Field(default=None, max_length=80)
+	why: str | None = Field(default=None, max_length=2000)
+
+
+class ParagraphNoteRequest(BaseModel):
+	paragraph: int = Field(ge=1, le=100000)
+	note: str = Field(min_length=1, max_length=5000)
+
+
+class ParagraphNoteUpdate(BaseModel):
+	note: str = Field(min_length=1, max_length=5000)
 
 
 def _apply_update(row: WorkbenchCase | WorkbenchPin, body: ItemUpdate) -> None:
 	fields = body.model_fields_set
 	if "notes" in fields:
 		row.notes = (body.notes or "").strip() or None
+	if "why" in fields and isinstance(row, WorkbenchPin):
+		row.why = (body.why or "").strip() or None
 	if "tags" in fields:
 		row.tags = _clean_tags(body.tags)
 	if "folder" in fields:
@@ -372,6 +478,13 @@ def _owned_pin(db: Session, owner: str, pin_id: int) -> WorkbenchPin:
 	row = db.scalar(select(WorkbenchPin).where(WorkbenchPin.id == pin_id, WorkbenchPin.owner == owner))
 	if row is None:
 		raise HTTPException(status_code=404, detail="That pinned case was not found.")
+	return row
+
+
+def _owned_note(db: Session, owner: str, note_id: int) -> WorkbenchPinNote:
+	row = db.scalar(select(WorkbenchPinNote).where(WorkbenchPinNote.id == note_id, WorkbenchPinNote.owner == owner))
+	if row is None:
+		raise HTTPException(status_code=404, detail="That paragraph note was not found.")
 	return row
 
 
@@ -507,7 +620,16 @@ def list_pins(owner: str = Depends(current_owner), db: Session = Depends(get_db)
 	pins = db.scalars(select(WorkbenchPin).where(WorkbenchPin.owner == owner).order_by(WorkbenchPin.pinned_at.desc())).all()
 	cases = {c.id: c for c in db.scalars(select(Case).where(Case.id.in_([p.case_id for p in pins] or [0]))).all()}
 	counts = live_cited_by(db, [p.case_id for p in pins])
-	return _json({"pins": [pin_payload(p, cases.get(p.case_id), counts.get(p.case_id, 0)) for p in pins]})
+	outcomes = outcome_labels(db, [p.case_id for p in pins])
+	notes = note_counts(db, [p.id for p in pins])
+	return _json(
+		{
+			"pins": [
+				pin_payload(p, cases.get(p.case_id), counts.get(p.case_id, 0), outcome=outcomes.get(p.case_id), paragraph_notes=notes.get(p.id, 0))
+				for p in pins
+			]
+		}
+	)
 
 
 @router.get("/workbench/api/pins/state", include_in_schema=False)
@@ -528,7 +650,13 @@ def add_pin(body: PinRequest, owner: str = Depends(current_owner), db: Session =
 	pin = db.scalar(select(WorkbenchPin).where(WorkbenchPin.owner == owner, WorkbenchPin.case_id == body.case_id))
 	created = pin is None
 	if pin is None:
-		pin = WorkbenchPin(owner=owner, case_id=body.case_id, tags=[], folder=" ".join((body.folder or "").split())[:80] or None)
+		pin = WorkbenchPin(
+			owner=owner,
+			case_id=body.case_id,
+			tags=[],
+			folder=" ".join((body.folder or "").split())[:80] or None,
+			why=(body.why or "").strip() or None,
+		)
 		db.add(pin)
 		db.commit()
 	return _json({**pin_payload(pin, case, live_cited_by(db, [pin.case_id]).get(pin.case_id, 0)), "created": created})
@@ -540,11 +668,16 @@ def export_pins(owner: str = Depends(current_owner), db: Session = Depends(get_d
 	cases = {c.id: c for c in db.scalars(select(Case).where(Case.id.in_([p.case_id for p in pins] or [0]))).all()}
 	buffer = io.StringIO()
 	writer = csv.writer(buffer)
-	writer.writerow(["Title", "Citation", "Court", "Date", "Docket", "Folder", "Tags", "Notes", "Case ID"])
+	writer.writerow(["Title", "Citation", "Court", "Date", "Docket", "Folder", "Tags", "Why saved", "Notes", "Case ID"])
 	for pin in pins:
 		item = pin_payload(pin, cases.get(pin.case_id))
-		writer.writerow([_csv_safe(v) for v in [item["title"], item["citation"] or "", item["court"] or "", item["date"] or "", item["docket"] or "", item["folder"], "; ".join(item["tags"]), item["notes"], item["case_id"]]])
+		writer.writerow([_csv_safe(v) for v in [item["title"], item["citation"] or "", item["court"] or "", item["date"] or "", item["docket"] or "", item["folder"], "; ".join(item["tags"]), item["why"], item["notes"], item["case_id"]]])
 	return Response(buffer.getvalue(), media_type="text/csv", headers={**_NO_STORE, "Content-Disposition": 'attachment; filename="workbench-pinned-cases.csv"'})
+
+
+@router.get("/workbench/api/pins/{pin_id}", include_in_schema=False)
+def pin_detail(pin_id: int, owner: str = Depends(current_owner), db: Session = Depends(get_db)) -> JSONResponse:
+	return _json(full_pin_payload(db, _owned_pin(db, owner, pin_id)))
 
 
 @router.patch("/workbench/api/pins/{pin_id}", include_in_schema=False)
@@ -552,7 +685,7 @@ def update_pin(pin_id: int, body: ItemUpdate, owner: str = Depends(current_owner
 	pin = _owned_pin(db, owner, pin_id)
 	_apply_update(pin, body)
 	db.commit()
-	return _json(pin_payload(pin, db.get(Case, pin.case_id), live_cited_by(db, [pin.case_id]).get(pin.case_id, 0)))
+	return _json(full_pin_payload(db, pin))
 
 
 @router.delete("/workbench/api/pins/{pin_id}", include_in_schema=False)
@@ -560,6 +693,37 @@ def delete_pin(pin_id: int, owner: str = Depends(current_owner), db: Session = D
 	db.delete(_owned_pin(db, owner, pin_id))
 	db.commit()
 	return _json({"deleted": pin_id})
+
+
+@router.post("/workbench/api/pins/{pin_id}/paragraph-notes", include_in_schema=False)
+def add_paragraph_note(
+	pin_id: int, body: ParagraphNoteRequest, owner: str = Depends(current_owner), db: Session = Depends(get_db)
+) -> JSONResponse:
+	pin = _owned_pin(db, owner, pin_id)
+	if db.scalar(select(func.count()).select_from(WorkbenchPinNote).where(WorkbenchPinNote.pin_id == pin.id)) >= MAX_PARAGRAPH_NOTES:
+		raise HTTPException(status_code=422, detail="That decision already has the most paragraph notes allowed.")
+	db.add(WorkbenchPinNote(owner=owner, pin_id=pin.id, paragraph=body.paragraph, note=body.note.strip()))
+	db.commit()
+	return _json(full_pin_payload(db, pin), 201)
+
+
+@router.patch("/workbench/api/paragraph-notes/{note_id}", include_in_schema=False)
+def update_paragraph_note(
+	note_id: int, body: ParagraphNoteUpdate, owner: str = Depends(current_owner), db: Session = Depends(get_db)
+) -> JSONResponse:
+	note = _owned_note(db, owner, note_id)
+	note.note = body.note.strip()
+	db.commit()
+	return _json(full_pin_payload(db, _owned_pin(db, owner, note.pin_id)))
+
+
+@router.delete("/workbench/api/paragraph-notes/{note_id}", include_in_schema=False)
+def delete_paragraph_note(note_id: int, owner: str = Depends(current_owner), db: Session = Depends(get_db)) -> JSONResponse:
+	note = _owned_note(db, owner, note_id)
+	pin = _owned_pin(db, owner, note.pin_id)
+	db.delete(note)
+	db.commit()
+	return _json(full_pin_payload(db, pin))
 
 
 # ---------------------------------------------------------------- summary
@@ -675,6 +839,25 @@ def brief_all(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
 
 @router.get("/workbench", response_class=HTMLResponse, include_in_schema=False)
 def workbench_page() -> HTMLResponse:
+	from .pages.workbench import workbench_page_html
+	from .pages.workbench_library import workbench_library_html
+	from .site_view import is_full_view, research_demo_on, research_workbench_page
+
+	if research_demo_on() and not is_full_view():
+		return HTMLResponse(content=workbench_library_html(), headers=_NO_STORE)
+	return HTMLResponse(content=research_workbench_page(workbench_page_html()), headers=_NO_STORE)
+
+
+@router.get("/workbench/library", response_class=HTMLResponse, include_in_schema=False)
+def workbench_library_page() -> HTMLResponse:
+	from .pages.workbench_library import workbench_library_html
+
+	return HTMLResponse(content=workbench_library_html(), headers=_NO_STORE)
+
+
+@router.get("/workbench/classic", response_class=HTMLResponse, include_in_schema=False)
+def workbench_classic_page() -> HTMLResponse:
+	"""The earlier Workbench page (case list, deadlines, live analysis, de-identifier), kept as it was."""
 	from .pages.workbench import workbench_page_html
 	from .site_view import research_workbench_page
 

@@ -2,8 +2,8 @@
 
 This file is generated from `backend.database.Base.metadata` by `scripts/generate_schema_reference.py`. Do not edit it manually.
 
-Generated: 2026-12-12T17:21:06.667408+00:00
-Tables: 49
+Generated: 2026-12-15T12:35:07.644893+00:00
+Tables: 50
 
 The reference documents the ORM schema declared in this repository. Apply Alembic migrations for deployment changes; use database inspection as the final authority for an already-running environment.
 
@@ -655,10 +655,19 @@ erDiagram
         DATETIME last_viewed_at
         DATETIME added_at
     }
+    workbench_pin_notes {
+        Integer id PK
+        String(80) owner
+        Integer pin_id  FK
+        Integer paragraph
+        TEXT note
+        DATETIME created_at
+    }
     workbench_pins {
         Integer id PK
         String(80) owner
         Integer case_id  FK
+        TEXT why
         TEXT notes
         JSON tags
         String(80) folder
@@ -720,6 +729,7 @@ erDiagram
     statute_versions ||--o{ statute_references_refined : "statute_version_id"
     statute_versions ||--o{ statute_sections : "statute_version_id"
     statutes ||--o{ statute_versions : "statute_id"
+    workbench_pins ||--o{ workbench_pin_notes : "pin_id"
     cases ||--o{ workbench_pins : "case_id"
 ```
 
@@ -775,7 +785,8 @@ erDiagram
 | `statute_versions` | 10 | `id` |
 | `statutes` | 12 | `id` |
 | `workbench_cases` | 14 | `id` |
-| `workbench_pins` | 7 | `id` |
+| `workbench_pin_notes` | 6 | `id` |
+| `workbench_pins` | 8 | `id` |
 
 ## `a2aj_case_map`
 
@@ -2180,6 +2191,28 @@ erDiagram
 
 - `uq_workbench_case_owner_imm`: `owner`, `imm_number`
 
+## `workbench_pin_notes`
+
+### Columns
+
+| Column | Type | Nullable | Constraints and defaults |
+| --- | --- | --- | --- |
+| `id` | `Integer` | no | PK; NOT NULL |
+| `owner` | `String(80)` | no | NOT NULL |
+| `pin_id` | `Integer` | no | FK -> workbench_pins.id; NOT NULL |
+| `paragraph` | `Integer` | no | NOT NULL |
+| `note` | `TEXT` | no | NOT NULL |
+| `created_at` | `DATETIME` | no | NOT NULL; default=now() |
+
+### Indexes
+
+- `ix_workbench_pin_notes_owner`: index on `owner`
+- `ix_workbench_pin_notes_pin_id`: index on `pin_id`
+
+### Foreign Keys
+
+- `pin_id` -> `workbench_pins.id`; on delete `CASCADE`
+
 ## `workbench_pins`
 
 ### Columns
@@ -2189,6 +2222,7 @@ erDiagram
 | `id` | `Integer` | no | PK; NOT NULL |
 | `owner` | `String(80)` | no | NOT NULL |
 | `case_id` | `Integer` | no | FK -> cases.id; NOT NULL |
+| `why` | `TEXT` | yes | - |
 | `notes` | `TEXT` | yes | - |
 | `tags` | `JSON` | yes | - |
 | `folder` | `String(80)` | yes | - |

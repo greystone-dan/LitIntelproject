@@ -3610,6 +3610,39 @@ Handler: `backend.workbench.workbench_me`
 
 - Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
 
+### `DELETE /workbench/api/paragraph-notes/{note_id}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.workbench.delete_paragraph_note`
+
+**Handler parameters**
+
+- `note_id` (int; required)
+- `owner` (str; default `Depends(current_owner)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `PATCH /workbench/api/paragraph-notes/{note_id}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.workbench.update_paragraph_note`
+
+**Handler parameters**
+
+- `note_id` (int; required)
+- `body` (ParagraphNoteUpdate; required)
+- `owner` (str; default `Depends(current_owner)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
 ### `GET /workbench/api/pins`
 
 **Hidden from OpenAPI.**
@@ -3688,6 +3721,22 @@ Handler: `backend.workbench.delete_pin`
 
 - Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
 
+### `GET /workbench/api/pins/{pin_id}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.workbench.pin_detail`
+
+**Handler parameters**
+
+- `pin_id` (int; required)
+- `owner` (str; default `Depends(current_owner)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
 ### `PATCH /workbench/api/pins/{pin_id}`
 
 **Hidden from OpenAPI.**
@@ -3698,6 +3747,23 @@ Handler: `backend.workbench.update_pin`
 
 - `pin_id` (int; required)
 - `body` (ItemUpdate; required)
+- `owner` (str; default `Depends(current_owner)`)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `POST /workbench/api/pins/{pin_id}/paragraph-notes`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.workbench.add_paragraph_note`
+
+**Handler parameters**
+
+- `pin_id` (int; required)
+- `body` (ParagraphNoteRequest; required)
 - `owner` (str; default `Depends(current_owner)`)
 - `db` (Session; default `Depends(get_db)`)
 
@@ -3774,3 +3840,23 @@ Handler: `backend.workbench.brief_case`
 **Responses**
 
 - Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+### `GET /workbench/classic`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.workbench.workbench_classic_page`
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /workbench/library`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.workbench.workbench_library_page`
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+

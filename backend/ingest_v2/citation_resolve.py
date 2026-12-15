@@ -37,7 +37,7 @@ from backend.citation_refine.pinpoints import parse_all_pinpoints
 from backend.citation_refine.resolution import build_case_index, resolve_case_rows
 from backend.ingest_v2.title_check import _tokens, compare_name
 
-RESOLVER_VERSION = "0.11.1"
+RESOLVER_VERSION = "0.11.2"
 # B01/B02 release, narrowed (0.5.0): a full citation that prints the library decision's own key links although the printed name
 # differs, but only when the FIRST-named party of the printed name fits the first party of the library title. Offline blind reads
 # (2026-12-07): 497 right, 0 wrong, 20 unsure of 517 rows. The wider release (any shared word) read 0.3% wrong and 9% unsure and
@@ -561,8 +561,33 @@ def _pin_answer(text_: str | None, members: frozenset, para_max: dict) -> int | 
 _CHAIN_STAGE_WORDS = re.compile(_STAGE_WORDS.pattern + r"|\b(?:F\.C\.A\.|F\.C\.|C\.A\.F\.|C\.F\.|C\.A\.|T\.D\.)|\bTrial Division\b|\bCA\b")
 
 
+_OTHER_NEUTRAL_CITE = re.compile(r"\b\d{4}\s+(?:FCA?|SCC|CAF|CF)\s+\d+\b")
+ATTACHED_CHARS = 40
+
+
+def _blank(text: str) -> str:
+    """Another case's neutral citation ("Galindo Camayo, 2022 FCA 50") is not this case's stage: blank it, keeping every position."""
+    return _OTHER_NEUTRAL_CITE.sub(lambda m: " " * len(m.group(0)), text)
+
+
 def _names_stage(r: dict) -> bool:
-    return bool(_CHAIN_STAGE_WORDS.search(r.get("citation_text") or "") or _CHAIN_STAGE_WORDS.search(_sentence_around(r.get("context"), r.get("context_pos"))))
+    """The printed words or the sentence around a short form name a court stage (the short form itself is then left held)."""
+    sentence = _sentence_around(r.get("context"), r.get("context_pos"))
+    return bool(_CHAIN_STAGE_WORDS.search(_blank(r.get("citation_text") or "")) or _CHAIN_STAGE_WORDS.search(_blank(sentence)))
+
+
+def _stage_attached(r: dict) -> bool:
+    """A court stage printed in the short form or within ATTACHED_CHARS of it ("Janssen-Ortho (C.A.)", "the Court of Appeal in Nelson"):
+    the author is telling the two levels apart. A stage word elsewhere in the sentence ("neither the ID nor the Federal Court had the
+    benefit of ... Mason") is about the citing case, so it does not switch follow-through off (0.11.2)."""
+    text = r.get("citation_text") or ""
+    if _CHAIN_STAGE_WORDS.search(_blank(text)):
+        return True
+    ctx, pos = r.get("context"), r.get("context_pos")
+    if not ctx or pos is None:
+        return False
+    ctx = _blank(ctx)
+    return bool(_CHAIN_STAGE_WORDS.search(ctx[max(0, pos - ATTACHED_CHARS):pos + len(text) + ATTACHED_CHARS]))
 
 
 def _chain_release(out: list[dict], by_seq: dict, full: list[dict], lib: dict, source_date: str | None) -> None:
@@ -586,7 +611,7 @@ def _chain_release(out: list[dict], by_seq: dict, full: list[dict], lib: dict, s
     # the author is then telling the two levels apart ("Janssen-Ortho (C.A.)") and a pinned level must not be carried to the others.
     tainted: set[frozenset] = set()
     for r in by_seq.values():
-        if r["kind"] == "case_short" and _names_stage(r):
+        if r["kind"] == "case_short" and _stage_attached(r):
             toks = _tokens(_short_name(r))
             tainted.update(m for m, tt in groups.items() if toks and toks <= tt)
     proofs: dict[frozenset, set] = {}                       # every pinned level in the decision, stage words or not

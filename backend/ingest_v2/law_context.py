@@ -676,6 +676,10 @@ def resolve_context(rows, text: str, decision_year: int | None = None, find=None
 
 # Left alone on purpose: the row's own words already say it belongs elsewhere or is not a plain section of a current law.
 _THREAD_SKIP = ("R2_charter_shape", "R2_earlier_version", "R2_article_not_a_section", "R2_held")
+# A Charter-shaped row ("ss 24(1) analysis") is left to the thread only when the decision never names the Charter
+# anywhere: then the Charter reading has nothing to stand on and the decision's own tie ("s. 24 of the IRPA") decides
+# (case 75780, paragraph 13). The habit never takes such a row.
+_CHARTER_WORD_RE = re.compile(r"Charter|Charte\b", re.IGNORECASE)
 # Words beside the number that point to another instrument (blind reads W1 and W2): never overridden by the thread.
 _ELSEWHERE_AFTER_RE = re.compile(
     r"^\s*(?:\([\w.]+\)\s*)*(?:,?\s*(?:and|or|et|ou)\s+[\w.()]+\s*)*,?\s*(?:of|de|du)\s+(?:the\s+|la\s+|l['’]\s*)?"
@@ -826,15 +830,19 @@ def resolve_thread(rows, text: str, court: str | None = None) -> None:
         key = law_thread.law_key(v)
         if key and key not in donor:
             donor[key] = r
+    no_charter = not _CHARTER_WORD_RE.search(text) and not any(r.instrument_key == CHARTER for r in statute)
     todo = [
         (r, v)
         for r, v in zip(statute, views)
-        if r.result == "unresolved" and r.provision and r.result_rule not in _THREAD_SKIP and not _points_elsewhere(r, text)
+        if r.result == "unresolved"
+        and r.provision
+        and (r.result_rule not in _THREAD_SKIP or (r.result_rule == "R2_charter_shape" and no_charter))
+        and not _points_elsewhere(r, text)
     ]
     for r, v in todo:  # decided against the rows as the ladder left them: one thread row never ties another
         got = law_thread.thread_law(v, views, fit)
         law_key, rule = (got.law, "context:thread") if got.assign else (None, None)
-        if law_key is None and got.grade == "none":
+        if law_key is None and got.grade == "none" and r.result_rule != "R2_charter_shape":
             law_key, rule = law_thread.habit_law(v, views, fit, habit, court), "context:habit"
         src = donor.get(law_key) if law_key else None
         if src is None:

@@ -478,16 +478,19 @@ def flatten(grouped: Vocabulary) -> Vocabulary:
     file (see grouping_rows) for the later linking step. A grouping label with no wording of its own is not a tag."""
     written = [sp for sp in grouped.spellings if sp.origin == "written"]
     merged: dict[int, int] = {}   # index in `written` -> index of the written wording whose tag it joins
+    has_children: set[int] = set()
+    by_topic: dict[tuple[str, str], list[int]] = collections.defaultdict(list)
+    for j, w in enumerate(written):
+        if w.mode == "ci":
+            by_topic[(w.topic, w.lang)].append(j)
     for i, w1 in enumerate(written):
         if i in merged or w1.mode != "ci":
             continue
-        made = {fold(v): o for v, o in variants(w1.text, w1.lang)}
-        for j in range(len(written)):
-            w2 = written[j]
-            if j != i and j not in merged and w2.topic == w1.topic and w2.mode == "ci" and w2.lang == w1.lang and fold(w2.text) in made:
-                if any(merged.get(k) == j for k in merged):   # w2 already roots a tag of its own
-                    continue
+        made = {fold(v) for v, _o in variants(w1.text, w1.lang)}
+        for j in by_topic[(w1.topic, w1.lang)]:
+            if j != i and j not in merged and j not in has_children and fold(written[j].text) in made:
                 merged[j] = i
+                has_children.add(i)
     roots = [i for i in range(len(written)) if i not in merged]
     key_of: dict[int, str] = {}
     used: set[str] = set()

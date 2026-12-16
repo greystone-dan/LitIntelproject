@@ -270,7 +270,9 @@ def test_dry_run_write_and_undo_scripts_on_a_throwaway_database(xml_root, tmp_pa
 
 
 def test_known_answers_are_not_asked_of_a_batch_without_their_courts(xml_root, tmp_path):
-    """The hand-checked items are FC, FCA and SCC. A batch of RPD and RAD only gets a clear 'not applicable'; an FC batch that lacks an item still fails."""
+    """The hand-checked items are FC, FCA and SCC. A batch of RPD and RAD only gets a clear 'not applicable'; an FC batch
+    is asked only for the items whose decision is in it (a run for chosen decisions, --ids); an item whose decision is in the
+    batch but whose row is not found still fails."""
     store = law_link.LawStore(xml_root)
     rows = export_rows()
     items = {"items": [{"source": "t", "item": 1, "decision_id": 999999, "start": 1, "end": 2, "pinpoint": "1",
@@ -281,6 +283,16 @@ def test_known_answers_are_not_asked_of_a_batch_without_their_courts(xml_root, t
     checks = L.Plan(refugee_rows, store, known_path=path).known_answer_checks()
     assert all(ok for _, ok, _ in checks) and "not applicable" in checks[0][2]
     fc_rows = [dict(r, court="FC") for r in rows]
+    checks = L.Plan(fc_rows, store, known_path=path).known_answer_checks()  # its decision is not in this batch
+    assert all(ok for _, ok, _ in checks) and "not applicable" in checks[0][2] and "none of the 1 hand-checked references has its decision in this batch" in checks[0][0]
+    here = {"items": [dict(items["items"][0], decision_id=101)] }  # its decision is in the batch, its row is not
+    path.write_text(json.dumps(here))
     assert not all(ok for _, ok, _ in L.Plan(fc_rows, store, known_path=path).known_answer_checks())
-    mixed = fc_rows + [dict(rows[0], court="RPD", decision_id=555)]
-    assert not all(ok for _, ok, _ in L.Plan(mixed, store, known_path=path).known_answer_checks())
+    # one item in the batch and one not: the check runs on the first and says plainly that the second was left out
+    a, b = rows[0]["start"], rows[0]["end"]
+    both = {"items": [{"source": "t", "item": 1, "decision_id": 101, "start": a, "end": b, "pinpoint": "34(1)(b.1)",
+                       "expect": {"link_status": "linked", "link_level": "provision", "law_id": "acts/I-2.5", "address": "34(1)(b.1)"}, "note": ""},
+                      dict(items["items"][0], item=2)]}
+    path.write_text(json.dumps(both))
+    checks = L.Plan(fc_rows, store, known_path=path).known_answer_checks()
+    assert all(ok for _, ok, _ in checks) and "1 of 2 hand-checked references are left out" in checks[0][0]

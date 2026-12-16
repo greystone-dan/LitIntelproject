@@ -239,6 +239,18 @@ class Plan:
         items = [it for it in data["items"] if set((it.get("court") or "FC,FCA,SCC").split(",")) & batch_courts]
         if data["items"] and not items:
             return [(f"known answers: none of the {len(data['items'])} hand-checked references is in this batch's courts ({','.join(sorted(batch_courts))}); read a sample of projected rows instead", True, "not applicable")]
+        # A run for chosen decisions (--ids, e.g. the 12-13 intake) holds only some of the hand-checked decisions. The check
+        # applies to the hand-checked references whose DECISION is in the run (each of those must be found and match); it says
+        # plainly how many were left out because their decision is not in the run, and when none is in the run it is not applicable.
+        batch_decisions = {b["source_case_id"] for b in self.built}
+        in_run = [it for it in items if it["decision_id"] in batch_decisions]
+        if len(in_run) < len(items):
+            if not in_run:
+                return [(f"known answers: none of the {len(data['items'])} hand-checked references has its decision in this batch ({len(batch_decisions)} decisions); read a sample of projected rows instead", True, "not applicable")]
+            note = f"{len(items) - len(in_run)} of {len(data['items'])} hand-checked references are left out: their decision is not in this batch"
+            items = in_run
+        else:
+            note = ""
         data = {**data, "items": items}
         for it in data["items"]:
             b = self.index.get((it["decision_id"], it["start"], it["end"], it["pinpoint"]))
@@ -254,7 +266,7 @@ class Plan:
                 wrong.append(f"{it['source']}#{it['item']}: got {got} {b['link_level']} {b['reason_code']} held={b['held_out']}, want {want} {e['link_level']} {e.get('reason_code')} held={e.get('held_out')}")
         n = len(data["items"])
         return [
-            (f"known answers present in this export ({n} hand-checked references)", not missing, f"missing {missing[:5]}" if missing else f"{n - len(missing)} found"),
+            (f"known answers present in this export ({n} hand-checked references{'; ' + note if note else ''})", not missing, f"missing {missing[:5]}" if missing else f"{n - len(missing)} found"),
             ("known answers give the same law and address", not wrong and not missing, "; ".join(wrong[:5]) if wrong else "all match"),
         ]
 

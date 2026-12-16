@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from . import member_login
 from .database import (
 	Case,
 	CaseOutcome,
@@ -107,11 +108,17 @@ def slugify_owner(name: str) -> str:
 
 def display_name(request: Request, owner: str) -> str:
 	"""The name as typed at sign-in (kept in a cookie); falls back to the title-cased bucket name."""
+	member = member_login.member_name(request)
+	if member and slugify_owner(member) == owner:
+		return member
 	typed = " ".join(unquote(request.cookies.get(DISPLAY_COOKIE, "")).split())[:60]
 	return typed if typed and slugify_owner(typed) == owner else owner[5:].replace("-", " ").title()
 
 
 def current_owner(request: Request) -> str:
+	member = member_login.member_name(request)
+	if member:   # site login on: the signed-in name decides the bucket; a typed name or an old cookie cannot
+		return slugify_owner(member)
 	owner = request.cookies.get(COOKIE, "")
 	if not re.fullmatch(r"demo-[a-z0-9-]{1,60}", owner):
 		raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in to the Workbench first.")
@@ -497,14 +504,18 @@ def _json(payload: Any, code: int = 200) -> JSONResponse:
 
 @router.get("/workbench/api/me", include_in_schema=False)
 def workbench_me(request: Request) -> JSONResponse:
-	owner = request.cookies.get(COOKIE, "")
+	member = member_login.member_name(request)
+	owner = slugify_owner(member) if member else request.cookies.get(COOKIE, "")
 	if not re.fullmatch(r"demo-[a-z0-9-]{1,60}", owner):
 		return _json({"signed_in": False, "demo": True})
 	return _json({"signed_in": True, "demo": True, "owner": owner, "display": display_name(request, owner)})
 
 
 @router.post("/workbench/api/signin", include_in_schema=False)
-def workbench_signin(body: SignInRequest) -> JSONResponse:
+def workbench_signin(request: Request, body: SignInRequest) -> JSONResponse:
+	member = member_login.member_name(request)
+	if member:   # a signed-in member cannot switch to another name here
+		return _json({"signed_in": True, "demo": True, "owner": slugify_owner(member), "display": member})
 	owner = slugify_owner(body.name)
 	if not owner:
 		raise HTTPException(status_code=422, detail="Enter a name with at least one letter or number.")
@@ -517,7 +528,7 @@ def workbench_signin(body: SignInRequest) -> JSONResponse:
 
 @router.post("/workbench/api/signout", include_in_schema=False)
 def workbench_signout() -> JSONResponse:
-	response = _json({"signed_in": False, "demo": True})
+	response = _json({"signed_in": False, "demo": True, "redirect": "/logout" if member_login.member_login_on() else None})
 	response.delete_cookie(COOKIE, path="/")
 	response.delete_cookie(DISPLAY_COOKIE, path="/")
 	return response

@@ -246,6 +246,7 @@ Active scripts documented: 247
 | `seed_tour_fixture.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\seed_tour_fixture.py --help` |
 | `select_discussion_unit_cohort.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\select_discussion_unit_cohort.py --help` |
 | `set_dev_pin.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\set_dev_pin.py --help` |
+| `set_member_login.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\set_member_login.py --help` |
 | `study_name_only_context.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\study_name_only_context.py --help` |
 | `tag_cases.py` | Canonical enrichment or maintenance | database writer unless dry-run is documented | `.\venv\Scripts\python.exe scripts\tag_cases.py --help` |
 | `tag_cases_v2.py` | Canonical enrichment or maintenance | database writer unless dry-run is documented | `.\venv\Scripts\python.exe scripts\tag_cases_v2.py --help` |
@@ -3560,6 +3561,20 @@ Active scripts documented: 247
 
 ```powershell
 .\venv\Scripts\python.exe scripts\set_dev_pin.py --help
+```
+
+## `scripts/set_member_login.py`
+
+**Purpose:** Make the settings for the site login (username plus one shared password). Run on the P5, in a terminal you type in. python scripts/set_member_login.py member --env C:\ilit\app\.env python scripts/set_member_login.py test --env C:\ilit\app\.env --out C:\ilit\claude_test_login.txt [--days 14] python scripts/set_member_login.py test-off --env C:\ilit\app\.env ``member`` asks for the shared password twice (nothing shown, never on the command line) and sets only its hash (``ILIT_MEMBER_PASSWORD_HASH``). ``test`` makes a random password for Claude's test sessions, writes it to ``--out`` (refused inside the repository, so it cannot be committed), and sets its hash and end date. ``test-off`` removes the two test lines. With ``--env`` the line is written into that settings file (a ``.bak`` copy is kept next to it); without it the line is only printed. The password itself is never printed, logged or put in the repo. ``ILIT_MEMBER_LOGIN=1`` and a 32-character ``ILIT_VIEW_SECRET`` must also be in the settings file for the login to switch on.
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\set_member_login.py --help
 ```
 
 ## `scripts/study_name_only_context.py`

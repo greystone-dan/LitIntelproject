@@ -44,6 +44,10 @@ The SQLAlchemy engine currently uses `pool_pre_ping=True`; pool size, timeout, r
 | `CASELIBRARY_SESSION_SECRET` | `SECRET_KEY`, then access password | `backend/main.py` | HMAC signing secret for access cookies. Configure a separate strong random value rather than relying on either fallback. |
 | `SECRET_KEY` | none | `backend/main.py` | Fallback session signing secret only. It is not otherwise a general JWT/application-secret implementation. |
 | `CASELIBRARY_SESSION_SECONDS` | `86400`, minimum `300` | `backend/main.py` | Cookie lifetime in seconds. Invalid values fall back to `86400`. |
+| `ILIT_MEMBER_LOGIN` | off | `backend/member_login.py` | `1` turns on the site login (a username plus one shared password). Every page redirects to `/login` and every API call answers `401` until the visitor signs in. The health checks, `/api/version`, `/login` and the PIN sign-in stay open. The typed name picks the Workbench and shared-library bucket. |
+| `ILIT_MEMBER_PASSWORD_HASH` | none | `backend/member_login.py` | Hash of the shared password (`scrypt$...`). Make it with `scripts/set_member_login.py member`; the password itself is never stored. Without it nobody can sign in. |
+| `ILIT_CLAUDE_TEST_HASH`, `ILIT_CLAUDE_TEST_EXPIRES` | none | `backend/member_login.py` | A second password for Claude's test sessions, with an end date (`YYYY-MM-DD`). It signs in as the name "Claude test". Make it with `set_member_login.py test`; remove it with `test-off`. |
+| `ILIT_MEMBER_SECONDS` | `43200`, minimum `300` | `backend/member_login.py` | Sign-in lifetime. The cookie is signed with `ILIT_VIEW_SECRET` (32 characters or more); without it nobody can sign in. |
 
 The application adds `X-Robots-Tag: noindex, nofollow, noarchive` and serves a restrictive `robots.txt`. This is an indexing directive, not authentication. Configure tunnel/reverse-proxy access control before exposing restricted material.
 

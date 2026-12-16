@@ -205,7 +205,7 @@ const picked=new Set();
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
 async function api(url,opt){
   const r=await fetch(url,Object.assign({headers:{'Content-Type':'application/json'}},opt||{}));
-  if(r.status===401){showSignin();throw new Error('Sign in first.')}
+  if(r.status===401){const g=await r.json().catch(()=>({}));if(g.detail==='Sign in required.')location.href='/login';else showSignin();throw new Error('Sign in first.')}
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(typeof j.detail==='string'?j.detail:'Something went wrong ('+r.status+').');
   return j;
@@ -227,7 +227,7 @@ async function signIn(name){
 $('signinGo').onclick=()=>signIn($('signinName').value);
 $('signinName').addEventListener('keydown',e=>{if(e.key==='Enter')signIn($('signinName').value)});
 $('signinDemo').onclick=()=>signIn('Demo analyst');
-$('signOut').onclick=async()=>{await post('/workbench/api/signout');cases=[];pins=[];showSignin()};
+$('signOut').onclick=async()=>{const r=await post('/workbench/api/signout');if(r&&r.redirect){location.href=r.redirect;return}cases=[];pins=[];showSignin()};
 function enter(me){
   $('signinView').classList.add('hidden');$('appView').classList.remove('hidden');
   $('userName').textContent=me.display;$('userPill').classList.remove('hidden');

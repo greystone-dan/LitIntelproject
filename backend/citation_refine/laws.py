@@ -231,6 +231,9 @@ def _normalized_citation(instrument: Instrument | None, fallback_name: str | Non
 	if instrument is not None and instrument.kind == "instrument":
 		short = "Refugee Convention" if instrument.key == "international.refugee_convention" else instrument.aliases[0]
 		return f"{label} {provision} of {short}"
+	# the registry names a few Acts by the section that enacted them ("..., S.C. 2020, c. 12, s. 2"): with a section of the
+	# Act after it that reads "s. 2 s. 6", so the enacting section is left off when a provision follows
+	name = re.sub(r",\s*ss?\.\s*\d+(?:\s*(?:,|and)\s*\d+)*\s*$", "", name)
 	return f"{name} {label} {provision}".strip()
 
 

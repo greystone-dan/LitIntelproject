@@ -8,6 +8,9 @@ Each fix removes a row and lists it in `not_laws` with a reason, so the drop can
     do not number sections three levels deep, so a number like that belongs to a policy or a code of conduct).
   * `amendment_note`: "as am SC 2002, c 8, s 182(3)(a)" and "as am SOR/98-235, ss 1-6" give sections of the amending
     enactment, not of the law named before.
+  * `session_law_tail`: "section 6 of the Canada Recovery Benefits Act, SC 2020 c 12, s 2": the ", s 2" is the enacting section
+    in the Act's own citation (Daniel, 12-16: that "s 2" is correct), so it is joined to the section row as one span
+    ("session_law_tail_joined") instead of standing as a second row.
   * `case_name_contains_an_act`: "Reference re ss. 193 and 195.1(1)(c) of the Criminal Code (Man.), [1990] 1 S.C.R. 1123".
 """
 
@@ -30,6 +33,13 @@ _AS_AM_RE = re.compile(
 )
 # "[as am. by S.C. 1984, c. 1, s. 84; idem, c. 45, s. 59]": "idem, c. N," also opens an amendment note
 _IDEM_RE = re.compile(r"\bidem,?\s*(?:c\.?|ch\.?)\s*[A-Z0-9][\w.\-]*[,\s]*$", re.IGNORECASE)
+# "section 6 of the Canada Recovery Benefits Act, SC 2020 c 12, s 2": the law already has its section (6); the ", s 2" at the
+# end of its session-law citation is the section that enacted the Act, not a reference (case 75775, paragraph 47)
+_SESSION_TAIL_RE = re.compile(
+    r"\b(?:sections?|subsections?|paragraphs?|articles?|ss?|paras?)\.?\s*(\d+(?:\.\d+)*)[\w.()\s,]{0,30}?\s(?:of|under|in|de|du)\s+(?:the\s+|la\s+|l['’]\s*)?"
+    r"[^.;\n]{3,140}?(?:Act|Code|Loi|Code)\s*,\s*(?:S\.?\s?C\.?|L\.?\s?C\.?|R\.?\s?S\.?\s?C\.?|S\.?\s?O\.?)\s*\d{4}\s*,?\s*(?:c\.?|ch\.?)\s*[A-Z0-9][\w.\-]*\s*,\s*$",
+    re.IGNORECASE,
+)
 # a case name that holds the words: "Reference re ss. 193 ... of the Criminal Code (Man.), [1990] 1 S.C.R. 1123"
 _REFERENCE_RE_BEFORE_RE = re.compile(r"\b(?:Reference\s+re|Reference\s+as\s+to|In\s+re|Renvoi\s+relatif\s+(?:à|au|aux))\s*:?\s*$", re.IGNORECASE)
 _CASE_CITE_AFTER_RE = re.compile(r"^[\s,]*\((?:[A-Za-z.]+\s?){1,4}\)[\s,]*(?:\[\d{4}\]|\(\d{4}\))")
@@ -94,6 +104,9 @@ def _drop_reason(row: RefinedStatuteReference, text: str) -> str | None:
     before = text[max(0, s - 120) : s]
     if _AS_AM_RE.search(before) or _IDEM_RE.search(before):
         return "amendment_note"
+    tail = _SESSION_TAIL_RE.search(before)
+    if tail and row.provision and re.match(r"\d+(?:\.\d+)*", row.provision) and re.match(r"\d+(?:\.\d+)*", row.provision).group(0) != tail.group(1):
+        return "session_law_tail"
     if _REFERENCE_RE_BEFORE_RE.search(before) or (row.provision and _CASE_CITE_AFTER_RE.match(text[e : e + 60]) and re.search(r"\bre\b", before[-40:], re.IGNORECASE)):
         return "case_name_contains_an_act"
     return None
@@ -170,6 +183,14 @@ def drop_rows_that_are_not_references(
         if reason is None:
             kept.append(r)
             continue
+        if reason == "session_law_tail":
+            near = [i for i, k in enumerate(kept) if k.provision and 0 <= r.offset_start - k.offset_end <= 40]
+            if near:  # one span: the section row takes in the Act's own citation
+                from backend.ingest_v2.law_extract import _retarget_span
+
+                i = max(near, key=lambda j: kept[j].offset_end)
+                kept[i] = _retarget_span(kept[i], text, kept[i].offset_start, r.offset_end, "session_law_tail_joined")
+                continue
         item = (r.offset_start, r.offset_end, text[r.offset_start : r.offset_end], reason)
         if item not in drops:
             drops.append(item)

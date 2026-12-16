@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 from backend.ingest_v2.tag_vocab import Vocabulary, build, fold_char
 
-TAGS_VERSION = "0.4.0"  # 0.4.0 = partial overlaps kept (maximal matches); 0.3.0 = org_name context; 0.2.0 = context flag (case_name, citation, law_title)
+TAGS_VERSION = "0.4.2"  # 0.4.2 = capital AI used as Amnesty International's short form is marked org_name; 0.4.1 = a hit knows whether its wording is itself a body or instrument (flat keys carry no tree); 0.4.0 = partial overlaps kept (maximal matches); 0.3.0 = org_name context; 0.2.0 = context flag (case_name, citation, law_title)
 _TOKEN = re.compile(r"[^\W_]+|[^\w\s]|_")
 _END = "\x00"
 
@@ -63,6 +63,7 @@ class Hit:
     part_kind: str | None = None       # front_matter | reasons | signature | order | appendix | back_matter | tail
     heading_index: int | None = None   # the heading the paragraph sits under, or the heading the hit is in
     in_heading: bool = False
+    name_like: bool = False            # the wording is itself a body, organisation or instrument
     context: str | None = None         # case_name | citation | law_title | org_name | None (the decision's own words)
 
 
@@ -128,7 +129,7 @@ class Matcher:
             max_end = j
             s, e = offs[toks[i][1]], offs[toks[j][2] - 1] + 1
             sp = self.vocab.spellings[idx]
-            hits.append(Hit(s, e, text[s:e], idx, sp.topic, sp.lang))
+            hits.append(Hit(s, e, text[s:e], idx, sp.topic, sp.lang, name_like=sp.name_like or sp.topic.split(".", 1)[0] in NAME_TREES))
         return hits
 
 
@@ -144,13 +145,44 @@ LAW_TITLE_RE = re.compile(rf"(?:{_CAP}\s+(?:{_LINK}\s+)*){{1,12}}(?:Act|Regulati
                           rf"|\b(?:Loi|Règlement|Règles|Code)\s+(?:sur|de|des|du|d'|relative?s?\s+(?:à|aux))\s*[^,;.\n]{{3,90}}")
 
 
-NAME_TREES = {"actor", "org", "law"}
+# "AI" in capitals is also Amnesty International's short form, which refugee decisions use all the time ("AI 2011", "the AI
+# report", "Amnesty International (AI)"). That is a fixed text pattern, not a reading: the hit is kept and marked ``org_name``
+# (the abbreviation of an organisation's name), so the words can be filtered when only the artificial-intelligence sense is
+# wanted. No new context value, so no table change.
+_AI_TECH = re.compile(r"(?i)artificial intelligence|generative|chat ?gpt|\bLLMs?\b|large language|Clearview|machine learning|"
+                      r"\bAI[- ](?:generated|tool|system|software|program|platform|chatbot|model|application)|\b(?:use|using|used|reliance|rely|relied)(?: of| on)? AI\b|"
+                      r"\bAI\b(?: and)? (?:hallucinat|Chinook)")
+_AI_WORD = re.compile(r"\bAI\b")
+_AI_SOURCE = re.compile(r"(?:[Aa]ccording to |\bby )?\bAI(?:,(?<=[Tt]o AI,)| report| Report| document| letter| statement| publication| opinion| Monitor| USA| Index| Inded| Urgent| Action| annual| country| ["
+                        r"a-z]*?(?:reports?|reported|notes?|noted|states?|stated|indicates?|indicated|alleges?|alleged|believes?|concluded?|adds|identifies|recommended|characteri[sz]ed|says|said|found|documented|compared|expressed|noted)\b)")
+_AI_CITED = re.compile(r"\bAI(?:'s)?\s*(?:[,.]?\s*)(?:(?:\d{1,2}\s+)?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?(?:\s+\d{1,2},?)?\s+(?:19|20)\d\d|(?:19|20)\d\d|[A-Z][a-z]+\.?,?\s+(?:19|20)\d\d)")
+
+
+def ai_amnesty_spans(text: str) -> list[tuple[int, int, str]]:
+    """Capital AI used as Amnesty International's short form. Fixed patterns only: the decision names Amnesty and has no
+    artificial-intelligence wording at all (then every capital AI in it is the short form); or the AI is written the way it
+    is cited (AI followed by a date or year), whatever else the decision says; or, with no artificial-intelligence wording in
+    the decision, AI is followed by a source word ("AI reports", "AI document", "AI USA") or follows "according to"."""
+    if "AI" not in text:
+        return []
+    no_tech = not _AI_TECH.search(text)
+    amnesty_decision = "Amnesty" in text and no_tech
+    out = []
+    for m in _AI_WORD.finditer(text):
+        a, b = m.start(), m.end()
+        if amnesty_decision or _AI_CITED.match(text[a:a + 40]) or (no_tech and _AI_SOURCE.match(text[a:a + 60])):
+            out.append((a, b, "org_name"))
+    return out
+
+
+NAME_TREES = {"actor", "org", "law"}   # grouped vocabulary only; the flat list sets Spelling.name_like instead
 
 
 def context_spans(text: str) -> list[tuple[int, int, str]]:
     spans = []
     for kind, rx in (("citation", CITATION_RE), ("case_name", CASE_NAME_RE), ("law_title", LAW_TITLE_RE), ("org_name", ORG_NAME_RE)):
         spans += [(m.start(), m.end(), kind) for m in rx.finditer(text)]
+    spans += ai_amnesty_spans(text)
     return sorted(spans)
 
 
@@ -165,7 +197,7 @@ def _mark_context(hits: list[Hit], text: str) -> None:
         k = bisect.bisect_right(starts, h.start)
         for s, e, kind in reversed(spans[max(0, k - 12):k]):
             if s <= h.start and h.end <= e:
-                if kind in ("org_name", "law_title") and h.topic.split(".", 1)[0] in NAME_TREES:
+                if kind in ("org_name", "law_title") and h.name_like:
                     continue   # the tag is itself a body or instrument ("Canada Border Services Agency"): its own words
                 h.context = kind
                 break

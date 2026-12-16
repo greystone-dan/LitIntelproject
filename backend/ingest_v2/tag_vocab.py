@@ -25,13 +25,17 @@ from __future__ import annotations
 
 import collections
 import glob
+import json
 import os
 import re
 import unicodedata
 from dataclasses import dataclass, field
 
 VOCAB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tag_vocab")
-VOCAB_VERSION = "tags-v5.1.0"
+# The outline files (nesting, extra parents, related links, flags) are the grouping source for the later linking step. The tagger
+# never sees them as structure: build() flattens them into one tag per exact wording (Daniel, 16 Dec 2026).
+GROUPING_DIR = os.path.join(VOCAB_DIR, "grouping")
+VOCAB_VERSION = "tags-v6.0.0"
 # French is parked (Daniel, 9 Dec 2026: "park French for now, focus on English"). The fr: spellings stay in the outline
 # files and French names stay on the topics, but only the languages listed here become spellings the matcher uses.
 LANGUAGES = ("en",)
@@ -66,6 +70,8 @@ class Spelling:
     mode: str          # ci (any case) | proper (capitalised words need capitals) | cs (exact capitals)
     origin: str        # written | plural | uk_us
     flags: set[str] = field(default_factory=set)
+    base: str | None = None   # for a generated spelling, the written spelling it was made from
+    name_like: bool = False   # the wording is itself a body, organisation or instrument (it sat in the actor, org or law lists)
 
 
 @dataclass
@@ -75,6 +81,7 @@ class Vocabulary:
     spellings: list[Spelling]
     problems: list[str]
     stop: set[str]
+    group_of: dict[str, str] = field(default_factory=dict)   # flat vocabulary only: tag key -> the old grouped topic id it came from
 
 
 def slug(s: str) -> str:
@@ -123,7 +130,14 @@ PLURAL_CHANGES_MEANING = {"damage", "cost", "good", "mean", "custom", "arm", "te
                           "manner", "pain", "effect", "spirit", "sand", "letter", "glass", "minute", "content", "particular"}
 
 
+EN_IRREGULAR_PLURAL = {"child": "children"}
+
+
 def _en_plural(word: str) -> str | None:
+    if word in EN_IRREGULAR_PLURAL:
+        return EN_IRREGULAR_PLURAL[word]
+    if word in EN_IRREGULAR_PLURAL.values():
+        return None
     if not _WORD.match(word) or len(word) < 3 or word != word.lower() or word in PLURAL_CHANGES_MEANING:
         return None
     if word.endswith("ss") or word.endswith(("sh", "ch", "x", "z")):
@@ -208,7 +222,9 @@ def load_stop(path: str) -> set[str]:
     return out
 
 
-def build(vocab_dir: str = VOCAB_DIR, languages: tuple[str, ...] = LANGUAGES) -> Vocabulary:
+def build_grouped(vocab_dir: str = GROUPING_DIR, languages: tuple[str, ...] = LANGUAGES) -> Vocabulary:
+    """The outline files as written: topics with parents, extra parents, related links and flags. Used to make the grouping
+    file and the flat list; the tagger works on build(), which is flat."""
     topics: dict[str, Topic] = {}
     raw: dict[str, dict] = {}
     problems: list[str] = []
@@ -373,7 +389,7 @@ def build(vocab_dir: str = VOCAB_DIR, languages: tuple[str, ...] = LANGUAGES) ->
     owner: dict[tuple[str, str], str] = {}
     seen_key: set[tuple[str, str, str]] = set()
 
-    def add(text: str, tid: str, lang: str, mode: str, origin: str, flags: set[str]) -> None:
+    def add(text: str, tid: str, lang: str, mode: str, origin: str, flags: set[str], base: str | None = None) -> None:
         key = (mode, text if mode == "cs" else fold(text))
         if fold(text) in stop:
             return   # written or generated: a stopped word never matches
@@ -386,7 +402,7 @@ def build(vocab_dir: str = VOCAB_DIR, languages: tuple[str, ...] = LANGUAGES) ->
             return   # a generated variant never takes a spelling another topic wrote
         owner[key] = tid
         seen_key.add((key[0], key[1], tid))
-        spellings.append(Spelling(text, tid, lang, mode, origin, set(flags)))
+        spellings.append(Spelling(text, tid, lang, mode, origin, set(flags), base))
 
     # written spellings first (in file order), then generated ones, so a written spelling always wins
     written = []
@@ -407,7 +423,7 @@ def build(vocab_dir: str = VOCAB_DIR, languages: tuple[str, ...] = LANGUAGES) ->
         if mode != "ci":
             continue
         for v, origin in variants(s, lang):
-            add(v, tid, lang, mode, origin, fl)
+            add(v, tid, lang, mode, origin, fl, s)
 
     # Spelling-level decisions from reading real passages (9 Dec 2026): broad_spellings.list keeps a spelling where it is but
     # flags it broad (it names the general area but does not establish the specific topic, or it is very general).
@@ -445,6 +461,134 @@ def build(vocab_dir: str = VOCAB_DIR, languages: tuple[str, ...] = LANGUAGES) ->
         if len(tids) > 1:
             problems.append(f"wording {w!r} is on more than one topic: {sorted(tids)}")
     return Vocabulary(VOCAB_VERSION, topics, spellings, problems, stop)
+
+
+# ---------------------------------------------------------------- the flat list (Daniel, 16 Dec 2026)
+
+NAME_TREES = {"actor", "org", "law"}   # old lists whose wordings are themselves bodies, organisations or instruments
+FLAT_TREE = "flat"
+FLAT_TREE_NAME = "Exact words"
+
+
+def flatten(grouped: Vocabulary) -> Vocabulary:
+    """One tag per exact wording. A tag is the wording as written plus the forms the fixed rules make from it (plural, UK/US
+    spelling, any capitals); a written wording that is only the plural or UK/US form of another written wording of the same
+    old topic joins that tag. Nothing is folded across different words: "student visa" and "study permit" are two tags.
+    No parent, no extra parents, no related links, no broad/ambiguous flags: the old nesting is kept only in the grouping
+    file (see grouping_rows) for the later linking step. A grouping label with no wording of its own is not a tag."""
+    written = [sp for sp in grouped.spellings if sp.origin == "written"]
+    merged: dict[int, int] = {}   # index in `written` -> index of the written wording whose tag it joins
+    has_children: set[int] = set()
+    by_topic: dict[tuple[str, str], list[int]] = collections.defaultdict(list)
+    for j, w in enumerate(written):
+        if w.mode == "ci":
+            by_topic[(w.topic, w.lang)].append(j)
+    for i, w1 in enumerate(written):
+        if i in merged or w1.mode != "ci":
+            continue
+        made = {fold(v) for v, _o in variants(w1.text, w1.lang)}
+        for j in by_topic[(w1.topic, w1.lang)]:
+            if j != i and j not in merged and j not in has_children and fold(written[j].text) in made:
+                merged[j] = i
+                has_children.add(i)
+    roots = [i for i in range(len(written)) if i not in merged]
+    key_of: dict[int, str] = {}
+    used: set[str] = set()
+    topics: dict[str, Topic] = {}
+    group_of: dict[str, str] = {}
+    for i in roots:
+        w = written[i]
+        base = "term." + slug(w.text)
+        key, n = base, 1
+        while key in used:
+            n += 1
+            key = f"{base}_{n}"
+        used.add(key)
+        key_of[i] = key
+        old = grouped.topics[w.topic]
+        topics[key] = Topic(id=key, name=w.text, tree=FLAT_TREE, tree_name=FLAT_TREE_NAME, parent=None, level=1, path=w.text,
+                            source=old.source)
+        group_of[key] = w.topic
+    by_text: dict[tuple[str, str, str, str], int] = {}
+    for i, w in enumerate(written):
+        by_text[(w.topic, w.lang, w.mode, w.text)] = merged.get(i, i)
+    out: list[Spelling] = []
+
+    def named(old_topic: str) -> bool:
+        return old_topic.split(".", 1)[0] in NAME_TREES
+
+    for i, w in enumerate(written):
+        root = merged.get(i, i)
+        if i in merged:
+            kind = dict((fold(v), o) for v, o in variants(written[root].text, written[root].lang)).get(fold(w.text), "plural")
+            out.append(Spelling(w.text, key_of[root], w.lang, w.mode, kind, set(), written[root].text, named(w.topic)))
+        else:
+            out.append(Spelling(w.text, key_of[i], w.lang, w.mode, "written", set(), None, named(w.topic)))
+    for sp in grouped.spellings:
+        if sp.origin == "written":
+            continue
+        src = by_text.get((sp.topic, sp.lang, sp.mode, sp.base or ""))
+        if src is None:
+            continue
+        out.append(Spelling(sp.text, key_of[src], sp.lang, sp.mode, sp.origin, set(), sp.base, named(sp.topic)))
+    return Vocabulary(grouped.version, topics, out, list(grouped.problems), grouped.stop, group_of)
+
+
+def build(vocab_dir: str = GROUPING_DIR, languages: tuple[str, ...] = LANGUAGES) -> Vocabulary:
+    """The vocabulary the tagger uses: a flat list of exact wordings (no nesting, no meaning built in)."""
+    return flatten(build_grouped(vocab_dir, languages))
+
+
+def grouping_rows(grouped: Vocabulary, flat: Vocabulary) -> list[dict]:
+    """The old grouping, one row per flat tag (which old topic its wording sat under, and the wording's own flags), for the
+    later linking step. Never read by the tagger. The old topics themselves are in old_topic_rows."""
+    rows = []
+    gsp: dict[tuple[str, str], Spelling] = {}
+    for sp in grouped.spellings:
+        if sp.origin == "written":
+            gsp.setdefault((sp.topic, sp.text), sp)
+    for key, t in flat.topics.items():
+        old = grouped.topics[flat.group_of[key]]
+        g = gsp.get((old.id, t.name))
+        flags = set(old.flags) | (g.flags if g else set())
+        rows.append({"tag_key": key, "wording": t.name, "old_topic_key": old.id, "flags": ",".join(sorted(flags))})
+    return rows
+
+
+def old_topic_rows(grouped: Vocabulary) -> list[dict]:
+    """Every old topic (grouping labels included): path, extra parents, related links and notes."""
+    def path(tid: str) -> str:
+        t = grouped.topics[tid]
+        return f"{t.tree_name} > {t.path}"
+
+    return [{
+        "old_topic_key": t.id, "path": path(t.id), "parent_key": t.parent or "",
+        "also_under": " | ".join(path(a) for a in t.also), "related": " | ".join(path(r) for r in t.related),
+        "flags": ",".join(sorted(t.flags)), "notes": json.dumps(t.notes, ensure_ascii=False, sort_keys=True) if t.notes else "",
+    } for t in grouped.topics.values()]
+
+
+GROUPING_COLUMNS = ["tag_key", "wording", "old_topic_key", "flags"]
+OLD_TOPIC_COLUMNS = ["old_topic_key", "path", "parent_key", "also_under", "related", "flags", "notes"]
+FLAT_COLUMNS = ["tag_key", "wording", "mode", "forms"]
+
+
+def flat_rows(flat: Vocabulary) -> list[dict]:
+    by_key: dict[str, list[Spelling]] = collections.defaultdict(list)
+    for sp in flat.spellings:
+        by_key[sp.topic].append(sp)
+    rows = []
+    for key, t in flat.topics.items():
+        own = next(sp for sp in by_key[key] if sp.origin == "written" and sp.text == t.name)
+        rows.append({"tag_key": key, "wording": t.name, "mode": own.mode,
+                     "forms": "; ".join(sp.text for sp in by_key[key] if sp.text != t.name)})
+    return rows
+
+
+def tsv_text(rows: list[dict], columns: list[str]) -> str:
+    def cell(v: str) -> str:
+        return str(v).replace("\t", " ").replace("\n", " ")
+    return "\n".join(["\t".join(columns)] + ["\t".join(cell(r[c]) for c in columns) for r in rows]) + "\n"
 
 
 # ---------------------------------------------------------------- text folding shared with the matcher

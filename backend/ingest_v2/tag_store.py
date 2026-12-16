@@ -47,10 +47,10 @@ def vocab_sha256() -> str:
     from backend.ingest_v2 import tag_vocab
 
     h = hashlib.sha256()
-    files = [Path(tag_vocab.__file__)] + sorted(Path(tag_vocab.VOCAB_DIR).iterdir())
+    root = Path(tag_vocab.VOCAB_DIR)
+    files = [Path(tag_vocab.__file__)] + sorted(q for q in root.rglob("*") if q.is_file())
     for p in files:
-        if p.is_file():
-            h.update(p.name.encode() + b"\0" + p.read_bytes() + b"\0")
+        h.update((p.name if p.parent == Path(tag_vocab.__file__).parent else p.relative_to(root).as_posix()).encode() + b"\0" + p.read_bytes() + b"\0")
     return h.hexdigest()
 
 

@@ -100,7 +100,7 @@ const $=id=>document.getElementById(id);
 const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let items=[],folder='all',sel=null,detail=null,query='',extra=[];
 try{extra=JSON.parse(localStorage.getItem('ilit_jru_collections')||'[]')}catch(e){}
-async function api(url,opt){const r=await fetch(url,opt);let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&j.detail)||'Something went wrong. Try again.');return j}
+async function api(url,opt){const r=await fetch(url,opt);let j=null;try{j=await r.json()}catch(e){}if(r.status===401&&j&&j.detail==='Sign in required.'){location.href='/login'}if(!r.ok)throw new Error((j&&j.detail)||'Something went wrong. Try again.');return j}
 const send=(m,url,body)=>api(url,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
 const A='/workbench/api/shared/';
 function dateText(d){if(!d)return '';const x=new Date(d.length>10?d:d+'T12:00:00');return isNaN(x)?d:x.toLocaleDateString('en-CA',{year:'numeric',month:'short',day:'numeric'})}
@@ -155,7 +155,7 @@ function showSignin(){$('who').classList.add('hidden');show('signin');$('nameIn'
 $('q').oninput=e=>{query=e.target.value;renderList()};
 $('signGo').onclick=async()=>{$('signErr').textContent='';try{const r=await send('POST','/workbench/api/signin',{name:$('nameIn').value});enter(r.display)}catch(e){$('signErr').textContent=e.message}};
 $('nameIn').onkeydown=e=>{if(e.key==='Enter')$('signGo').click()};
-$('signOut').onclick=async()=>{await send('POST','/workbench/api/signout');items=[];sel=null;detail=null;showSignin()};
+$('signOut').onclick=async()=>{const r=await send('POST','/workbench/api/signout');if(r&&r.redirect){location.href=r.redirect;return}items=[];sel=null;detail=null;showSignin()};
 (async function(){try{const s=await api(A+'me');if(!s.open){show('closed');return}s.signed_in?enter(s.display):showSignin()}catch(e){showSignin()}})();
 })();
 </script>

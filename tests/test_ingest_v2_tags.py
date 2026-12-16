@@ -292,3 +292,26 @@ def test_grouping_files_match_the_outline_files():
     from backend.ingest_v2 import tag_vocab as tv
     for name, text in mod.expected().items():
         assert (pathlib.Path(tv.VOCAB_DIR) / name).read_text(encoding="utf-8") == text, f"{name} is out of date: run scripts/ingest_v2_tag_groups.py"
+
+
+def test_capital_ai_as_amnesty_international_is_marked_not_dropped():
+    from backend.ingest_v2.tags import _mark_context
+
+    m = Matcher()
+
+    def ai_hits(text):
+        hits = [h for h in m.find(text) if h.surface == "AI"]
+        _mark_context(hits, text)
+        return [h.context for h in hits]
+
+    # Amnesty International's short form: kept, marked org_name (no new context value, so no table change)
+    assert ai_hits("Amnesty International (AI) said so. AI reported more. The AI Report is clear.") == ["org_name"] * 3
+    assert ai_hits("Sources agree (HRW 2011; AI 6 Aug. 2013; US 2012).") == ["org_name"]
+    assert ai_hits("In 2012, AI reports that police failed to act.") == ["org_name"]
+    # artificial intelligence: not marked, even when the decision also names Amnesty International
+    assert ai_hits("Counsel used AI to draft the memorandum, a generative artificial intelligence tool.") == [None]
+    assert ai_hits("Amnesty International reported abuse. Counsel relied on generative AI and AI hallucinations.") == [None]   # "generative AI" is its own longer tag
+    # a date-shaped citation is Amnesty's even in a decision that discusses artificial intelligence
+    assert ai_hits("Artificial intelligence was used. See also (AI 2012).") == ["org_name"]
+    # no Amnesty wording, no source word: left as the plain word
+    assert ai_hits("The respondent practised AI since 1974.") == [None]

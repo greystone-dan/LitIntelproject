@@ -22,6 +22,7 @@ from .degraded_mode import register_degraded_mode
 from .judge_feature import is_hidden_judge_path, is_judge_grouping_request, judge_profiles_enabled
 from .dev_login import router as dev_login_router
 from .pin_login import router as pin_login_router
+from . import member_login
 from .site_view import SiteViewMiddleware
 from .health import liveness, readiness
 from .request_context import (
@@ -160,6 +161,16 @@ async def private_access_and_noindex(request: Request, call_next):
     return response
 
 
+@app.middleware("http")
+async def member_login_gate(request: Request, call_next):
+    """With ILIT_MEMBER_LOGIN=1, a visitor without a signed-in session gets the sign-in page (HTML) or 401 (everything else)."""
+    refusal = member_login.gate(request)
+    if refusal is not None:
+        refusal.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+        return refusal
+    return await call_next(request)
+
+
 # Outside the judge-hiding and access-gate middleware above (it must set the visitor's view first) and inside the
 # security headers, audit and request-id middleware below, so a closed route is still logged and carries its headers.
 app.add_middleware(SiteViewMiddleware)
@@ -176,6 +187,7 @@ app.include_router(workbench_router)
 app.include_router(shared_library_router)
 app.include_router(dev_login_router)
 app.include_router(pin_login_router)
+app.include_router(member_login.router)
 
 
 @app.get("/")

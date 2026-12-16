@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 246
+Active scripts documented: 247
 
 ## Catalog
 
@@ -174,6 +174,7 @@ Active scripts documented: 246
 | `ingest_v2_statute_export.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_export.py --help` |
 | `ingest_v2_statute_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_undo.py --help` |
 | `ingest_v2_statute_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_write.py --help` |
+| `ingest_v2_tag_groups.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_tag_groups.py --help` |
 | `ingest_v2_tags_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_tags_create_tables.py --help` |
 | `ingest_v2_tags_offline.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_tags_offline.py --help` |
 | `ingest_v2_tags_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_tags_undo.py --help` |
@@ -2551,6 +2552,20 @@ Active scripts documented: 246
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_statute_write.py --help
+```
+
+## `scripts/ingest_v2_tag_groups.py`
+
+**Purpose:** Write (or check) the list files made from the vocabulary outline files. Offline: no database, no network. python scripts/ingest_v2_tag_groups.py write the three files in backend/ingest_v2/tag_vocab/ python scripts/ingest_v2_tag_groups.py --check fail when either file is not what the outline files produce flat_terms.tsv the flat list the tagger uses: one tag per exact wording (wording, capitals mode, the plural and UK/US forms). tag_groups.tsv the old nesting kept on the side for the later linking step: per tag, the old topic it sat under and its broad/ambiguous flags. old_topics.tsv holds each old topic: path, parent, extra parents, related links, notes. The tagger never reads either, and nothing in a stored hit depends on them.
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_tag_groups.py --help
 ```
 
 ## `scripts/ingest_v2_tags_create_tables.py`

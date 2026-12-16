@@ -6,7 +6,7 @@ import textwrap
 
 import pytest
 
-from backend.ingest_v2.tag_vocab import build, descendants, fold, variants
+from backend.ingest_v2.tag_vocab import build, build_grouped, descendants, fold, variants
 from backend.ingest_v2.tags import Matcher, tag_decision
 
 
@@ -35,7 +35,8 @@ def tiny(tmp_path_factory):
 
 
 def found(m, text):
-    return [(h.surface, h.topic.rsplit(".", 1)[-1]) for h in m.find(text)]
+    """(words as found, the flat tag they belong to): a tag is one exact wording."""
+    return [(h.surface, m.vocab.topics[h.topic].name) for h in m.find(text)]
 
 
 def test_whole_words_only(tiny):
@@ -44,31 +45,31 @@ def test_whole_words_only(tiny):
 
 
 def test_longest_match_wins(tiny):
-    assert found(tiny, "the Refugee Protection Division held") == [("Refugee Protection Division", "refugee_protection_division")]
-    assert found(tiny, "refugee protection was refused") == [("refugee protection", "refugee_protection")]
+    assert found(tiny, "the Refugee Protection Division held") == [("Refugee Protection Division", "Refugee Protection Division")]
+    assert found(tiny, "refugee protection was refused") == [("refugee protection", "refugee protection")]
 
 
 def test_short_forms_need_capitals(tiny):
-    assert found(tiny, "an IFA in Colombo") == [("IFA", "internal_flight_alternative")]
+    assert found(tiny, "an IFA in Colombo") == [("IFA", "IFA")]
     assert found(tiny, "the ifa was") == []
 
 
 def test_proper_names_need_capitals(tiny):
     assert found(tiny, "roast turkey") == []
-    assert found(tiny, "returned to Turkey and TURKEY") == [("Turkey", "turkey"), ("TURKEY", "turkey")]
+    assert found(tiny, "returned to Turkey and TURKEY") == [("Turkey", "Turkey"), ("TURKEY", "Turkey")]
 
 
 def test_folding_accents_hyphens_apostrophes(tiny):
-    assert found(tiny, "a well founded fear") == [("well founded fear", "well_founded_fear")]
-    assert found(tiny, "a well‑founded fear") == [("well‑founded fear", "well_founded_fear")]
-    assert found(tiny, "Cote d’Ivoire") == [("Cote d’Ivoire", "cote_d_ivoire")]
-    assert found(tiny, "la possibilite de refuge interieur") == [("possibilite de refuge interieur", "internal_flight_alternative")]
+    assert found(tiny, "a well founded fear") == [("well founded fear", "well-founded fear")]
+    assert found(tiny, "a well‑founded fear") == [("well‑founded fear", "well-founded fear")]
+    assert found(tiny, "Cote d’Ivoire") == [("Cote d’Ivoire", "Côte d'Ivoire")]
+    assert found(tiny, "la possibilite de refuge interieur") == [("possibilite de refuge interieur", "possibilité de refuge intérieur")]
 
 
 def test_generated_variants(tiny):
-    assert found(tiny, "internal flight alternatives") == [("internal flight alternatives", "internal_flight_alternative")]
+    assert found(tiny, "internal flight alternatives") == [("internal flight alternatives", "internal flight alternative")]
     assert found(tiny, "the judgement") == [("judgement", "judgment")]
-    assert found(tiny, "des possibilités de refuge intérieur") == [("possibilités de refuge intérieur", "internal_flight_alternative")]
+    assert found(tiny, "des possibilités de refuge intérieur") == [("possibilités de refuge intérieur", "possibilité de refuge intérieur")]
 
 
 def test_punctuation_must_match(tiny):
@@ -78,9 +79,9 @@ def test_punctuation_must_match(tiny):
 def test_canada_party_is_not_the_country(tiny):
     got = found(tiny, "Smith v. Canada (Citizenship and Immigration) and came to Canada")
     # "v. Canada" and "Canada (Citizenship and Immigration)" only partly overlap, so both are kept (0.4.0)
-    assert got == [("v. Canada", "canada_as_party"), ("Canada (Citizenship and Immigration)", "canada_as_party"), ("Canada", "canada_domestic")]
+    assert got == [("v. Canada", "v. Canada"), ("Canada (Citizenship and Immigration)", "Canada (Citizenship and Immigration)"), ("Canada", "Canada")]
     got = found(tiny, "Canada (Citizenship and Immigration) v. Smith")
-    assert got == [("Canada (Citizenship and Immigration)", "canada_as_party")]
+    assert got == [("Canada (Citizenship and Immigration)", "Canada (Citizenship and Immigration)")]
 
 
 def test_offsets_point_into_original_text(tiny):
@@ -156,13 +157,13 @@ def test_french_parked_by_default_and_also_parents(tmp_path):
         "  Country documentation reliance | a: country documentation | also: issue > Refugee protection > State protection\n"
         "  Bad link | a: bad link spelling | also: issue > No such topic\n",
         encoding="utf-8")
-    v = build(str(tmp_path))
+    v = build_grouped(str(tmp_path))
     assert {s.lang for s in v.spellings} == {"en"}
     assert v.topics["issue.refugee_protection"].fr_names == ["protection des réfugiés"]   # names kept, not matched
     t = v.topics["review.treatment_of_evidence.country_documentation_reliance"]
     assert t.also == ["issue.refugee_protection.state_protection"]
     assert any("also: target not found" in p for p in v.problems)
-    both = build(str(tmp_path), languages=("en", "fr"))
+    both = build_grouped(str(tmp_path), languages=("en", "fr"))
     assert "fr" in {s.lang for s in both.spellings}
 
 
@@ -172,7 +173,7 @@ def test_broad_spellings_list_flags_in_place(tmp_path):
         "Removal | a: removal from Canada\n"
         "  Deportation | a: deportation order; deported\n", encoding="utf-8")
     (tmp_path / "broad_spellings.list").write_text("# test\ndeported\n", encoding="utf-8")
-    v = build(str(tmp_path))
+    v = build_grouped(str(tmp_path))
     by = {s.text: s for s in v.spellings}
     assert by["deported"].topic == "issue.removal.deportation" and "broad" in by["deported"].flags
     assert "broad" not in by["deportation order"].flags
@@ -189,7 +190,7 @@ def test_broad_filter_reaches_places_linked_to_a_country(tmp_path):
         "  Colombo\n"
         "  Jaffna\n"
         "ADD: Sri Lanka places > Colombo | also: country > Sri Lanka\n", encoding="utf-8")
-    v = build(str(tmp_path))
+    v = build_grouped(str(tmp_path))
     assert v.problems == []
     got = descendants(v, "country.sri_lanka")
     assert "place.sri_lanka_places.colombo" in got and "place.sri_lanka_places.jaffna" not in got
@@ -206,10 +207,9 @@ def test_partial_overlaps_kept_contained_dropped(tmp_path):
         "TREE: country | Countries | proper\n"
         "Canada\n", encoding="utf-8")
     m = Matcher(build(str(tmp_path)))
-    got = [(h.surface, h.topic) for h in m.find("a well-founded fear of persecution, said the Supreme Court of Canada")]
-    assert got == [("well-founded fear", "issue.well_founded_fear"),
-                   ("fear of persecution", "issue.well_founded_fear.fear_of_persecution"),
-                   ("Supreme Court of Canada", "actor.supreme_court_of_canada")]
+    got = found(m, "a well-founded fear of persecution, said the Supreme Court of Canada")
+    assert got == [("well-founded fear", "well-founded fear"), ("fear of persecution", "fear of persecution"),
+                   ("Supreme Court of Canada", "Supreme Court of Canada")]
 
 
 def test_same_words_on_two_topics_in_different_case_modes_is_reported(tmp_path):
@@ -225,14 +225,14 @@ def test_related_links_are_shown_but_never_widen_a_filter(tmp_path):
         "TREE: proceeding | P\nStay test | a: balance of convenience | related: proceeding > Motion for stay\n"
         "Motion for stay | a: motion for a stay\nRelease | a: release from detention | related: proceeding > Motion for stay\n",
         encoding="utf-8")
-    v = build(str(tmp_path))
+    v = build_grouped(str(tmp_path))
     assert v.problems == []
     assert v.topics["proceeding.stay_test"].related == ["proceeding.motion_for_stay"]
     assert descendants(v, "proceeding.release") == {"proceeding.release"}
 
 
 def test_real_geography_runs_region_country_province_city():
-    v = build()
+    v = build_grouped()
     assert v.problems == []
     by = {(t.tree, t.path): t.id for t in v.topics.values()}
     erbil = [t for t in v.topics.values() if t.tree == "place" and t.name == "Erbil"]
@@ -240,3 +240,55 @@ def test_real_geography_runs_region_country_province_city():
     assert erbil[0].id in descendants(v, by[("place", "Middle East")])
     colombo = [t for t in v.topics.values() if t.tree == "place" and t.name == "Colombo"][0]
     assert colombo.id in descendants(v, by[("place", "South Asia > Sri Lanka")])
+
+
+def test_flat_list_is_one_tag_per_exact_wording(tmp_path):
+    (tmp_path / "01.txt").write_text(
+        "TREE: issue | Legal issues\n"
+        "Study permit | a: study permit; student visa; minor child; minor children\n"
+        "  Children | a: child\n"
+        "Removal | a: -\n", encoding="utf-8")
+    g = build_grouped(str(tmp_path))
+    v = build(str(tmp_path))
+    names = {t.name for t in v.topics.values()}
+    assert names == {"study permit", "student visa", "minor child", "child"}   # a grouping label with no wording is not a tag
+    assert all(t.parent is None and t.level == 1 and not t.also and not t.related and not t.flags for t in v.topics.values())
+    by = {s.text: v.topics[s.topic].name for s in v.spellings}
+    assert by["minor children"] == "minor child" and by["children"] == "child" and by["student visas"] == "student visa"
+    assert by["student visa"] != by["study permit"]                    # related words are two tags
+    assert {v.group_of[k] for k in v.topics} == {"issue.study_permit", "issue.study_permit.children"}
+    assert "issue.removal" in g.topics                                  # the grouping label is still in the grouped build
+
+
+def test_flat_hits_equal_grouped_hits_in_place(tmp_path):
+    (tmp_path / "01.txt").write_text("TREE: issue | I\nA | a: student visa; study permit; IFA\n  B | a: child\n", encoding="utf-8")
+    text = "The student visa, the study permits, an IFA and the children."
+    old = [(h.start, h.end) for h in Matcher(build_grouped(str(tmp_path))).find(text)]
+    new = [(h.start, h.end) for h in Matcher(build(str(tmp_path))).find(text)]
+    assert old == new and len(new) == 4
+
+
+def test_shipped_flat_list_has_the_requested_tags():
+    m = Matcher()
+    got = {(h.surface, m.vocab.topics[h.topic].name) for h in m.find(
+        "The student visa and the Post-Graduate Work Permit, a Temporary Residence Permit; minor children and children; "
+        "CRA, CERB and the Canada Revenue Agency used AI and artificial intelligence. Mr. Ai and ai were not tags.")}
+    assert ("student visa", "student visa") in got and ("Post-Graduate Work Permit", "post-graduate work permit") in got
+    assert ("Temporary Residence Permit", "temporary residence permit") in got
+    assert ("minor children", "minor child") in got and ("children", "child") in got
+    assert ("CRA", "CRA") in got and ("CERB", "CERB") in got and ("Canada Revenue Agency", "Canada Revenue Agency") in got
+    assert ("AI", "AI") in got and ("artificial intelligence", "artificial intelligence") in got
+    assert all(surface.lower() != "ai" or surface == "AI" for surface, _ in got)
+
+
+def test_grouping_files_match_the_outline_files():
+    import importlib.util
+    import pathlib
+
+    spec = importlib.util.spec_from_file_location("tag_groups_script", pathlib.Path(__file__).resolve().parents[1] / "scripts" / "ingest_v2_tag_groups.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.main.__doc__ is None or True
+    from backend.ingest_v2 import tag_vocab as tv
+    for name, text in mod.expected().items():
+        assert (pathlib.Path(tv.VOCAB_DIR) / name).read_text(encoding="utf-8") == text, f"{name} is out of date: run scripts/ingest_v2_tag_groups.py"

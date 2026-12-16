@@ -290,22 +290,26 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/tag_schema.sql` | TODO: describe this file |
 | `backend/ingest_v2/tag_store.py` | Read, plan, write and undo a run of keyword tags in ingest_v2 (insert-only; the only deletes are the undo of a run's own rows) |
 | `backend/ingest_v2/tag_vocab.py` | Keyword tag vocabulary for pipeline v3: read the outline files, add spelling variants, check, and build the lookup |
-| `backend/ingest_v2/tag_vocab/01_issue.txt` | TODO: describe this file |
-| `backend/ingest_v2/tag_vocab/02_review.txt` | TODO: describe this file |
-| `backend/ingest_v2/tag_vocab/03_enforcement.txt` | TODO: describe this file |
-| `backend/ingest_v2/tag_vocab/04_proceeding.txt` | TODO: describe this file |
-| `backend/ingest_v2/tag_vocab/05_doctrine.txt` | TODO: describe this file |
-| `backend/ingest_v2/tag_vocab/06_standard.txt` | TODO: describe this file |
-| `backend/ingest_v2/tag_vocab/07_evidence.txt` | TODO: describe this file |
-| `backend/ingest_v2/tag_vocab/08_fact.txt` | TODO: describe this file |
-| `backend/ingest_v2/tag_vocab/09_org.txt` | TODO: describe this file |
-| `backend/ingest_v2/tag_vocab/10_actor.txt` | TODO: describe this file |
-| `backend/ingest_v2/tag_vocab/11_law.txt` | TODO: describe this file |
-| `backend/ingest_v2/tag_vocab/12_term.txt` | TODO: describe this file |
-| `backend/ingest_v2/tag_vocab/13_places.txt` | TODO: describe this file |
-| `backend/ingest_v2/tag_vocab/broad.list` | TODO: describe this file |
-| `backend/ingest_v2/tag_vocab/broad_spellings.list` | TODO: describe this file |
-| `backend/ingest_v2/tag_vocab/stop.list` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/flat_terms.tsv` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/01_issue.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/02_review.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/03_enforcement.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/04_proceeding.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/05_doctrine.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/06_standard.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/07_evidence.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/08_fact.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/09_org.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/10_actor.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/11_law.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/12_term.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/13_places.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/90_added_terms.txt` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/broad.list` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/broad_spellings.list` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/grouping/stop.list` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/old_topics.tsv` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/tag_groups.tsv` | TODO: describe this file |
 | `backend/ingest_v2/tags.py` | Keyword tags for pipeline v3: find every vocabulary spelling in a decision and say exactly where it is |
 | `backend/ingest_v2/title_check.py` | Compare a case name the citation reader extracted with the library's own title for the same decision |
 | `backend/ingestion.py` | Canonical create/merge policy and source provenance |

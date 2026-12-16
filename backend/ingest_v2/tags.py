@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 from backend.ingest_v2.tag_vocab import Vocabulary, build, fold_char
 
-TAGS_VERSION = "0.4.0"  # 0.4.0 = partial overlaps kept (maximal matches); 0.3.0 = org_name context; 0.2.0 = context flag (case_name, citation, law_title)
+TAGS_VERSION = "0.4.1"  # 0.4.1 = a hit knows whether its wording is itself a body or instrument (flat keys carry no tree); 0.4.0 = partial overlaps kept (maximal matches); 0.3.0 = org_name context; 0.2.0 = context flag (case_name, citation, law_title)
 _TOKEN = re.compile(r"[^\W_]+|[^\w\s]|_")
 _END = "\x00"
 
@@ -63,6 +63,7 @@ class Hit:
     part_kind: str | None = None       # front_matter | reasons | signature | order | appendix | back_matter | tail
     heading_index: int | None = None   # the heading the paragraph sits under, or the heading the hit is in
     in_heading: bool = False
+    name_like: bool = False            # the wording is itself a body, organisation or instrument
     context: str | None = None         # case_name | citation | law_title | org_name | None (the decision's own words)
 
 
@@ -128,7 +129,7 @@ class Matcher:
             max_end = j
             s, e = offs[toks[i][1]], offs[toks[j][2] - 1] + 1
             sp = self.vocab.spellings[idx]
-            hits.append(Hit(s, e, text[s:e], idx, sp.topic, sp.lang))
+            hits.append(Hit(s, e, text[s:e], idx, sp.topic, sp.lang, name_like=sp.name_like or sp.topic.split(".", 1)[0] in NAME_TREES))
         return hits
 
 
@@ -144,7 +145,7 @@ LAW_TITLE_RE = re.compile(rf"(?:{_CAP}\s+(?:{_LINK}\s+)*){{1,12}}(?:Act|Regulati
                           rf"|\b(?:Loi|Règlement|Règles|Code)\s+(?:sur|de|des|du|d'|relative?s?\s+(?:à|aux))\s*[^,;.\n]{{3,90}}")
 
 
-NAME_TREES = {"actor", "org", "law"}
+NAME_TREES = {"actor", "org", "law"}   # grouped vocabulary only; the flat list sets Spelling.name_like instead
 
 
 def context_spans(text: str) -> list[tuple[int, int, str]]:
@@ -165,7 +166,7 @@ def _mark_context(hits: list[Hit], text: str) -> None:
         k = bisect.bisect_right(starts, h.start)
         for s, e, kind in reversed(spans[max(0, k - 12):k]):
             if s <= h.start and h.end <= e:
-                if kind in ("org_name", "law_title") and h.topic.split(".", 1)[0] in NAME_TREES:
+                if kind in ("org_name", "law_title") and h.name_like:
                     continue   # the tag is itself a body or instrument ("Canada Border Services Agency"): its own words
                 h.context = kind
                 break

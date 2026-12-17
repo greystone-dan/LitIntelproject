@@ -82,12 +82,13 @@
  const kv=rows=>{const list=rows.filter(row=>row&&row[1]!==''&&row[1]!=null);return list.length?`<div class="v6-kv">${list.map(([k,v])=>`<div><small>${E(k)}</small><b>${E(v)}</b></div>`).join('')}</div>`:'';};
  const LANG={en:'English',fr:'French',english:'English',french:'French'};
  const TAPE='<span class="v6-tape"><b>COMING SOON</b></span>';
+ function fileNumbers(d){const md=(d.readerData&&d.readerData.extracted_metadata)||[],out=[],add=v=>{v=String(v||'').trim();if(v&&!out.includes(v))out.push(v);};['header_file_number','docket','back_docket'].forEach(k=>md.filter(r=>r&&r.key===k).forEach(r=>add(r.value)));return out.sort((a,b)=>(/^A-/i.test(b)?1:0)-(/^A-/i.test(a)?1:0));}
  function aboutHtml(d){
-  const cf=sideCaseFacts(d),outcome=sideOutcome(d.item),meta=d.meta,docket=extractDocketFromPayload(d.item)||cf.docket,tags=Array.from(sideTagGroups(d.tags).flatMap(g=>g.values.map(v=>({...v,category:g.category}))).sort((a,b)=>b.count-a.count).reduce((seen,v)=>{const key=String(v.value||v.label||v.name||'').replace(/[_\s]+/g,' ').trim().toLowerCase();if(!seen.has(key))seen.set(key,v);return seen;},new Map()).values()).slice(0,10),heads=headings(d),outl=outlineRows(d);
+  const cf=sideCaseFacts(d),outcome=sideOutcome(d.item),meta=d.meta,fileNos=fileNumbers(d),docket=(fileNos.find(n=>/^IMM-/i.test(n))||fileNos[0])||extractDocketFromPayload(d.item)||cf.docket,tags=Array.from(sideTagGroups(d.tags).flatMap(g=>g.values.map(v=>({...v,category:g.category}))).sort((a,b)=>b.count-a.count).reduce((seen,v)=>{const key=String(v.value||v.label||v.name||'').replace(/[_\s]+/g,' ').trim().toLowerCase();if(!seen.has(key))seen.set(key,v);return seen;},new Map()).values()).slice(0,10),heads=headings(d),outl=outlineRows(d);
   /* The title card shows court, outcome, citation, decided date and decision maker; this panel holds the rest of the case details. */
   const lang=String(d.item.language||meta.language||'').trim(),status=[d.item.source_name||d.item.source_type?`Text from ${d.item.source_name||d.item.source_type}`:'',d.item.processing_status?`status: ${d.item.processing_status}`:''].filter(Boolean).join(', ');
-  const fsOK=docket&&isFed(cf.court)&&/^IMM-[0-9]{1,6}-[0-9]{2,4}$/i.test(docket),citedBy=d.metrics&&d.metrics.in_degree,nCase=sideAuthorityGroups(d.citations).length,nStat=sideActGroups(d.citations).length;
-  const facts=[['Decided',cf.decided],['Heard',cf.hearing],[/^IMM/i.test(docket||'')?'IMM docket':'File no.',docket],['Court',longCourt(cf.court)],['Case type',caseTypeText(d)],['Minister or party',d.item.minister||meta.minister],['Language',LANG[lang.toLowerCase()]||lang],['Jurisdiction',d.item.jurisdiction]].filter(r=>r[1]);
+  const fsOK=docket&&isFed(cf.court)&&/^IMM-[0-9]{1,6}-[0-9]{2,4}$/i.test(docket),citedBy=d.metrics&&d.metrics.in_degree,nCase=sideAuthorityGroups(d.citations).length,nStat=sideActCount(sideActGroups(d.citations));
+  const facts=[['Decided',cf.decided],['Heard',cf.hearing],[fileNos.length>1?'File nos.':(/^IMM/i.test(docket||'')?'IMM docket':'File no.'),fileNos.length?fileNos.join(', '):docket],['Court',longCourt(cf.court)],['Case type',caseTypeText(d)],['Minister or party',d.item.minister||meta.minister],['Language',LANG[lang.toLowerCase()]||lang],['Jurisdiction',d.item.jurisdiction]].filter(r=>r[1]);
   const links=[d.item.source_url?`<a href="${E(d.item.source_url)}" target="_blank" rel="noopener noreferrer">Case source ↗</a>`:'',fsOK?`<a href="/data-explorer?tab=fc-history&imm=${encodeURIComponent(docket)}" target="_blank" rel="noopener">Full FC activity ↗</a>`:''].filter(Boolean).join('');
   return `<div class="v6-ab-title"><h3>${E(cf.name||'This case')}</h3>${cf.citation?`<div class="v6-ab-cite">${E(cf.citation)}</div>`:''}<div class="v6-links"><button type="button" data-v6-copy>Copy citation</button>${links}</div></div>
   <div class="v6-outrow"><span class="v6-ol">Outcome</span>${outcome?`<span class="v6-pill ${outcome.cls}">${E(outcome.text)}</span>`:'<span class="v6-pill none">Not recorded</span>'}</div>${outcome&&outcome.note?`<div class="v6-small v6-outnote">${E(outcome.note)}</div>`:''}
@@ -139,7 +140,7 @@
  function actBody(g){return `<div class="v6-abody">${g.sections.map(s=>{const name=s.number?`Section ${s.number}${s.pinpoint&&s.pinpoint!==s.number?` (${s.pinpoint})`:''}`:(s.pinpoint?`Pinpoint ${s.pinpoint}`:'Whole Act or general reference');return `<div class="v6-sect"><div class="v6-sect-h"><strong>${E(name)}</strong><span class="v6-ct">${s.rows.length}</span>${s.url?`<a href="${E(s.url)}" target="_blank" rel="noopener noreferrer">Read ↗</a>`:''}</div>${s.text?citedTextHtml(s.text,true):''}</div>`;}).join('')}</div>`;}
  const findGroup=(kind,needles,key)=>{const at=`data-v6-find="${kind}" data-v6-needles="${E(needles)}" data-v6-key="${E(key)}"`;return `<span class="v6-fg"><button type="button" class="v6-fn" ${at} data-v6-dir="-1" title="Previous place in the text" aria-label="Previous place in the text">↑</button><button type="button" class="v6-find" ${at} title="Next place in the text">${E(v6.cfind&&v6.cfind[key]||'Find')}</button><button type="button" class="v6-fn" ${at} data-v6-dir="1" title="Next place in the text" aria-label="Next place in the text">↓</button></span>`;};
  function authoritiesHtml(d){
-  const all=authorityRows(d),nCase=sideAuthorityGroups(d.citations).length,nStat=sideActGroups(d.citations).length;
+  const all=authorityRows(d),nCase=sideAuthorityGroups(d.citations).length,nStat=sideActCount(sideActGroups(d.citations));
   const chips=[['all','All',nCase+nStat],['case','Cases',nCase],['stat','Statutes',nStat]].map(([k,l,n])=>`<button type="button" class="v6-fchip${v6.af===k?' on':''}" data-v6-af="${k}">${l}<b>${N(n)}</b></button>`).join('');
   const rows=all.map(r=>{const open=v6.open===r.key,g=r.g,toggle=label=>`<button type="button" class="v6-ab${open?' on':''}" data-v6-row="${E(r.key)}" aria-expanded="${open}" title="${open?'Hide':'Show'} the paragraph text">${label} ${open?'▾':'▸'}</button>`;
    if(r.k==='case'){const n=g.rows.length,paras=[...g.paras].slice(0,4).join(', ');
@@ -182,7 +183,7 @@
    else fillJudge(jb,jb.dataset.v6JudgeName,jb.dataset.v6Court);}
   renderCard(d);
  }
- renderReaderSidebar=function(){try{renderPanel();}catch(error){console.warn('Reader panel failed',error);}};
+ renderReaderSidebar=function(){try{renderPanel();syncChips();}catch(error){console.warn('Reader panel failed',error);}};
 
  /* ---------- Save to Workbench (demo sign-in; stored server side per demo user) ---------- */
  const wb={signedIn:false,pinned:false};
@@ -214,7 +215,7 @@
   const title=document.getElementById('decisionTitle');let kick=document.getElementById('v6Kicker'),card=document.getElementById('v6Card');
   if(!kick){kick=document.createElement('div');kick.id='v6Kicker';title.before(kick);}
   if(!card){card=document.createElement('div');card.id='v6Card';title.after(card);}
-  const cf=sideCaseFacts(d),item=d.item,outcome=sideOutcome(item),docket=extractDocketFromPayload(item)||cf.docket,compare=document.getElementById('readerCompareLink'),authorities=sideAuthorityGroups(d.citations).length,acts=sideActGroups(d.citations).length,citedBy=d.metrics&&d.metrics.in_degree;
+  const cf=sideCaseFacts(d),item=d.item,outcome=sideOutcome(item),docket=extractDocketFromPayload(item)||cf.docket,compare=document.getElementById('readerCompareLink'),authorities=sideAuthorityGroups(d.citations).length,acts=sideActCount(sideActGroups(d.citations)),citedBy=d.metrics&&d.metrics.in_degree;
   const dot='<span class="v6-dot" aria-hidden="true"></span>',bits=[cf.citation?`<b>${E(cf.citation)}</b>`:'',cf.decided?`Decided ${E(cf.decided)}`:'',cf.judge?(cf.court==='RPD'?E(benchLabel(cf.judge)):`<button type="button" class="v6-lk" data-v6-go="judge">${E(benchLabel(cf.judge))}</button>`):''].filter(Boolean);
   kick.innerHTML=item.id?`<span class="v6-actions"><button type="button" data-v6-save="${E(item.id)}" id="v6SaveWb">Save to Workbench</button></span>`:'';
   card.innerHTML=`<div class="v6-facts-strip"><span class="v6-court">${E(shortCourt(cf.court)||'Court')}</span>${outcome?`<span class="v6-pill ${outcome.cls}">${E(outcome.text)}</span>`:''}${bits.map(b=>dot+b).join('')}</div>`;
@@ -229,6 +230,11 @@
   if(label.classList.contains('v6-find')){label.textContent=`${index+1} of ${marks.length}`;(v6.cfind=v6.cfind||{})[key]=label.textContent;}}
  function jumpOutline(start){const el=document.getElementById('decision-source-'+start);if(el){el.scrollIntoView({behavior:'smooth',block:'start'});flash(el);}}
 
+ /* Topic chips count only what the page highlights, so a chip never promises more than the text shows. */
+ function syncChips(){const root=document.getElementById('decisionBody');if(!root||!root.querySelector('.fmt-decision'))return;document.querySelectorAll('.v6-chips').forEach(box=>{const counts=new Map();root.querySelectorAll('mark.tag-highlight[data-tag-name]').forEach(m=>{const k=String(m.dataset.tagName||'').toLowerCase();counts.set(k,(counts.get(k)||0)+1);});
+  const chips=[...box.querySelectorAll('.v6-chip[data-v6-key^="tag:"]')];if(!chips.length)return;if(!root.querySelector('mark.tag-highlight'))return;
+  chips.forEach(c=>{const k=String(c.dataset.v6Key||'').slice(4).toLowerCase(),n=counts.get(k)||0,b=c.querySelector('b');if(!n){c.remove();return;}if(b)b.textContent=n;c.dataset.v6Count=n;});
+  [...box.querySelectorAll('.v6-chip')].sort((a,b)=>(+b.dataset.v6Count||0)-(+a.dataset.v6Count||0)).forEach(c=>box.append(c));});}
  /* ---------- left panel clicks ---------- */
  function go(view){if(v6.view)v6.stack.push({view:v6.view,isub:v6.isub,label:v6.view.type==='judge'?'Judge':v6.view.type==='statute'?'Statute':(v6.view.entity.title||'Case').slice(0,28)});else v6.stack.push({view:null,isub:v6.isub,label:v6.tab==='auth'?'Authorities':'Case'});v6.view=view;v6.isub='intel';renderPanel();}
  function back(){const prev=v6.stack.pop();if(prev){v6.view=prev.view;v6.isub=prev.isub;}else v6.view=null;renderPanel();}
@@ -335,18 +341,19 @@
 
  /* A fresh render of the text drops the cards and the hits. */
  const previousSetReaderMode=setReaderMode;
- setReaderMode=function(mode){clearCards();if(input){hits=[];cursor=-1;if(counter){counter.textContent='';prev.disabled=next.disabled=true;}input.value='';}previousSetReaderMode(mode);};
+ setReaderMode=function(mode){clearCards();if(input){hits=[];cursor=-1;if(counter){counter.textContent='';prev.disabled=next.disabled=true;}input.value='';}previousSetReaderMode(mode);syncChips();};
  /* Layer toggles in the order Citations, Statutes, Tags (the old bar says Acts). */
  (function(){const legend=document.querySelector('.reader-layer-legend');if(!legend)return;const by=k=>legend.querySelector(`[data-layer="${k}"]`);
   const names={cites:'Citations',laws:'Statutes',tags:'Tags'};
   ['cites','laws','tags'].forEach(k=>{const b=by(k);if(!b)return;legend.append(b);const dot=b.querySelector('i,.dot,span');const label=[...b.childNodes].reverse().find(n=>n.nodeType===3&&n.nodeValue.trim());if(label)label.nodeValue=' '+names[k];else if(!dot)b.textContent=names[k];});})();
 
- /* The collapsed Counsel, appearances and record block also sits at the start of the decision. */
+ /* The collapsed Counsel, appearances and record block also sits at the start of the decision, below the cover lines and above the first paragraph or heading. */
  (function(){let busy=false;const addTop=()=>{if(busy)return;const root=body.querySelector('.fmt-decision'),foot=body.querySelector('.fmt-footer:not(.fmt-footer-top):not(.fmt-source)');if(!root||!foot||root.querySelector('.fmt-footer-top'))return;busy=true;
   const clone=foot.cloneNode(true);clone.classList.add('fmt-footer-top');clone.removeAttribute('open');clone.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
-  const kids=[...root.children],anchor=kids.find(c=>c.classList.contains('fmt-caption'))||kids.find(c=>!c.classList.contains('fmt-meta'));
+  const kids=[...root.children],anchor=kids.find(c=>c!==foot&&(c.classList.contains('fmt-para')||c.classList.contains('fmt-heading')||c.classList.contains('fmt-quote')||c.classList.contains('fmt-listitem')));
   if(anchor)root.insertBefore(clone,anchor);else root.append(clone);busy=false;};
   new MutationObserver(addTop).observe(body,{childList:true});addTop();})();
 
+ new MutationObserver(()=>syncChips()).observe(body,{childList:true});
  if(readerState.payload)renderPanel();
 })();

@@ -22,7 +22,7 @@ _MENTIONS = text(
     f"""
     SELECT r.resolution_id, r.cite_id, r.source_case_id, cc.citation_text, cc.paragraph_index,
            c.title, c.citation, c.court, c.date,
-           coalesce(m.fields -> 'panel_judge' -> 0 ->> 'value', m.fields -> 'author' -> 0 ->> 'value',
+           coalesce(m.fields -> 'author' -> 0 ->> 'value', m.fields -> 'panel_judge' -> 0 ->> 'value',
                     m.fields -> 'header_judge' -> 0 ->> 'value', m.fields -> 'back_judge' -> 0 ->> 'value',
                     m.fields -> 'panel_member' -> 0 ->> 'value') AS judge_a,
            NULL::text AS judge_b,

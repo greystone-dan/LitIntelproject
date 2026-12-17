@@ -185,6 +185,7 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 			sibling_count=r["sibling_count"],
 		)
 		for r in v3_read.tags(db, case_id)
+		if not v3_read.hidden_tag_hit(r)
 	]
 	if version and chunks:
 		# Tag offsets count characters of the stored version text, like citation offsets: move each onto its paragraph
@@ -203,7 +204,7 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 				# land on the wrong words, so keep the tag for the topic chips and give it no position to highlight
 				t.offset_start = t.offset_end = None
 	metadata = [CaseReaderMetadataFieldResponse(key=r["key"], value=r["value"], source="v3_details") for r in v3_read.details(db, case_id)]
-	judge = v3_read.panel_judge(db, case_id)  # the same judge the search card shows
+	judge = v3_read.author_line(db, case_id)  # who wrote the reasons (the search card shows the first author)
 	if judge:
 		metadata.append(CaseReaderMetadataFieldResponse(key="judge", value=judge, source="v3_details"))
 	outcome = v3_read.outcome(db, case_id)

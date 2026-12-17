@@ -5,6 +5,17 @@ on:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    # The generated references are built from the backend app, its database
+    # models, the scripts folder and the docs folder, so only those can drift.
+    # (Pushes to main always run.)
+    paths:
+      - "backend/**"
+      - "fc_ingest/**"
+      - "scripts/**"
+      - "alembic/**"
+      - "docs/**"
+      - "requirements*.txt"
+      - ".github/workflows/documentation-sync.yml"
 
 permissions:
   contents: read

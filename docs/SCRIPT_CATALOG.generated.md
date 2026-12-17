@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 249
+Active scripts documented: 250
 
 ## Catalog
 
@@ -67,6 +67,7 @@ Active scripts documented: 249
 | `check_site_tour.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_site_tour.py --help` |
 | `check_tour_window.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_tour_window.py --help` |
 | `chunk_cases.py` | Canonical enrichment or maintenance | database writer unless dry-run is documented | `.\venv\Scripts\python.exe scripts\chunk_cases.py --help` |
+| `ci_select.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\ci_select.py --help` |
 | `classify_case_types.py` | Canonical enrichment or maintenance | database writer unless dry-run is documented | `.\venv\Scripts\python.exe scripts\classify_case_types.py --help` |
 | `classify_fc_activity.py` | Canonical enrichment or maintenance | database writer unless dry-run is documented | `.\venv\Scripts\python.exe scripts\classify_fc_activity.py --help` |
 | `compare_eval_runs.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\compare_eval_runs.py --help` |
@@ -1056,6 +1057,20 @@ Active scripts documented: 249
 
 ```powershell
 .\venv\Scripts\python.exe scripts\chunk_cases.py --help
+```
+
+## `scripts/ci_select.py`
+
+**Purpose:** Pick which CI jobs a pull request needs, from the files it changes (standard library only).
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ci_select.py --help
 ```
 
 ## `scripts/classify_case_types.py`

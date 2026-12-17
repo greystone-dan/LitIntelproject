@@ -12,6 +12,8 @@
 #   through other files, plus tests whose text names the changed file;
 # * a non-Python file (data, templates, JSON) needs the tests of any Python file or
 #   test whose text names it, by file name, path or folder name;
+# * a file added or deleted (other than a test file) runs everything, because some
+#   tests list or count files and a deleted module has no importers left to follow;
 # * anything that can change every test (requirements, test configuration, the CI
 #   workflows themselves) or that touches half the tests runs everything.
 #
@@ -188,6 +190,14 @@ def decide(root: Path, changes: list[Change]) -> Decision:
     if any(matches(c.path, RUN_EVERYTHING) for c in real):
         return Decision(run_everything=True, run_migrations=True, run_pgvector=True,
                         reason="a change that can affect every test (requirements, test setup or CI files)")
+
+    # A file added or deleted outside the test files can break tests that list or count
+    # files (architecture inventory, asset checks), and a deleted module has no importers
+    # left in the checked-out tree, so run everything.
+    for change in real:
+        if change.status in ("A", "D") and not is_test_file(change.path):
+            return Decision(run_everything=True, run_migrations=True, run_pgvector=True,
+                            reason=f"{change.path} was added or deleted: running everything")
 
     files = python_files(root)
     importers = build_importers(root, files)

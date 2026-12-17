@@ -127,6 +127,20 @@ def test_requirements_or_ci_changes_run_everything(tmp_path):
 		assert decision.run_everything and decision.run_migrations and decision.run_pgvector
 
 
+def test_added_or_deleted_non_test_file_runs_everything(tmp_path):
+	root = repo(tmp_path, **{"backend/new_module.py": "x = 1\n"})
+	assert decide(root, [Change("backend/new_module.py", "A")]).run_everything
+	assert decide(root, [Change("backend/gone.py", "D")]).run_everything
+	assert decide(root, [Change("docs/NEW.md", "A")]).run_everything
+	assert decide(root, [Change("site_assets/old.js", "D")]).run_everything
+
+
+def test_added_test_file_runs_only_itself(tmp_path):
+	root = repo(tmp_path, **{"tests/test_new.py": "def test_new():\n    pass\n"})
+	decision = decide(root, [Change("tests/test_new.py", "A")])
+	assert decision.tests == ["tests/test_new.py"] and not decision.run_everything
+
+
 def test_alembic_change_runs_migrations(tmp_path):
 	root = repo(tmp_path, **{"alembic/versions/0001_x.py": "revision = '1'\n"})
 	decision = decide(root, [Change("alembic/versions/0001_x.py", "A")])

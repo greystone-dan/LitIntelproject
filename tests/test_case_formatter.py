@@ -104,3 +104,45 @@ def test_no_incoming_pinpoints_leave_paragraphs_unannotated():
     paragraph = next(block for block in blocks if block["type"] == "para")
     assert "cited_by_count" not in paragraph
     assert "citation_tooltip" not in paragraph
+
+
+def test_quoted_paragraph_numbers_are_not_paragraphs_of_the_decision():
+    text = "\n".join([
+        "Case", "Decision Content", "[1] First.", "[2] Second.", "[3] The court said:",
+        "[16] A quoted paragraph from another case.", "[17] And another one.", "[4] Back in this decision.", "[5] Last.",
+    ])
+    kinds = [(b["type"], b.get("num")) for b in format_decision(text)]
+    assert [n for t, n in kinds if t == "para"] == [1, 2, 3, 4, 5]
+    assert [t for t, _ in kinds].count("quote") == 2
+
+
+def test_a_real_jump_in_the_numbers_still_draws_every_paragraph():
+    text = "\n".join(["Case", "Decision Content", "[1] First.", "[2] Second.", "[10] After a gap.", "[11] Next.", "[12] Next."])
+    assert [b["num"] for b in format_decision(text) if b["type"] == "para"] == [1, 2, 10, 11, 12]
+
+
+def test_signature_lines_with_initials_are_not_headings():
+    text = "\n".join([
+        "Case", "Decision Content", "[1] First.", "[2] Last. I agree.", "I agree. C. Michael Ryer J.A.”", "D. G. Near J.A.”",
+    ])
+    kinds = _kinds(text)
+    assert ("signature", "I agree. C. Michael Ryer J.A.”") in kinds and ("signature", "D. G. Near J.A.”") in kinds
+
+
+def test_long_question_headings_and_plain_subheadings():
+    question = "C. Do the guidelines that the Chairperson issued " + "with respect to many countries and many claims " * 4 + "fetter the discretion?"
+    assert 160 < len(question) <= 300
+    text = "\n".join(["Case", "Decision Content", "[1] First.", question, "[2] Second.", "Definitions", "[3] Third.", "A plain sentence of text", "[4] Fourth."])
+    kinds = _kinds(text)
+    assert ("heading", question) in kinds and ("heading", "Definitions") in kinds
+    assert ("text", "A plain sentence of text") in kinds  # a line that is not followed by a paragraph and is not title case stays text
+
+
+def test_old_format_cover_roles_and_title():
+    text = "\n".join([
+        "Case", "Decision Content", "Date: 20010706", "BETWEEN:", "ROUSKO VALTCHEV,", "Applicant,", "- and -",
+        "THE MINISTER OF CITIZENSHIP AND IMMIGRATION", "Respondent.", "REASONS FOR ORDER and ORDER", "Muldoon, J .", "1. Introduction", "[1] Text here.",
+    ])
+    kinds = _kinds(text)
+    assert ("role", "Applicant,") in kinds and ("role", "Respondent.") in kinds
+    assert ("doctitle", "REASONS FOR ORDER and ORDER") in kinds and ("courtline", "Muldoon, J .") in kinds

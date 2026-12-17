@@ -83,3 +83,6 @@ data/roadmap_internal.json
 
 # Undo files written by scripts/fix_*.py (copies of database rows)
 data/db_fix_backups/
+
+# Saved bug reports (the site writes here unless ILIT_BUG_REPORT_DIR points elsewhere)
+data/bug_reports/

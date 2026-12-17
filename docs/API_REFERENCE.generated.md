@@ -2,11 +2,11 @@
 
 This file is generated from `backend.main:app.openapi()` by `scripts/generate_api_reference.py`. Do not edit it manually.
 
-Generated: 2026-12-16T14:26:40.214302+00:00
+Generated: 2026-12-17T14:07:55.392475+00:00
 OpenAPI title: FastAPI
 OpenAPI version: 0.1.0
 OpenAPI operations: 142 across 139 paths
-Hidden operations: 146 excluded from OpenAPI
+Hidden operations: 148 excluded from OpenAPI
 
 The live OpenAPI UI is available at `/docs`. This appendix records the route contract present when it was generated. Request/response component definitions remain available in the live schema. Routes deliberately hidden from OpenAPI are appended with their handler signature.
 
@@ -2975,6 +2975,30 @@ Handler: `backend.main.favicon`
 **Hidden from OpenAPI.**
 
 Handler: `backend.routes.fc_history_page`
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /feedback.js`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.bug_report.feedback_script`
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `POST /feedback/report`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.bug_report.submit_report`
+
+**Handler parameters**
+
+- `request` (Request; required)
 
 **Responses**
 

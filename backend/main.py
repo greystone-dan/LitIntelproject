@@ -23,6 +23,7 @@ from .judge_feature import is_hidden_judge_path, is_judge_grouping_request, judg
 from .dev_login import router as dev_login_router
 from .pin_login import router as pin_login_router
 from . import member_login
+from .bug_report import BugButtonMiddleware, router as bug_report_router
 from .site_view import SiteViewMiddleware
 from .health import liveness, readiness
 from .request_context import (
@@ -173,6 +174,7 @@ async def member_login_gate(request: Request, call_next):
 
 # Outside the judge-hiding and access-gate middleware above (it must set the visitor's view first) and inside the
 # security headers, audit and request-id middleware below, so a closed route is still logged and carries its headers.
+app.add_middleware(BugButtonMiddleware)   # adds the Report a bug button to every full page; inside the view and header layers
 app.add_middleware(SiteViewMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)  # decides itself: on with CASELIBRARY_SECURITY_HEADERS=1 or in the demo view
 app.add_middleware(RequestAuditMiddleware)
@@ -188,6 +190,7 @@ app.include_router(shared_library_router)
 app.include_router(dev_login_router)
 app.include_router(pin_login_router)
 app.include_router(member_login.router)
+app.include_router(bug_report_router)
 
 
 @app.get("/")

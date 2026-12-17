@@ -48,7 +48,7 @@ router = APIRouter()
 _ROOT = Path(__file__).resolve().parent.parent
 _SCRIPT = _ROOT / "site_assets" / "bug_report" / "feedback.js"
 SCRIPT_URL = "/feedback.js"
-_version_cache: dict = {"stamp": None, "tag": ""}
+_version_cache: dict = {"stamp": None, "hash": ""}
 
 MAX_BODY = 5 * 1024 * 1024
 MAX_SHOT = 3 * 1024 * 1024
@@ -87,9 +87,8 @@ def script_tag() -> str:
         info = _SCRIPT.stat()
         stamp = (info.st_mtime_ns, info.st_size)
         if _version_cache["stamp"] != stamp:
-            digest = hashlib.sha256(_SCRIPT.read_bytes()).hexdigest()[:12]
-            _version_cache.update(stamp=stamp, tag=f'<script src="{SCRIPT_URL}?v={digest}"></script>')
-        return _version_cache["tag"]
+            _version_cache.update(stamp=stamp, hash=hashlib.sha256(_SCRIPT.read_bytes()).hexdigest()[:12])
+        return f'<script src="{SCRIPT_URL}?v={_version_cache["hash"]}"></script>'
     except OSError:
         return f'<script src="{SCRIPT_URL}"></script>'
 

@@ -2,8 +2,8 @@
  * Added to every full page by backend/bug_report.py. Nothing here contacts any other site: the report goes to /feedback/report
  * on this site and is saved on the site's own computer. The screenshot library (html2canvas, MIT) is served from /vendor.
  *
- * Opens with: the "Report a bug" button, Alt+B, the ` key (when not typing in a box), and Alt or Shift + right click on the
- * spot that is wrong (a plain right click too, once "Right click reports a bug" is ticked in the form).
+ * Opens with: the "Report a bug" button, Alt+B, the ` key (when not typing in a box), and Shift + right click on the spot that is
+ * wrong. A plain right click is never touched: the browser's own menu stays. Shift + right click again moves the mark and keeps the text.
  * A page can add its own details: window.iLitBugContext = function () { return { case_id: 123 }; }  (returned under "page_extra").
  */
 (function () {
@@ -212,14 +212,14 @@
     ':host{all:initial}*{box-sizing:border-box}' +
     '.fab{position:fixed;right:14px;bottom:36px;z-index:2147483646;height:32px;padding:0 12px;border:1px solid #fffef9;border-radius:16px;background:#1d2b2a;color:#fffef9;font:700 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 1px 6px rgba(0,0,0,.35)}' +
     '.fab:hover,.fab:focus-visible{background:#0f766e}' +
-    '.panel{position:fixed;right:14px;bottom:76px;z-index:2147483647;width:min(290px,calc(100vw - 28px));padding:8px 10px 10px;background:#fffef9;color:#1d2b2a;border:1px solid #1d2b2a;border-radius:6px;font:14px/1.35 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.3)}' +
+    '.panel{position:fixed;right:14px;bottom:76px;z-index:2147483647;width:min(350px,calc(100vw - 28px));padding:10px 12px 12px;background:#fffef9;color:#1d2b2a;border:1px solid #1d2b2a;border-radius:6px;font:15px/1.4 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.3)}' +
     '.panel[hidden],.fab[hidden]{display:none}' +
     '.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:700}.x{border:0;background:none;font:700 20px/1 system-ui;color:#1d2b2a;cursor:pointer;padding:0 2px}' +
     '.mark{margin:0 0 6px;padding:2px 6px;background:#fde8e8;border:1px solid #d11a2a;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
-    'textarea{display:block;width:100%;min-height:64px;padding:6px 8px;border:1px solid #1d2b2a;border-radius:4px;background:#fff;color:#1d2b2a;font:inherit;resize:vertical}' +
+    'textarea{display:block;width:100%;min-height:96px;padding:6px 8px;border:1px solid #1d2b2a;border-radius:4px;background:#fff;color:#1d2b2a;font:inherit;resize:vertical}' +
     '.row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}.row label{display:flex;align-items:center;gap:6px;cursor:pointer}' +
     'button.go{height:30px;padding:0 14px;border:1px solid #1d2b2a;border-radius:4px;background:#1d2b2a;color:#fffef9;font:700 14px system-ui;cursor:pointer}button.go:disabled{opacity:.55;cursor:default}' +
-    '.status{margin-top:6px;font-weight:700}.status:empty{display:none}.err{color:#8a2d16}' +
+    '.hint{margin-top:8px}.status{margin-top:6px;font-weight:700}.status:empty{display:none}.err{color:#8a2d16}' +
     '@media print{.fab,.panel{display:none}}' +
     '</style>' +
     '<button class="fab" type="button" title="Report a bug (Alt+B)" aria-keyshortcuts="Alt+B">Report a bug</button>' +
@@ -228,13 +228,13 @@
     '<div class="mark" hidden></div>' +
     '<textarea id="d" maxlength="5000" placeholder="What is wrong?" aria-label="What is wrong?"></textarea>' +
     '<div class="row"><label><input id="s" type="checkbox" checked>Screenshot</label><button class="go" type="button">Send</button></div>' +
-    '<div class="row"><label title="Without this, use Alt or Shift + right click"><input id="r" type="checkbox">Right click opens this</label></div>' +
+    '<div class="hint">(Shift + right click again to point at the issue you are reporting)</div>' +
     '<div class="status" role="status" aria-live="polite"></div>' +
     '</div>';
 
   var $ = function (sel) { return root.querySelector(sel); };
   var fab = $('.fab'), panel = $('.panel'), markBox = $('.mark'), desc = $('#d');
-  var shotBox = $('#s'), rightBox = $('#r'), status = $('.status'), go = $('.go');
+  var shotBox = $('#s'), status = $('.status'), go = $('.go');
   var state = { context: null, screenshot: null, shotPromise: null, ticket: 0 };
 
   function prefs() { return safe(function () { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; }, {}); }
@@ -243,7 +243,6 @@
 
   function open(point, target, skipSelection) {
     var ticket = ++state.ticket;
-    rightBox.checked = !!prefs().rightClick;
     state.context = gather(target, point, skipSelection);
     state.screenshot = null;
     say('');
@@ -266,7 +265,6 @@
   function send() {
     var text = desc.value.trim();
     if (!text) { say('Type what is wrong first.', true); desc.focus(); return; }
-    var p = prefs(); p.rightClick = rightBox.checked; savePrefs(p);
     go.disabled = true; say('Sending\u2026');
     var wait = shotBox.checked && state.shotPromise ? state.shotPromise : Promise.resolve();
     wait.then(function () {
@@ -289,7 +287,6 @@
   fab.addEventListener('click', function () { if (panel.hidden) open(null, null); else close(); });
   $('.x').addEventListener('click', close);
   go.addEventListener('click', send);
-  rightBox.addEventListener('change', function () { var p = prefs(); p.rightClick = rightBox.checked; savePrefs(p); });
 
   function typing(el) {
     return !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
@@ -314,7 +311,7 @@
   });
   document.addEventListener('contextmenu', function (e) {
     if (e.composedPath().indexOf(host) >= 0) return;
-    if (!(e.altKey || e.shiftKey || prefs().rightClick)) return;
+    if (!e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;   // only Shift + right click; a plain right click keeps the browser's menu
     e.preventDefault();
     open({ x: e.clientX, y: e.clientY }, e.target, e.shiftKey);   // Shift + click makes the browser select text, so that selection is not the person's
   }, true);

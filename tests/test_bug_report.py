@@ -221,3 +221,4 @@ def test_the_reader_script_lists_and_shows_reports(tmp_path, capsys):
     assert '"description": "Tag list overlaps"' in shown and "screenshot.png" in shown
     assert reader.main(["--show", "../../etc/passwd"]) == 1
     assert reader.main(["--dir", str(tmp_path / "nope")]) == 1
+

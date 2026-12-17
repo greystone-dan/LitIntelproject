@@ -14,7 +14,7 @@ The owner (Daniel) does not code. Explain things in plain words, do merges and d
 
 ## Run and test
 - Windows: `./venv/Scripts/python.exe -m pytest -q`. Linux/CI: `pip install -r requirements.txt` then `python -m pytest -q`.
-- CI (`.github/workflows/tests.yml`) runs `python -m pytest -q -n auto` in its pytest job with no deselected tests. Tests that need Postgres on localhost:5432 skip with a visible reason when it is absent, so the pytest job does not prove them; run them on Daniel's machine when relevant.
+- CI (`.github/workflows/tests.yml`): a pull request runs only what its changed files need (`scripts/ci_select.py` picks the tests that import or name them; comment-only changes run none; added or deleted files, requirements and CI files run everything). Pushes to main run the full suite with `python -m pytest -q -n auto` and no deselected tests. Tests that need Postgres on localhost:5432 skip with a visible reason when it is absent, so the pytest job does not prove them; run them on Daniel's machine when relevant.
 - `scripts/check_generated_docs.py` must pass (the Documentation Sync workflow runs it). If you add or remove a script or a file under `backend/`, or change routes or tables, run `python scripts/regenerate_docs.py` before pushing: it rebuilds the generated docs, adds missing rows to the backend inventory in `docs/ARCHITECTURE.md`, and runs the check.
 
 ## Hard rules (Daniel's standing rules)

@@ -165,18 +165,24 @@ def test_an_oversized_request_is_refused():
     assert r.status_code == 413
 
 
-def test_a_visitor_can_send_ten_an_hour_and_the_site_300_a_day(tmp_path):
+def test_limits_default_to_100_an_hour_and_500_a_day_and_can_be_set(tmp_path, monkeypatch):
+    for name in ("ILIT_BUG_PER_HOUR", "ILIT_BUG_PER_DAY", "ILIT_BUG_MAX_REPORTS"):
+        monkeypatch.delenv(name, raising=False)
+    assert (bug_report.per_visitor(), bug_report.per_day(), bug_report.max_reports()) == (100, 500, 20000)
+    monkeypatch.setenv("ILIT_BUG_PER_HOUR", "not a number")
+    assert bug_report.per_visitor() == 100
+    monkeypatch.setenv("ILIT_BUG_PER_HOUR", "3")
     client = TestClient(_page_app())
-    codes = [client.post("/feedback/report", json={"description": f"r{i}"}).status_code for i in range(12)]
-    assert codes == [200] * 10 + [429] * 2
-    assert len(list((tmp_path / "reports").iterdir())) == 10
+    codes = [client.post("/feedback/report", json={"description": f"r{i}"}).status_code for i in range(5)]
+    assert codes == [200] * 3 + [429] * 2
+    assert len(list((tmp_path / "reports").iterdir())) == 3
     bug_report._recent.clear()
-    bug_report._day["n"] = bug_report.PER_DAY
+    bug_report._day["n"] = bug_report.per_day()
     assert client.post("/feedback/report", json={"description": "late"}).status_code == 429
 
 
 def test_a_full_folder_stops_new_reports(tmp_path, monkeypatch):
-    monkeypatch.setattr(bug_report, "MAX_REPORTS", 2)
+    monkeypatch.setenv("ILIT_BUG_MAX_REPORTS", "2")
     client = TestClient(_page_app())
     assert [client.post("/feedback/report", json={"description": str(i)}).status_code for i in range(3)] == [200, 200, 507]
 

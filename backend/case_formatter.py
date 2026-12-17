@@ -114,6 +114,20 @@ def _quoted_number(lines: list[tuple[int, int, str]], i: int, last: int, top: in
     if not seen:
         return False
     n = int(_PARA_RE.match(lines[i][2]).group(1))
+    if n == last:
+        return False  # a repeated number is a typing slip in the decision, not a quotation
+    if n > last + 1:
+        # a quoted [5] ahead of the real [4]: the number that should come next is one of the next three numbered lines
+        seen_next = 0
+        for j in range(i + 1, len(lines)):
+            m = _PARA_RE.match(lines[j][2])
+            if not m:
+                continue
+            if int(m.group(1)) == last + 1:
+                return True
+            seen_next += 1
+            if seen_next >= 3:
+                break
     if plausible(n, last, top):
         return False
     looked = 0

@@ -35,10 +35,27 @@ concurrency:
 # The main test workflow skips its PostgreSQL-only tests when no database is
 # configured; this workflow reruns those tests against its disposable database.
 jobs:
-  pgvector:
+  select:
+    name: select
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      run_pgvector: ${{ steps.pick.outputs.run_pgvector }}
+    steps:
+      - name: Check out repository (merge commit and its two parents)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Pick the jobs this change needs
+        id: pick
+        run: python3 scripts/ci_select.py --github-output "$GITHUB_OUTPUT"
+
+  pgvector:
+    needs: select
+    if: needs.select.outputs.run_pgvector == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     continue-on-error: true
     services:
       postgres:

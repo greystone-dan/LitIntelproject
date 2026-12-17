@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 248
+Active scripts documented: 249
 
 ## Catalog
 
@@ -204,6 +204,7 @@ Active scripts documented: 248
 | `profile_reader.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\profile_reader.py --help` |
 | `quick_search_engine.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\quick_search_engine.py --help` |
 | `reacquire_source_html.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\reacquire_source_html.py --help` |
+| `read_bug_reports.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\read_bug_reports.py --help` |
 | `rebuild_citations_controlled.py` | Citation-only rebuild | database writer; dry-run is default and --apply requires explicit confirmation | `.\venv\Scripts\python.exe scripts\rebuild_citations_controlled.py --help` |
 | `recompute_citation_metrics.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\recompute_citation_metrics.py --help` |
 | `reextract_statute_references.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\reextract_statute_references.py --help` |
@@ -2973,6 +2974,20 @@ Active scripts documented: 248
 
 ```powershell
 .\venv\Scripts\python.exe scripts\reacquire_source_html.py --help
+```
+
+## `scripts/read_bug_reports.py`
+
+**Purpose:** Read the bug reports saved by the site's "Report a bug" button. Read-only: it only reads files, uses no database and no site login. python scripts/read_bug_reports.py # the 20 newest, one line each python scripts/read_bug_reports.py --limit 50 python scripts/read_bug_reports.py --show ID # one report in full, and the path of its screenshot python scripts/read_bug_reports.py --dir C:\ilit\bug_reports The folder is ``ILIT_BUG_REPORT_DIR`` (or ``--dir``); with neither it is ``data/bug_reports`` in the repo folder.
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\read_bug_reports.py --help
 ```
 
 ## `scripts/rebuild_citations_controlled.py`

@@ -245,6 +245,7 @@
     var ticket = ++state.ticket;
     state.context = gather(target, point, skipSelection);
     state.screenshot = null;
+    go.disabled = false;   // a report sent earlier leaves Send switched off until the form is opened again
     say('');
     if (point) {
       var el = state.context.element;
@@ -260,7 +261,7 @@
       if (ticket === state.ticket) { state.screenshot = null; if (!panel.hidden) say('No screenshot could be taken; the report will go without it.'); }
     });
   }
-  function close() { panel.hidden = true; state.ticket++; }
+  function close() { panel.hidden = true; state.ticket++; go.disabled = false; }
 
   function send() {
     var text = desc.value.trim();

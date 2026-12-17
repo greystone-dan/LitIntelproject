@@ -210,44 +210,32 @@
   root.innerHTML =
     '<style>' +
     ':host{all:initial}*{box-sizing:border-box}' +
-    '.fab{position:fixed;right:16px;bottom:44px;z-index:2147483646;min-height:40px;padding:0 16px;border:2px solid #fffef9;border-radius:22px;background:#1d2b2a;color:#fffef9;font:700 15px system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.35)}' +
-    '.fab:hover,.fab:focus-visible{background:#0f766e;outline:2px solid #1d2b2a;outline-offset:2px}' +
-    '.panel{position:fixed;right:16px;bottom:92px;z-index:2147483647;width:min(440px,calc(100vw - 32px));max-height:calc(100vh - 110px);overflow:auto;padding:16px 18px;background:#fffef9;color:#1d2b2a;border:1px solid #1d2b2a;border-top:4px solid #1d2b2a;border-radius:6px;font:15px/1.45 system-ui,sans-serif;box-shadow:0 6px 28px rgba(0,0,0,.35)}' +
+    '.fab{position:fixed;right:14px;bottom:36px;z-index:2147483646;height:32px;padding:0 12px;border:1px solid #fffef9;border-radius:16px;background:#1d2b2a;color:#fffef9;font:700 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 1px 6px rgba(0,0,0,.35)}' +
+    '.fab:hover,.fab:focus-visible{background:#0f766e}' +
+    '.panel{position:fixed;right:14px;bottom:76px;z-index:2147483647;width:min(290px,calc(100vw - 28px));padding:8px 10px 10px;background:#fffef9;color:#1d2b2a;border:1px solid #1d2b2a;border-radius:6px;font:14px/1.35 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.3)}' +
     '.panel[hidden],.fab[hidden]{display:none}' +
-    'h2{margin:0 0 8px;font-size:19px}.x{position:absolute;right:10px;top:8px;border:0;background:none;font:700 22px/1 system-ui;color:#1d2b2a;cursor:pointer}' +
-    'label{display:block;margin:12px 0 4px;font-weight:700}textarea,input[type=text]{width:100%;padding:8px 10px;border:1px solid #1d2b2a;border-radius:4px;background:#fff;color:#1d2b2a;font:inherit}textarea{min-height:84px;resize:vertical}' +
-    '.row{display:flex;align-items:flex-start;gap:8px;margin:10px 0 0;font-weight:400}.row input{margin-top:4px}' +
-    '.mark{margin:0 0 4px;padding:6px 8px;background:#fde8e8;border:1px solid #d11a2a;border-radius:4px}' +
-    '.shot{margin:8px 0 0}.shot img{display:block;max-width:100%;max-height:170px;border:1px solid #1d2b2a}' +
-    '.note{margin:12px 0 0;font-size:14px}.status{margin:10px 0 0;font-weight:700}.err{color:#8a2d16}' +
-    '.btns{display:flex;gap:10px;margin-top:12px}button.go,button.cancel{min-height:42px;padding:0 18px;border:1px solid #1d2b2a;border-radius:4px;font:700 15px system-ui;cursor:pointer}' +
-    'button.go{background:#1d2b2a;color:#fffef9}button.go:disabled{opacity:.55;cursor:default}button.cancel{background:#fffef9;color:#1d2b2a}' +
-    'summary{cursor:pointer;font-size:14px;margin-top:12px}details p{margin:6px 0 0;font-size:14px}' +
+    '.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:700}.x{border:0;background:none;font:700 20px/1 system-ui;color:#1d2b2a;cursor:pointer;padding:0 2px}' +
+    '.mark{margin:0 0 6px;padding:2px 6px;background:#fde8e8;border:1px solid #d11a2a;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    'textarea{display:block;width:100%;min-height:64px;padding:6px 8px;border:1px solid #1d2b2a;border-radius:4px;background:#fff;color:#1d2b2a;font:inherit;resize:vertical}' +
+    '.row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}.row label{display:flex;align-items:center;gap:6px;cursor:pointer}' +
+    'button.go{height:30px;padding:0 14px;border:1px solid #1d2b2a;border-radius:4px;background:#1d2b2a;color:#fffef9;font:700 14px system-ui;cursor:pointer}button.go:disabled{opacity:.55;cursor:default}' +
+    '.status{margin-top:6px;font-weight:700}.status:empty{display:none}.err{color:#8a2d16}' +
     '@media print{.fab,.panel{display:none}}' +
     '</style>' +
     '<button class="fab" type="button" title="Report a bug (Alt+B)" aria-keyshortcuts="Alt+B">Report a bug</button>' +
     '<div class="panel" role="dialog" aria-label="Report a bug" hidden>' +
-    '<button class="x" type="button" aria-label="Close">\u00d7</button><h2>Report a bug</h2>' +
+    '<div class="top"><span>Report a bug</span><button class="x" type="button" aria-label="Close">\u00d7</button></div>' +
     '<div class="mark" hidden></div>' +
-    '<label for="d">What is wrong?</label><textarea id="d" maxlength="5000" placeholder="What did you do, what did you expect, and what happened instead?"></textarea>' +
-    '<label for="c">Your name or email (optional, only if you want a reply)</label><input id="c" type="text" maxlength="120" autocomplete="off">' +
-    '<div class="row"><input id="s" type="checkbox" checked><label for="s" style="margin:0;font-weight:400">Include a screenshot of this page</label></div>' +
-    '<div class="shot"></div>' +
-    '<div class="row"><input id="r" type="checkbox"><label for="r" style="margin:0;font-weight:400">Right click reports a bug (otherwise use Alt or Shift + right click)</label></div>' +
+    '<textarea id="d" maxlength="5000" placeholder="What is wrong?" aria-label="What is wrong?"></textarea>' +
+    '<div class="row"><label><input id="s" type="checkbox" checked>Screenshot</label><button class="go" type="button">Send</button></div>' +
+    '<div class="row"><label title="Without this, use Alt or Shift + right click"><input id="r" type="checkbox">Right click opens this</label></div>' +
     '<div class="status" role="status" aria-live="polite"></div>' +
-    '<div class="btns"><button class="go" type="button">Send report</button><button class="cancel" type="button">Cancel</button></div>' +
-    '<details><summary>What is sent with this report</summary><p>The page address, the page title, your window size, browser and time zone, where the page is scrolled, any text you selected, ' +
-    'the search boxes and filters that are filled in, the tabs that are open, the spot you pointed at, the last few page errors and failed requests, ' +
-    'and the site version. If you are signed in, your name is added.</p></details>' +
-    '<p class="note">This goes only to the iLit team and is saved on the site\u2019s own computer. It is not sent to any other service. ' +
-    'Do not include personal or protected information. The screenshot shows what is on this page; untick it if you do not want it sent.</p>' +
-    '<p class="note">Shortcuts: Alt+B or the ` key opens this form. Alt or Shift + right click marks the spot that is wrong.</p>' +
     '</div>';
 
   var $ = function (sel) { return root.querySelector(sel); };
-  var fab = $('.fab'), panel = $('.panel'), markBox = $('.mark'), desc = $('#d'), contact = $('#c');
-  var shotBox = $('#s'), shotArea = $('.shot'), rightBox = $('#r'), status = $('.status'), go = $('.go');
-  var state = { context: null, screenshot: null, capturing: false, ticket: 0 };
+  var fab = $('.fab'), panel = $('.panel'), markBox = $('.mark'), desc = $('#d');
+  var shotBox = $('#s'), rightBox = $('#r'), status = $('.status'), go = $('.go');
+  var state = { context: null, screenshot: null, shotPromise: null, ticket: 0 };
 
   function prefs() { return safe(function () { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; }, {}); }
   function savePrefs(p) { safe(function () { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); }); }
@@ -255,71 +243,75 @@
 
   function open(point, target, skipSelection) {
     var ticket = ++state.ticket;
-    var p = prefs();
-    rightBox.checked = !!p.rightClick;
-    if (!contact.value && p.contact) contact.value = p.contact;
+    rightBox.checked = !!prefs().rightClick;
     state.context = gather(target, point, skipSelection);
     state.screenshot = null;
-    shotArea.innerHTML = '';
-    if (point && state.context.element) {
+    say('');
+    if (point) {
+      var el = state.context.element;
       markBox.hidden = false;
-      markBox.textContent = 'Marked: ' + (state.context.element.text ? '\u201c' + clip(state.context.element.text, 70) + '\u201d' : '<' + state.context.element.tag + '>') + ' (' + point.x + ', ' + point.y + ')';
-    } else if (point) { markBox.hidden = false; markBox.textContent = 'Marked the spot at (' + point.x + ', ' + point.y + ')'; }
-    else markBox.hidden = true;
-    panel.hidden = false; fab.hidden = false;
+      markBox.textContent = 'Marked: ' + (el ? (el.text ? '\u201c' + clip(el.text, 60) + '\u201d' : '<' + el.tag + '>') : 'spot ' + point.x + ', ' + point.y);
+    } else markBox.hidden = true;
+    panel.hidden = false;
     desc.focus();
-    state.capturing = true; go.disabled = true; say('Taking the screenshot\u2026');
-    takeScreenshot(point, target).then(function (url) {
-      if (ticket !== state.ticket) return;
-      state.screenshot = url;
-      var img = document.createElement('img'); img.src = url; img.alt = 'Screenshot of this page';
-      shotArea.appendChild(img);
-      say('');
+    // The screenshot is taken while the person types; Send waits for it if it is not ready.
+    state.shotPromise = takeScreenshot(point, target).then(function (url) {
+      if (ticket === state.ticket) state.screenshot = url;
     }, function () {
-      if (ticket !== state.ticket) return;
-      shotBox.checked = false;
-      say('The screenshot could not be taken. The report will be sent without it.');
-    }).then(function () { if (ticket === state.ticket) { state.capturing = false; go.disabled = false; } });
+      if (ticket === state.ticket) { state.screenshot = null; if (!panel.hidden) say('No screenshot could be taken; the report will go without it.'); }
+    });
   }
   function close() { panel.hidden = true; state.ticket++; }
 
   function send() {
     var text = desc.value.trim();
     if (!text) { say('Type what is wrong first.', true); desc.focus(); return; }
-    var p = prefs(); p.contact = contact.value.trim(); p.rightClick = rightBox.checked; savePrefs(p);
+    var p = prefs(); p.rightClick = rightBox.checked; savePrefs(p);
     go.disabled = true; say('Sending\u2026');
-    var body = JSON.stringify({ description: text, contact: contact.value.trim(), context: state.context, screenshot: shotBox.checked ? state.screenshot : null });
-    fetch(REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, credentials: 'same-origin' }).then(function (r) {
+    var wait = shotBox.checked && state.shotPromise ? state.shotPromise : Promise.resolve();
+    wait.then(function () {
+      var body = JSON.stringify({ description: text, context: state.context, screenshot: shotBox.checked ? state.screenshot : null });
+      return fetch(REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, credentials: 'same-origin' });
+    }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (data) { return { status: r.status, data: data }; });
     }).then(function (res) {
       if (res.status === 200 && res.data.ok) {
-        say('Thank you. Your report was sent (reference ' + res.data.id + ').');
-        desc.value = ''; setTimeout(function () { if (status.textContent.indexOf('Thank you') === 0) close(); }, 2500);
+        say('Sent. Thank you.');
+        desc.value = ''; setTimeout(function () { if (status.textContent.indexOf('Sent') === 0) close(); }, 1500);
       } else if (res.status === 401) {
-        say('Your sign-in has ended. Sign in again in another tab, then press Send. Your text is kept.', true); go.disabled = false;
+        say('Your sign-in has ended. Sign in in another tab, then press Send.', true); go.disabled = false;
       } else {
-        say(res.data.detail || ('The report was not sent (error ' + res.status + ').'), true); go.disabled = false;
+        say(res.data.detail || ('Not sent (error ' + res.status + ').'), true); go.disabled = false;
       }
-    }, function () { say('The report was not sent. Check your connection and try again.', true); go.disabled = false; });
+    }, function () { say('Not sent. Check your connection and try again.', true); go.disabled = false; });
   }
 
   fab.addEventListener('click', function () { if (panel.hidden) open(null, null); else close(); });
   $('.x').addEventListener('click', close);
-  $('.cancel').addEventListener('click', close);
   go.addEventListener('click', send);
   rightBox.addEventListener('change', function () { var p = prefs(); p.rightClick = rightBox.checked; savePrefs(p); });
-  shotBox.addEventListener('change', function () { shotArea.style.display = shotBox.checked ? '' : 'none'; });
 
   function typing(el) {
     return !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
   }
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && !panel.hidden) { close(); return; }
-    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyB') { e.preventDefault(); open(null, null); return; }
-    if (e.code === 'Backquote' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !typing(document.activeElement) && !typing(e.composedPath()[0])) {
-      e.preventDefault(); open(null, null);
-    }
-  }, true);
+  // Keys typed in the form stay in the form: the page's own shortcuts (the reader's n and p, for example) never see them.
+  // Stopping the event does not stop the letter from being typed. This listener is on the window in the capture phase and is the first one added,
+  // so it runs before the page's own key handlers.
+  ['keydown', 'keyup', 'keypress'].forEach(function (type) {
+    window.addEventListener(type, function (e) {
+      if (e.composedPath().indexOf(host) >= 0) {
+        e.stopImmediatePropagation();
+        if (type === 'keydown' && e.key === 'Escape') close();
+        return;
+      }
+      if (type !== 'keydown') return;
+      if (e.key === 'Escape' && !panel.hidden) { close(); return; }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyB') { e.preventDefault(); open(null, null); return; }
+      if (e.code === 'Backquote' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !typing(document.activeElement) && !typing(e.composedPath()[0])) {
+        e.preventDefault(); open(null, null);
+      }
+    }, true);
+  });
   document.addEventListener('contextmenu', function (e) {
     if (e.composedPath().indexOf(host) >= 0) return;
     if (!(e.altKey || e.shiftKey || prefs().rightClick)) return;

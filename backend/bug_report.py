@@ -15,9 +15,10 @@ Settings (on the machine that runs the site, never in the repo):
 - ``ILIT_BUG_REPORT_DIR``: where reports are saved. Default ``data/bug_reports`` inside the repo folder (git ignores it);
   on the P5 point it outside the repo, for example ``C:\\ilit\\bug_reports``.
 
-Limits (the site is reachable by strangers while the login is off): 10 reports per visitor address per hour, 300 per day
-for the whole site, 5,000 reports in the folder, text 5,000 characters, screenshot 3 MB and a real PNG or JPEG, the
-whole request 5 MB. Every stored value is cut to a fixed length and nested to a fixed depth.
+Limits: 100 reports per visitor address per hour (``ILIT_BUG_PER_HOUR``), 500 per day for the whole site
+(``ILIT_BUG_PER_DAY``), 20,000 reports in the folder (``ILIT_BUG_MAX_REPORTS``), text 5,000 characters, screenshot 3 MB and a
+real PNG or JPEG, the whole request 5 MB. A report is usually 0.2 to 1 MB with its screenshot, so a full folder is about
+4 to 20 GB (60 GB if every screenshot were the 3 MB maximum). Every stored value is cut to a fixed length and depth.
 """
 
 from __future__ import annotations
@@ -54,10 +55,7 @@ MAX_BODY = 5 * 1024 * 1024
 MAX_SHOT = 3 * 1024 * 1024
 MAX_TEXT = 5000
 MAX_CONTACT = 120
-MAX_REPORTS = 5000
-PER_VISITOR = 10
 PER_VISITOR_WINDOW = 3600
-PER_DAY = 300
 _STRING_CAP, _LIST_CAP, _KEY_CAP, _DEPTH_CAP, _CONTEXT_CAP = 2000, 60, 60, 6, 120_000
 _SHOT_URL = re.compile(r"^data:image/(png|jpeg);base64,([A-Za-z0-9+/=\s]+)$")
 
@@ -69,6 +67,28 @@ _day = {"day": "", "n": 0}
 _SKIP_PREFIXES = ("/feedback", "/login", "/logout", "/signin", "/access", "/dev", "/health", "/docs", "/redoc", "/openapi", "/api/")
 _FRAME_DESTINATIONS = {b"iframe", b"frame", b"embed", b"object"}
 _HOLD_MAX = 3 * 1024 * 1024
+
+
+def _setting(name: str, default: int) -> int:
+    try:
+        return max(1, int(os.getenv(name, "").strip() or default))
+    except ValueError:
+        return default
+
+
+def per_visitor() -> int:
+    """Reports one visitor address may send in an hour (``ILIT_BUG_PER_HOUR``, default 100)."""
+    return _setting("ILIT_BUG_PER_HOUR", 100)
+
+
+def per_day() -> int:
+    """Reports the whole site accepts in a day (``ILIT_BUG_PER_DAY``, default 500)."""
+    return _setting("ILIT_BUG_PER_DAY", 500)
+
+
+def max_reports() -> int:
+    """Report folders kept before the site stops taking new ones (``ILIT_BUG_MAX_REPORTS``, default 20,000)."""
+    return _setting("ILIT_BUG_MAX_REPORTS", 20000)
 
 
 def enabled() -> bool:
@@ -193,10 +213,10 @@ def _allow(key: str) -> str | None:
     with _lock:
         if _day["day"] != today:
             _day.update(day=today, n=0)
-        if _day["n"] >= PER_DAY:
+        if _day["n"] >= per_day():
             return "The site has reached today's limit for reports. Try again tomorrow."
         recent = [t for t in _recent.get(key, []) if now - t < PER_VISITOR_WINDOW]
-        if len(recent) >= PER_VISITOR:
+        if len(recent) >= per_visitor():
             _recent[key] = recent
             return "Too many reports from this address. Try again in an hour."
         recent.append(now)
@@ -244,7 +264,7 @@ async def _read_body(request: Request) -> bytes | None:
 def _write_report(report: dict, shot: tuple[bytes, str] | None) -> str:
     root = reports_dir()
     root.mkdir(parents=True, exist_ok=True)
-    if sum(1 for _ in root.iterdir()) >= MAX_REPORTS:
+    if sum(1 for _ in root.iterdir()) >= max_reports():
         raise OverflowError("report folder is full")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     report_id = f"{stamp}-{secrets.token_hex(3)}"

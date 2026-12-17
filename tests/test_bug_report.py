@@ -61,7 +61,7 @@ def _page_app():
 def test_button_script_is_added_to_html_pages_only():
     client = TestClient(_page_app())
     html = client.get("/page")
-    assert html.text.count('<script src="/feedback.js"></script></head>') == 1
+    assert html.text.count(bug_report.script_tag() + "</head>") == 1
     assert html.headers["content-length"] == str(len(html.content))
     assert "feedback.js" not in client.get("/login").text           # sign-in pages have no button
     assert "feedback.js" in client.get("/headless").text            # no head: goes before the body ends
@@ -78,9 +78,23 @@ def test_switched_off_adds_nothing_and_closes_the_route(monkeypatch):
     assert client.post("/feedback/report", json={"description": "x"}).status_code == 404
 
 
+def test_the_script_address_carries_a_hash_that_changes_with_the_file(tmp_path, monkeypatch):
+    fake = tmp_path / "feedback.js"
+    fake.write_text("one", encoding="utf-8")
+    monkeypatch.setattr(bug_report, "_SCRIPT", fake)
+    monkeypatch.setitem(bug_report._version_cache, "stamp", None)
+    first = bug_report.script_tag()
+    assert first.startswith('<script src="/feedback.js?v=') and len(first.split("v=")[1].split('"')[0]) == 12
+    assert bug_report.script_tag() == first
+    fake.write_text("two!", encoding="utf-8")
+    assert bug_report.script_tag() != first
+    assert bug_report.inject_script("<head></head>").count("/feedback.js?v=") == 1
+    assert bug_report.inject_script(bug_report.inject_script("<head></head>")).count("/feedback.js") == 1
+
+
 def test_script_is_served_and_is_the_file_in_the_repo():
     client = TestClient(_page_app())
-    r = client.get("/feedback.js")
+    r = client.get("/feedback.js?v=abc")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")
     assert r.content == (Path(bug_report.__file__).resolve().parent.parent / "site_assets" / "bug_report" / "feedback.js").read_bytes()
 
@@ -88,7 +102,7 @@ def test_script_is_served_and_is_the_file_in_the_repo():
 def test_the_whole_site_gets_the_button_and_the_screenshot_library_is_served():
     client = TestClient(site)
     r = client.get("/data-explorer", headers={"accept": "text/html"})
-    assert r.status_code == 200 and 'src="/feedback.js"' in r.text
+    assert r.status_code == 200 and 'src="/feedback.js?v=' in r.text
     lib = client.get("/vendor/html2canvas-1.4.1.min.js")
     assert lib.status_code == 200 and b"html2canvas" in lib.content[:200]
 
@@ -207,3 +221,4 @@ def test_the_reader_script_lists_and_shows_reports(tmp_path, capsys):
     assert '"description": "Tag list overlaps"' in shown and "screenshot.png" in shown
     assert reader.main(["--show", "../../etc/passwd"]) == 1
     assert reader.main(["--dir", str(tmp_path / "nope")]) == 1
+

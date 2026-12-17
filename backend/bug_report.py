@@ -23,6 +23,7 @@ whole request 5 MB. Every stored value is cut to a fixed length and nested to a 
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import logging
 import os
@@ -47,7 +48,7 @@ router = APIRouter()
 _ROOT = Path(__file__).resolve().parent.parent
 _SCRIPT = _ROOT / "site_assets" / "bug_report" / "feedback.js"
 SCRIPT_URL = "/feedback.js"
-_TAG = f'<script src="{SCRIPT_URL}"></script>'
+_version_cache: dict = {"stamp": None, "hash": ""}
 
 MAX_BODY = 5 * 1024 * 1024
 MAX_SHOT = 3 * 1024 * 1024
@@ -78,6 +79,20 @@ def reports_dir() -> Path:
     return Path(os.getenv("ILIT_BUG_REPORT_DIR") or (_ROOT / "data" / "bug_reports"))
 
 
+def script_tag() -> str:
+    """The script tag, with a short hash of feedback.js in its address. Cloudflare tells browsers to keep a .js file for four
+    hours whatever the site says, so without the hash a fixed script would not reach a visitor until that time ran out; with
+    it, a changed file has a new address and loads on the next page view."""
+    try:
+        info = _SCRIPT.stat()
+        stamp = (info.st_mtime_ns, info.st_size)
+        if _version_cache["stamp"] != stamp:
+            _version_cache.update(stamp=stamp, hash=hashlib.sha256(_SCRIPT.read_bytes()).hexdigest()[:12])
+        return f'<script src="{SCRIPT_URL}?v={_version_cache["hash"]}"></script>'
+    except OSError:
+        return f'<script src="{SCRIPT_URL}"></script>'
+
+
 def inject_script(html: str) -> str:
     """The page with the feedback script added at the end of <head> (or, with no head, at the end of <body>)."""
     if SCRIPT_URL in html:
@@ -85,7 +100,7 @@ def inject_script(html: str) -> str:
     for closing in ("</head>", "</body>"):
         at = html.lower().rfind(closing) if closing == "</body>" else html.lower().find(closing)
         if at >= 0:
-            return html[:at] + _TAG + html[at:]
+            return html[:at] + script_tag() + html[at:]
     return html
 
 

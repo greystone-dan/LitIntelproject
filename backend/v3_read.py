@@ -212,6 +212,8 @@ def tags(db: Session, case_id: int, limit: int = 20000) -> list[dict[str, Any]]:
     """One row per tag occurrence (offsets in the full text), newest finished tag run holding the decision.
 
     The reader highlights each row it is given, so every occurrence must come back, not only the first one of each topic.
+    ``context`` says the words sit inside a case name, a report citation, the title of a law or the name of a body
+    (NULL = the decision's own words); read with to_jsonb so a table built without the column still answers.
     A flat run (tree 'flat', vocabulary tags-v6) has one tag per exact wording and no parent: no siblings are counted for it.
     """
     return [
@@ -222,7 +224,7 @@ def tags(db: Session, case_id: int, limit: int = 20000) -> list[dict[str, Any]]:
             WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.tag_decisions WHERE source_case_id = :c AND read_status = 'read' AND run_id IN (SELECT run_id FROM ingest_v2.tag_runs WHERE state = 'finished'))
             , sib AS (SELECT parent_key, tree, count(*) AS n FROM ingest_v2.tag_topics WHERE run_id = (SELECT run_id FROM cur) GROUP BY parent_key, tree)
             SELECT h.topic_key, t.name, t.tree_name, t.path, t.level, 1 AS hits,
-                   h.offset_start, h.offset_end, h.surface, CASE WHEN t.tree = 'flat' THEN 0 ELSE greatest(coalesce(sib.n, 1) - 1, 0) END AS sibling_count
+                   h.offset_start, h.offset_end, h.surface, to_jsonb(h) ->> 'context' AS context, CASE WHEN t.tree = 'flat' THEN 0 ELSE greatest(coalesce(sib.n, 1) - 1, 0) END AS sibling_count
               FROM ingest_v2.tag_hits h JOIN cur ON cur.run_id = h.run_id
               JOIN ingest_v2.tag_topics t ON t.run_id = h.run_id AND t.topic_key = h.topic_key
               LEFT JOIN sib ON sib.parent_key IS NOT DISTINCT FROM t.parent_key AND sib.tree = t.tree
@@ -232,6 +234,16 @@ def tags(db: Session, case_id: int, limit: int = 20000) -> list[dict[str, Any]]:
             {"c": case_id, "lim": limit},
         )
     ]
+
+
+HIDDEN_TAG_CONTEXTS = {"case_name", "citation", "law_title", "org_name"}
+
+
+def hidden_tag_hit(row: dict[str, Any]) -> bool:
+    """A tag hit the reader leaves out: words inside a case name, a report citation, the title of a law or the name of a
+    body are not the decision's own words (Daniel, 17 Dec 2026). The hit stays stored; "Canada as party in case names" is by
+    definition case-name words, so it is left out whatever its context flag says."""
+    return (row.get("context") in HIDDEN_TAG_CONTEXTS) or row.get("name") == "Canada as party in case names"
 
 
 def outcome(db: Session, case_id: int) -> dict[str, Any] | None:
@@ -324,9 +336,32 @@ def government(db: Session, case_id: int) -> dict[str, Any]:
     return {"role": got.government_side, "result": got.government_result, "winner": got.winner_side}
 
 
+JUDGE_KEYS = ("author", "panel_judge", "header_judge", "back_judge", "panel_member")  # who wrote the reasons comes before who sat
+
+
 def panel_judge(db: Session, case_id: int) -> str | None:
-    for key in ("panel_judge", "author", "header_judge", "back_judge", "panel_member"):
-        for d in details(db, case_id):
+    """The judge the search card and the filters use: the author of the reasons, else the first judge of the panel."""
+    rows = details(db, case_id)
+    for key in JUDGE_KEYS:
+        for d in rows:
+            if d["key"] == key:
+                return d["value"]
+    return None
+
+
+def author_line(db: Session, case_id: int) -> str | None:
+    """The decision maker line of the reader cover: every author of the reasons ("Abella and Moldaver"), "The Court" for a
+    decision by the Court, else the same judge as panel_judge."""
+    rows = details(db, case_id)
+    authors = list(dict.fromkeys(d["value"] for d in rows if d["key"] == "author"))
+    if authors:
+        if len(authors) > 4:  # a decision with many joint authors: the first three, then the number left
+            return ", ".join(authors[:3]) + f" and {len(authors) - 3} others"
+        return authors[0] if len(authors) == 1 else ", ".join(authors[:-1]) + " and " + authors[-1]
+    if any(d["key"] == "by_the_court" for d in rows):
+        return "The Court"
+    for key in JUDGE_KEYS[1:]:
+        for d in rows:
             if d["key"] == key:
                 return d["value"]
     return None
@@ -344,7 +379,7 @@ def sql_side(raw: str) -> str:
 
 _MD_SIDE = sql_side(f"{_MD} -> 'government_side' -> 0 ->> 'value'")
 SQL_JUDGE = (
-    f"coalesce({_MD} -> 'panel_judge' -> 0 ->> 'value', {_MD} -> 'author' -> 0 ->> 'value', "
+    f"coalesce({_MD} -> 'author' -> 0 ->> 'value', {_MD} -> 'panel_judge' -> 0 ->> 'value', "
     f"{_MD} -> 'header_judge' -> 0 ->> 'value', {_MD} -> 'back_judge' -> 0 ->> 'value', {_MD} -> 'panel_member' -> 0 ->> 'value')"
 )
 # The old words: allowed / dismissed (granted in part reads "mixed").
@@ -390,8 +425,8 @@ def where_decision(param: str = ":decision_outcome") -> str:
 
 def where_judge(param: str = ":judge") -> str:
     return (
-        f"c.id IN (SELECT m.case_id FROM {_LATEST_DETAILS} m WHERE coalesce(m.fields -> 'panel_judge' -> 0 ->> 'value', "
-        f"m.fields -> 'author' -> 0 ->> 'value', m.fields -> 'header_judge' -> 0 ->> 'value', "
+        f"c.id IN (SELECT m.case_id FROM {_LATEST_DETAILS} m WHERE coalesce(m.fields -> 'author' -> 0 ->> 'value', "
+        f"m.fields -> 'panel_judge' -> 0 ->> 'value', m.fields -> 'header_judge' -> 0 ->> 'value', "
         f"m.fields -> 'back_judge' -> 0 ->> 'value', m.fields -> 'panel_member' -> 0 ->> 'value') ILIKE {param})"
     )
 

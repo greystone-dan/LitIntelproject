@@ -31,6 +31,9 @@ from . import role_correction as rc
 OUTLINE_V2_VERSION = "case_structure_outline_v2"
 
 SECTION_TITLES = {"background": "Background", "issues": "Issues", "analysis": "Analysis", "disposition": "Disposition"}
+# the words a French decision's outline shows for the four sections (the rows keep the English ``section`` key and a citation's
+# ``section_title`` stays English, so the counts the page makes by section name do not change)
+SECTION_TITLES_FR = {"background": "Contexte", "issues": "Questions en litige", "analysis": "Analyse", "disposition": "Dispositif"}
 _ROLE_SECTION = {"overview": "background", "facts": "background", "issues": "issues", "analysis": "analysis", "disposition": "disposition"}
 _SECTION_ROLE = {"background": "facts", "issues": "issues", "analysis": "analysis", "disposition": "disposition"}
 _PICKED_TYPES = {"meta", "heading", "para", "text", "listitem", "footer", "signature"}
@@ -948,7 +951,7 @@ def section_for_offset(outline: Sequence[dict], offset: int | None) -> dict[str,
 		if row.get("kind") == "point" and row["section"] == section_row["section"] and row["start"] <= offset <= row["end"]:
 			if point is None or row["level"] >= point["level"]:
 				point = row
-	return {"section": section_row["section"], "section_title": section_row["title"], "point": point["title"] if point else None}
+	return {"section": section_row["section"], "section_title": SECTION_TITLES.get(section_row["section"], section_row["title"]), "point": point["title"] if point else None}
 
 
 def tag_citation_sections(citations: Sequence[Any], outline: Sequence[dict], offset_of, text: str | None = None) -> None:

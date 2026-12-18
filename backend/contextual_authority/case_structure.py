@@ -400,6 +400,12 @@ def structure_outline(text: str | None, blocks: Sequence[dict]) -> list[dict]:
         except Exception:  # noqa: BLE001 - fall back to the first outline
             rows = []
         if rows:
+            if is_french_text(text):
+                from .outline_v2 import SECTION_TITLES_FR
+
+                for row in rows:
+                    if row.get("kind") == "section" and row.get("section") in SECTION_TITLES_FR:
+                        row["title"] = SECTION_TITLES_FR[row["section"]]
             return rows
     key = tuple((b.get("type"), b.get("start"), b.get("end"), b.get("num")) for b in blocks)
     return [dict(row) for row in _structure_outline_cached(text, key, [dict(b) for b in blocks])]

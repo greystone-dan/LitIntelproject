@@ -160,6 +160,20 @@ def loose_title_pattern(query: str) -> str:
 	return "%" + "%".join(tokens) + "%"
 
 
+_FRENCH_CITATION_RE = re.compile(r"^\s*(?P<year>\[?[12][0-9]{3}\]?)\s+(?:(?P<vol>[0-9]+)\s+)?(?P<court>CSC|CAF|CF|RCS|RCF|RCC)\s+(?P<num>[0-9]+)\s*$", re.IGNORECASE)
+_FRENCH_REPORTER = {"csc": "SCC", "caf": "FCA", "cf": "FC", "rcs": "SCR", "rcf": "FCR", "rcc": "SCC"}
+
+
+def english_citation(query: str) -> str:
+	"""A French citation typed as printed in a French decision ("2024 CSC 25", "[1994] 3 RCS 310") in the English form the
+	library stores ("2024 SCC 25", "[1994] 3 SCR 310"). Anything else is returned unchanged."""
+	match = _FRENCH_CITATION_RE.match(str(query or ""))
+	if not match:
+		return query
+	volume = f" {match.group('vol')}" if match.group("vol") else ""
+	return f"{match.group('year')}{volume} {_FRENCH_REPORTER[match.group('court').lower()]} {match.group('num')}"
+
+
 def fold_accents(value: str) -> str:
 	return str(value or "").lower().translate(str.maketrans(ACCENTED, UNACCENTED))
 

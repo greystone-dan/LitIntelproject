@@ -669,3 +669,24 @@ def test_ranked_statement_reads_the_metadata_json_once_per_row():
 	db = AnalyticsDB()
 	analytics_service.fetch_analytics_search_cases(db, query="ab", include_facets=False)
 	assert "LATERAL" not in db.sql
+
+
+def test_french_citation_forms_search_the_english_stored_citation():
+	from backend.search_matching import english_citation
+
+	assert english_citation("2024 CSC 25") == "2024 SCC 25"
+	assert english_citation("[1994] 3 RCS 310") == "[1994] 3 SCR 310"
+	assert english_citation("2019 caf 12") == "2019 FCA 12"
+	assert english_citation("2020 CF 9") == "2020 FC 9"
+	assert english_citation("2024 SCC 25") == "2024 SCC 25"
+	assert english_citation("Baker c. Canada") == "Baker c. Canada"
+	db = AnalyticsDB()
+	analytics_service.fetch_analytics_search_cases(db, query="[1994] 3 RCS 310", include_facets=False)
+	assert db.params["match_citation"] == "1994 3 scr 310"
+
+
+def test_unaccented_title_ranks_as_high_as_the_accented_one():
+	order, params = analytics_service._analytics_case_order_sql("Dore", "relevance")
+	assert "translate(lower(c.title)" in order and params["query_folded_like"] == "%dore%"
+	order, params = analytics_service._analytics_case_order_sql("Doré", "relevance")
+	assert "query_folded_like" not in order and "query_folded_like" not in params

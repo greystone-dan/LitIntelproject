@@ -148,3 +148,22 @@ def test_a_bare_number_followed_by_the_quebec_charter_is_not_the_canadian_charte
     r = row(1, "10", result="not_federal", rule="R2_words_after:province_in_title", instrument_key="canada.charter", text="s. 10")
     b = L.Plan([r], store, known_path=None).built[0]
     assert b["link_status"] != "linked" and b["law_id"] is None
+
+
+def test_old_law_named_only_by_another_title_keeps_no_law(store):
+    # case 58120 (1949): "The Unfair Competition Act" mapped by a shared word to a modern law; the decision never prints its title
+    key = "canada.unfair"
+    rows = [row(1, None, result="named", rule="legacy_fixed_list", instrument_key=key, flags=["instrument_title_differs"],
+                text="The Unfair Competition Act", date="1949-02-01"),
+            row(2, "34(1)(b.1)", result="context", rule="context:thread", law_id="acts/I-2.5", instrument_key=key, date="1949-02-01"),
+            row(3, "34(1)(b.1)", result="context", rule="context:thread", law_id="acts/I-2.5", date="1949-02-01")]
+    assert R.old_title_laws(rows) == {(1, "acts/I-2.5")}
+    built = L.Plan(rows, store, known_path=None).built
+    for b in built[1:]:
+        assert (b["link_status"], b["reason_code"], b["law_id"]) == ("could_not_determine", R.EARLIER_LAW_OTHER_TITLE, None)
+    # the same decision printing today's title once keeps the law; a decision after the revision is not touched
+    same = rows + [row(4, None, result="named", rule="R1_justice_title", law_id="acts/I-2.5", date="1949-02-01")]
+    assert R.old_title_laws(same) == set()
+    later = [dict(r, date="1990-01-01") for r in rows]
+    assert R.old_title_laws(later) == set()
+    assert all(b["link_status"] == "linked" for b in L.Plan(later, store, known_path=None).built[1:])

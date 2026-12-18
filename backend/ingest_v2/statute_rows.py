@@ -21,12 +21,12 @@ reason, and a later pass reads them again (Daniel, 2026-12-03: "lets not lock in
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 from backend.ingest_v2 import constitution, law_gap, law_link
 
-ROW_BUILDER_VERSION = "0.3.0"  # 0.3.0: a row the reader read as a provincial title never takes the Charter from an older key; a section of a federal law cited by a decision dated before 1988-12-12 is an earlier version (see EARLIER_VERSION_BEFORE); 0.2.0: optional link-gap overlay (apply_link_gap); without an overlay the rows are those of 0.1.0
+ROW_BUILDER_VERSION = "0.3.1"  # 0.3.1: an earlier-version row whose law the decision names only by another title gets no law (old_title_laws); 0.3.0: a row the reader read as a provincial title never takes the Charter from an older key; a section of a federal law cited by a decision dated before 1988-12-12 is an earlier version (see EARLIER_VERSION_BEFORE); 0.2.0: optional link-gap overlay (apply_link_gap); without an overlay the rows are those of 0.1.0
 
 # The Revised Statutes of Canada, 1985 came into force on 12 December 1988 and renumbered most federal Acts (the Criminal Code's
 # murder section went from 212 to 229). A decision dated before that cites the sections of an earlier revision, so today's text
@@ -49,6 +49,31 @@ def _names_a_provincial_title(r: dict) -> bool:
 def is_earlier_version(r: dict, law_id: str | None) -> bool:
     d = str(r.get("date") or "")[:10]
     return bool(d) and d < EARLIER_VERSION_BEFORE and bool(law_id) and law_id not in EARLIER_VERSION_KEEP
+
+
+EARLIER_LAW_OTHER_TITLE = "earlier_law_other_title"
+
+
+def old_title_laws(rows: list[dict]) -> set:
+    """(decision, law) pairs of decisions dated before EARLIER_VERSION_BEFORE where every row that names the law carries the
+    reader's flag instrument_title_differs: the decision never prints today's title, so the law is probably another, older one
+    that the reader's fixed list mapped to a modern law by a shared word (case 58120, 1949: "The Unfair Competition Act, 1932"
+    became the Competition Act; 29 rows; Reviewer, 12-18). On such a decision's earlier-version rows the law is not kept."""
+    # The reader leaves the law empty on a row that names a law it maps only by its fixed-list key; rows elsewhere in the export
+    # that carry both the key and a law give that key's law (the most common one).
+    pairs: Counter = Counter((r.get("instrument_key"), r.get("law_id")) for r in rows if r.get("instrument_key") and r.get("law_id"))
+    key_law: dict = {}
+    for (k, law), _ in pairs.most_common():
+        key_law.setdefault(k, law)
+    seen: dict = defaultdict(lambda: [0, 0])  # (decision, law) -> [rows with another title, rows with today's title]
+    for r in rows:
+        d = str(r.get("date") or "")[:10]
+        if r.get("decision_id") is None or not d or d >= EARLIER_VERSION_BEFORE or r.get("result") != "named":
+            continue
+        law = r.get("law_id") or constitution.law_for_key(r.get("instrument_key"), r.get("provision"), r.get("text")) or key_law.get(r.get("instrument_key"))
+        if law:
+            seen[(r["decision_id"], law)][0 if "instrument_title_differs" in (r.get("flags") or ()) else 1] += 1
+    return {k for k, (other, same) in seen.items() if other and not same}
 
 # Laws Justice's current list does not hold on purpose (same set the coverage run uses).
 OUTSIDE_KEYS = {"canada.charter", "canada.immigration_act", "canada.constitution_act_1867", "canada.constitution_act_1982"}
@@ -122,8 +147,8 @@ def _gap_with_inferred(r: dict) -> tuple[law_gap.Gap | None, law_gap.Gap | None]
     return None, g2
 
 
-def build_row(r: dict, store: law_link.LawStore, named: dict, cache: dict | None = None) -> dict:
-    """One export row -> one statute_refs row (a dict keyed by COLUMNS)."""
+def build_row(r: dict, store: law_link.LawStore, named: dict, cache: dict | None = None, old_titles: set | None = None) -> dict:
+    """One export row -> one statute_refs row (a dict keyed by COLUMNS). old_titles: old_title_laws(rows) of the same export."""
     cache = cache if cache is not None else {}
     prov = (r.get("provision") or None)
     key = r.get("instrument_key") or ""
@@ -164,6 +189,10 @@ def build_row(r: dict, store: law_link.LawStore, named: dict, cache: dict | None
     out["link_flags"] = list(res.flags)
     out["notice_key"] = "repealed_law" if store.law_notice(law_id) else None
     if res.status in ("linked", "linked_parent") and is_earlier_version(r, res.law_id):
+        if old_titles and (r["decision_id"], res.law_id) in old_titles:
+            out.update(link_status=UNDETERMINED, reason_code=EARLIER_LAW_OTHER_TITLE, notice_key=None, law_id=None,
+                       link_flags=out["link_flags"] + ["earlier_law_title_differs"])
+            return out
         out.update(link_status=SOURCE_NA, reason_code=law_gap.EARLIER_VERSION, notice_key=law_gap.EARLIER_VERSION, law_id=res.law_id)
         return out
     if res.status in ("linked", "linked_parent"):
@@ -186,7 +215,8 @@ def build_row(r: dict, store: law_link.LawStore, named: dict, cache: dict | None
 def build_rows(rows: list[dict], store: law_link.LawStore) -> list[dict]:
     named = named_laws_by_decision(rows)
     cache: dict = {}
-    return [build_row(r, store, named, cache) for r in rows]
+    old = old_title_laws(rows)
+    return [build_row(r, store, named, cache, old) for r in rows]
 
 
 def duplicate_keys(built: list[dict]) -> int:

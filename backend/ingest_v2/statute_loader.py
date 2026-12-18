@@ -150,12 +150,14 @@ class Plan:
         sample_rows: list[tuple[int, dict]] = []
         rnd = random.Random(seed)
         named = statute_rows.named_laws_by_decision(rows)
+        old_titles = statute_rows.old_title_laws(rows)
         cache: dict = {}
         self.built: list[dict] = []
         kept: dict = {}
         for pos, r in enumerate(rows):
-            b = statute_rows.build_row(r, store, named, cache)
+            b = statute_rows.build_row(r, store, named, cache, old_titles)
             b["_court"] = r["court"]
+            b["_date"] = str(r.get("date") or "")[:10]
             status_before = b["link_status"]
             if self.overlay:
                 ent = self.overlay.get(statute_rows.overlay_key(r))
@@ -240,6 +242,12 @@ class Plan:
             ("a provision- or parent-level row has an address and index", all(
                 b["address"] is not None and b["provision_index"] is not None for b in self.built if b["link_level"] in ("provision", "parent")), ""),
             ("only in-scope court rows", {b["_court"] for b in self.built} <= set(SCOPE_COURTS), ",".join(sorted({b["_court"] for b in self.built}))),
+            ("earlier-version rows only in decisions dated before " + statute_rows.EARLIER_VERSION_BEFORE,
+             not any(b["_date"] >= statute_rows.EARLIER_VERSION_BEFORE for b in self.built if b["reason_code"] == law_gap.EARLIER_VERSION), ""),
+            ("a row whose words name a provincial law (rule province_in_title) is never linked",
+             not any(b["link_status"] == statute_rows.LINKED for b in self.built
+                     if b["extract_result"] == "not_federal" and "province_in_title" in str(b["extract_rule"] or "")),
+             f"{sum(1 for b in self.built if b['link_status'] == statute_rows.LINKED and b['extract_result'] == 'not_federal' and 'province_in_title' in str(b['extract_rule'] or ''))} linked"),
         ]
         if self.overlay:
             n = len(self.overlay)
@@ -361,6 +369,19 @@ def report_lines(plan: Plan, files: list[str], seen_courts: Counter, db_lines: l
             for tag, rows_ in (("random", rr.sample(ch, min(20, len(ch)))), ("min", [min(ch, key=lambda b: (b["source_case_id"], b["offset_start"]))]), ("max", [max(ch, key=lambda b: (b["source_case_id"], b["offset_start"]))])):
                 for b in rows_:
                     P(f"  changed {tag}: " + short(b))
+    ev = [b for b in plan.built if b["reason_code"] == law_gap.EARLIER_VERSION]
+    ot = [b for b in plan.built if b["reason_code"] == statute_rows.EARLIER_LAW_OTHER_TITLE]
+    P(f"EARLIER VERSION ROWS (decisions dated before {statute_rows.EARLIER_VERSION_BEFORE}; source_not_available, law kept): {len(ev)} rows in "
+      f"{len({b['source_case_id'] for b in ev})} decisions; by court " + str(dict(Counter(b['_court'] for b in ev)))
+      + f"; dated on or after the cutoff {sum(1 for b in ev if b['_date'] >= statute_rows.EARLIER_VERSION_BEFORE)}; latest date {max((b['_date'] for b in ev), default='-')}")
+    P("  laws kept on these rows: " + ", ".join(f"{k} {v}" for k, v in Counter(b["law_id"] for b in ev).most_common()))
+    P("  20 largest decisions: " + ", ".join(f"case {k} {v}" for k, v in Counter(b["source_case_id"] for b in ev).most_common(20)))
+    if ev:
+        rr = random.Random(plan.seed)
+        for b in rr.sample(ev, min(20, len(ev))):
+            P(f"  random ({b['_date']}): " + short(b))
+    P(f"  earlier-version rows whose law the decision names only by another title (law not kept, could_not_determine): {len(ot)} rows; "
+      + ", ".join(f"case {k} {v}" for k, v in Counter(b["source_case_id"] for b in ot).most_common(20)))
     P("Held out (written, flagged): " + (", ".join(f"{k} {v}" for k, v in plan.held.most_common()) or "none"))
     P(f"Reader versions in the export: {dict(plan.reader_versions)}")
     P("\nBy extract rule and link status (rule: linked / source_not_available / could_not_determine; held out):")

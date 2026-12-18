@@ -75,6 +75,13 @@ _NOT_LAW_AFTER_RE = re.compile(r"\s*,?\s*(?:of|under|in)\s+(?:the\s+)?(?:NAFTA|C
 # a heading, not a law: "Purpose of Act"
 _HEADING_NAME_RE = re.compile(r"(?:Purpose|Object|Interpretation|Application|Policy|Constitutionality|Scope|Definitions?|Preamble|Operation|Effect)\s+of\s+(?:the\s+)?(?:Act|Regulations?|Code)$")
 _GENERIC_NAME_RE = re.compile(r"(?:the\s+)?Acts?\s+and\s+(?:the\s+)?Regulations?$|^(?:the\s+|an?\s+)?Acts?$|^(?:and|et|or|ou)\s", re.IGNORECASE)
+# a pinpoint into a cited decision, with the court's note: "2002 FCA 417 at paragraphs 8 and 9 (F.C.A.)", "paragraph 44 (H.L.)",
+# "paragraphs 10, 11 (F.C.A.) (QL)" (reader hunts 12-18: cases 36472, 36248, 44949). A law's paragraph never carries a court note.
+_PARA_WORD_RE = re.compile(r"^(?:at\s+)?(?:para(?:graph)?s?|paragraphes?)\b\.?", re.IGNORECASE)
+_COURT_NOTE_RE = re.compile(
+    r"\(\s*(?:F\.\s?C\.(?:\s?A\.|\s?T\.?\s?D\.)?|C\.\s?A\.|H\.\s?L\.|P\.\s?C\.|S\.\s?C\.\s?C\.|Q\.\s?B\.|T\.\s?D\.|Q\.?\s?L\.?|C\.\s?F\.(?:\s?A\.)?|C\.\s?S\.|C\.\s?Q\.|"
+    r"(?:Ont|Alta|Sask|Man|Que|Qc|B\.\s?C|N\.\s?S|N\.\s?B|Nfld|P\.\s?E\.\s?I|Y\.\s?T|N\.\s?W\.\s?T)\.?(?:\s?(?:C\.\s?A|S\.\s?C(?:\.\s?J)?|Div\.?\s?Ct|H\.\s?C\.\s?J|Q\.\s?B|C\.\s?S|Prov\.\s?Ct))?\.?)\s*\)"
+)
 # a case name written "Privacy Act (Can.) (Re.), [2001] 3 SCR 905"
 _RE_AFTER_RE = re.compile(r"\s*(?:\([A-Za-z.]{2,6}\)\s*){0,2}\(\s*Re\.?\s*\)")
 
@@ -87,6 +94,8 @@ def _drop_reason(row: RefinedStatuteReference, text: str) -> str | None:
         return "count_not_a_section"
     if _NOT_LAW_AFTER_RE.match(text[e : e + 60]):
         return "treaty_or_handbook_not_a_law"
+    if row.provision and _PARA_WORD_RE.match(words) and _COURT_NOTE_RE.search(words + text[e : e + 14].split("\n")[0]):
+        return "case_pinpoint_not_a_law"
     if not row.provision and _HEADING_NAME_RE.fullmatch(" ".join(words.split())):
         return "generic_words_not_a_law"
     if not row.provision and _RE_AFTER_RE.match(text[e : e + 40]):
@@ -153,11 +162,25 @@ _HEADING_LINE_RE = re.compile(
 )
 
 
+# the list heading of a headnote: "Statutes and Regulations Cited\nCitizenship Act, R.S.C. 1985, c. C-29, s. 10.5(1)" (SCC reports;
+# case 53164). Trimmed from any row, with or without a section, because the words after it are the law and its sections.
+_CITED_HEADING_RE = re.compile(
+    r"^(?:Statutes?|Legislation|Regulations?|Rules|Treaties|Statutory\s+Provisions|Lois|L[ée]gislation|R[èe]glements?|Trait[ée]s)"
+    r"(?:\s*(?:,|and|et)\s*(?:Statutes?|Regulations?|Rules|Treaties|R[èe]glements?|Trait[ée]s))*"
+    r"\s+(?:Judicially\s+)?(?:Cited|Considered|Referred\s+to|Mentioned|cit[ée]e?s?|invoqu[ée]e?s?|mentionn[ée]e?s?)\s*:?\s*\n\s*",
+    re.IGNORECASE,
+)
+
+
 def _trim_heading(row: RefinedStatuteReference, text: str) -> RefinedStatuteReference:
     """"APPENDIX\nTrade-marks Act": a heading line stuck to the front of a name. Keep only the name."""
+    from backend.ingest_v2.law_extract import _retarget_span
+
+    m = _CITED_HEADING_RE.match(text[row.offset_start : row.offset_end])
+    if m and row.offset_start + m.end() < row.offset_end:
+        row = _retarget_span(row, text, row.offset_start + m.end(), row.offset_end, "heading_trimmed_from_name")
     if row.provision:
         return row
-    from backend.ingest_v2.law_extract import _retarget_span
 
     for _ in range(4):  # "ANNEX\nRelevant Statutory Provisions\nEmployment Insurance Act": more than one heading line
         words = text[row.offset_start : row.offset_end]

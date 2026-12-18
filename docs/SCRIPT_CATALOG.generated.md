@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 250
+Active scripts documented: 251
 
 ## Catalog
 
@@ -171,6 +171,7 @@ Active scripts documented: 250
 | `ingest_v2_side_by_side.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help` |
 | `ingest_v2_site_coverage_check.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_site_coverage_check.py --help` |
 | `ingest_v2_site_coverage_check2.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_site_coverage_check2.py --help` |
+| `ingest_v2_statute_carry_build.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_carry_build.py --help` |
 | `ingest_v2_statute_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_create_tables.py --help` |
 | `ingest_v2_statute_export.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_export.py --help` |
 | `ingest_v2_statute_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_statute_undo.py --help` |
@@ -2515,6 +2516,20 @@ Active scripts documented: 250
 .\venv\Scripts\python.exe scripts\ingest_v2_site_coverage_check2.py --help
 ```
 
+## `scripts/ingest_v2_statute_carry_build.py`
+
+**Purpose:** Build data/statute_index/statute_link_carry_v1.jsonl.gz: every link pick statute runs 2 and 3 applied, with the words it was made on. Offline and read only: it reads run 3's own input files (the 12-03 reference export, run 2's link-gap overlay and run 3's combined safe link picks; their SHA-256 are the ones recorded in ingest_v2.statute_runs for runs 2 and 3) and writes one file. No database, no network. See backend/ingest_v2/statute_carry.py for how a new statute run uses the file. python scripts/ingest_v2_statute_carry_build.py --rows 'statute_refs_ce60a6df_part*.jsonl.gz' \ --overlay link_gap_overlay_picks_c54ccdd2.jsonl.gz --picks picks_one_row_v2.jsonl.gz --out data/statute_index/statute_link_carry_v1.jsonl.gz
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_statute_carry_build.py --help
+```
+
 ## `scripts/ingest_v2_statute_create_tables.py`
 
 **Purpose:** Create the two empty ingest_v2 statute-reference tables from backend/ingest_v2/statute_schema.sql. DRY RUN BY DEFAULT, read only: prints the login it would use (never the password), whether the ingest_v2 section exists, whether the tables already exist, and the SHA-256 of statute_schema.sql. --apply runs statute_schema.sql in ONE transaction (all of it or nothing) and lists the tables created. It needs Daniel's typed yes, and --expect-sha256 equal to the file hash named in that post. It creates new, empty objects only, in ingest_v2 only; nothing in public.*. Undo (also needs his yes, while the tables are empty or after undoing their runs), in this order: DROP TABLE ingest_v2.statute_refs; DROP TABLE ingest_v2.statute_runs; Usage: python scripts/ingest_v2_statute_create_tables.py --site-dir C:\ilit\app [--apply --expect-sha256 HASH]
@@ -2531,7 +2546,7 @@ Active scripts documented: 250
 
 ## `scripts/ingest_v2_statute_export.py`
 
-**Purpose:** Read-only export of the law references (statute rows) the citation reader finds, in the file format of ingest_v2_statute_write.py. Why: the statute writer loads an export file of reader rows. The first export was made by hand (scripts/research/statute_scoreboard.py over psql CSVs). The citation writer runs the very same reader (backend/ingest_v2/citations.py) and drops the law rows ("statute_family_left_out"), so this script runs the reader again and keeps exactly those rows. It writes nothing to any database. python scripts/ingest_v2_statute_export.py --courts RPD,RAD --site-dir C:\ilit\app --out-prefix OUT\statute_refs_rpdrad --workers 4 python scripts/ingest_v2_statute_export.py --courts RPD,RAD --cases-csv cases.csv --out-prefix OUT\x # from a CSV (tests) Output: OUT_part0.jsonl.gz ... (one JSON row per law reference: decision_id, court, start, end, text, result, rule, status, flags, group_index, group_size, law_note, instrument_key, normalized, provision, provision_to, law_id, reader_version; "rule" is the law-resolution rule (result_rule, e.g. "context:3"), as statute_rows.build_row expects; "extraction_rule" is the extractor's rule) and a manifest line with the row count (it must equal the citation plan's "law-family rows left to statute_refs"), per-court counts and each part's SHA-256.
+**Purpose:** Read-only export of the law references (statute rows) the citation reader finds, in the file format of ingest_v2_statute_write.py. Why: the statute writer loads an export file of reader rows. The first export was made by hand (scripts/research/statute_scoreboard.py over psql CSVs). The citation writer runs the very same reader (backend/ingest_v2/citations.py) and drops the law rows ("statute_family_left_out"), so this script runs the reader again and keeps exactly those rows. It writes nothing to any database. python scripts/ingest_v2_statute_export.py --courts RPD,RAD --site-dir C:\ilit\app --out-prefix OUT\statute_refs_rpdrad --workers 4 python scripts/ingest_v2_statute_export.py --courts RPD,RAD --cases-csv cases.csv --out-prefix OUT\x # from a CSV (tests) Output: OUT_part0.jsonl.gz ... (one JSON row per law reference: decision_id, court, start, end, text, result, rule, status, flags, group_index, group_size, law_note, instrument_key, normalized, provision, provision_to, law_id, reader_version, date (the decision's date: statute_rows uses it for laws renumbered in 1988); "rule" is the law-resolution rule (result_rule, e.g. "context:3"), as statute_rows.build_row expects; "extraction_rule" is the extractor's rule) and a manifest line with the row count (it must equal the citation plan's "law-family rows left to statute_refs"), per-court counts and each part's SHA-256.
 
 **Operational class:** Source acquisition or canonical import
 

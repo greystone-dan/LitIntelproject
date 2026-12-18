@@ -35,7 +35,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from sqlalchemy import text
 
 from backend.batch_safety import make_limited_engine
-from backend.ingest_v2 import law_link, statute_loader as L, statute_rows, store
+from backend.ingest_v2 import law_link, statute_carry, statute_loader as L, statute_rows, store
 
 
 def parse_counts(s: str) -> dict[str, int]:
@@ -55,6 +55,9 @@ def main() -> int:
     ap.add_argument("--known-answers", default=str(L.KNOWN_ANSWERS), help="JSON of hand-checked references (default: the file in the repo); 'none' only for tests")
     ap.add_argument("--overlay", default=None, help="link-gap picks (jsonl.gz, tiers T1 and T2 only): could_not_determine rows they name are linked when the pick's law holds the label; everything else is as without it")
     ap.add_argument("--expect-overlay-linked", type=int, default=None, help="with --overlay: how many picks the dry run linked (provision, whole-law and parent-held together)")
+    ap.add_argument("--carry", default=None, help="carried link picks of statute runs 2 and 3 (backend/ingest_v2/statute_carry.py); 'default' = "
+                    "data/statute_index/statute_link_carry_v1.jsonl.gz. Each pick is tried on the row of this export at the same place, with run 3's rules")
+    ap.add_argument("--expect-carry-changed", type=int, default=None, help="with --carry: how many rows the dry run's carried picks changed")
     ap.add_argument("--note", default=None)
     ap.add_argument("--seed", type=int, default=20261203)
     ap.add_argument("--dry-run-file", default=None)
@@ -66,6 +69,7 @@ def main() -> int:
     ap.add_argument("--expect-fingerprint", default=None)
     ap.add_argument("--expect-no-version", type=int, default=0)
     ap.add_argument("--undo-file", default=None)
+    ap.add_argument("--compare-stored", action="store_true", help="with a login: compare, decision by decision, with the newest finished stored run (read only)")
     args = ap.parse_args()
     courts = tuple(c.strip() for c in args.courts.split(",") if c.strip())
     if not set(courts) <= set(L.SCOPE_COURTS):
@@ -74,6 +78,10 @@ def main() -> int:
         raise SystemExit("--apply needs --expect-refs, --expect-counts, --expect-fingerprint and --undo-file")
     if args.apply and args.overlay and args.expect_overlay_linked is None:
         raise SystemExit("--apply with --overlay needs --expect-overlay-linked")
+    if args.apply and args.carry and args.expect_carry_changed is None:
+        raise SystemExit("--apply with --carry needs --expect-carry-changed")
+    if args.overlay and args.carry:
+        raise SystemExit("--overlay and --carry together would apply run 2's picks twice; --carry already holds them")
     if args.apply and args.known_answers == "none":
         raise SystemExit("--apply never runs without the known-answer checks")
     if args.apply and not (args.database_url or args.site_dir):
@@ -84,13 +92,17 @@ def main() -> int:
     tmp = L.union_root(args.xml_root)
     lstore = law_link.LawStore(tmp.name)
     overlay = L.read_overlay(args.overlay) if args.overlay else None
-    plan = L.Plan(rows, lstore, args.seed, None if args.known_answers == "none" else Path(args.known_answers), overlay=overlay)
+    carry_path = str(statute_carry.CARRY_PATH) if args.carry == "default" else args.carry
+    carry = statute_carry.read_carry(carry_path) if carry_path else None
+    plan = L.Plan(rows, lstore, args.seed, None if args.known_answers == "none" else Path(args.known_answers), overlay=overlay, carry=carry)
     checks = plan.checks()
     problems = [f"{n} ({d})" for n, ok, d in checks if not ok]
     if overlay and args.expect_overlay_linked is not None:
         got_linked = sum(n for o, n in plan.overlay_result.items() if o.startswith("linked") or o == "held_parent")
         if got_linked != args.expect_overlay_linked:
             problems.append(f"overlay linked {got_linked}, expected {args.expect_overlay_linked}")
+    if carry is not None and args.expect_carry_changed is not None and len(plan.changed) != args.expect_carry_changed:
+        problems.append(f"carried picks changed {len(plan.changed)} rows, expected {args.expect_carry_changed}")
     db_lines: list[str] = []
     res = None
     engine = None
@@ -109,6 +121,10 @@ def main() -> int:
                 problems += L.resolve_problems(res)
                 if res.no_version_rows and len(res.no_version) != args.expect_no_version:
                     problems.append(f"{len(res.no_version)} decisions have no current version (expected {args.expect_no_version})")
+            conn.rollback()
+    if res is not None and args.compare_stored:
+        with engine.connect() as conn:
+            db_lines += L.compare_with_stored(conn, plan)
             conn.rollback()
     lines = L.report_lines(plan, files, seen, db_lines)
     lines.append("\nPROBLEMS: " + ("; ".join(problems) if problems else "none"))
@@ -136,6 +152,10 @@ def main() -> int:
     rules = {"row_builder": statute_rows.ROW_BUILDER_VERSION, "fingerprint": plan.fingerprint, "xml_roots": [Path(r).name for r in args.xml_root],
              "extractor_version": next((r.get("reader_version") for r in rows if r.get("reader_version")), "unknown"),
              "no_version_decisions": len(res.no_version)}
+    if carry is not None:
+        rules["link_carry"] = {"file": Path(carry_path).name, "sha256": L.file_sha256(carry_path), "picks": len(carry), "version": statute_carry.CARRY_VERSION,
+                               "matched": {f"{statute_carry.STAGES[st]}:{o}": n for (st, o), n in sorted(plan.carry_how.items())},
+                               "outcomes": {f"{statute_carry.STAGES[st]}:{o}": n for (st, o), n in sorted(plan.carry_result.items(), key=str)}}
     if overlay:
         rules["link_gap_overlay"] = {"file": Path(args.overlay).name, "sha256": L.file_sha256(args.overlay), "picks": len(overlay),
                                      "outcomes": {f"{t}:{o}": n for (t, o), n in sorted(plan.overlay_by_tier.items())}}

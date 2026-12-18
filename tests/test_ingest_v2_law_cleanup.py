@@ -161,3 +161,25 @@ def test_party_words_and_re_case_names_are_not_laws():
     t = "Between Northern Development and the Director of the Veteran Land Act. See Privacy Act (Can.) (Re.), [2001] 3 SCR 905. and Rules apply."
     texts = _kept(t)
     assert not any(x.startswith("and ") or x.startswith("Privacy Act") for x in texts)
+
+
+def test_headnote_list_heading_is_trimmed_from_the_law_name():
+    # case 53164 (SCC): "Statutes and Regulations Cited" was read as part of the Citizenship Act's name, so the Act and its
+    # section stayed undetermined and the heading was drawn as a law mark
+    t = ("Al Yamani v. Canada (Solicitor General), [1996] 1 F.C. 174.\nStatutes and Regulations Cited\n"
+         "Citizenship Act , R.S.C. 1985, c. C-29, s. 10.5(1) .\nCriminal Records Act , R.S.C. 1985, c. C-47 .\n")
+    res = read_citations(t, "SCC", "en", own_citation=None, decision_year=2013)
+    laws = [(r.text, r.law_id, r.provision) for r in res.rows if r.kind == "statute"]
+    assert ("Citizenship Act", "acts/C-29", None) in laws
+    assert ("s. 10.5(1)", "acts/C-29", "10.5(1)") in laws
+    assert not any("Statutes" in w for w, _, _ in laws)
+
+
+def test_pinpoint_into_a_cited_case_is_not_a_law():
+    # cases 36472, 36248, 44949 (FCA): the court's note after a paragraph number marks a pinpoint into a decision
+    t = ("See Consorzio del Prosciutto di Parma v. Maple Leaf Meats Inc., 2002 FCA 417 at paragraphs 8 and 9 (F.C.A.). "
+         "Also Smith v. Jones, [1990] A.C. 1 at paragraph 44 (H.L.). Under paragraph 3(1)(a) of the Citizenship Act, the rule applies.")
+    d = _drops(t)
+    assert d.get("paragraphs 8 and 9 (F.C.A.)") == "case_pinpoint_not_a_law"
+    assert d.get("paragraph 44 (H.L.)") == "case_pinpoint_not_a_law"
+    assert any("3(1)(a)" in w for w in _kept(t))

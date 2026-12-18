@@ -97,10 +97,26 @@ def _citation_rows(db: Session, rows: list[dict[str, Any]]) -> list[CaseReaderCi
 	return out
 
 
-def law_reference_responses(rows: list[dict[str, Any]]) -> list[CaseReaderCitationResponse]:
+def law_reference_responses(
+	rows: list[dict[str, Any]],
+	sections: dict[str, dict[str, Any]] | None = None,
+	keys: dict[tuple[int, int], str] | None = None,
+) -> list[CaseReaderCitationResponse]:
+	"""One response per law reference. ``sections``/``keys`` come from v3_read.law_sections: a reference to a paragraph carries
+	the key of the whole section around it, and a section whose own words are empty (the words sit in its subsections) is
+	still linked, with the subsections' words as its text."""
+	sections = sections or {}
+	keys = keys or {}
 	out = []
 	for r in rows:
-		linked = r["link_status"] == "linked" and r["provision_text"]
+		key = None
+		if r.get("law_version_id") is not None and r.get("provision_index") is not None:
+			key = keys.get((int(r["law_version_id"]), int(r["provision_index"])))
+		section = sections.get(key) if key else None
+		text = r["provision_text"] or ""
+		if not text.strip() and section is not None and r["link_status"] == "linked":
+			text = v3_read.words_below(section, int(r["provision_index"]))
+		linked = r["link_status"] == "linked" and bool(text.strip())
 		# the card names the law the way people do ("Immigration and Refugee Protection Act"), not by its long title
 		# ("An Act respecting immigration to Canada and the granting of refugee protection ...")
 		law_name = (r.get("law_short_title") or "").strip() or r["law_title"]
@@ -117,13 +133,15 @@ def law_reference_responses(rows: list[dict[str, Any]]) -> list[CaseReaderCitati
 				pinpoint=r["pinpoint"],
 				authority_document_title=law_name,
 				authority_section_number=r["address"],
-				authority_section_text=r["provision_text"] if linked else None,
+				authority_section_text=text if linked else None,
 				source_title=law_name,
-				provision_text=r["provision_text"] if linked else None,
+				provision_text=text if linked else None,
 				provision_section=r["provision_section"],
 				provision_subsection=r["provision_subsection"],
 				provision_paragraph=r["provision_paragraph"],
 				provision_is_range_or_list=r["provision_is_range_or_list"],
+				provision_index=int(r["provision_index"]) if section is not None else None,
+				section_key=key if section is not None else None,
 				statute_version_label=str(r["law_current_to"]) if r["law_current_to"] else None,
 				resolution_status=r["link_status"],
 				provenance="v3",
@@ -133,10 +151,19 @@ def law_reference_responses(rows: list[dict[str, Any]]) -> list[CaseReaderCitati
 	return out
 
 
+def _law_responses(db: Session, case_id: int) -> tuple[list[CaseReaderCitationResponse], dict[str, dict[str, Any]]]:
+	refs = v3_read.law_references(db, case_id)
+	try:
+		sections, keys = v3_read.law_sections(db, refs)
+	except Exception:  # noqa: BLE001 - a section that cannot be read must never break the reader: the cards fall back to the one row
+		sections, keys = {}, {}
+	return law_reference_responses(refs, sections, keys), sections
+
+
 def get_case_statute_references_v3(case_id: int, db: Session) -> list[CaseReaderCitationResponse]:
 	if db.scalar(select(Case.id).where(Case.id == case_id)) is None:
 		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
-	return law_reference_responses(v3_read.law_references(db, case_id))
+	return _law_responses(db, case_id)[0]
 
 
 def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataResponse:
@@ -146,7 +173,8 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 	version = v3_read.current_version(db, case_id)
 	paras = v3_read.paragraphs(db, version["version_id"]) if version else []
 	chunks = _chunks(version, paras) if version else []
-	citations = _citation_rows(db, v3_read.citations(db, case_id)) + law_reference_responses(v3_read.law_references(db, case_id))
+	law_rows, law_sections = _law_responses(db, case_id)
+	citations = _citation_rows(db, v3_read.citations(db, case_id)) + law_rows
 
 	case_text = case.full_text or ""
 	if version and chunks:
@@ -236,6 +264,7 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 		sources=[],
 		chunks=chunks,
 		citations=citations,
+		law_sections=law_sections or None,
 		tags=tags,
 		extracted_metadata=metadata,
 		metrics=CitationMetricsResponse(case_id=case_id, in_degree=v3_read.cited_by_count(db, case_id), out_degree=None, pagerank=None),

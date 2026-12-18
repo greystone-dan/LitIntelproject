@@ -271,6 +271,10 @@ class CaseReaderCitationResponse(BaseModel):
 	provision_paragraph: str | None = None
 	provision_nested_depth: int | None = None
 	provision_is_range_or_list: bool | None = None
+	# v3 law references: the stored row this reference lands on, and the key of the whole section around it in the
+	# reader data's law_sections (the reader shows the section with the cited words marked).
+	provision_index: int | None = None
+	section_key: str | None = None
 	provenance: str = "local"
 	unresolved: bool = False
 	layer_spans: dict[str, dict[str, int | None]] | None = None
@@ -446,6 +450,8 @@ class CaseReaderDataResponse(BaseModel):
 	sources: list[CaseSourceResponse]
 	chunks: list[CaseReaderChunkResponse]
 	citations: list[CaseReaderCitationResponse]
+	# v3: each law section the decision cites, built once ({key: {rows: [...], label, note, truncated}}), None on the old tables.
+	law_sections: dict[str, dict] | None = None
 	tags: list[CaseReaderTagResponse]
 	extracted_metadata: list[CaseReaderMetadataFieldResponse] = []
 	extracted_summary: list[CaseReaderExtractedSummaryItemResponse] = []

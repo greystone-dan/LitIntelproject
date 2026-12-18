@@ -1339,10 +1339,48 @@ document.getElementById('readerFormatToggle')?.addEventListener('click',()=>{rea
 document.getElementById('readerViewToggle')?.addEventListener('click',()=>setReaderMode(readerState.mode==='chunks'?'normalized':'chunks'));
 function hoverParagraph(text,num){const t=String(text||''),mark=`[${num}]`,at=t.indexOf(mark);if(at<0)return t;let end=t.length;for(let i=at+mark.length;i<t.length;i++){if(t[i]==='['){let j=i+1;while(j<t.length&&t[j]>='0'&&t[j]<='9')j++;if(j>i+1&&t[j]===']'&&(t.slice(i+1,j)===String(Number(num)+1)||t[i-1]==='\\n')){end=i;break;}}}return t.slice(at,end);}
 function hoverClip(text,max){const words=String(text||'').split(String.fromCharCode(10)).join(' ').split(' ').filter(Boolean).join(' ');return words.length>max?words.slice(0,max).trimEnd()+'\u2026':words;}
+const LAW_LEVELS={subsection:'subsections',paragraph:'paragraphs',subparagraph:'subparagraphs',clause:'clauses',subclause:'subclauses',definition:'definitions',section:'sections'};
+const LAW_HOVER_CHARS=600;
+function lawLabel(r){const l=String(r.label||'').trim();if(!l)return '';return r.level==='section'||l.charAt(0)==='('?l:'('+l+')';}
+function lawGapText(hidden){const shown=hidden.filter(r=>r.text&&String(r.text).trim());if(!shown.length)return '';const real=shown.filter(r=>r.level!=='continued'),n=real.length;if(!n)return 'more words of the provision';
+ const kinds=[...new Set(real.map(r=>r.level))],word=n===1?(kinds.length===1?kinds[0]:'provision'):(kinds.length===1?(LAW_LEVELS[kinds[0]]||'provisions'):'provisions');
+ const top=Math.min(...real.map(r=>r.depth)),tops=real.filter(r=>r.depth===top),a=lawLabel(tops[0]),b=lawLabel(tops[tops.length-1]),range=!a?'':(a===b?a:a+' to '+b);return (range?range+': ':'')+n+' more '+word;}
+/* The section around a cited provision, ready to draw: head (where it is, what is cited here) and lines (the section's words,
+   cited provisions marked, runs of other provisions folded to one line when compact). Pure: no page state. */
+function lawSectionView(row,sections,citedRows,compact){
+ const sec=sections&&row&&row.section_key?sections[row.section_key]:null;if(!sec||!Array.isArray(sec.rows)||!sec.rows.length)return null;
+ const rows=sec.rows,pos=new Map();rows.forEach((r,i)=>pos.set(r.ix,i));
+ const rel=(citedRows&&citedRows.length?citedRows:[row]).filter(r=>r.section_key===row.section_key&&r.provision_index!=null&&pos.has(r.provision_index));
+ const cited=new Set(rel.map(r=>r.provision_index)),keep=new Set();
+ if(!compact)rows.forEach(r=>keep.add(r.ix));
+ else{let chars=0;const take=r=>{if(!keep.has(r.ix)){keep.add(r.ix);chars+=String(r.text||'').length;}};
+  cited.forEach(ix=>{const i=pos.get(ix);take(rows[i]);let d=rows[i].depth;for(let j=i-1;j>=0&&d>0;j--){if(rows[j].depth<d){take(rows[j]);d=rows[j].depth;}}});
+  const below=[];cited.forEach(ix=>{const i=pos.get(ix),d=rows[i].depth;for(let j=i+1;j<rows.length&&rows[j].depth>d;j++)below.push(rows[j]);});
+  below.sort((a,b)=>pos.get(a.ix)-pos.get(b.ix));for(const r of below){if(chars>=LAW_HOVER_CHARS)break;take(r);}}
+ const lines=[];let hidden=[];const flush=()=>{if(hidden.length){const t=lawGapText(hidden);if(t)lines.push({gap:true,text:t,depth:hidden[0].depth});hidden=[];}};
+ rows.forEach(r=>{if(keep.has(r.ix)){flush();if(r.text&&String(r.text).trim())lines.push({depth:r.level==='continued'?Math.max(r.depth-1,0):r.depth,label:lawLabel(r),text:r.text,cited:cited.has(r.ix),note:r.note,level:r.level});}else hidden.push(r);});flush();
+ const base=lines.length?Math.min(...lines.map(l=>l.depth)):0;lines.forEach(l=>{l.depth=Math.max(l.depth-base,0);});
+ const title=row.authority_document_title||row.source_title||'',unit=/Rules/.test(title)?'Rule ':'s. ',addresses=[];
+ rel.slice().sort((a,b)=>pos.get(a.provision_index)-pos.get(b.provision_index)).forEach(r=>{const a=r.authority_section_number;if(a&&!addresses.includes(a))addresses.push(a);});
+ const wholeOnly=cited.size===1&&cited.has(rows[0].ix);
+ return {where:[sec.label?unit+sec.label:'',sec.note||''].filter(Boolean).join(' \u00b7 '),cited:wholeOnly?[]:addresses,whole:wholeOnly,lines,truncated:Boolean(sec.truncated),version:row.statute_version_label||''};
+}
+function lawBodyHtml(v,e){
+ const lines=v.lines.map(l=>l.gap?`<div class="ls-gap ls-d${Math.min(l.depth,4)}">${e(l.text)}</div>`:`<div class="ls-l ls-d${Math.min(l.depth,4)}">${l.note&&l.level!=='section'&&l.depth>0&&v.full?`<div class="ls-note">${e(l.note)}</div>`:''}${l.label?`<b class="ls-n">${e(l.label)}</b>`:''}<span class="${l.cited?'ls-hl':''}">${e(l.text)}</span></div>`).join('');
+ const date=v.version&&!/unknown/i.test(v.version)?(typeof sideDate==='function'?sideDate(v.version):v.version):'';
+ return `<div class="ls-body">${lines}${v.truncated?'<div class="ls-gap ls-d0">Only part of this long section is shown.</div>':''}${date?`<div class="ls-foot">Wording current to ${e(date)}. It may differ from the wording in force when this decision was written.</div>`:''}</div>`;
+}
+let lawCiteKey=null,lawCiteMap=new Map();
+function lawReaderData(){return (typeof readerState!=='undefined'&&readerState.payload&&readerState.payload.readerData)||{};}
+function lawCitedRows(item){const rows=lawReaderData().citations||[];if(lawCiteKey!==rows){lawCiteKey=rows;lawCiteMap=new Map();rows.forEach(r=>{if(!r.section_key||r.offset_start==null)return;const k=[r.section_key,r.chunk_id,r.offset_start,r.offset_end].join('|');if(!lawCiteMap.has(k))lawCiteMap.set(k,[]);lawCiteMap.get(k).push(r);});}
+ return lawCiteMap.get([item.section_key,item.chunk_id,item.offset_start,item.offset_end].join('|'))||[item];}
 function hoverCitationInfo(item){
  if(['statute','instrument'].includes(item.citation_kind)||item.provenance==='statute_references'){
   const title=item.authority_document_title||item.source_title||item.normalized_citation||item.citation_text||'Statute or regulation',section=item.provision_section||item.section_number||item.authority_section_number||item.pinpoint,text=item.provision_text||item.authority_section_text||item.source_text||'';
-  return {kind:'Statute or regulation',title,label:[section?`Section ${section}`:'',/unknown/i.test(item.statute_version_label||'')?'':(item.statute_version_label||'')].filter(Boolean).join(' \u00b7 '),text,note:text?'':'The text of this provision is not in the iLit library.'};
+  const view=lawSectionView(item,lawReaderData().law_sections,item.section_key?lawCitedRows(item):null,true);
+  if(view){view.full=false;return {kind:'Statute or regulation',title,label:[view.where,view.cited.length?'cited: '+view.cited.join(', '):view.whole?'cited as a whole':''].filter(Boolean).join(' \u00b7 '),text,section:view,note:''};}
+  const status=item.resolution_status,missing=status==='could_not_determine'?'iLit could not tell which provision of which law this refers to.':status==='source_not_available'?'iLit does not hold the text of this law.':status==='linked'&&!item.provision_index&&!section?'This names the Act as a whole, so there is no single provision to show.':'The text of this provision is not in the iLit library.';
+  return {kind:'Statute or regulation',title,label:[section?`Section ${section}`:'',/unknown/i.test(item.statute_version_label||'')?'':(item.statute_version_label||'')].filter(Boolean).join(' \u00b7 '),text,note:text?'':missing};
  }
  const cited=item.target_citation||'',para=item.target_paragraph;
  if(!item.target_case_id)return {kind:'Cited case',title:item.normalized_citation||item.citation_text||'Cited case',label:'',text:'',note:'iLit has not matched this citation to a case in its library, so there is no case to open.'};
@@ -1377,11 +1415,12 @@ function initReaderHoverTooltips(){
   if(!row){tooltip.textContent=String(element.dataset.authority||'').replace(/_/g,' ');return Boolean(tooltip.textContent)}
   const info=hoverCitationInfo(row),add=(tag,cls,text)=>{const node=document.createElement(tag);node.className=cls;node.textContent=text;tooltip.appendChild(node)};
   add('div','hv-kind',info.kind);add('div','hv-title',info.title);if(info.label)add('div','hv-label',info.label);if(row.section_title)add('div','hv-label','Cited in the '+row.section_title+(row.section_point?' \u00b7 '+row.section_point:''));
-  if(info.text)add('div','hv-text',hoverClip(info.text,600));else add('div','hv-note',info.note);
+  tooltip.classList.toggle('is-law',Boolean(info.section));
+  if(info.section){const box=document.createElement('div');box.innerHTML=lawBodyHtml(info.section,esc);tooltip.appendChild(box.firstChild);}else if(info.text)add('div','hv-text',hoverClip(info.text,600));else add('div','hv-note',info.note);
   if(info.fetch&&!row._hoverFetched)hoverFetchText(row).then(()=>{if(active===element&&fill(element))place(element)});
   return true;
  };
- const place=element=>{const rect=element.getBoundingClientRect(),gap=8,width=Math.min(tooltip.classList.contains('is-card')?380:320,window.innerWidth*0.7);let left=Math.max(12,Math.min(rect.left,window.innerWidth-width-12));let top=rect.top-tooltip.offsetHeight-gap;if(top<8)top=Math.min(window.innerHeight-tooltip.offsetHeight-8,rect.bottom+gap);tooltip.style.left=`${left}px`;tooltip.style.top=`${Math.max(8,top)}px`};
+ const place=element=>{const rect=element.getBoundingClientRect(),gap=8,width=Math.min(tooltip.classList.contains('is-law')?440:tooltip.classList.contains('is-card')?380:320,window.innerWidth*0.7);let left=Math.max(12,Math.min(rect.left,window.innerWidth-width-12));let top=rect.top-tooltip.offsetHeight-gap;if(top<8)top=Math.min(window.innerHeight-tooltip.offsetHeight-8,rect.bottom+gap);tooltip.style.left=`${left}px`;tooltip.style.top=`${Math.max(8,top)}px`};
  const show=element=>{if(!fill(element))return;active=element;tooltip.classList.add('is-visible');place(element)};
  const SEL='.reader-text [data-authority], .chunk-body [data-authority], .fmt-decision [data-authority]';
  document.addEventListener('mouseover',event=>{const element=event.target.closest?.(SEL);if(!element||!document.body.contains(element)||element===active||element.contains(event.relatedTarget))return;show(element)});

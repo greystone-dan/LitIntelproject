@@ -18,7 +18,7 @@
  const cap=value=>{const text=String(value||'').replace(/_/g,' ').trim();return text.charAt(0).toUpperCase()+text.slice(1);};
  const shortCourt=court=>{const text=String(court||'');if(/supreme court of canada/i.test(text))return 'SCC';if(/federal court of appeal/i.test(text))return 'FCA';if(/federal court/i.test(text))return 'FC';if(/refugee protection/i.test(text))return 'RPD';if(/refugee appeal/i.test(text))return 'RAD';return text;};
  const benchNames=name=>String(name||'').split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const m=/^([^,]+),\s*(.+)$/.exec(x);return m?`${m[2].trim()} ${m[1].trim()}`:x;});
- const benchLabel=name=>{const n=String(name||'').split(';').map(x=>x.trim()).filter(Boolean).length;return n>2?`Bench of ${n}`:String(name||'');};
+ const benchLabel=name=>{const n=String(name||'').split(';').map(x=>x.trim()).filter(Boolean).length;return n>2?'The Court':String(name||'');};
  const longCourt=court=>({SCC:'Supreme Court of Canada',FCA:'Federal Court of Appeal',FC:'Federal Court',RPD:'Refugee Protection Division',RAD:'Refugee Appeal Division'}[String(court||'').trim()]||court||'');
  /* FC history only exists for IMM dockets; FCA (A-...) and T-... dockets make /api/fc-history answer 422, so no link for them */
  const isFed=court=>/^(FC|FCA)$/.test(String(court||'').trim())||/federal court/i.test(String(court||''));
@@ -67,7 +67,7 @@
   return v6.judges.get(ck);}
  async function fillJudge(box,name,court){
   const bench=benchNames(name);
-  if(bench.length>1){box.innerHTML=`<div class="v6-who">Bench of ${bench.length}<small>Open a judge to see their profile.</small></div>${bench.map(n=>`<button type="button" class="v6-row" data-v6-judge="${E(n)}"><span><strong>${E(n)}</strong></span><span class="v6-chev">▸</span></button>`).join('')}`;return;}
+  if(bench.length>1){box.innerHTML=`<div class="v6-who">The Court<small>${bench.length} judges sat. Open a judge to see their profile.</small></div>${bench.map(n=>`<button type="button" class="v6-row" data-v6-judge="${E(n)}"><span><strong>${E(n)}</strong></span><span class="v6-chev">▸</span></button>`).join('')}`;return;}
   if(isScc(court)){box.innerHTML='<div class="v6-note">Judge profiles do not cover the Supreme Court of Canada yet.</div>';return;}
   if(!name){box.innerHTML='<div class="v6-note">The decision maker is not recorded for this case.</div>';return;}
   box.innerHTML='<div class="v6-note">Loading judge profile…</div>';const profile=await loadJudge(name,court);if(!box.isConnected)return;
@@ -80,7 +80,9 @@
  function sectionLine(row){return row&&row.section_title?row.section_title+(row.section_point?' · '+row.section_point:''):'';}
  function sectionCounts(rows){const c=new Map();rows.forEach(r=>{if(r.section_title)c.set(r.section_title,(c.get(r.section_title)||0)+1);});return SECTION_ORDER.filter(t=>c.has(t)).map(t=>`${t} ×${c.get(t)}`).join(' · ');}
  /* The outline lists the headings the decision prints. Guessed sections (Background, Issues, Analysis, Disposition) are used only for a decision that prints fewer than three headings. */
- function printedOutline(d){const heads=headings(d).filter(h=>h.title.length>=3&&h.title.length<=160&&!/^(?:emphasis added|footnotes?|translation)$/i.test(h.title)),numbered=((d.readerData&&d.readerData.format_blocks)||[]).some(b=>b.type==='para'&&b.num!=null),keep=heads.filter(h=>!numbered||h.para!=null);return keep.length>=3?keep.map(h=>({...h,printed:true})):null;}
+ function printedOutline(d){const heads=headings(d).filter(h=>h.title.length>=3&&h.title.length<=160&&!/^(?:emphasis added|footnotes?|translation)$/i.test(h.title)),numbered=((d.readerData&&d.readerData.format_blocks)||[]).some(b=>b.type==='para'&&b.num!=null),keep=heads.filter(h=>!numbered||h.para!=null);return keep.length>=3?withParaEnds(keep.map(h=>({...h,printed:true})),d):null;}
+ /* Each printed heading shows the paragraphs it covers (7–19): up to the paragraph before the next heading of the same or a higher level, or the last numbered paragraph. A sub-heading sits inside its section's range and ranges never cross. */
+ function withParaEnds(rows,d){const nums=((d.readerData&&d.readerData.format_blocks)||[]).filter(b=>b.type==='para'&&b.num!=null).map(b=>b.num),lastNum=nums.length?Math.max(...nums):null;rows.forEach((row,i)=>{if(row.para==null)return;const next=rows.slice(i+1).find(r=>r.para!=null&&r.para>row.para&&(r.level||1)<=(row.level||1));const end=next?next.para-1:lastNum;if(end!=null&&end>row.para)row.para_end=end;});return rows;}
  function outlineRows(d){const printed=printedOutline(d);if(printed)return printed;const sec=(d.readerData&&d.readerData.structure_outline)||[],heads=headings(d);if(!sec.length)return heads;if(sec[0].section)return sec.slice().sort((a,b)=>a.start-b.start||a.level-b.level);const have=new Set(sec.map(r=>r.start)),extra=heads.filter(h=>!have.has(h.start)).map(h=>({title:h.title,start:h.start,para:h.para,level:2}));return sec.concat(extra).sort((a,b)=>a.start-b.start);}
  function headings(d){const blocks=d.readerData.format_blocks||[],text=Array.from(d.item.full_text||''),out=[];blocks.forEach((b,i)=>{if(b.type!=='heading')return;const title=text.slice(b.start,b.end).join('').replace(/\s+/g,' ').trim();if(!title)return;const next=blocks.slice(i+1).find(x=>x.type==='para'&&x.num!=null);out.push({title,start:b.start,para:next?next.num:null,level:b.level||1});});return out;}
  const kv=rows=>{const list=rows.filter(row=>row&&row[1]!==''&&row[1]!=null);return list.length?`<div class="v6-kv">${list.map(([k,v])=>`<div><small>${E(k)}</small><b>${E(v)}</b></div>`).join('')}</div>`:'';};

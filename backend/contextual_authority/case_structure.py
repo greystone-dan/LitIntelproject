@@ -370,6 +370,23 @@ _ROLE_TITLES = {
     "disposition": "Disposition",
 }
 
+_ROLE_TITLES_FR = {
+    "metadata": "En-tête",
+    "overview": "Aperçu",
+    "facts": "Faits",
+    "issues": "Questions en litige",
+    "analysis": "Analyse",
+    "disposition": "Dispositif",
+}
+_FR_WORDS = re.compile(r"\b(?:le|la|les|des|du|est|une|que|qui|dans|pour|sur|par|au|aux|ne|pas|demandeur|demanderesse|défendeur|décision|cour)\b", re.IGNORECASE)
+_EN_WORDS = re.compile(r"\b(?:the|of|and|is|was|that|which|in|for|on|by|to|not|applicant|respondent|decision|court)\b", re.IGNORECASE)
+
+
+def is_french_text(text: str) -> bool:
+    """A decision written in French: its common French words clearly outnumber the English ones (first 20,000 characters)."""
+    sample = text[:20000]
+    return len(_FR_WORDS.findall(sample)) > 1.5 * len(_EN_WORDS.findall(sample))
+
 
 def structure_outline(text: str | None, blocks: Sequence[dict]) -> list[dict]:
     """Cached wrapper: labelling a long decision takes tens of milliseconds, so repeat opens reuse the rows."""
@@ -421,6 +438,7 @@ def _structure_outline_uncached(text: str | None, blocks: Sequence[dict]) -> lis
     paragraphs = [text[b["start"]:b["end"]].strip() for b in picked]
     roles = label_paragraph_roles(paragraphs)
     starts = structural_unit_starts(paragraphs, roles)
+    titles = _ROLE_TITLES_FR if is_french_text(text) else _ROLE_TITLES  # a French decision gets French section words
     rows: list[dict] = []
     for n, first in enumerate(starts):
         last = (starts[n + 1] if n + 1 < len(starts) else len(paragraphs)) - 1
@@ -433,7 +451,7 @@ def _structure_outline_uncached(text: str | None, blocks: Sequence[dict]) -> lis
         heading_row = role == "analysis" and picked[first]["type"] == "heading" or (
             role == "analysis" and bool(rows) and rows[-1]["role"] == "analysis" and heading_kind(paragraphs[first]) is not None
         )
-        title = head[:90] if heading_row else _ROLE_TITLES[role]
+        title = head[:90] if heading_row else titles[role]
         rows.append({
             "title": title,
             "role": role,

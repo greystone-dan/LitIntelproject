@@ -101,6 +101,9 @@ def law_reference_responses(rows: list[dict[str, Any]]) -> list[CaseReaderCitati
 	out = []
 	for r in rows:
 		linked = r["link_status"] == "linked" and r["provision_text"]
+		# the card names the law the way people do ("Immigration and Refugee Protection Act"), not by its long title
+		# ("An Act respecting immigration to Canada and the granting of refugee protection ...")
+		law_name = (r.get("law_short_title") or "").strip() or r["law_title"]
 		out.append(
 			CaseReaderCitationResponse(
 				id=int(r["ref_id"]),
@@ -112,10 +115,10 @@ def law_reference_responses(rows: list[dict[str, Any]]) -> list[CaseReaderCitati
 				normalized_citation=r["normalized_reference"],
 				instrument_key=r["instrument_key"],
 				pinpoint=r["pinpoint"],
-				authority_document_title=r["law_title"],
+				authority_document_title=law_name,
 				authority_section_number=r["address"],
 				authority_section_text=r["provision_text"] if linked else None,
-				source_title=r["law_title"],
+				source_title=law_name,
 				provision_text=r["provision_text"] if linked else None,
 				provision_section=r["provision_section"],
 				provision_subsection=r["provision_subsection"],
@@ -169,6 +172,7 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 			if para is not None:
 				c.chunk_id, c.offset_start, c.offset_end = para.chunk_id, para.local_start, para.local_end
 
+	parties = v3_read.party_words(case.title)
 	tags = [
 		CaseReaderTagResponse(
 			chunk_id=None,
@@ -185,7 +189,7 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 			sibling_count=r["sibling_count"],
 		)
 		for r in v3_read.tags(db, case_id)
-		if not v3_read.hidden_tag_hit(r)
+		if not v3_read.hidden_tag_hit(r, parties)
 	]
 	if version and chunks:
 		# Tag offsets count characters of the stored version text, like citation offsets: move each onto its paragraph

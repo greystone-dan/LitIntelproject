@@ -29,6 +29,7 @@ QUEBEC = "quebec"
 PROVINCIAL = "provincial"
 SECURITIES = "securities_act_province_unknown"
 REFUGEE_TREATY = "refugee_convention_protocol"
+EARLIER_VERSION = "earlier_version"  # set by statute_rows.build_row from the decision's date, not by classify()
 
 NOTICES = {
     FORMER_ACT: "This reference is to the former Immigration Act (R.S.C. 1985, c. I-2, repealed in 2002). iLit is unable to use the text of this law because of permissions issues.",
@@ -36,6 +37,7 @@ NOTICES = {
     QUEBEC: "This reference is to a Quebec law. iLit does not store provincial law text.",
     PROVINCIAL: "This reference is to a provincial law. iLit does not store provincial law text.",
     REFUGEE_TREATY: "This reference is to the 1951 Refugee Convention or its 1967 Protocol. iLit is unable to use the text of these instruments because of permissions issues.",
+    EARLIER_VERSION: "This decision is older than the Revised Statutes of Canada, 1985 (in force 12 December 1988), which renumbered most federal laws. The section it cites is from an earlier version of this law; iLit only has today's text.",
     SECURITIES: "This reference is to a provincial Securities Act. The province is not identified. iLit does not store provincial law text.",
 }
 

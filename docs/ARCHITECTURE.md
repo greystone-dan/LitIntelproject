@@ -281,6 +281,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/research/treaty.py` | Treaties as stored laws (offline): the Refugee Convention (UNTS 189) and its 1967 Protocol (UNTS 606) |
 | `backend/ingest_v2/runlib.py` | Small pure helpers shared by the ingest_v2 stores (chunking, metadata, all-fields metadata, outcome) |
 | `backend/ingest_v2/schema.sql` | Creates the ingest_v2 section (runs, versions, parts, headings, paragraphs, fixes). Not a migration: applied by hand once, with Daniel's yes |
+| `backend/ingest_v2/statute_carry.py` | Carry the stored link picks of statute runs 2 and 3 into a new statute run (pure, offline: no database, no network) |
 | `backend/ingest_v2/statute_check.py` | Offline checker for statute references: which federal Act, and does the cited section exist? |
 | `backend/ingest_v2/statute_known_answers.json` | TODO: describe this file |
 | `backend/ingest_v2/statute_loader.py` | Plan, check, write and undo a run of ingest_v2.statute_refs (insert-only; the only deletes are the undo of a run's own rows) |

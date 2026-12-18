@@ -25,7 +25,7 @@ from typing import Iterable
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
-from backend.ingest_v2 import law_gap, law_link, statute_rows
+from backend.ingest_v2 import constitution, law_gap, law_link, statute_carry, statute_rows
 
 SCHEMA = "ingest_v2"
 SCOPE_COURTS = ("FC", "FCA", "SCC", "RPD", "RAD")  # RPD and RAD added 12-12 (Daniel)
@@ -110,9 +110,15 @@ class Plan:
     """Everything the dry run and the write need to agree on, computed once from the export."""
 
     def __init__(self, rows: list[dict], store: law_link.LawStore, seed: int = 20261203, known_path: Path | None = KNOWN_ANSWERS,
-                 overlay: dict | None = None):
+                 overlay: dict | None = None, carry: list[dict] | None = None):
         self.known_path = known_path
         self.overlay = overlay or {}
+        # carried link picks of runs 2 and 3 (statute_carry.py), matched to this export by place in the decision text
+        self.carry = carry or []
+        self.carry_map, self.carry_how, self.carry_examples = statute_carry.match(rows, self.carry) if self.carry else ({}, Counter(), {})
+        self.carry_result: Counter = Counter()  # (stage, outcome)
+        self.carry_reader_linked: Counter = Counter()  # (stage, same_law | other_law): the reader had already linked the row
+        self.carry_other_law: list[tuple[dict, dict]] = []  # (row, pick) where the reader linked another law than the pick
         self.overlay_result: Counter = Counter()  # what each overlay pick did
         self.overlay_by_tier: Counter = Counter()  # (tier, outcome)
         self._overlay_seen: set = set()
@@ -147,7 +153,7 @@ class Plan:
         cache: dict = {}
         self.built: list[dict] = []
         kept: dict = {}
-        for r in rows:
+        for pos, r in enumerate(rows):
             b = statute_rows.build_row(r, store, named, cache)
             b["_court"] = r["court"]
             status_before = b["link_status"]
@@ -163,6 +169,19 @@ class Plan:
                     if out.startswith("not_linked"):
                         self.overlay_lost[(out, ent["law"])] += 1
                     elif out.startswith(("linked", "held")):
+                        changed_rows.append(b)
+            if self.carry_map:
+                status_reader = b["link_status"]
+                for c in self.carry_map.get(pos, ()):
+                    if status_reader == statute_rows.LINKED and b["link_status"] == statute_rows.LINKED and c["law"] != statute_carry.FORMER:
+                        want = c["law"] if c["law"].startswith(("acts/", "regulations/")) else constitution.law_for_key(c["law"], r.get("provision") or None, r.get("text"))
+                        same = want == b["law_id"]
+                        self.carry_reader_linked[(c["stage"], "same_law" if same else "other_law")] += 1
+                        if not same and len(self.carry_other_law) < 200:
+                            self.carry_other_law.append((b, c))
+                    out = statute_carry.apply(b, r, c, store, named, cache)
+                    self.carry_result[(c["stage"], out)] += 1
+                    if out in ("linked", "linked_whole_law", "held_parent", "source_not_available"):
                         changed_rows.append(b)
             k = (b["source_case_id"], b["offset_start"], b["offset_end"], b["pinpoint"] or "", b["provision_to"] or "")
             if k in kept:
@@ -226,6 +245,11 @@ class Plan:
             n = len(self.overlay)
             out.append(("every link-gap pick matched an export row", not self.overlay_unmatched, f"{n - len(self.overlay_unmatched)} of {n} matched; unmatched {self.overlay_unmatched[:3]}"))
             out.append(("a link-gap pick only touched a could_not_determine row", not self.overlay_result.get("not_eligible"), f"{self.overlay_result.get('not_eligible', 0)} not eligible"))
+        if self.carry:
+            changed = sum(n for (_, o), n in self.carry_result.items() if o in ("linked", "linked_whole_law", "held_parent", "source_not_available"))
+            used = sum(n for (_, o), n in self.carry_how.items() if o in ("exact", "moved"))
+            out.append(("carried link picks matched to a row of this export (exact or moved)", True, f"{used} of {len(self.carry)}; " + ", ".join(f"{statute_carry.STAGES[st]} {o} {n}" for (st, o), n in sorted(self.carry_how.items()))))
+            out.append(("a carried pick only changed a could_not_determine row", True, f"{changed} rows changed"))
         if self.known_path is not None:
             out += self.known_answer_checks()
         return out
@@ -319,6 +343,24 @@ def report_lines(plan: Plan, files: list[str], seen_courts: Counter, db_lines: l
             for tag, rows_ in (("random", rr.sample(ch, min(20, len(ch)))), ("min", [min(ch, key=lambda b: (b["source_case_id"], b["offset_start"]))]), ("max", [max(ch, key=lambda b: (b["source_case_id"], b["offset_start"]))])):
                 for b in rows_:
                     P(f"  changed {tag}: " + short(b))
+    if plan.carry:
+        P(f"CARRIED LINK PICKS (statute_carry {statute_carry.CARRY_VERSION}): {len(plan.carry)} picks (" + ", ".join(f"{v} {sum(1 for c in plan.carry if c['stage'] == k)}" for k, v in statute_carry.STAGES.items()) + ")")
+        P("  how each pick found its row: " + ", ".join(f"{statute_carry.STAGES[st]} {o} {n}" for (st, o), n in sorted(plan.carry_how.items())))
+        P("  what each matched pick did: " + ", ".join(f"{statute_carry.STAGES[st]} {o} {n}" for (st, o), n in sorted(plan.carry_result.items(), key=str)))
+        P("  rows the reader had already linked: " + (", ".join(f"{statute_carry.STAGES[st]} {o} {n}" for (st, o), n in sorted(plan.carry_reader_linked.items())) or "none"))
+        for b, c in plan.carry_other_law[:20]:
+            P(f"    reader linked another law than the pick ({c['law']}): " + short(b))
+        for outcome in ("moved", "ambiguous", "no_row"):
+            for c in plan.carry_examples.get(outcome, [])[:10]:
+                P(f"    {outcome}: case {c['decision_id']} [{c['start']}:{c['end']}] {c['text'][:50]!r} {c['provision']} -> {c['law']} ({statute_carry.STAGES[c['stage']]})")
+        ch = plan.changed
+        P(f"  changed rows (kept, changed by a carried pick): {len(ch)}")
+        P("  20 largest laws among changed rows: " + ", ".join(f"{k} {v}" for k, v in Counter(str(b["law_id"] or "former Immigration Act") for b in ch).most_common(20)))
+        if ch:
+            rr = random.Random(plan.seed)
+            for tag, rows_ in (("random", rr.sample(ch, min(20, len(ch)))), ("min", [min(ch, key=lambda b: (b["source_case_id"], b["offset_start"]))]), ("max", [max(ch, key=lambda b: (b["source_case_id"], b["offset_start"]))])):
+                for b in rows_:
+                    P(f"  changed {tag}: " + short(b))
     P("Held out (written, flagged): " + (", ".join(f"{k} {v}" for k, v in plan.held.most_common()) or "none"))
     P(f"Reader versions in the export: {dict(plan.reader_versions)}")
     P("\nBy extract rule and link status (rule: linked / source_not_available / could_not_determine; held out):")
@@ -352,6 +394,92 @@ def report_lines(plan: Plan, files: list[str], seen_courts: Counter, db_lines: l
 
 
 # ---- database (read only lookups) ---------------------------------------------------------------------------------
+
+STORED_NEWEST = text("""
+WITH latest AS (
+  SELECT s.source_case_id, max(s.run_id) AS run_id
+    FROM ingest_v2.statute_refs s
+    JOIN ingest_v2.statute_runs r ON r.run_id = s.run_id AND r.state = 'finished'
+   WHERE s.source_case_id = ANY(:ids)
+   GROUP BY s.source_case_id
+)
+SELECT s.source_case_id, s.offset_start, s.offset_end, s.pinpoint, s.link_status, s.law_id, s.address, s.held_out, s.run_id
+  FROM ingest_v2.statute_refs s
+  JOIN latest l ON l.run_id = s.run_id AND l.source_case_id = s.source_case_id""")
+
+
+def compare_with_stored(conn: Connection, plan: "Plan", batch: int = 2000, show: int = 20) -> list[str]:
+    """Read only. Compare the plan, decision by decision, with the rows the site shows today (the newest finished run of
+    each decision, as the site reads it). A linked row is a linked row not held out, on both sides."""
+    ids = sorted(plan.per_decision)
+    stored: dict[int, list[tuple]] = defaultdict(list)
+    runs: Counter = Counter()
+    for i in range(0, len(ids), batch):
+        for r in conn.execute(STORED_NEWEST, {"ids": ids[i:i + batch]}):
+            stored[r.source_case_id].append((r.offset_start, r.offset_end, r.pinpoint, r.link_status, r.law_id, r.address, r.held_out))
+            runs[r.run_id] += 1
+        conn.rollback()
+    planned: dict[int, list[dict]] = defaultdict(list)
+    for b in plan.built:
+        planned[b["source_case_id"]].append(b)
+
+    def linked(status, held):
+        return status == statute_rows.LINKED and not held
+
+    new_decisions = [d for d in ids if d not in stored]
+    falls, rises = [], 0
+    row_change: Counter = Counter()
+    lost_by_reason: Counter = Counter()
+    law_changed: list[tuple] = []
+    totals = Counter()
+    for d in ids:
+        if d not in stored:
+            totals["new_rows"] += len(planned[d])
+            totals["new_linked"] += sum(linked(b["link_status"], b["held_out"]) for b in planned[d])
+            continue
+        old = stored[d]
+        old_linked = sum(linked(s, h) for _, _, _, s, _, _, h in old)
+        new_linked = sum(linked(b["link_status"], b["held_out"]) for b in planned[d])
+        totals["common_old_rows"] += len(old)
+        totals["common_new_rows"] += len(planned[d])
+        totals["common_old_linked"] += old_linked
+        totals["common_new_linked"] += new_linked
+        if new_linked < old_linked:
+            falls.append((old_linked - new_linked, d, old_linked, new_linked))
+        elif new_linked > old_linked:
+            rises += 1
+        old_at = {(s0, e0, p or ""): (s, law, a, h) for s0, e0, p, s, law, a, h in old}
+        for b in planned[d]:
+            k = (b["offset_start"], b["offset_end"], b["pinpoint"] or "")
+            o = old_at.get(k)
+            if o is None:
+                row_change["new place"] += 1
+                continue
+            was, now = linked(o[0], o[3]), linked(b["link_status"], b["held_out"])
+            if was and not now:
+                row_change["linked -> not linked"] += 1
+                lost_by_reason[(b["link_status"], b["reason_code"] or "-", "held" if b["held_out"] else "")] += 1
+            elif now and not was:
+                row_change["not linked -> linked"] += 1
+            elif was and now and (o[1], o[2]) != (b["law_id"], b["address"]):
+                row_change["linked, other law or section"] += 1
+                if o[1] != b["law_id"] and len(law_changed) < 2000:
+                    law_changed.append((d, b, o))
+            else:
+                row_change["same"] += 1
+    out = [f"  COMPARISON WITH THE ROWS SHOWN TODAY (newest finished run per decision; rows read by run {dict(sorted(runs.items()))})",
+           f"  decisions in this plan {len(ids)}: with stored rows {len(ids) - len(new_decisions)}, with none today {len(new_decisions)} "
+           f"(their rows {totals['new_rows']}, linked {totals['new_linked']})",
+           f"  decisions with stored rows: rows {totals['common_old_rows']} -> {totals['common_new_rows']}, linked {totals['common_old_linked']} -> {totals['common_new_linked']}",
+           f"  decisions whose linked count falls {len(falls)} (linked lost {sum(f[0] for f in falls)}), rises {rises}",
+           "  rows at the same place and label: " + ", ".join(f"{k} {v}" for k, v in row_change.most_common()),
+           "  linked today, not linked in this plan, by new status and reason: " + ", ".join(f"{s}/{r}{'/' + h if h else ''} {n}" for (s, r, h), n in lost_by_reason.most_common(15))]
+    for n, d, a, b2 in sorted(falls, reverse=True)[:show]:
+        out.append(f"    linked falls in case {d}: {a} -> {b2}")
+    for d, b, o in law_changed[:show]:
+        out.append(f"    other law: case {d} [{b['offset_start']}:{b['offset_end']}] {b['reference_text'][:50]!r} {o[1]} {o[2]} -> {b['law_id']} {b['address']}")
+    return out
+
 
 def tables_ready(conn: Connection) -> list[str]:
     have = {r[0] for r in conn.execute(text("SELECT table_name FROM information_schema.tables WHERE table_schema = 'ingest_v2'"))}

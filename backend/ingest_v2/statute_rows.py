@@ -26,7 +26,29 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2 import constitution, law_gap, law_link
 
-ROW_BUILDER_VERSION = "0.2.0"  # 0.2.0: optional link-gap overlay (apply_link_gap); without an overlay the rows are those of 0.1.0
+ROW_BUILDER_VERSION = "0.3.0"  # 0.3.0: a row the reader read as a provincial title never takes the Charter from an older key; a section of a federal law cited by a decision dated before 1988-12-12 is an earlier version (see EARLIER_VERSION_BEFORE); 0.2.0: optional link-gap overlay (apply_link_gap); without an overlay the rows are those of 0.1.0
+
+# The Revised Statutes of Canada, 1985 came into force on 12 December 1988 and renumbered most federal Acts (the Criminal Code's
+# murder section went from 212 to 229). A decision dated before that cites the sections of an earlier revision, so today's text
+# at the same number is usually another provision: a blind read of 25 such links in SCC decisions of 1921 to 1988 found 11 of
+# the 14 non-constitutional ones wrong (Criminal Code 251, 278, 72, 573, 592; Patent Act 40, 14; Supreme Court Act 2(b), 41),
+# while 30 links of 1989 to 1999 were right. Such a row is "source not available" (earlier_version), with its law kept. The
+# Constitution Acts and the Canadian Bill of Rights kept their numbering, and a whole-law reference names the same law: those
+# stay linked. Rows with no decision date are not touched (only the 12-03 export and later ones carry it).
+EARLIER_VERSION_BEFORE = "1988-12-12"
+EARLIER_VERSION_KEEP = frozenset({"acts/CONST-1867", "acts/CONST-1982", "acts/CANADA-1982", "acts/C-12.3"})
+
+
+def _names_a_provincial_title(r: dict) -> bool:
+    """The reader found that the row's own words, or the words right after a bare number, name a provincial law ("s. 10" followed by
+    "of the Quebec Charter": rule R2_words_after:province_in_title). An older key on the row (canada.charter) must not turn it back
+    into the Canadian Charter (case 53791: 48 rows; blind read of old SCC links, 12-18)."""
+    return r.get("result") == "not_federal" and "province_in_title" in str(r.get("rule") or "")
+
+
+def is_earlier_version(r: dict, law_id: str | None) -> bool:
+    d = str(r.get("date") or "")[:10]
+    return bool(d) and d < EARLIER_VERSION_BEFORE and bool(law_id) and law_id not in EARLIER_VERSION_KEEP
 
 # Laws Justice's current list does not hold on purpose (same set the coverage run uses).
 OUTSIDE_KEYS = {"canada.charter", "canada.immigration_act", "canada.constitution_act_1867", "canada.constitution_act_1982"}
@@ -105,7 +127,7 @@ def build_row(r: dict, store: law_link.LawStore, named: dict, cache: dict | None
     cache = cache if cache is not None else {}
     prov = (r.get("provision") or None)
     key = r.get("instrument_key") or ""
-    law_id = r.get("law_id") or constitution.law_for_key(key or None, prov, r.get("text"))
+    law_id = r.get("law_id") or (None if _names_a_provincial_title(r) else constitution.law_for_key(key or None, prov, r.get("text")))
     section, sub, para = split_pinpoint(prov)
     is_list = bool(r.get("provision_to")) or bool(law_link._compound_labels(prov))
     out = {
@@ -141,6 +163,9 @@ def build_row(r: dict, store: law_link.LawStore, named: dict, cache: dict | None
     out["link_rule"] = res.rule
     out["link_flags"] = list(res.flags)
     out["notice_key"] = "repealed_law" if store.law_notice(law_id) else None
+    if res.status in ("linked", "linked_parent") and is_earlier_version(r, res.law_id):
+        out.update(link_status=SOURCE_NA, reason_code=law_gap.EARLIER_VERSION, notice_key=law_gap.EARLIER_VERSION, law_id=res.law_id)
+        return out
     if res.status in ("linked", "linked_parent"):
         out.update(link_status=LINKED, link_level="provision" if res.status == "linked" else "parent", law_id=res.law_id,
                    address=res.address, provision_index=res.provision_index)

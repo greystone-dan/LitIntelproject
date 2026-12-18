@@ -296,3 +296,12 @@ def test_known_answers_are_not_asked_of_a_batch_without_their_courts(xml_root, t
     path.write_text(json.dumps(both))
     checks = L.Plan(fc_rows, store, known_path=path).known_answer_checks()
     assert all(ok for _, ok, _ in checks) and "1 of 2 hand-checked references are left out" in checks[0][0]
+
+
+def test_words_that_differ_from_the_stored_paragraph_stop_unless_expected():
+    res = L.Resolved()
+    assert L.resolve_problems(res) == []
+    res.text_differs = 1
+    assert any("differ" in p for p in L.resolve_problems(res))
+    assert L.resolve_problems(res, expect_text_differs=1) == []
+    assert any("expected 2" in p for p in L.resolve_problems(res, expect_text_differs=2))

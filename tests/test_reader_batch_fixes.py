@@ -152,3 +152,49 @@ console.log(JSON.stringify(rows.map(r=>[r.para,r.para_end||null])));
     rows = json.loads(subprocess.run(["node", str(path)], capture_output=True, text=True, check=True).stdout)
     # I (1-2), II (3-6) holding two sub-headings (4-5) and (6), III (7)
     assert rows == [[1, 2], [3, 6], [4, 5], [6, None], [7, None]]
+
+
+# ---- follow-up (12-18): the French words also reach the outline the page really uses (outline v2), and bare numerals are not outline entries
+def test_french_decision_outline_v2_rows_use_french_words_but_citations_keep_the_english_section_name(monkeypatch):
+    monkeypatch.setenv("ILIT_OUTLINE_V2", "1")
+    from backend.contextual_authority.outline_v2 import SECTION_TITLES, section_for_offset
+
+    paras = [
+        "[1] Le demandeur est un citoyen de la Chine qui a présenté une demande d'asile au Canada.",
+        "[2] Les faits à l'origine de la demande sont les suivants : il est arrivé au Canada en 2019.",
+        "[3] La question en litige est de savoir si la décision de la commissaire est raisonnable.",
+        "[4] La norme de contrôle applicable est celle de la décision raisonnable selon l'arrêt Vavilov.",
+        "[5] La commissaire a conclu que le demandeur n'était pas crédible, ce qui est raisonnable.",
+        "[6] Pour les motifs qui précèdent, la demande de contrôle judiciaire est rejetée.",
+    ] * 3
+    paras = [f"[{i + 1}]" + p[p.index("]") + 1 :] for i, p in enumerate(paras)]
+    text = "\n".join(paras)
+    blocks, pos = [], 0
+    for line in paras:
+        blocks.append({"type": "para", "start": pos, "end": pos + len(line), "num": len(blocks) + 1})
+        pos += len(line) + 1
+    rows = structure_outline(text, blocks)
+    assert rows and all(r["title"] not in SECTION_TITLES.values() for r in rows if r.get("kind") == "section")
+    found = section_for_offset(rows, rows[0]["start"])
+    assert found and found["section_title"] in SECTION_TITLES.values()
+
+
+@needs_node
+def test_bare_roman_numerals_are_not_printed_outline_entries(tmp_path):
+    def grab(name: str) -> str:
+        i = READER_JS.index(f" function {name}(")
+        return READER_JS[i : READER_JS.index("\n", i)]
+
+    body = """
+const text='V. Decision in This Case'+'\\n[1] a\\nIII\\n[2] b\\nIV\\n[3] c\\nVI. After\\n[4] d\\nVII. More\\n[5] e\\n';
+const at=s=>text.indexOf(s);
+const H=(s,e,l)=>({type:'heading',start:at(s),end:at(s)+e,level:l}),P=(s,n)=>({type:'para',start:at(s),end:at(s)+5,num:n});
+const blocks=[H('V. Decision',24,1),P('[1]',1),H('III',3,2),P('[2]',2),H('IV',2,2),P('[3]',3),H('VI. After',9,1),P('[4]',4),H('VII. More',10,1),P('[5]',5)];
+const rows=outlineRows({item:{full_text:text},readerData:{format_blocks:blocks,structure_outline:[]}});
+console.log(JSON.stringify(rows.map(r=>r.title)));
+"""
+    script = "\n".join(grab(n) for n in ("printedOutline", "withParaEnds", "outlineRows", "headings")) + "\n" + body
+    path = tmp_path / "numerals.js"
+    path.write_text(script, encoding="utf-8")
+    titles = json.loads(subprocess.run(["node", str(path)], capture_output=True, text=True, check=True).stdout)
+    assert titles == ["V. Decision in This Case", "VI. After", "VII. More"]

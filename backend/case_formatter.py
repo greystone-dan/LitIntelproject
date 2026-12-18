@@ -56,7 +56,21 @@ _PLAIN_HEADING_RE = re.compile(
 )
 _OPERATIVE_RE = re.compile(r"^(?:THIS COURT[’']S (?:JUDGMENT|ORDER)(?: is)?(?: that)?:?|JUDGMENT|ORDER)$")
 _QUOTE_FILLER_RE = re.compile(r"^(?:\[…\]|…|\.\.\.|\[Emphasis (?:added\.?|in original\.?)\]|\[footnotes? omitted\]|\[Citations? omitted\])$", re.IGNORECASE)
-_NOTE_SHAPE_RE = re.compile(r"^\[(\d{1,3})\]\s+(?:\(\d{4}\)|\[\d{4}\]|\d{1,3}\s+[A-Z][A-Za-z.]*\s)")
+_NOTE_SHAPE_RE = re.compile(
+    r"^\[(\d{1,3})\]\s+(?:\(\d{4}\)|\[\d{4}\]|\d{1,3}\s+(?:\d{1,3}\s+)?[A-Z][A-Za-z.]*\s|(?:Ibid|Id\.|Supra|Pp?\.\s|Vol\.?\s|Ch\.\s|R\.\s?&\s|L\.\s?R\.\s))"
+)
+# "IV. ANALYSIS A. STANDARD OF REVIEW": two printed headings run together on one line
+_DOUBLE_HEADING_RE = re.compile(r"^(?P<h1>(?:[IVX]+)\.\s+[A-Z][A-Z ,’'\-]{2,60}?)\s+(?P<h2>[A-Z]\.\s+[A-Z][A-Z ,’'\-]{2,80})$")
+_LIST_LABEL_RE = re.compile(r"^(?:(?P<num>\d{1,2})|(?P<let>[A-Z]))\.\s+\S")
+_TRANSCRIPT_RE = re.compile(r"^[QA]\.\s+\S")
+_SIGNED_NAME_LINE_RE = re.compile(r"^[“\"]?[A-ZÀ-Ý][\w’'\-.]*(?:\s+[\wÀ-ÿ’'\-.]+){1,4}[”\"]?$")
+_SIGNED_TITLE_LINE_RE = re.compile(r"^(?:J\.A\.|JJ\.A\.|J\.|JJ\.|C\.J\.|C\.J\.C\.|P\.)[”\"]?$")
+_TOC_START_RE = re.compile(r"^(?:table of contents|table des matières|contents)\b.{0,20}$", re.IGNORECASE)
+_TOC_LABEL_RE = re.compile(r"^(?:paragraphs?|pages?|paras?\.?|paragraphes?)$", re.IGNORECASE)
+_TOC_TAIL_RE = re.compile(r"\s*\[\d{1,3}\]$")
+_APPENDIX_RE = re.compile(r"^(?:APPENDIX|Appendix|ANNEX|Annex|ANNEXE|Annexe)(?:\s+[A-Z0-9IVX]{1,4})?[.:]?$")
+_COUNSEL_FOR_RE = re.compile(r"^(?:solicitors?|attorneys?(?:\s+general)?)\s+for\s+(?:the\s+)?[\w ,.'’()-]{3,80}:", re.IGNORECASE)
+_LOWER_AFTER_MARK_RE = re.compile(r"\[\d{1,3}\]\s+[a-zà-ÿ]")
 _ROMAN = {"I", "V", "X"}
 _SUBHEADING_MAX_WORDS = 20
 _SUBHEADING_MAX_CHARS = 140
@@ -104,6 +118,69 @@ def _next_is_paragraph(lines: list[tuple[int, int, str]], i: int, last: int) -> 
     return False
 
 
+def _prev_text(lines: list[tuple[int, int, str]], i: int) -> str:
+    for j in range(i - 1, -1, -1):
+        if lines[j][2].strip():
+            return lines[j][2].strip()
+    return ""
+
+
+def _next_text_index(lines: list[tuple[int, int, str]], i: int) -> int | None:
+    for j in range(i + 1, len(lines)):
+        if lines[j][2].strip():
+            return j
+    return None
+
+
+def _toc_lines(lines: list[tuple[int, int, str]], body_from: int) -> set[int]:
+    """Lines of a printed table of contents: "Table of Contents", then entries (each may end "[14]"), then the first entry again as the real heading."""
+    out: set[int] = set()
+    i = body_from
+    while i < len(lines):
+        if not _TOC_START_RE.match(lines[i][2].strip()):
+            i += 1
+            continue
+        window = [j for j in range(i + 1, min(len(lines), i + 400)) if lines[j][2].strip()][:160]
+        entries = [j for j in window if not _TOC_LABEL_RE.match(lines[j][2].strip())]
+        if len(entries) < 4:
+            i += 1
+            continue
+        first = entries[0]
+        key = _TOC_TAIL_RE.sub("", lines[first][2].strip()).lower()
+        repeat = next((j for j in entries[2:] if lines[j][2].strip().lower() == key), None)
+        if repeat is None:
+            i += 1
+            continue
+        out.update(j for j in range(i, repeat) if lines[j][2].strip())
+        i = repeat
+    return out
+
+
+def _list_lines(lines: list[tuple[int, int, str]], body_from: int) -> set[int]:
+    """Lines of "1. ..." / "2. ..." (or "A." / "B.") runs: consecutive same-kind labels counting up are a list, never section headings."""
+    out: set[int] = set()
+    run: list[int] = []
+    prev: tuple[str, int] | None = None
+    for i in range(body_from, len(lines)):
+        t = lines[i][2].strip()
+        if not t:
+            continue
+        m = _LIST_LABEL_RE.match(t)
+        cur = None
+        if m:
+            cur = ("n", int(m.group("num"))) if m.group("num") else ("l", ord(m.group("let")))
+        if cur and prev and cur[0] == prev[0] and cur[1] == prev[1] + 1 and run:
+            run.append(i)
+        else:
+            if len(run) >= 2:
+                out.update(run)
+            run = [i] if cur else []
+        prev = cur
+    if len(run) >= 2:
+        out.update(run)
+    return out
+
+
 def _quoted_number(lines: list[tuple[int, int, str]], i: int, last: int, top: int, seen: bool) -> bool:
     """True when the "[n]" line at ``i`` is a paragraph number of a quoted decision, not the next paragraph of this one.
 
@@ -114,8 +191,20 @@ def _quoted_number(lines: list[tuple[int, int, str]], i: int, last: int, top: in
     if not seen:
         return False
     n = int(_PARA_RE.match(lines[i][2]).group(1))
+    prev = _prev_text(lines, i)
+    opens_quote = bool(re.match(r"^\[\d{1,3}\]\s+[“\"«]", lines[i][2]))
+    introduced = prev.endswith(":") or opens_quote
     if n == last:
-        return False  # a repeated number is a typing slip in the decision, not a quotation
+        # a repeated number is a typing slip in the decision, unless the line before introduces a quotation
+        return introduced
+    if n == last + 1 and introduced:
+        # "...as follows:" then a quoted [41], then the decision's own [41]: the first of the two is the quotation
+        for j in range(i + 1, len(lines)):
+            m = _PARA_RE.match(lines[j][2])
+            if m:
+                if int(m.group(1)) == n:
+                    return True
+                break
     if n > last + 1:
         # a quoted [5] ahead of the real [4]: the number that should come next is one of the next three numbered lines
         seen_next = 0
@@ -156,6 +245,27 @@ def _heading_level(label: str) -> int:
     return 1
 
 
+def _drop_repeated_cover(blocks: list[dict[str, Any]], text: str) -> list[dict[str, Any]]:
+    """Court of Appeal PDFs print the cover lines (date, docket, citation, coram, parties) on the title page and again above the reasons: keep the first copy."""
+    first_para = next((k for k, b in enumerate(blocks) if b["type"] == "para"), len(blocks))
+    cover = blocks[:first_para]
+    start = 1 if cover and cover[0]["type"] == "meta" else 0
+    if len(cover) - start < 12:
+        return blocks
+    lines = [text[b["start"] : b["end"]].strip() for b in cover]
+    for j in range(start + 4, len(cover)):
+        if lines[j] != lines[start]:
+            continue
+        k = 0
+        while j + k < len(cover) and start + k < j and lines[j + k] == lines[start + k]:
+            k += 1
+        if k >= 5:
+            drop = set(range(j, j + k))
+            return [b for idx, b in enumerate(blocks) if idx not in drop]
+        break
+    return blocks
+
+
 def format_decision(
     text: str | None, cited_paragraph_counts: Mapping[int, int] | None = None
 ) -> list[dict[str, Any]]:
@@ -186,6 +296,10 @@ def format_decision(
             if _FOOTER_START_RE.match(lines[i][2].strip()):
                 footer_from = i
                 break
+    toc_lines = _toc_lines(lines, body_from)
+    list_lines = _list_lines(lines, body_from)
+    in_appendix = False
+    skip_until = -1
     in_counsel = False
     first_para_seen = False
     last_num = 0
@@ -193,10 +307,27 @@ def format_decision(
     for i in range(body_from, len(lines)):
         start, end, raw = lines[i]
         stripped = raw.strip()
-        if not stripped:
+        if not stripped or i <= skip_until:
             continue
         if i >= footer_from:
             blocks.append(_block("footer", start, end))
+            continue
+        if i in toc_lines:
+            blocks.append(_block("toc", start, end))
+            continue
+        if first_para_seen and not in_appendix and _APPENDIX_RE.match(stripped):
+            in_appendix = True  # extracts printed after the reasons carry the numbers of the decisions they quote
+        if not in_counsel and first_para_seen and (_TRANSCRIPT_RE.match(stripped) or in_appendix and _PARA_RE.match(raw)):
+            near = [lines[j][2].strip() for j in (i - 1, i + 1) if 0 <= j < len(lines) and lines[j][2].strip()]
+            if in_appendix and _PARA_RE.match(raw) or any(_TRANSCRIPT_RE.match(t) and t[0] != stripped[0] for t in near):
+                blocks.append(_block("quote", start, end))
+                continue
+        double = _DOUBLE_HEADING_RE.match(stripped) if not in_counsel else None
+        if double:
+            first = double.group("h1")
+            second_start = start + raw.index(double.group("h2"))
+            blocks.append(_block("heading", start, start + len(first), level=_heading_level(first.split(".")[0])))
+            blocks.append(_block("heading", second_start, end, level=_heading_level(double.group("h2").split(".")[0])))
             continue
         glued = _GLUED_PARA_RE.match(raw)
         if glued:
@@ -214,6 +345,10 @@ def format_decision(
         para = _PARA_RE.match(raw)
         if para and len(raw) <= 120 and _NOTE_SHAPE_RE.match(raw):
             blocks.append(_block("footnote", start, end, num=int(para.group(1))))
+            continue
+        if para and not in_counsel and _LOWER_AFTER_MARK_RE.match(raw) and not _prev_text(lines, i).endswith((".", "?", "!", ":", ";", "”", '"', ")")):
+            # "...Court of Appeal[1]" then "[1] sustaining, by a majority, ...": a footnote marker inside a sentence
+            blocks.append(_block("text", start, end))
             continue
         if para and not in_counsel and _quoted_number(lines, i, last_num, top_num, first_para_seen):
             # "[16] ..." inside a quotation from another decision: not a paragraph of this one
@@ -234,6 +369,8 @@ def format_decision(
             continue
         if not in_counsel and not _PARA_RE.match(raw):
             found = find_marker(raw, last_num, top_num)
+            if found is not None and found.head_end and raw[found.mark_end :].lstrip()[:1].islower():
+                found = None  # "...British Columbia [1] sustaining ...": a footnote marker inside a sentence
             if found is not None:
                 if found.head_end:
                     blocks.append(_block("heading", start, start + found.head_end, level=2))
@@ -245,7 +382,7 @@ def format_decision(
         if in_counsel and _FOOTNOTE_RE.match(raw):
             blocks.append(_block("footnote", start, end, num=int(_FOOTNOTE_RE.match(raw).group(1))))
             continue
-        if stripped.lower().startswith("solicitors for") and not _PARA_RE.match(raw):
+        if (stripped.lower().startswith("solicitors for") or _COUNSEL_FOR_RE.match(stripped)) and not _PARA_RE.match(raw):
             in_counsel = True
             blocks.append(_block("footer", start, end))
             continue
@@ -275,6 +412,17 @@ def format_decision(
                     blocks.append(_block("text", start, end))
             continue
         prev = blocks[-1]["type"] if blocks else None
+        nxt = _next_text_index(lines, i)
+        if (
+            len(stripped) < 50
+            and _SIGNED_NAME_LINE_RE.match(stripped)
+            and not _SIGNATURE_RE.match(stripped)
+            and nxt is not None
+            and _SIGNED_TITLE_LINE_RE.match(lines[nxt][2].strip())
+        ):
+            blocks.append(_block("signature", start, lines[nxt][1]))  # "Yves de Montigny" / "J.A." is one signature
+            skip_until = nxt
+            continue
         if _SIGNATURE_RE.match(stripped) or _SIGNED_JUDGE_RE.match(stripped) or (_SIGNED_NAME_RE.match(stripped) and len(stripped) < 50):
             blocks.append(_block("signature", start, end))
         elif _COURTLINE_START_RE.match(stripped):
@@ -287,7 +435,12 @@ def format_decision(
             blocks.append(_block("quote", start, end))
         else:
             hm = _heading_match(stripped)
-            if hm and not stripped.endswith((".", ",", ";", ":")):
+            listed = bool(hm) and hm.group("label") not in _ROMAN and len(hm.group("label")) < 3 and (
+                i in list_lines or _prev_text(lines, i).endswith(":")
+            )
+            if hm and listed:
+                blocks.append(_block("listitem", start, end))  # a numbered question or list item, not a section heading
+            elif hm and not stripped.endswith((".", ",", ";", ":")):
                 blocks.append(_block("heading", start, end, level=_heading_level(hm.group("label"))))
             elif _UPPER_HEADING_RE.match(stripped) and stripped not in _NON_HEADING_UPPER and len(stripped.split()) <= 8:
                 blocks.append(_block("heading", start, end, level=1))
@@ -297,6 +450,7 @@ def format_decision(
                 blocks.append(_block("listitem", start, end))
             else:
                 blocks.append(_block("text", start, end))
+    blocks = _drop_repeated_cover(blocks, text)
     for block in blocks:
         if block["type"] != "para":
             continue

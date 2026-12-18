@@ -146,3 +146,129 @@ def test_old_format_cover_roles_and_title():
     kinds = _kinds(text)
     assert ("role", "Applicant,") in kinds and ("role", "Respondent.") in kinds
     assert ("doctitle", "REASONS FOR ORDER and ORDER") in kinds and ("courtline", "Muldoon, J .") in kinds
+
+
+# ---- 12-18 hunts: quotes, tables of contents, lists, repeated covers, footnotes -----------------------------------
+
+def _body(*lines):
+    return "\n".join(["Case", "Decision Content", "Date: 20230515", *lines])
+
+
+def _nums(text):
+    return [b["num"] for b in format_decision(text) if b["type"] == "para"]
+
+
+def test_quoted_number_after_a_colon_is_a_quote_even_when_the_real_number_repeats_it():
+    text = _body(
+        "[40] The Tribunal discussed the principles:",
+        "[41] First, it must be remembered that a treaty is an exchange of solemn promises.",
+        "[41] With respect to ambiguous provisions, the Tribunal set out generous interpretation.",
+        "[42] Next.",
+    )
+    assert _nums(text) == [40, 41, 42]
+    kinds = [b["type"] for b in format_decision(text)]
+    assert kinds.count("quote") == 1
+
+
+def test_a_real_repeat_of_a_number_without_an_introducing_colon_stays_a_paragraph():
+    assert _nums(_body("[1] First.", "[1] Typed twice by mistake.", "[2] Second.")) == [1, 1, 2]
+
+
+def test_numbers_in_an_appendix_are_quotes_not_paragraphs():
+    text = _body("[1] Reasons.", "[2] More reasons.", "APPENDIX B", "[100] Quoted from another decision.", "[3] Also quoted.")
+    assert _nums(text) == [1, 2]
+
+
+def test_table_of_contents_with_bracketed_numbers_is_not_headings_or_paragraphs():
+    text = _body(
+        "[3] A table of contents follows.",
+        "Table of Contents paragraph",
+        "A. THE ISSUES [4]",
+        "B. THE FACTS [6]",
+        "1. Decision of the Commission [14]",
+        "C. CONCLUSION [26]",
+        "A. THE ISSUES",
+        "[4] This appeal raises issues.",
+        "B. THE FACTS",
+        "[6] The facts.",
+    )
+    kinds = [b["type"] for b in format_decision(text)]
+    assert kinds.count("toc") == 5
+    assert _nums(text) == [3, 4, 6]
+    assert kinds.count("heading") == 2
+
+
+def test_table_of_contents_with_the_number_on_its_own_line():
+    text = _body(
+        "TABLE OF CONTENTS", "Paragraph", "I. Introduction", "[1]", "II. Background", "[16]", "III. Law", "[30]",
+        "I. Introduction", "[1] The applicant arrived.", "II. Background", "[16] Sixteen.",
+    )
+    kinds = [b["type"] for b in format_decision(text)]
+    assert kinds.count("toc") == 8 and _nums(text) == [1, 16]
+
+
+def test_numbered_questions_in_a_row_are_a_list_not_section_headings():
+    text = _body(
+        "[1] The questions are:",
+        "1. Did the officer err in law?",
+        "2. Was the decision reasonable?",
+        "[2] Analysis follows.",
+        "1. Standard of Review",
+        "[3] Reasonableness applies.",
+        "2. Analysis",
+        "[4] The officer erred.",
+    )
+    by_text = {text[b["start"]:b["end"]]: b["type"] for b in format_decision(text)}
+    assert by_text["1. Did the officer err in law?"] == "listitem"
+    assert by_text["2. Was the decision reasonable?"] == "listitem"
+    assert by_text["1. Standard of Review"] == "heading" and by_text["2. Analysis"] == "heading"
+
+
+def test_question_and_answer_lines_are_not_headings():
+    text = _body("[1] The transcript reads:", "Q. Okay. Now what did you do next?", "A. I left the building.", "[2] Next.")
+    by_text = {text[b["start"]:b["end"]]: b["type"] for b in format_decision(text)}
+    assert by_text["Q. Okay. Now what did you do next?"] == "quote"
+    assert by_text["A. I left the building."] == "quote"
+
+
+def test_two_headings_run_together_become_two_blocks():
+    text = _body("[1] Intro.", "IV. ANALYSIS A. STANDARD OF REVIEW", "[2] Reasonableness.")
+    heads = [text[b["start"]:b["end"]] for b in format_decision(text) if b["type"] == "heading"]
+    assert heads == ["IV. ANALYSIS", "A. STANDARD OF REVIEW"]
+
+
+def test_a_judge_signature_split_over_two_lines_is_one_block():
+    text = _body("[1] Done.", "“Yves de Montigny”", "J.A.", "“I agree.", "Marc Noël”")
+    sigs = [text[b["start"]:b["end"]] for b in format_decision(text) if b["type"] == "signature"]
+    assert sigs[0] == "“Yves de Montigny”\nJ.A."
+
+
+def test_footnote_marker_inside_a_sentence_is_not_a_paragraph():
+    text = _body(
+        "APPEAL from the judgment of the Court of Appeal for British Columbia [1] sustaining, by a majority, the conviction.",
+        "[1] [1927] 2 W.W.R. 265.",
+        "[2] (1911) 44 Can. S.C.R. 331.",
+    )
+    kinds = [b["type"] for b in format_decision(text)]
+    assert "para" not in kinds and "heading" not in kinds
+
+
+def test_citation_footnotes_after_the_counsel_line_stay_footnotes():
+    text = _body(
+        "1 First paragraph.",
+        "Solicitor for respondent: Attorney General for Nova Scotia.",
+        "[1] 9 Ed. sec. 405.",
+        "[2] 1 Smith L.C. 9 Ed. at p. 523.",
+        "[3] 9 4 U. S. R. 469.",
+        "[4] Pp. 112 et seq.",
+    )
+    kinds = [b["type"] for b in format_decision(text)]
+    assert kinds.count("para") <= 1 and kinds.count("footnote") + kinds.count("footer") >= 4
+
+
+def test_cover_lines_printed_again_above_the_reasons_are_dropped_once():
+    cover = ["Date: 20261201", "Docket: A-77-25", "Citation: 2026 FCA 211", "CORAM:", "RENNIE J.A.", "LASKIN J.A.", "BETWEEN:", "CANADIAN NATIONAL RAILWAY COMPANY", "Appellant", "and", "ATTORNEY GENERAL OF CANADA", "Respondent"]
+    text = "\n".join(["Case", "Decision Content", *cover, "Heard at Ottawa, Ontario, on March 5, 2026.", *cover, "REASONS FOR JUDGMENT", "[1] The reasons."])
+    docs = [text[b["start"]:b["end"]] for b in format_decision(text)]
+    assert docs.count("Docket: A-77-25") == 1
+    assert "REASONS FOR JUDGMENT" in docs and docs.count("Respondent") == 1

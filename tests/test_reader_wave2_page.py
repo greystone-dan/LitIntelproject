@@ -1,0 +1,149 @@
+"""Reader page fixes from the 12-18 hunts (wave 2): tag marks, Authorities and Statutes lists, Heard line, busy server."""
+
+import ast
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+SOURCE = Path("backend/pages/data_explorer.py").read_text(encoding="utf-8")
+READER_JS = Path("backend/pages/reader_v6.js").read_text(encoding="utf-8")
+
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+
+
+def _page_script() -> str:
+	for node in ast.walk(ast.parse(SOURCE)):
+		if isinstance(node, ast.Constant) and isinstance(node.value, str) and "function highlightedDecision(" in node.value:
+			return node.value
+	raise AssertionError("page script not found")
+
+
+def _run(tmp_path, body: str):
+	page = _page_script()
+	side = page[page.index("function sideIsStatute") : page.index("function sideCaseTypeText")]
+	hl_start = page.index("function highlightedDecision(")
+	hl = page[hl_start : page.index("\nfunction ", hl_start + 10)]
+	script = (
+		"const document={querySelector:()=>null};const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');\n"
+		+ side
+		+ "\n"
+		+ hl
+		+ "\nconst NL=String.fromCharCode(10);\n"
+		+ body
+	)
+	path = tmp_path / "check.js"
+	path.write_text(script, encoding="utf-8")
+	result = subprocess.run(["node", str(path)], capture_output=True, text=True, check=True)
+	return json.loads(result.stdout)
+
+
+@needs_node
+def test_a_tag_highlight_never_hides_a_case_or_law_mark(tmp_path):
+	out = _run(
+		tmp_path,
+		"""
+const t='In Marie, supra the Court held that Sault Ste. Marie applies.';
+const a=t.indexOf('Sault Ste. Marie');
+const cite=[{id:1,citation_kind:'case_short',offset_start:t.indexOf('Marie,'),offset_end:t.indexOf('Marie,')+5,target_case_id:9,target_title:'R v Sault Ste. Marie',citation_text:'Marie'}];
+// the tag starts before the citation and covers the same words: the case link must still be drawn
+const tags=[{value:'Sault Ste. Marie',offset_start:0,offset_end:t.indexOf('Marie,')+5},{value:'Court',offset_start:t.indexOf('Court'),offset_end:t.indexOf('Court')+5}];
+console.log(JSON.stringify(highlightedDecision(t,cite,tags)));
+""",
+	)
+	assert 'class="citation-link"' in out and ">Marie</span>" in out
+	assert 'data-tag-name="Court"' in out  # a tag clear of every citation is still drawn
+
+
+@needs_node
+def test_authorities_drop_caption_treatise_and_bare_reporter_rows_and_merge_spellings(tmp_path):
+	out = _run(
+		tmp_path,
+		"""
+const row=(o)=>({citation_kind:'case',resolution_status:null,target_case_id:null,citation_text:'',normalized_citation:'',...o});
+const rows=[
+ row({id:1,citation_kind:'case_name',resolution_status:'no_key_name_only',citation_text:'HE MINISTER OF CITIZENSHIP AND IMMIGRATION v. WALTER',normalized_citation:'HE MINISTER OF CITIZENSHIP AND IMMIGRATION v. WALTER'}),
+ row({id:2,citation_kind:'case_name',resolution_status:'no_key_name_only',citation_text:'Schreiber v. Her'}),
+ row({id:3,citation_text:'Hathaway, The Law of Refugee Status, at pp. 108-109',normalized_citation:'Hathaway, at p. 108'}),
+ row({id:4,citation_kind:'neutral',resolution_status:'other_reporter',citation_text:'32 Imm. L.R. (2d) 1 (F.C.A.) (Madhi)'}),
+ row({id:5,citation_text:'R. v. Hinchey, [1996] 3 S.C.R. 1128, at paras. 112 to 115',normalized_citation:'R. v. Hinchey, [1996] 3 S.C.R. 1128'}),
+ row({id:6,target_case_id:77,target_title:'R. v. Hinchey',target_citation:'[1996] 3 SCR 1128',citation_text:'R. v. Hinchey, [1996] 3 S.C.R. 1128',normalized_citation:'R. v. Hinchey, [1996] 3 S.C.R. 1128'}),
+ row({id:7,citation_text:'Air Canada v. Toronto Port Authority Et Al',normalized_citation:'Air Canada v. Toronto Port Authority Et Al'}),
+ row({id:8,citation_kind:'case_short',resolution_status:'other_reporter',citation_text:'Dueck, supra',normalized_citation:'Dueck'}),
+ row({id:9,citation_text:'Noel J. in Canada (M.C.I.) v. Dueck, [1999] 3 F.C. 203',normalized_citation:'Canada (M.C.I.) v. Dueck, [1999] 3 F.C. 203'}),
+];
+const groups=sideAuthorityGroups(rows);
+console.log(JSON.stringify(groups.map(g=>({label:g.label,n:g.rows.length,caseId:g.caseId}))));
+""",
+	)
+	labels = {g["label"]: g for g in out}
+	assert "R. v. Hinchey" in labels and labels["R. v. Hinchey"]["n"] == 2  # same reporter cite, one authority
+	assert labels["Air Canada v. Toronto Port Authority"]["n"] == 1  # "Et Al" is not part of the name
+	assert labels["Canada (M.C.I.) v. Dueck"]["n"] == 2  # the short form joins its one full citation
+	assert len(out) == 3  # caption rows, the textbook row and the bare reporter string are not authorities
+
+
+@needs_node
+def test_neutral_key_does_not_credit_a_short_form_to_a_case_of_another_court(tmp_path):
+	out = _run(
+		tmp_path,
+		"""
+const full={id:1,citation_kind:'case',target_case_id:5,target_title:'Canada v. Vavilov',target_citation:'2017 FCA 132',citation_text:'Canada v. Vavilov, 2017 FCA 132',normalized_citation:'Canada v. Vavilov, 2017 FCA 132'};
+const short={id:2,citation_kind:'case_short',citation_text:'Vavilov SCC, above',normalized_citation:'Vavilov 2017 FCA 132'};
+const groups=sideAuthorityGroups([full,short]);
+console.log(JSON.stringify(groups.map(g=>g.rows.length)));
+""",
+	)
+	assert sorted(out) == [1, 1]
+
+
+@needs_node
+def test_law_list_does_not_make_laws_out_of_the_word_act_or_section_numbers(tmp_path):
+	out = _run(
+		tmp_path,
+		"""
+const row=(o)=>({citation_kind:'statute',resolution_status:'could_not_determine',citation_text:'',normalized_citation:'',...o});
+const rows=[
+ row({id:1,citation_text:'s. 18(3) of the Act',normalized_citation:'Act s. 18(3)'}),
+ row({id:2,citation_text:'r. 334.16(1)(c)',normalized_citation:'r. 334.16(1)(c)'}),
+ row({id:3,citation_text:'paragraphe 576(1) de la Loi',normalized_citation:'Loi sur la marine marchande du Canada paragraphe 576(1)'}),
+ row({id:4,citation_text:'s. 10 of the Citizenship Act',normalized_citation:'Citizenship Act s. 10',authority_document_title:'An Act respecting citizenship',resolution_status:'linked'}),
+];
+const groups=sideActGroups(rows);
+console.log(JSON.stringify(groups.map(g=>({title:g.title,total:g.total,undetermined:g.undetermined}))));
+""",
+	)
+	titles = {g["title"]: g for g in out}
+	assert "Act" not in titles and "Law not determined" in titles
+	assert titles["Law not determined"]["total"] == 2  # "the Act" and a bare rule are undetermined, not laws
+	assert "Loi sur la marine marchande du Canada" in titles  # the section number is not part of the law's name
+	assert titles["Citizenship Act"]["total"] == 1
+
+
+@needs_node
+def test_heard_line_uses_stored_hearing_keys_and_keeps_capitals(tmp_path):
+	out = _run(
+		tmp_path,
+		"""
+const base={id:1,title:'A v. B',court:'FCA',date:'2026-12-01'};
+const a=sideCaseFacts({item:{...base,metadata_json:{}},meta:{hearing_place:'Halifax, Nova Scotia',hearing_date:'2026-11-24'}});
+const b=sideCaseFacts({item:{...base,metadata_json:{reader_extracted:{'place of hearing':'VANCOUVER, B.C.','date of hearing':'DECEMBER 7 AND 8, 2015'}}},meta:{}});
+const c=sideCaseFacts({item:{...base,metadata_json:{reader_extracted:{'place of hearing':'Vancouver, B.C.','date of hearing':'June 20, 2017 Supplementary Written Submissions Received September 1, 2017'}}},meta:{}});
+console.log(JSON.stringify([a.hearing,b.hearing,c.hearing]));
+""",
+	)
+	assert out[0] == "Halifax, Nova Scotia · November 24, 2026"
+	assert out[1] == "Vancouver, B.C. · December 7 and 8, 2015"
+	assert out[2] == "Vancouver, B.C. · June 20, 2017"
+
+
+def test_pipeline_status_words_are_not_printed_in_the_source_line():
+	assert "status: ${d.item.processing_status}" not in READER_JS
+
+
+def test_intelligence_tab_retries_a_busy_server_and_does_not_call_it_not_stored():
+	assert "const getJsonRetry=" in READER_JS
+	assert "data-v6-retry-intel" in READER_JS
+	assert "getJsonRetry(`${base}/${part}`)" in READER_JS

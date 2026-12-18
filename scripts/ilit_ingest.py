@@ -6,7 +6,7 @@ Three uses. Every one prints what it does; nothing is written without --apply.
    table, the decisions held out and why, and one line per decision. Saves the manifest (the exact decisions, code versions
    and predictions) to --out and prints its SHA-256: the number the approval names.
 
-     python scripts/ilit_ingest.py --site-dir C:\\ilit\\app --new --xml-root C:\\ilit\\law_xml_855cdfc6 --xml-root C:\\ilit\\law_xml_constitution --code-commit SHA --out D:\\ilit_intake\\2026-12-20
+     python scripts/ilit_ingest.py --site-dir C:\\ilit\\app --new --xml-root C:\\ilit\\law_xml_855cdfc6 --xml-root C:\\ilit\\law_batch9\\root --code-commit SHA --out D:\\ilit_intake\\2026-12-20
 
 2) APPLY. Needs Daniel's typed yes to a post naming the command, the commit, the manifest SHA-256 and the predicted rows.
    Computes the plan again, stops unless the manifest is identical, then writes layer by layer (one transaction each,

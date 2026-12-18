@@ -1647,9 +1647,54 @@
   "date": "2026-11-10",
   "theme": "security",
   "title": "Per-judge statistics closed to visitors",
-  "text": "Merged 2026-11-10, not live yet: visitors to the public site can no longer open the statistics grouped by judge, and the site no longer writes a log line for every request.",
+  "text": "Live since 2026-11-11. Visitors to the public site can no longer open the statistics grouped by judge, and the site no longer writes a log line for every request.",
   "refs": [
    "#712"
+  ]
+ },
+ {
+  "date": "2026-11-12",
+  "theme": "navigation",
+  "title": "Demo Home and Coming Soon pages share one look",
+  "text": "Live since 2026-11-14: the demo Home page and the Coming Soon page now use the same layout and fonts. Home gains a short \"How it works\" section and a library section, and the Coming Soon page is now \"Where iLit is going\".",
+  "refs": [
+   "#715"
+  ]
+ },
+ {
+  "date": "2026-11-14",
+  "theme": "security",
+  "title": "Developer pages and library-wide explorer closed to visitors",
+  "text": "Live since 2026-11-14: Visitors can no longer open the developer pages or the explorer that lists across the whole library. The sign-in PIN now has to be at least 8 characters.",
+  "refs": [
+   "#716"
+  ]
+ },
+ {
+  "date": "2026-11-14",
+  "theme": "security",
+  "title": "Fonts and icons served from the site itself",
+  "text": "Live since 2026-11-14: Pages no longer ask Google or other outside sites for fonts or icons, so opening the site contacts no outside service for them.",
+  "refs": [
+   "#718"
+  ]
+ },
+ {
+  "date": "2026-11-14",
+  "theme": "security",
+  "title": "Citation-pass pages closed to visitors; extra security headers",
+  "text": "Live since 2026-11-14: The citation-pass pages now show \"not found\" to visitors, searches that combine judge and outcome are refused, and the demo view sends extra browser security headers.",
+  "refs": [
+   "#719"
+  ]
+ },
+ {
+  "date": "2026-11-14",
+  "theme": "navigation",
+  "title": "Two cost figures removed from site pages",
+  "text": "Merged, not live yet: Two dollar figures are taken out of the Business Case page and the Coming Soon Home page. Nothing else on those pages changes.",
+  "refs": [
+   "#721"
   ]
  }
 ]

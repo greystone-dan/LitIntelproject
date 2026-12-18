@@ -39,7 +39,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from . import member_login, pin_login
+from . import member_login, pin_login, usage_log
 from .request_context import get_version_info
 from .site_view import current_role
 
@@ -120,7 +120,7 @@ def inject_script(html: str) -> str:
     for closing in ("</head>", "</body>"):
         at = html.lower().rfind(closing) if closing == "</body>" else html.lower().find(closing)
         if at >= 0:
-            return html[:at] + script_tag() + html[at:]
+            return html[:at] + usage_log.script_tag() + script_tag() + html[at:]
     return html
 
 

@@ -480,6 +480,7 @@ test checks that these paths continue to exist.
 | `backend/tour_cache.py` | A short-lived server cache for the site tour's fixed demo requests |
 | `backend/tour_window.py` | The "Take a tour" window: a recorded walk through the real site |
 | `backend/unit_keyword_search.py` | Find the discussion unit, not just the case (no model, no AI call) |
+| `backend/usage_log.py` | Usage log: what a signed-in person did on the site, kept on the site's own computer to find and fix problems |
 | `backend/v3_read.py` | Read layer for the pipeline v3 tables (schema ingest_v2). DRAFT, off by default (ILIT_READ_V3) |
 | `backend/workbench.py` | Workbench: a demo analyst's own space (case list with activity flags, pinned decisions, notes) |
 

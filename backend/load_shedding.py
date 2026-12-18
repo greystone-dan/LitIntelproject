@@ -50,6 +50,7 @@ ROUTE_BUCKET_PREFIXES: tuple[tuple[tuple[str, ...] | None, str, str | None], ...
 	(("PUT",), "/saved-searches", None),
 	(("POST",), "/ingest", None),
 	(("POST",), "/signin", None),
+	(("POST",), "/usage/event", None),
 	(("POST",), "/login", None),
 	(("POST",), "/search", None),
 )

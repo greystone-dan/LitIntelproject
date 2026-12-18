@@ -104,6 +104,24 @@ errors do not break requests and do not print records or exception details.
 Protect the log directory and review separate server/proxy access logging.
 See the optional request audit log section of `SETUP.md` for operator instructions.
 
+## Usage Record (members who say yes)
+
+| Variable | Default | Consumer | Purpose and safety notes |
+| --- | --- | --- | --- |
+| `ILIT_USAGE_LOG` | on | `backend/usage_log.py` | `0` switches the record off. With the member login off, or no member who said yes, nothing is written either way. |
+| `ILIT_USAGE_LOG_DIR` | `data/usage_logs` in the repo (git ignores it) | `backend/usage_log.py`, `scripts/read_usage_log.py` | Folder for the day files `usage-YYYY-MM-DD.jsonl` (UTC days). On the P5 use a folder outside the repo and outside OneDrive, for example `C:\ilit\usage_logs`. |
+| `ILIT_USAGE_KEEP_DAYS` | `365` | `backend/usage_log.py` | Day files older than this are deleted by the site, once a day, on its first write. |
+| `ILIT_USAGE_DAY_MAX_MB` | `300` | `backend/usage_log.py` | One day file stops growing at this size (a warning is logged once). |
+
+Who is recorded: only a member of the site login who picked "Yes, record my use" on the sign-in page (the `ilit_usage=1`
+cookie) and whose signed name is valid. The owner's PIN sign-in and anyone who said No or gave no answer are never
+recorded. Each line holds the UTC time, the typed name (a label, not proof), and one of: a request (route template, path, query
+string, status, milliseconds, site version, request id, and for the search routes the JSON body fields and the number of
+results), a browser event from `site_assets/usage/usage.js` (page load and timings, browser and window size, time on the page,
+clicks by button or link name, page errors, requests that never reached the site), or the yes at sign-in. Never recorded:
+passwords, cookies, addresses, what is typed in boxes other than a search, uploaded files, Live Analysis, de-identify and memo
+text, Workbench notes. Nothing leaves the machine and no model reads it. Read it with `scripts/read_usage_log.py`.
+
 ## OpenAI And External Model Settings
 
 | Variable | Default | Consumer | Purpose |

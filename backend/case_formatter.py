@@ -346,7 +346,8 @@ def format_decision(
         if para and len(raw) <= 120 and _NOTE_SHAPE_RE.match(raw):
             blocks.append(_block("footnote", start, end, num=int(para.group(1))))
             continue
-        if para and not in_counsel and _LOWER_AFTER_MARK_RE.match(raw) and not _prev_text(lines, i).endswith((".", "?", "!", ":", ";", "”", '"', ")")):
+        prior = _prev_text(lines, i)
+        if para and not in_counsel and not first_para_seen and prior and _LOWER_AFTER_MARK_RE.match(raw) and not prior.endswith((".", "?", "!", ":", ";", "”", '"', ")")):
             # "...Court of Appeal[1]" then "[1] sustaining, by a majority, ...": a footnote marker inside a sentence
             blocks.append(_block("text", start, end))
             continue
@@ -369,7 +370,7 @@ def format_decision(
             continue
         if not in_counsel and not _PARA_RE.match(raw):
             found = find_marker(raw, last_num, top_num)
-            if found is not None and found.head_end and raw[found.mark_end :].lstrip()[:1].islower():
+            if found is not None and not first_para_seen and found.head_end and raw[found.mark_end :].lstrip()[:1].islower():
                 found = None  # "...British Columbia [1] sustaining ...": a footnote marker inside a sentence
             if found is not None:
                 if found.head_end:

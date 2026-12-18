@@ -147,3 +147,25 @@ def test_intelligence_tab_retries_a_busy_server_and_does_not_call_it_not_stored(
 	assert "const getJsonRetry=" in READER_JS
 	assert "data-v6-retry-intel" in READER_JS
 	assert "getJsonRetry(`${base}/${part}`)" in READER_JS
+
+
+@needs_node
+def test_cover_prefers_the_stored_author_line_and_lists_the_panel(tmp_path):
+	out = _run(
+		tmp_path,
+		"""
+const rows=[['judge',"Binnie, Rothstein, Deschamps and Fish"],['panel_judge','McLachlin'],['panel_judge','Binnie'],['panel_judge','Binnie'],['panel_judge','Fish']];
+const meta={},lists={};rows.forEach(([k,v])=>{if(!(k in meta))meta[k]=v;(lists[k]=lists[k]||[]).push(v);});
+const d={item:{title:'Khosa',judge:'Binnie',court:'SCC'},meta,lists};
+const one={item:{title:'X',judge:'Sharlow',court:'FC'},meta:{},lists:{}};
+console.log(JSON.stringify({cover:sideCaseFacts(d),single:sideCaseFacts(one),minor:[sideTagMinor({key:'place.north_america.canada_domestic'}),sideTagMinor({key:'actor.federal_courts.federal_court'}),sideTagMinor({key:'topic.admin_law.judicial_review'}),sideTagMinor({path:'actor.parties.minister'})]}));
+""",
+	)
+	assert out["cover"]["judge"] == "Binnie, Rothstein, Deschamps and Fish"
+	assert out["cover"]["panel"] == "McLachlin, Binnie, Fish"
+	assert out["single"]["judge"] == "Sharlow" and out["single"]["panel"] == ""
+	assert out["minor"] == [True, True, False, False]
+
+
+def test_place_and_court_chips_are_listed_after_legal_topics():
+	assert "sideTagMinor(a)?1:0" in READER_JS and "data-v6-minor" in READER_JS and "v6Minor" in READER_JS

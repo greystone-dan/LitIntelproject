@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 251
+Active scripts documented: 252
 
 ## Catalog
 
@@ -207,6 +207,7 @@ Active scripts documented: 251
 | `quick_search_engine.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\quick_search_engine.py --help` |
 | `reacquire_source_html.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\reacquire_source_html.py --help` |
 | `read_bug_reports.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\read_bug_reports.py --help` |
+| `read_usage_log.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\read_usage_log.py --help` |
 | `rebuild_citations_controlled.py` | Citation-only rebuild | database writer; dry-run is default and --apply requires explicit confirmation | `.\venv\Scripts\python.exe scripts\rebuild_citations_controlled.py --help` |
 | `recompute_citation_metrics.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\recompute_citation_metrics.py --help` |
 | `reextract_statute_references.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\reextract_statute_references.py --help` |
@@ -3018,6 +3019,20 @@ Active scripts documented: 251
 
 ```powershell
 .\venv\Scripts\python.exe scripts\read_bug_reports.py --help
+```
+
+## `scripts/read_usage_log.py`
+
+**Purpose:** Read the usage record the site keeps for members who said yes (backend/usage_log.py). Read-only: it only reads files, uses no database and no site login. python scripts/read_usage_log.py --summary # per person and day: requests, pages, searches, errors, slowest python scripts/read_usage_log.py --who "Dana Lee" # one person's trail, newest day first (add --day / --days) python scripts/read_usage_log.py --searches # search words, filters, number of results (0 results marked) python scripts/read_usage_log.py --slow 3000 # requests slower than 3000 ms python scripts/read_usage_log.py --errors # 500s, 503 "busy", other failed requests, page errors python scripts/read_usage_log.py --page /cases/ # lines whose path or route contains this python scripts/read_usage_log.py --rid ID # every line with this request id python scripts/read_usage_log.py --day 2026-12-18 --days 7 --limit 200 --dir C:\ilit\usage_logs Days are UTC. With no --day the last --days (default 1) days up to today are read. The folder is ``ILIT_USAGE_LOG_DIR`` (or ``--dir``); with neither it is ``data/usage_logs`` in the repo folder.
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\read_usage_log.py --help
 ```
 
 ## `scripts/rebuild_citations_controlled.py`

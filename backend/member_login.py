@@ -40,6 +40,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 COOKIE = "ilit_member"
+USAGE_COOKIE = "ilit_usage"   # "1" = the member said yes to the usage record (see backend/usage_log.py)
 TEST_NAME = "Claude test"
 WINDOW = 900
 LIMIT = 10
@@ -192,6 +193,16 @@ def _check(password: str) -> tuple[bool, str | None]:
         _HASHING.release()
 
 
+_CONSENT_HTML = (
+    "<fieldset><legend>Record of my use</legend>"
+    "<p>To find and fix problems, iLit can keep a record of the pages and cases I open, what I search for, what I click and any "
+    "page errors, with my name and the time, for one year. It stays on the iLit computer. It is not sent to anyone and no AI reads it. "
+    "The password and anything typed into notes or documents is never recorded. To change my answer I sign out and sign in again.</p>"
+    '<label class="opt"><input type="radio" name="usage" value="yes" required> Yes, record my use</label>'
+    '<label class="opt"><input type="radio" name="usage" value="no" required> No, do not record my use</label></fieldset>'
+)
+
+
 def _page(message: str = "", name: str = "") -> HTMLResponse:
     note = f'<p class="err" role="alert">{message}</p>' if message else ""
     shown = name.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
@@ -202,11 +213,14 @@ def _page(message: str = "", name: str = "") -> HTMLResponse:
         "main{width:min(92vw,380px);background:#fffef9;border:1px solid #d8d5ca;border-top:4px solid #1d2b2a;border-radius:6px;padding:28px 30px}"
         "h1{margin:0 0 6px;font-size:26px}p{margin:0 0 14px}label{display:block;margin:14px 0 6px;font-weight:700}"
         "input,button{box-sizing:border-box;width:100%;height:46px;padding:0 12px;border:1px solid #1d2b2a;border-radius:4px;font:inherit}"
-        "button{margin-top:18px;background:#1d2b2a;color:#fffef9;font-weight:700;cursor:pointer}.err{color:#8a2d16;font-weight:700}</style></head><body><main>"
+        "button{margin-top:18px;background:#1d2b2a;color:#fffef9;font-weight:700;cursor:pointer}.err{color:#8a2d16;font-weight:700}"
+        "fieldset{margin:18px 0 0;padding:12px 14px;border:1px solid #1d2b2a;border-radius:4px}legend{font-weight:700;padding:0 6px}"
+        "fieldset p{margin:0 0 8px}.opt{display:flex;gap:10px;align-items:center;margin:6px 0;font-weight:400}.opt input{width:auto;height:auto;margin:0}</style></head><body><main>"
         "<h1>Sign in to iLit</h1><p>Enter your name and the shared password. Your name is shown on the items and notes you save.</p>"
         f'{note}<form method="post" action="/login"><label for="u">Your name</label>'
         f'<input id="u" name="username" type="text" autocomplete="username" maxlength="60" value="{shown}" required autofocus>'
         '<label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" maxlength="200" required>'
+        f"{_CONSENT_HTML}"
         '<button type="submit">Sign in</button></form></main></body></html>'
     )
     return HTMLResponse(html, headers={"Cache-Control": "private, no-store"})
@@ -239,8 +253,16 @@ async def login_submit(request: Request):
     name = TEST_NAME if kind == "t" else clean_name(typed)
     if name is None or (kind == "m" and _slug(name) == _slug(TEST_NAME)):   # right password, unusable name: not a wrong try
         return _page(NAME_TEXT, typed)
+    consent = (fields.get("usage") or [""])[0] == "yes"         # no answer counts as no: nothing is recorded
     response = RedirectResponse(url="/data-explorer", status_code=303)
     response.set_cookie(COOKIE, make_cookie(name, kind), max_age=_lifetime(), httponly=True, secure=True, samesite="lax", path="/")
+    # The record-my-use answer. Not signed and readable by the page's script: someone who edits it can only turn the record
+    # on for their own session, and the log still needs the signed name.
+    response.set_cookie(USAGE_COOKIE, "1" if consent else "0", max_age=_lifetime(), httponly=False, secure=True, samesite="lax", path="/")
+    if consent:
+        from . import usage_log                                  # imported here: usage_log imports this module
+
+        usage_log.note_signin(name)
     response.headers["Cache-Control"] = "private, no-store"
     return response
 
@@ -249,5 +271,6 @@ async def login_submit(request: Request):
 def logout():
     response = RedirectResponse(url="/login" if member_login_on() else "/data-explorer", status_code=303)
     response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    response.delete_cookie(USAGE_COOKIE, path="/", secure=True, httponly=False, samesite="lax")
     response.headers["Cache-Control"] = "private, no-store"
     return response

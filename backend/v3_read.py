@@ -209,6 +209,144 @@ def law_references(db: Session, case_id: int) -> list[dict[str, Any]]:
     ]
 
 
+SECTION_ROW_CAP = 400  # provision rows read below one section (a few sections, such as definitions, are very long)
+SECTION_CHAR_CAP = 16000  # words kept per section for the reader; rows holding a cited provision are always kept
+
+
+def _section_roots(db: Session, version_id: int, indexes: set[int]) -> dict[int, int]:
+    """{provision index: index of the top of its parent chain (the section)}, read level by level on the primary key."""
+    parent: dict[int, int | None] = {}
+    now = {ix: ix for ix in indexes}
+    for _ in range(12):
+        need = sorted({c for c in now.values() if c not in parent})
+        if need:
+            for r in _rows(
+                db,
+                "SELECT provision_index, parent_index FROM ingest_v2.law_provisions WHERE version_id = :v AND provision_index = ANY(:ix)",
+                {"v": version_id, "ix": need},
+            ):
+                parent[int(r["provision_index"])] = None if r["parent_index"] is None else int(r["parent_index"])
+        moved = False
+        for start, cur in list(now.items()):
+            up = parent.get(cur)
+            if up is not None:
+                now[start] = up
+                moved = True
+        if not moved:
+            break
+    return now
+
+
+def _section_rows(db: Session, version_id: int, root: int, cited: set[int]) -> dict[str, Any]:
+    """One section of a law as the reader shows it: the section and everything below it, in document order, each row with
+    its depth, label, own words and marginal note. Rows holding a cited provision, and the rows above them, are always kept."""
+    rows = _rows(
+        db,
+        "SELECT provision_index, parent_index, zone, level, label, address, marginal_note, text, status FROM ingest_v2.law_provisions "
+        "WHERE version_id = :v AND provision_index >= :r AND provision_index < :e ORDER BY provision_index",
+        {"v": version_id, "r": root, "e": root + SECTION_ROW_CAP + 1},
+    )
+    depth: dict[int, int] = {}
+    parent_of: dict[int, int | None] = {}
+    out: list[dict[str, Any]] = []
+    ended = False
+    for r in rows:
+        ix = int(r["provision_index"])
+        if ix != root:
+            if r["zone"] != "body":
+                continue  # quoted amendment text sitting inside the section is not part of it
+            par = r["parent_index"]
+            if par is None or int(par) not in depth:
+                ended = True  # pre-order: the first body row outside the subtree is the next section
+                break
+            # words that trail a list ("continued") hang one level below their provision and are drawn at its indent
+            depth[ix] = depth[int(par)] + 1
+        else:
+            depth[ix] = 0
+        parent_of[ix] = None if r["parent_index"] is None else int(r["parent_index"])
+        out.append(
+            {
+                "ix": ix,
+                "depth": depth[ix],
+                "level": r["level"],
+                "label": r["label"],
+                "text": r["text"] or "",
+                "note": r["marginal_note"],
+                "repealed": r["status"] == "repealed",
+                "address": r["address"],
+            }
+        )
+    truncated = not ended and len(rows) > SECTION_ROW_CAP
+    must: set[int] = set()
+    for ix in cited:
+        cur: int | None = ix
+        while cur is not None and cur not in must and cur in parent_of:
+            must.add(cur)
+            cur = parent_of[cur]
+    kept: list[dict[str, Any]] = []
+    chars = 0
+    for r in out:
+        if r["ix"] in must or chars < SECTION_CHAR_CAP:
+            kept.append(r)
+            chars += len(r["text"])
+        else:
+            truncated = True
+    root_row = out[0] if out else {}
+    return {
+        "key": f"{version_id}:{root}",
+        "root_ix": root,
+        "label": root_row.get("label"),
+        "address": root_row.get("address"),
+        "note": root_row.get("note"),
+        "rows": kept,
+        "truncated": truncated,
+    }
+
+
+def law_sections(db: Session, refs: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[tuple[int, int], str]]:
+    """The section each linked law reference lands in, built once per section however often it is cited.
+
+    Returns ({section key: section}, {(law version, provision index): section key}). A reference to a paragraph reads the
+    whole section around it, so the reader can show the words above and beside the cited ones."""
+    want: dict[int, set[int]] = {}
+    for r in refs:
+        if r.get("link_status") == "linked" and r.get("law_version_id") is not None and r.get("provision_index") is not None:
+            want.setdefault(int(r["law_version_id"]), set()).add(int(r["provision_index"]))
+    sections: dict[str, dict[str, Any]] = {}
+    keys: dict[tuple[int, int], str] = {}
+    for version_id, indexes in want.items():
+        roots = _section_roots(db, version_id, indexes)
+        by_root: dict[int, set[int]] = {}
+        for ix, root in roots.items():
+            by_root.setdefault(root, set()).add(ix)
+        for root, cited in by_root.items():
+            sec = _section_rows(db, version_id, root, cited)
+            if not sec["rows"]:
+                continue
+            sections[sec["key"]] = sec
+            shown = {r["ix"] for r in sec["rows"]}
+            for ix in cited:
+                if ix in shown:  # a cited row past the row cap is not in the section: that reference keeps the one-row card
+                    keys[(version_id, ix)] = sec["key"]
+    return sections, keys
+
+
+def words_below(section: dict[str, Any], ix: int) -> str:
+    """The words of the provisions below one provision (document order): what a reader shows for a section whose own text is empty."""
+    rows = section["rows"]
+    pos = next((i for i, r in enumerate(rows) if r["ix"] == ix), None)
+    if pos is None:
+        return ""
+    base = rows[pos]["depth"]
+    parts = []
+    for r in rows[pos + 1 :]:
+        if r["depth"] <= base:
+            break
+        if r["text"].strip():
+            parts.append(((r["label"] + " ") if r["label"] else "") + r["text"].strip())
+    return "\n\n".join(parts)
+
+
 def tags(db: Session, case_id: int, limit: int = 20000) -> list[dict[str, Any]]:
     """One row per tag occurrence (offsets in the full text), newest finished tag run holding the decision.
 

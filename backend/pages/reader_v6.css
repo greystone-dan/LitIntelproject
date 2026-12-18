@@ -301,3 +301,15 @@ body:not(.reader-experimental) .v6-exp{display:none!important}
  .reader-head{border-top:4px solid var(--v6-ink)!important}
 }
 .v6-outrow+.v6-outnote{margin:-6px 0 14px!important}
+
+/* statute sections: the whole section around a cited provision, cited words marked */
+.ls-body{font-family:Georgia,"Times New Roman",serif;font-size:16px;line-height:1.5;color:#202522;text-align:left}
+.ls-l{margin:0 0 6px}.ls-n{font-weight:700;margin-right:6px}.ls-note{font-style:italic;margin-bottom:2px}
+.ls-d1{margin-left:18px}.ls-d2{margin-left:36px}.ls-d3{margin-left:54px}.ls-d4{margin-left:72px}
+.ls-hl{background:#e3d2f3;border-radius:2px;padding:1px 2px}
+.ls-gap{margin:0 0 6px;font:600 15px/1.4 system-ui,"Segoe UI",sans-serif;color:#5b3a82}
+.ls-foot{margin-top:8px;font:15px/1.4 system-ui,"Segoe UI",sans-serif;color:#202522}
+.reader-hover-tooltip.is-law{width:440px;max-width:min(440px,80vw);max-height:75vh;overflow:hidden;background:#faf6fd!important;color:#202522;border:1px solid #c5aadd;border-left:5px solid #7a4fa3;border-radius:6px}
+.reader-hover-tooltip.is-law .hv-kind{color:#5b3a82}.reader-hover-tooltip.is-law .hv-title{color:#202522;font-size:16px}.reader-hover-tooltip.is-law .hv-label{color:#202522;font-size:15px}
+.ls-body .ls-l>span,.ls-body .ls-n{font-size:16px!important;color:#202522!important;display:inline!important}.v6-sect .v6-cw{font-size:15px;color:#202522;font-weight:600}
+.v6-lawscroll{max-height:560px;overflow-y:auto;overscroll-behavior:contain;padding-right:6px}

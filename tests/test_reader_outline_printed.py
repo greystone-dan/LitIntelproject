@@ -17,7 +17,7 @@ def _run(tmp_path, body: str):
 		i = READER_JS.index(f" function {name}(")
 		return READER_JS[i : READER_JS.index("\n", i)]
 
-	script = "\n".join(grab(n) for n in ("printedOutline", "outlineRows", "headings", "outlineCount")) + "\n" + body
+	script = "\n".join(grab(n) for n in ("printedOutline", "withParaEnds", "outlineRows", "headings", "outlineCount")) + "\n" + body
 	path = tmp_path / "outline.js"
 	path.write_text(script, encoding="utf-8")
 	return json.loads(subprocess.run(["node", str(path)], capture_output=True, text=True, check=True).stdout)

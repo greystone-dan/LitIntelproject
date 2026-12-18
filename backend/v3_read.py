@@ -16,6 +16,7 @@ fall back to the old tables (the reader shows "not yet processed").
 from __future__ import annotations
 
 import os
+import re
 from typing import Any
 
 from sqlalchemy import text
@@ -238,12 +239,53 @@ def tags(db: Session, case_id: int, limit: int = 20000) -> list[dict[str, Any]]:
 
 HIDDEN_TAG_CONTEXTS = {"case_name", "citation", "law_title", "org_name"}
 
+# Words of a case title that are not a party's own name: the Crown side, role words and joining words. A tag hit on one of
+# these is a real topic word (an "Immigration" topic in "Minister of Citizenship and Immigration v. X" stays visible).
+_TITLE_WORDS_KEPT = {
+    "canada", "minister", "citizenship", "immigration", "public", "safety", "emergency", "preparedness", "attorney", "general",
+    "her", "his", "majesty", "king", "queen", "regina", "rex", "crown", "the", "of", "and", "et", "al", "in", "for", "on", "to", "re",
+    "refugee", "protection", "board", "border", "services", "agency", "revenue", "national", "department", "ministre",
+    "citoyennete", "immigration", "securite", "publique", "procureur", "general", "reine", "roi", "sa", "majeste", "la", "le", "les",
+}
 
-def hidden_tag_hit(row: dict[str, Any]) -> bool:
+
+def _plain_word(word: str) -> str:
+    import unicodedata
+
+    return "".join(c for c in unicodedata.normalize("NFD", word.lower()) if unicodedata.category(c) != "Mn")
+
+
+def party_words(title: str | None) -> frozenset[str]:
+    """The party-name words of a decision's title ("Ezokola v. Canada (Citizenship and Immigration)" gives {"ezokola"}):
+    every word of the title that is not the Crown, a role word or a joining word, and not a short or all-number word."""
+    words: set[str] = set()
+    for w in re.findall(r"[^\W\d_][\w'’-]*", title or ""):
+        for part in re.split(r"['’-]", w):
+            p = _plain_word(part)
+            if len(p) >= 4 and p not in _TITLE_WORDS_KEPT:
+                words.add(p)
+    return frozenset(words)
+
+
+def party_name_hit(row: dict[str, Any], parties: frozenset[str]) -> bool:
+    """True when the words a tag matched are only a party's name written with capital letters: "Ezokola" in the body of
+    Ezokola v. Canada is the party, not the topic the tag names (Daniel, 18 Dec 2026). A lowercase word is never a party name."""
+    surface = (row.get("surface") or "").strip()
+    if not parties or not surface or row.get("tree_name") == "Places":
+        return False  # a place stays a topic: "Quebec" in A.G. (Que.) v. Quebec Protestant School Boards is still the province
+    words = re.findall(r"[^\W\d_][\w'’-]*", surface)
+    if not words or not all(w[0].isupper() for w in words):
+        return False
+    return all(len(_plain_word(w)) >= 4 and _plain_word(w) in parties for w in words)
+
+
+def hidden_tag_hit(row: dict[str, Any], parties: frozenset[str] | None = None) -> bool:
     """A tag hit the reader leaves out: words inside a case name, a report citation, the title of a law or the name of a
-    body are not the decision's own words (Daniel, 17 Dec 2026). The hit stays stored; "Canada as party in case names" is by
-    definition case-name words, so it is left out whatever its context flag says."""
-    return (row.get("context") in HIDDEN_TAG_CONTEXTS) or row.get("name") == "Canada as party in case names"
+    body are not the decision's own words (Daniel, 17 Dec 2026), and nor is a party's own name. The hit stays stored; "Canada
+    as party in case names" is by definition case-name words, so it is left out whatever its context flag says."""
+    if (row.get("context") in HIDDEN_TAG_CONTEXTS) or row.get("name") == "Canada as party in case names":
+        return True
+    return bool(parties) and party_name_hit(row, parties or frozenset())
 
 
 def outcome(db: Session, case_id: int) -> dict[str, Any] | None:
@@ -359,6 +401,11 @@ def author_line(db: Session, case_id: int) -> str | None:
             return ", ".join(authors[:3]) + f" and {len(authors) - 3} others"
         return authors[0] if len(authors) == 1 else ", ".join(authors[:-1]) + " and " + authors[-1]
     if any(d["key"] == "by_the_court" for d in rows):
+        return "The Court"
+    # no stated author and more than one judge sat: the reasons are the Court's, and the first name on a list of the bench
+    # is not their author ("Bench of 8" or "Abella" for a nine-judge decision)
+    sat = {n.strip().lower() for d in rows if d["key"] == "panel_judge" for n in str(d["value"] or "").split(";") if n.strip()}
+    if len(sat) > 1:
         return "The Court"
     for key in JUDGE_KEYS[1:]:
         for d in rows:

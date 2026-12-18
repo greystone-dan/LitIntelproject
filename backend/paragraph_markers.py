@@ -15,6 +15,9 @@ from typing import NamedTuple
 MAX_GAP = 3
 MAX_HEAD_CHARS = 200
 MAX_HEAD_WORDS = 30
+# An issue stated as a question ("Is the mark clearly descriptive ... of the TMA? [43]") runs longer than a heading.
+MAX_QUESTION_HEAD_CHARS = 420
+MAX_QUESTION_HEAD_WORDS = 70
 
 _MARK_RE = re.compile(r"\[(\d{1,3})\](?=\s|$)")
 _ACRONYM_RE = re.compile(r"\[[A-Za-z]{2,6}\]")
@@ -38,12 +41,13 @@ def plausible(num: int, last: int, top: int | None = None) -> bool:
 
 def _heading_like(head: str) -> bool:
     head = _ACRONYM_RE.sub("", head).strip()  # "Internal Flight Alternative [IFA] [22]"
-    if not head or len(head) > MAX_HEAD_CHARS or "[" in head or "]" in head:
+    question = head.endswith("?")
+    if not head or len(head) > (MAX_QUESTION_HEAD_CHARS if question else MAX_HEAD_CHARS) or "[" in head or "]" in head:
         return False
     if head.endswith((".", ",", ";", ":", "!")):
         return False
     words = head.split()
-    if len(words) > MAX_HEAD_WORDS or words[-1].lower() in _XREF_WORDS:
+    if len(words) > (MAX_QUESTION_HEAD_WORDS if question else MAX_HEAD_WORDS) or words[-1].lower() in _XREF_WORDS:
         return False
     return True
 

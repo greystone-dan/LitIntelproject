@@ -34,7 +34,7 @@ _UPPER_HEADING_RE = re.compile(r"^[A-Z][A-Z0-9 ,;:&’'()/\-]{3,80}$")
 _LISTITEM_RE = re.compile(r"^(?:\([a-z]{1,3}\)|\([ivx]{1,5}\)|\(\d{1,2}\)|\d{1,2}\))\s+\S")
 _FOOTER_START_RE = re.compile(r"^(?:(?:NAMES OF COUNSEL AND )?SOLICITORS OF RECORD|APPEARANCES):?$")
 _COUNSEL_START_RE = re.compile(r"^(?:Solicitors?|Attorneys?|Counsel|Appeal (?:allowed|dismissed)|Judgment accordingly)", re.IGNORECASE)
-_BARE_PARA_RE = re.compile(r"^(\d{1,3})\s+(?=\S)")
+_BARE_PARA_RE = re.compile(r"^(\d{1,3})\s+(?=\S)(?!(?:January|February|March|April|May|June|July|August|September|October|November|December|janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)\s+\d{4}\b)", re.IGNORECASE)
 _FOOTNOTE_RE = re.compile(r"^\[(\d{1,3})\]\s+(?=\S)")
 _SIGNATURE_RE = re.compile(
     r"^(?:[A-ZÀ-Ý][A-ZÀ-Ý'’ .\-]{2,40} (?:J\.A\.|J\.|C\.J\.|C\.J\.C\.|P\.)|J\.A\.|J\.|Judge|Prothonotary|Justice|Juge|Assessment Officer)$"
@@ -61,6 +61,8 @@ _NOTE_SHAPE_RE = re.compile(
 )
 # "IV. ANALYSIS A. STANDARD OF REVIEW": two printed headings run together on one line
 _DOUBLE_HEADING_RE = re.compile(r"^(?P<h1>(?:[IVX]+)\.\s+[A-Z][A-Z ,’'\-]{2,60}?)\s+(?P<h2>[A-Z]\.\s+[A-Z][A-Z ,’'\-]{2,80})$")
+# the same in mixed case: "V. The Tribunal's treatment of the evidence A. The principles"
+_MIXED_DOUBLE_HEADING_RE = re.compile(r"^(?P<h1>[IVX]+\.\s+[A-Z][^.\n?;:]{2,120}?)\s+(?P<h2>[A-HJ-UW-Z]\.\s+[A-Z][^.\n?;:]{2,120})$")
 _LIST_LABEL_RE = re.compile(r"^(?:(?P<num>\d{1,2})|(?P<let>[A-Z]))\.\s+\S")
 _TRANSCRIPT_RE = re.compile(r"^[QA]\.\s+\S")
 _SIGNED_NAME_LINE_RE = re.compile(r"^[“\"]?[A-ZÀ-Ý][\w’'\-.]*(?:\s+[\wÀ-ÿ’'\-.]+){1,4}[”\"]?$")
@@ -94,7 +96,9 @@ def _block(kind: str, start: int, end: int, **extra: Any) -> dict[str, Any]:
 
 def _looks_like_subheading(text: str) -> bool:
     """A short unnumbered line in title case with no closing punctuation ("Definitions", "(2) General Questions of Law ...")."""
-    body = re.sub(r"^\(\d{1,2}\)\s+", "", text)
+    body = re.sub(r"^(?:\(\d{1,2}\)|\([a-z]{1,3}\))\s+", "", text)
+    if re.match(r"^\([a-z]{1,3}\)\s", text) and re.search(r"\d", body):
+        return False  # a lettered item with a number in it ("(a) CIMA 1") is a list entry, not a heading
     words = body.split()
     if not words or len(text) > _SUBHEADING_MAX_CHARS or len(words) > _SUBHEADING_MAX_WORDS:
         return False
@@ -130,6 +134,15 @@ def _next_text_index(lines: list[tuple[int, int, str]], i: int) -> int | None:
         if lines[j][2].strip():
             return j
     return None
+
+
+def _footer_next(lines: list[tuple[int, int, str]], i: int) -> str:
+    """The line after a "FEDERAL COURT" footer line, looking past a "TRIAL DIVISION" line (old decisions print both)."""
+    for j in range(i + 1, min(len(lines), i + 3)):
+        t = lines[j][2].strip()
+        if t and not re.match(r"^(?:TRIAL DIVISION|TRIBUNAL DIVISION|SECTION DE PREMI[ÈE]RE INSTANCE)$", t):
+            return t
+    return ""
 
 
 def _toc_lines(lines: list[tuple[int, int, str]], body_from: int) -> set[int]:
@@ -286,8 +299,8 @@ def format_decision(
     court_footer = [
         i
         for i in range(body_from, len(lines) - 1)
-        if re.match(r"^FEDERAL COURT(?: OF APPEAL)?$", lines[i][2].strip())
-        and _FOOTER_START_RE.match(lines[i + 1][2].strip())
+        if re.match(r"^FEDERAL COURT(?: OF (?:APPEAL|CANADA))?$", lines[i][2].strip())
+        and _FOOTER_START_RE.match(_footer_next(lines, i))
     ]
     if court_footer:
         footer_from = court_footer[-1]
@@ -322,7 +335,7 @@ def format_decision(
             if in_appendix and _PARA_RE.match(raw) or any(_TRANSCRIPT_RE.match(t) and t[0] != stripped[0] for t in near):
                 blocks.append(_block("quote", start, end))
                 continue
-        double = _DOUBLE_HEADING_RE.match(stripped) if not in_counsel else None
+        double = (_DOUBLE_HEADING_RE.match(stripped) or _MIXED_DOUBLE_HEADING_RE.match(stripped)) if not in_counsel else None
         if double:
             first = double.group("h1")
             second_start = start + raw.index(double.group("h2"))

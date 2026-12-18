@@ -156,6 +156,7 @@ def _law_responses(db: Session, case_id: int) -> tuple[list[CaseReaderCitationRe
 	try:
 		sections, keys = v3_read.law_sections(db, refs)
 	except Exception:  # noqa: BLE001 - a section that cannot be read must never break the reader: the cards fall back to the one row
+		db.rollback()  # a failed statement leaves the transaction aborted, and the tags and details reads that follow would fail too
 		sections, keys = {}, {}
 	return law_reference_responses(refs, sections, keys), sections
 

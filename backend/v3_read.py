@@ -324,8 +324,10 @@ def law_sections(db: Session, refs: list[dict[str, Any]]) -> tuple[dict[str, dic
             if not sec["rows"]:
                 continue
             sections[sec["key"]] = sec
+            shown = {r["ix"] for r in sec["rows"]}
             for ix in cited:
-                keys[(version_id, ix)] = sec["key"]
+                if ix in shown:  # a cited row past the row cap is not in the section: that reference keeps the one-row card
+                    keys[(version_id, ix)] = sec["key"]
     return sections, keys
 
 

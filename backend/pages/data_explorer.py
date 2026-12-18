@@ -1351,7 +1351,7 @@ function lawSectionView(row,sections,citedRows,compact){
  const sec=sections&&row&&row.section_key?sections[row.section_key]:null;if(!sec||!Array.isArray(sec.rows)||!sec.rows.length)return null;
  const rows=sec.rows,pos=new Map();rows.forEach((r,i)=>pos.set(r.ix,i));
  const rel=(citedRows&&citedRows.length?citedRows:[row]).filter(r=>r.section_key===row.section_key&&r.provision_index!=null&&pos.has(r.provision_index));
- const cited=new Set(rel.map(r=>r.provision_index)),keep=new Set();
+ if(!rel.length)return null;const cited=new Set(rel.map(r=>r.provision_index)),keep=new Set();
  if(!compact)rows.forEach(r=>keep.add(r.ix));
  else{let chars=0;const take=r=>{if(!keep.has(r.ix)){keep.add(r.ix);chars+=String(r.text||'').length;}};
   cited.forEach(ix=>{const i=pos.get(ix);take(rows[i]);let d=rows[i].depth;for(let j=i-1;j>=0&&d>0;j--){if(rows[j].depth<d){take(rows[j]);d=rows[j].depth;}}});

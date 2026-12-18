@@ -112,6 +112,32 @@ def test_a_long_section_keeps_the_cited_rows_and_the_rows_above_them(stored_law,
     assert 7 not in kept or 9 not in kept
 
 
+def test_a_cited_row_past_the_row_cap_keeps_the_one_row_card(stored_law, monkeypatch):
+    monkeypatch.setattr(v3_read, "SECTION_ROW_CAP", 3)  # rows 0..3 only: paragraph (f) (index 8) is not read
+    refs = [_ref(1, 8, "34(1)(f)", LAW[8]["text"]), _ref(2, 2, "34(1)(a)", LAW[2]["text"])]
+    sections, keys = v3_read.law_sections(None, refs)
+    assert (7, 8) not in keys and keys[(7, 2)] == "7:0"
+    rows = law_reference_responses(refs, sections, keys)
+    assert rows[0].section_key is None and rows[0].provision_text == LAW[8]["text"] and not rows[0].unresolved
+    assert rows[1].section_key == "7:0"
+
+
+def test_a_failed_section_read_rolls_the_transaction_back(monkeypatch):
+    from backend import reader_v3
+
+    class Db:
+        rolled = False
+
+        def rollback(self):
+            self.rolled = True
+
+    db = Db()
+    monkeypatch.setattr(v3_read, "law_references", lambda d, c: [_ref(1, 2, "34(1)(a)", "words")])
+    monkeypatch.setattr(v3_read, "law_sections", lambda d, refs: (_ for _ in ()).throw(RuntimeError("boom")))
+    rows, sections = reader_v3._law_responses(db, 1)
+    assert db.rolled and sections == {} and rows[0].provision_text == "words" and rows[0].section_key is None
+
+
 def test_words_below_joins_the_provisions_under_one_row(stored_law):
     sections, _ = v3_read.law_sections(None, [_ref(1, 1, "34(1)", LEAD)])
     below = v3_read.words_below(sections["7:0"], 1)
@@ -168,6 +194,10 @@ assert.match(wholeInfo.label,/cited as a whole/);
 // stored words are text, never markup
 const tricky=JSON.parse(JSON.stringify(sections));tricky['7:0'].rows[2].text='<img src=x onerror=alert(1)>';
 const trickyHtml=lawBodyHtml(lawSectionView(a,tricky,[a],false),esc);assert.ok(!trickyHtml.includes('<img'));
+// none of the cited rows is in the section (a cut long section): the old one-row card, not a bare count
+globalThis.readerState={payload:{readerData:{law_sections:sections,citations:[]}}};
+assert.equal(lawSectionView({...base,provision_index:99},sections,null,true),null);
+assert.equal(hoverCitationInfo({...base,provision_index:99,provision_text:'own words'}).section,undefined);
 // honest notes where there is no section
 assert.match(hoverCitationInfo({citation_kind:'statute',provenance:'v3',resolution_status:'could_not_determine'}).note,/could not tell/);
 assert.match(hoverCitationInfo({citation_kind:'statute',provenance:'v3',resolution_status:'source_not_available'}).note,/does not hold the text/);

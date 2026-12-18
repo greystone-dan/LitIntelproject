@@ -65,6 +65,7 @@ from .paragraph_search import MAX_CASES, ParagraphSearchTimeout, search_paragrap
 from .search_matching import (
 	FOLDED_TITLE_SQL,
 	READER_JSON,
+	english_citation,
 	fold_accents,
 	identity_sql,
 	loose_title_pattern,
@@ -356,9 +357,15 @@ def _analytics_case_order_sql(
 		params["query_exact"] = query
 		params["query_like"] = f"%{query}%"
 		params["query_exact_like"] = f"%{query}%"
-		ranking = """
+		folded_title = ""
+		if query.isascii():
+			# "Dore" ranks "Doré" as high as the accented spelling (the filter already finds it).
+			params["query_folded_like"] = f"%{fold_accents(query)}%"
+			folded_title = f"WHEN {FOLDED_TITLE_SQL} LIKE :query_folded_like THEN 1000"
+		ranking = f"""
 			CASE
 				WHEN LOWER(COALESCE(c.title, '')) LIKE LOWER(:query_exact_like) THEN 1000
+				{folded_title}
 				WHEN LOWER(COALESCE(c.citation, '')) LIKE LOWER(:query_exact_like) THEN 900
 				WHEN LOWER(COALESCE(c.title, '')) = LOWER(:query_exact) THEN 850
 				WHEN LOWER(COALESCE(c.citation, '')) = LOWER(:query_exact) THEN 800
@@ -1653,7 +1660,7 @@ def _fetch_analytics_search_cases(
 	if cohort_ids is not None:
 		filters.append("c.id IN :cohort_ids")
 		params["cohort_ids"] = cohort_ids
-	query = " ".join(query.split())
+	query = english_citation(" ".join(query.split()))
 	if query and not year:
 		# "Baker v Canada 1999": the trailing year narrows by decision year instead of being matched against titles.
 		query, year_hint = split_year_hint(query)

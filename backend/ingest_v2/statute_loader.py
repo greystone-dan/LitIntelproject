@@ -576,6 +576,7 @@ class Resolved:
         self.court_mismatch = 0
         self.outside = 0
         self.text_differs = 0
+        self.text_differs_rows: list[tuple[dict, int, str]] = []  # (built row, paragraph index, stored words at those offsets)
         self.missing_law_version: Counter = Counter()
         self.address_mismatch = 0
         self.case_runs: set[int] = set()
@@ -621,6 +622,9 @@ def resolve(conn: Connection, plan: Plan, batch_decisions: int = 400, lookup=Non
                     res.outside += 1
                 elif how == "text_differs":
                     res.text_differs += 1
+                    starts, items = par[vid]
+                    pi, _, ptext, pstart = items[bisect.bisect_right(starts, b["offset_start"]) - 1]
+                    res.text_differs_rows.append((b, pi, ptext[b["offset_start"] - pstart:b["offset_end"] - pstart]))
                 res.rows.append((b, vid, p))
     # linked provision/parent rows must land on a stored provision with the same address and index
     need: dict[str, set[tuple[str, int]]] = defaultdict(set)
@@ -635,17 +639,21 @@ def resolve(conn: Connection, plan: Plan, batch_decisions: int = 400, lookup=Non
         f"  decision versions come from decision runs {sorted(res.case_runs)}",
         f"  court of the stored decision differs from the export on {res.court_mismatch} rows",
         f"  references outside every stored paragraph (paragraph index left empty) {res.outside}; inside a paragraph but text differs {res.text_differs}",
+        *[f"    words differ: case {b['source_case_id']} [{b['offset_start']}:{b['offset_end']}] paragraph {pi}: export {b['reference_text']!r}, stored {st!r} "
+          f"({b['link_status']} {b['law_id'] or '-'} {b['address'] or '-'}; written with no paragraph index)" for b, pi, st in res.text_differs_rows[:20]],
         f"  laws named {len(laws_used)}; linked laws without a stored law version {len(res.missing_law_version)}; (law, address, index) not found in the stored law text {res.address_mismatch}",
     ]
     return res
 
 
-def resolve_problems(res: Resolved) -> list[str]:
+def resolve_problems(res: Resolved, expect_text_differs: int = 0) -> list[str]:
+    """expect_text_differs: how many references whose words differ from the stored paragraph the dry run listed and the
+    Reviewer accepted (they are written with no paragraph index, like a reference outside every paragraph)."""
     out = []
     if res.court_mismatch:
         out.append(f"{res.court_mismatch} rows whose stored decision has another court")
-    if res.text_differs:
-        out.append(f"{res.text_differs} references whose words differ from the stored paragraph at those offsets")
+    if res.text_differs != expect_text_differs:
+        out.append(f"{res.text_differs} references whose words differ from the stored paragraph at those offsets (expected {expect_text_differs})")
     if res.missing_law_version:
         out.append(f"linked laws with no stored law version: {dict(list(res.missing_law_version.items())[:5])}")
     if res.address_mismatch:

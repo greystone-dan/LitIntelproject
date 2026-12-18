@@ -68,6 +68,7 @@ def main() -> int:
     ap.add_argument("--expect-counts", default=None)
     ap.add_argument("--expect-fingerprint", default=None)
     ap.add_argument("--expect-no-version", type=int, default=0)
+    ap.add_argument("--expect-text-differs", type=int, default=0, help="references whose words differ from the stored paragraph at their offsets, as the dry run listed them (written with no paragraph index)")
     ap.add_argument("--undo-file", default=None)
     ap.add_argument("--compare-stored", action="store_true", help="with a login: compare, decision by decision, with the newest finished stored run (read only)")
     args = ap.parse_args()
@@ -118,7 +119,7 @@ def main() -> int:
             else:
                 res = L.resolve(conn, plan)
                 db_lines += res.lines
-                problems += L.resolve_problems(res)
+                problems += L.resolve_problems(res, args.expect_text_differs)
                 if res.no_version_rows and len(res.no_version) != args.expect_no_version:
                     problems.append(f"{len(res.no_version)} decisions have no current version (expected {args.expect_no_version})")
             conn.rollback()
@@ -151,7 +152,7 @@ def main() -> int:
     source = "; ".join(f"{Path(f).name} {L.file_sha256(f)}" for f in files)
     rules = {"row_builder": statute_rows.ROW_BUILDER_VERSION, "fingerprint": plan.fingerprint, "xml_roots": [Path(r).name for r in args.xml_root],
              "extractor_version": next((r.get("reader_version") for r in rows if r.get("reader_version")), "unknown"),
-             "no_version_decisions": len(res.no_version)}
+             "no_version_decisions": len(res.no_version), "text_differs": res.text_differs}
     if carry is not None:
         rules["link_carry"] = {"file": Path(carry_path).name, "sha256": L.file_sha256(carry_path), "picks": len(carry), "version": statute_carry.CARRY_VERSION,
                                "matched": {f"{statute_carry.STAGES[st]}:{o}": n for (st, o), n in sorted(plan.carry_how.items())},

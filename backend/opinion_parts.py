@@ -14,8 +14,10 @@ from __future__ import annotations
 import re
 
 _HELD = re.compile(r"^\s*Held\b[^\n]{0,400}", re.M)
-_RANGED = re.compile(r"^\s*((?:Joint\s+)?(?:Dissenting|Concurring|Partially Dissenting|Partly Dissenting)\s+Reasons|Reasons for Judgment)\s*:?\s*\(paras?\.?\s*(\d+)\s*(?:to|-|–)\s*(\d+)\)", re.M | re.I)
-_PLAIN = re.compile(r"^\s*((?:Joint\s+)?(?:Dissenting|Concurring|Partially Dissenting|Partly Dissenting)\s+Reasons|Reasons for Judgment)\s*:?\s*$", re.M | re.I)
+_LABEL = r"((?:Joint\s+)?(?:Dissenting|Concurring|Partially Dissenting|Partly Dissenting)\s+Reasons|Reasons\s+(?:Concurring|Dissenting)(?:\s+(?:in\s+the\s+Result|in\s+Part))?|Reasons for Judgment)"
+# "(paras. 1 to 68)" or, for a one-paragraph opinion, "(para. 138)"
+_RANGED = re.compile(r"^\s*" + _LABEL + r"\s*:?\s*\(paras?\.?\s*(\d+)(?:\s*(?:to|-|–)\s*(\d+))?\)", re.M | re.I)
+_PLAIN = re.compile(r"^\s*" + _LABEL + r"\s*:?\s*$", re.M | re.I)
 _DELIVERED = re.compile(r"^(?:English version of )?(?:the (?:judgment|reasons) of .{3,200}? (?:was|were) delivered by|the following are the reasons delivered by|the judgment of the Court was delivered by)\s*$", re.M | re.I)
 _PARA = re.compile(r"\[(\d{1,4})\]\s")
 
@@ -36,7 +38,7 @@ def opinion_parts(text: str) -> dict:
 	ranged = list(_RANGED.finditer(text))
 	if ranged:
 		for m in ranged:
-			out["parts"].append({"kind": _kind(m.group(1)), "label": m.group(1).strip(), "start": int(m.group(2)), "end": int(m.group(3))})
+			out["parts"].append({"kind": _kind(m.group(1)), "label": m.group(1).strip(), "start": int(m.group(2)), "end": int(m.group(3) or m.group(2))})
 		return out
 	labels = [m.group(1).strip() for m in _PLAIN.finditer(text)]
 	starts = []
@@ -72,3 +74,10 @@ def describe(info: dict) -> str:
 		line += ("The Court's holding and conclusions are the MAJORITY's only. Points from concurring or dissenting paragraphs "
 			"describe those judges' view, not the Court's: give them holder 'other' and start their text with 'Dissent:' or 'Concurrence:'.")
 	return line.strip()
+
+
+def outline_dividers(parts: list[dict]) -> list[dict]:
+	"""The opinions of a split decision for the reader's outline: [] unless the decision has two or more parts."""
+	if len(parts) < 2:
+		return []
+	return [{"kind": p["kind"], "label": p["label"], "start": p["start"], "end": p["end"]} for p in parts]

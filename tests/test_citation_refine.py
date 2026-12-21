@@ -644,3 +644,24 @@ def test_party_name_prefixes_and_bare_acronym_alias_are_short_forms():
 def test_court_markers_in_parentheses_are_not_aliases():
 	rows = _cases("Baker v. Canada, [1999] 2 S.C.R. 817 (SCC). Later: SCC, at para. 5.")
 	assert not [row for row in rows if row.declared_alias == "SCC"]
+
+
+@pytest.mark.parametrize(
+	"text,expected",
+	[
+		("see MacDonald v. The Queen[8], per Laskin C.J.C. at p. 262). This", ["MacDonald v. The Queen"]),
+		("in Bulger v. The Home Insurance Company[7]. Le jugement", ["Bulger v. The Home Insurance Company"]),
+		("as in Lefebvre v. His Majesty the King, which", ["Lefebvre v. His Majesty the King"]),
+		("Toronto Street Railway Co. v. The City of Toronto was cited", ["Toronto Street Railway Co. v. The City of Toronto"]),
+	],
+)
+def test_a_name_read_up_to_the_article_runs_on_to_the_word_after_it(text, expected):
+	rows = refine_document(text, source_citations=[None], keep_ranges=True, longer_span_wins=True).cases.rows
+	assert [text[r.offset_start : r.offset_end] for r in rows] == expected
+
+
+def test_the_next_name_is_still_found_after_a_name_with_an_article():
+	text = "Prosko v. The King (1922), 63 S.C.R. 226. And Smith v. Her Majesty the Queen was cited."
+	spans = [text[r.offset_start : r.offset_end] for r in refine_document(text, source_citations=[None], keep_ranges=True, longer_span_wins=True).cases.rows]
+	assert "Prosko v. The King (1922), 63 S.C.R. 226" in spans
+	assert any(s.endswith("Smith v. Her Majesty the Queen") for s in spans)

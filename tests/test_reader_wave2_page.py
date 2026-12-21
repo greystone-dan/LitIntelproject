@@ -169,3 +169,32 @@ console.log(JSON.stringify({cover:sideCaseFacts(d),single:sideCaseFacts(one),min
 
 def test_place_and_court_chips_are_listed_after_legal_topics():
 	assert "sideTagMinor(a)?1:0" in READER_JS and "data-v6-minor" in READER_JS and "v6Minor" in READER_JS
+
+
+@needs_node
+def test_one_treaty_is_one_group_however_its_articles_are_written(tmp_path):
+	"""Ezokola: the Refugee Convention was one group, plus a second with the treaty series cut in, plus 74 article rows under Law not determined."""
+	out = _run(
+		tmp_path,
+		"""
+const row=(o)=>({citation_kind:'statute',resolution_status:'linked',citation_text:'',normalized_citation:'',instrument_key:null,...o});
+const K='international.refugee_convention';
+const rows=[
+ row({id:1,citation_text:'Convention Relating to the Status of Refugees, Can. T.S. 1969 No. 6, art. 1F(a)',normalized_citation:'art. 1F(a) of Refugee Convention',instrument_key:K}),
+ row({id:2,citation_text:'Convention Relating to the Status of Refugees',normalized_citation:'Convention Relating to the Status of Refugees',instrument_key:K}),
+ row({id:3,citation_text:'Convention Relating to the Status of Refugees',normalized_citation:'Convention Relating to the Status of Refugees',instrument_key:K}),
+ row({id:4,citation_text:'Convention Relating to the Status of Refugees, Can. T.S. 1969 No. 6',normalized_citation:'Convention Relating to the Status of Refugees, Can. T. s. 1F(a)',instrument_key:K}),
+ row({id:5,citation_text:'art. 1F(a)',normalized_citation:'art. 1F(a) of Refugee Convention'}),
+ row({id:6,citation_text:'Article 25',normalized_citation:'art. 25 of Refugee Convention'}),
+ row({id:7,citation_text:'paragraph 1F(a) of the United Nations Refugee Convention',normalized_citation:'art. 1F(a) of Refugee Convention',instrument_key:K}),
+ row({id:8,citation_text:'Refugee Convention',normalized_citation:'Convention Relating to the Status of Refugees',instrument_key:K}),
+ row({id:9,citation_text:'s. 98',normalized_citation:'Act s. 98',resolution_status:'could_not_determine'}),
+];
+console.log(JSON.stringify(sideActGroups(rows).map(g=>({title:g.title,total:g.total,undetermined:g.undetermined,sections:g.sections.length}))));
+""",
+	)
+	titles = {g["title"]: g for g in out}
+	assert titles["Convention Relating to the Status of Refugees"]["total"] == 8
+	assert [g["title"] for g in out].count("Convention Relating to the Status of Refugees") == 1
+	assert titles["Law not determined"]["total"] == 1  # only the bare "s. 98" of an unnamed Act
+	assert len(out) == 2

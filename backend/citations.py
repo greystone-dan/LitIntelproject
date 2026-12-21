@@ -899,6 +899,25 @@ def _normalize_case_citation_parts(parties: str, year: str, reporter: str, numbe
 	return f"{_normalize_case_parties(parties)}, {year} {reporter.strip().upper()} {int(number)}".strip()
 
 
+_REPORTER_AFTER_NAME_RE = re.compile(r"\s*,?\s*(?:\[(?:19|20)\d{2}\]|\((?:18|19|20)\d{2}\)),?\s+\d+\s+[A-Z][A-Za-z. ]{1,20}?\s+\d+")
+_ARTICLE_ENDING_RE = re.compile(r"(?:^|\s)(?:The|Her|His|La|Le|Les|Sa|Ses)$")
+_NAME_WORD = r"[A-Z][A-Za-zÀ-ÖØ-öø-ÿ0-9’'\-&]*(?:\.(?<=Ltd\.)|\.(?<=Inc\.)|\.(?<=Co\.)|\.(?<=Corp\.)|\.(?<=Ltée\.)|\.(?<=Cie\.)|\.(?<=Bros\.)|\.(?<=St\.)|\.(?<=Ste\.))?"
+_NAME_AFTER_ARTICLE_RE = re.compile(
+	rf"\s+(?:Majesty(?:\s+the\s+(?:King|Queen))?|{_NAME_WORD}(?:\s+(?:of|and|de|du|des|for|the|&)\s+{_NAME_WORD})*(?:\s+{_NAME_WORD}){{0,5}})"
+)
+
+
+def _name_end_past_article(content: str, end: int) -> int:
+	"""A name read up to "v. The" / "v. Her" / "v. His" continues with the word after it: "Prosko v. The King", "Bulger v. The Home
+	Insurance Company", "v. Her Majesty the Queen". The name-only rule stops at the first word that can end a name, which is the
+	article. Same rule as the citation forms that carry a reporter (they run to the citation)."""
+	if not _ARTICLE_ENDING_RE.search(content[max(0, end - 6) : end]):
+		return end
+	m = _NAME_AFTER_ARTICLE_RE.match(content, end)
+	return m.end() if m else end
+
+
+
 def _select_case_parties_span(parties: str) -> tuple[int, str]:
 	best_start = 0
 	best_value = parties
@@ -1715,16 +1734,26 @@ def _extract_regex_candidates(content: str) -> list[tuple[int, int, RawCitationM
 			)
 		)
 
-	for match in STANDALONE_CASE_NAME_RE.finditer(content):
+	search_from = 0
+	while True:
+		match = STANDALONE_CASE_NAME_RE.search(content, search_from)
+		if match is None:
+			break
+		search_from = match.end()
 		parties_start, selected_parties = _select_case_parties_span(match.group(1))
 		if not _is_plausible_case_parties(selected_parties):
 			continue
 		citation_start = match.start(1) + parties_start
+		name_end = _name_end_past_article(content, match.end(1))
+		if name_end > match.end(1):
+			selected_parties = selected_parties + content[match.end(1) : name_end]
+			tail = _REPORTER_AFTER_NAME_RE.match(content, name_end)
+			search_from = max(search_from, tail.end() if tail else name_end)  # the next name is searched after the words just added
 		normalized = _normalize_case_parties(selected_parties)
 		citation_end, citation_text, normalized, declared_alias = _extend_case_with_declared_alias(
 			content,
 			citation_start,
-			match.end(1),
+			name_end,
 			normalized,
 		)
 		candidates.append(

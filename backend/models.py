@@ -460,6 +460,8 @@ class CaseReaderDataResponse(BaseModel):
 	format_blocks: list[dict] = []
 	# Deterministic case-structure outline (Overview, Facts, Issues, Analysis, Disposition); computed on request, not stored.
 	structure_outline: list[dict] = []
+	# Majority, concurring and dissenting parts with their paragraph ranges, read from the decision's own markers; empty for a single opinion.
+	opinion_parts: list[dict] = []
 	evidence_summary: CaseEvidenceSummaryResponse | None = None
 	case_summary: CaseSummaryResponse | None = None
 	# Stored per-paragraph "cited by" from the batch job (None until it has run for this case).

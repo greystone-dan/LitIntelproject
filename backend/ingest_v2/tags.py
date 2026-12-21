@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 from backend.ingest_v2.tag_vocab import Vocabulary, build, fold_char
 
-TAGS_VERSION = "0.4.2"  # 0.4.2 = capital AI used as Amnesty International's short form is marked org_name; 0.4.1 = a hit knows whether its wording is itself a body or instrument (flat keys carry no tree); 0.4.0 = partial overlaps kept (maximal matches); 0.3.0 = org_name context; 0.2.0 = context flag (case_name, citation, law_title)
+TAGS_VERSION = "0.4.3"  # 0.4.3 = a short form that ends a full stop is not matched when it is only the start of a longer abbreviation ("B.C." in "B.C.A.C."); 0.4.2 = capital AI used as Amnesty International's short form is marked org_name; 0.4.1 = a hit knows whether its wording is itself a body or instrument (flat keys carry no tree); 0.4.0 = partial overlaps kept (maximal matches); 0.3.0 = org_name context; 0.2.0 = context flag (case_name, citation, law_title)
 _TOKEN = re.compile(r"[^\W_]+|[^\w\s]|_")
 _END = "\x00"
 
@@ -96,6 +96,15 @@ class Matcher:
                 return False
         return True
 
+    @staticmethod
+    def _cuts_initials(toks: list[tuple[str, int, int]], j: int) -> bool:
+        """The match ends on a full stop that is followed, with no space, by one more initial and its full stop: it is the start
+        of a longer abbreviation ("B.C." inside "B.C.A.C." the Court of Appeal, "R.S." inside "R.S.C."), not the short form itself."""
+        if toks[j][0] != "." or j + 2 >= len(toks):
+            return False
+        nxt, stop = toks[j + 1], toks[j + 2]
+        return nxt[1] == toks[j][2] and len(nxt[0]) == 1 and nxt[0].isalpha() and stop[0] == "." and stop[1] == nxt[2]
+
     def find(self, text: str) -> list[Hit]:
         """Every maximal match. At each word the longest spelling that fits is the candidate; a candidate that lies wholly
         inside a longer candidate is dropped (the longer, more specific tag wins: "Supreme Court of Canada" is not also
@@ -112,7 +121,7 @@ class Matcher:
             j = i
             while node is not None:
                 for idx, mode, pattern in node.get(_END, ()):
-                    if self._case_ok(mode, pattern, [toks[k][0] for k in range(i, j + 1)]):
+                    if self._case_ok(mode, pattern, [toks[k][0] for k in range(i, j + 1)]) and not self._cuts_initials(toks, j):
                         if best is None or j > best[1] or (j == best[1] and idx < best[0]):
                             best = (idx, j)
                 j += 1

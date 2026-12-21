@@ -44,7 +44,7 @@ jobs:
       run_pgvector: ${{ steps.pick.outputs.run_pgvector }}
     steps:
       - name: Check out repository (merge commit and its two parents)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Pick the jobs this change needs
@@ -81,7 +81,7 @@ jobs:
       PGCONNECT_TIMEOUT: "3"
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Refuse dotenv database overrides
         shell: bash
         run: |
@@ -90,7 +90,7 @@ jobs:
             exit 1
           fi
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip

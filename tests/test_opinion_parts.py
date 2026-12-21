@@ -44,5 +44,35 @@ class OpinionPartsTests(unittest.TestCase):
 		self.assertEqual(describe(info), "")
 
 
+KHOSA = """Coram: McLachlin C.J. and Bastarache,* Binnie JJ.
+Reasons for Judgment:
+(paras. 1 to 68)
+Reasons Concurring in the Result:
+(paras. 69 to 137)
+Reasons Concurring in the Result:
+(para. 138)
+Dissenting Reasons:
+(paras. 139 to 161)
+Binnie J. (McLachlin C.J. concurring)
+[1] Text. [68] Text. [69] Text. [138] Text. [139] Text. [161] Text."""
+
+
+class OpinionDividerTests(unittest.TestCase):
+	def test_concurring_in_the_result_and_one_paragraph_opinion(self):
+		from backend.opinion_parts import outline_dividers
+
+		parts = opinion_parts(KHOSA)["parts"]
+		self.assertEqual(
+			[(p["kind"], p["start"], p["end"]) for p in parts],
+			[("majority", 1, 68), ("concurring", 69, 137), ("concurring", 138, 138), ("dissenting", 139, 161)],
+		)
+		self.assertEqual(len(outline_dividers(parts)), 4)
+
+	def test_a_single_opinion_gets_no_dividers(self):
+		from backend.opinion_parts import outline_dividers
+
+		self.assertEqual(outline_dividers(opinion_parts("Reasons for Judgment:\n(paras. 1 to 20)\n[1] Text.")["parts"]), [])
+
+
 if __name__ == "__main__":
 	unittest.main()

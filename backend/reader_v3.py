@@ -23,6 +23,7 @@ from .contextual_authority.case_structure import structure_outline
 from .contextual_authority.outline_v2 import citation_offset, tag_citation_sections
 from .database import Case
 from .document_structure import locate_chunk_layers, map_span_to_located_layers
+from .opinion_parts import opinion_parts, outline_dividers
 from .models import (
 	CaseReaderChunkResponse,
 	CaseReaderCitationResponse,
@@ -34,6 +35,13 @@ from .models import (
 )
 
 NOT_PROCESSED = "not_yet_processed"
+
+
+def _opinion_dividers(text):
+	try:
+		return outline_dividers(opinion_parts(text or "")["parts"])
+	except Exception:  # noqa: BLE001 - never break the reader over the outline dividers
+		return []
 
 
 def _chunks(version: dict[str, Any] | None, paras: list[dict[str, Any]]) -> list[CaseReaderChunkResponse]:
@@ -261,6 +269,7 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 		paragraph_cited_by=None,
 		format_blocks=blocks,
 		structure_outline=outline,
+		opinion_parts=_opinion_dividers(case.full_text),
 		extracted_summary=[],
 		sources=[],
 		chunks=chunks,

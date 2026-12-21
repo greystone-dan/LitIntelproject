@@ -75,6 +75,7 @@ from .models import (
 )
 from scripts.inspect_discussion_units import inspect_case
 from .contextual_authority.case_structure import structure_outline
+from .opinion_parts import opinion_parts, outline_dividers
 from .contextual_authority.outline_v2 import citation_offset, tag_citation_sections
 from .contextual_authority.structure_units import structure_report
 from .contextual_authority.unit_roles import label_unit_roles, label_unit_roles_by_structure
@@ -83,6 +84,13 @@ from .contextual_authority.unit_voices import party_argument_voices
 _STATUTE_LIKE_RE = re.compile(
 	r"\b(IRPA|IRPR|Charter|Act|Code|Regulations?|Convention|art\.)\b", re.IGNORECASE
 )
+
+
+def _opinion_dividers(text):
+	try:
+		return outline_dividers(opinion_parts(text or "")["parts"])
+	except Exception:  # noqa: BLE001 - never break the reader over the outline dividers
+		return []
 
 
 def _normalize_whitespace(value: str) -> str:
@@ -1298,6 +1306,7 @@ def build_case_reader_data(case_id: int, db: Session, include_evidence: bool = T
 		paragraph_cited_by=paragraph_cited_by,
 		format_blocks=format_blocks,
 		structure_outline=outline_rows,
+		opinion_parts=_opinion_dividers(case.full_text),
 		extracted_summary=_build_reader_extracted_summary(
 			case, outcome, format_blocks, tags, extracted_metadata,
 		),

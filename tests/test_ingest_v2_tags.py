@@ -27,6 +27,8 @@ def tiny(tmp_path_factory):
         Canada as party | a: v. Canada; Canada (Citizenship and Immigration) | flag: broad
         Turkey | fr: Turquie | a: Turkey; Türkiye
         Côte d'Ivoire | a: Côte d'Ivoire; Ivory Coast
+        British Columbia | cs: B.C.
+        United States | cs: U.S.; U.S.A.
         """), encoding="utf-8")
     (d / "stop.list").write_text("# test\nmotion\n", encoding="utf-8")
     v = build(str(d), languages=("en", "fr"))
@@ -52,6 +54,13 @@ def test_longest_match_wins(tiny):
 def test_short_forms_need_capitals(tiny):
     assert found(tiny, "an IFA in Colombo") == [("IFA", "IFA")]
     assert found(tiny, "the ifa was") == []
+
+
+def test_a_short_form_is_not_taken_from_the_start_of_a_longer_abbreviation(tiny):
+    # B.C. inside B.C.A.C. (the Court of Appeal's reporter) is not British Columbia; a full stop and a space is the short form
+    assert found(tiny, "(2001), 80 B.C.A.C. 12") == []
+    assert found(tiny, "moved to B.C. and then to the U.S.A. and the U.S. later") == [("B.C.", "B.C."), ("U.S.A.", "U.S.A."), ("U.S.", "U.S.")]
+    assert found(tiny, "to B.C.") == [("B.C.", "B.C.")]
 
 
 def test_proper_names_need_capitals(tiny):

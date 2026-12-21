@@ -56,3 +56,31 @@ def test_outline_keeps_the_guessed_sections_when_fewer_than_three_headings_are_p
 def test_printed_outline_rows_do_not_say_inferred():
 	# rows of the guessed outline carry printed:false and show "inferred"; printed rows set printed:true
 	assert "keep.map(h=>({...h,printed:true}))" in READER_JS
+
+
+@needs_node
+def test_a_split_decision_gets_a_divider_before_the_first_heading_of_each_opinion(tmp_path):
+	def grab(name: str) -> str:
+		i = READER_JS.index(f" function {name}(")
+		return READER_JS[i : READER_JS.index("\n", i)]
+
+	script = "const E=v=>String(v);\n" + grab("outlineDivider") + """
+const rows=[{title:'Background',para:1},{title:'Analysis',para:20},{title:'The following are the reasons delivered by',para:69},{title:'I',para:139},{title:'II',para:143}];
+const d={readerData:{opinion_parts:[{kind:'majority',label:'Reasons for Judgment',start:1,end:68},{kind:'concurring',label:'Reasons Concurring in the Result',start:69,end:138},{kind:'dissenting',label:'Dissenting Reasons',start:139,end:161}]}};
+console.log(JSON.stringify(rows.map((r,i)=>outlineDivider(rows,i,d))));
+console.log(JSON.stringify(outlineDivider(rows,0,{readerData:{}})));
+"""
+	path = tmp_path / "div.js"
+	path.write_text(script, encoding="utf-8")
+	lines = subprocess.run(["node", str(path)], capture_output=True, text=True, check=True).stdout.splitlines()
+	out = json.loads(lines[0])
+	assert "Reasons for Judgment" in out[0] and "paras. 1–68" in out[0]
+	assert out[1] == ""  # inside the majority part, no second divider
+	assert "Reasons Concurring in the Result" in out[2]
+	assert "Dissenting Reasons" in out[3] and "paras. 139–161" in out[3]
+	assert out[4] == ""
+	assert json.loads(lines[1]) == ""  # a single opinion has no dividers
+
+
+def test_outline_rows_are_preceded_by_their_opinion_divider():
+	assert "outlineDivider(outl,i,d)" in READER_JS

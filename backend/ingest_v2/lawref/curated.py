@@ -140,6 +140,7 @@ MADE_UNDER = {
 
 # Short names that mean one law everywhere in these three courts' decisions (a decision's own definition always wins over this list).
 SHORT: dict[str, str] = {
+    "FC Rules": "regulations/SOR-98-106", "FC Act": "acts/F-7",
     "C.C.Q.": "prov/QC/ccq", "CCQ": "prov/QC/ccq", "C.c.Q.": "prov/QC/ccq", "C.C.L.C.": "prov/QC/cclc", "C.C.P.": "prov/QC/ccp", "C.p.c.": "prov/QC/ccp", "C.P.C.": "prov/QC/ccp", "C.C.": "prov/QC/cclc",
     "IRPA": "acts/I-2.5", "LIPR": "acts/I-2.5", "IRPR": "regulations/SOR-2002-227", "RIPR": "regulations/SOR-2002-227", "IRP Regulations": "regulations/SOR-2002-227", "IRPA Regulations": "regulations/SOR-2002-227",
     "IRP Act": "acts/I-2.5", "ITA": "acts/I-3.3", "ETA": "acts/E-15", "CHRA": "acts/H-6", "LCDP": "acts/H-6", "ATIA": "acts/A-1", "PIPEDA": "acts/P-8.6", "CCRA": "acts/C-44.6",

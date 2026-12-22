@@ -1,16 +1,15 @@
-"""Read-only export of the law references (statute rows) the citation reader finds, in the file format of ingest_v2_statute_write.py.
+"""Read-only export of the law references of decisions, in the file format of ingest_v2_statute_write.py.
 
-Why: the statute writer loads an export file of reader rows. The first export was made by hand (scripts/research/statute_scoreboard.py over psql CSVs).
-The citation writer runs the very same reader (backend/ingest_v2/citations.py) and drops the law rows ("statute_family_left_out"), so this
-script runs the reader again and keeps exactly those rows. It writes nothing to any database.
+The statute writer loads an export file of reader rows. This script runs the law reader (backend/ingest_v2/lawref, see docs/LAW_REFERENCES.md)
+over stored decision texts and writes its rows. It writes nothing to any database.
 
     python scripts/ingest_v2_statute_export.py --courts RPD,RAD --site-dir C:\\ilit\\app --out-prefix OUT\\statute_refs_rpdrad --workers 4
     python scripts/ingest_v2_statute_export.py --courts RPD,RAD --cases-csv cases.csv --out-prefix OUT\\x     # from a CSV (tests)
 
 Output: OUT_part0.jsonl.gz ... (one JSON row per law reference: decision_id, court, start, end, text, result, rule, status, flags,
-group_index, group_size, law_note, instrument_key, normalized, provision, provision_to, law_id, reader_version, date (the decision's date: statute_rows uses it for laws renumbered in 1988); "rule" is the
-law-resolution rule (result_rule, e.g. "context:3"), as statute_rows.build_row expects; "extraction_rule" is the extractor's rule) and a manifest line
-with the row count (it must equal the citation plan's "law-family rows left to statute_refs"), per-court counts and each part's SHA-256.
+group_index, group_size, law_note, instrument_key, normalized, provision, provision_to, law_id, law_name, reason, score, reader_version, date (the
+decision's date: laws were renumbered in 1988); "rule" says how the law was found, e.g. "after:title" or "context") and a manifest line with the row
+count, per-court counts and each part's SHA-256.
 """
 
 from __future__ import annotations

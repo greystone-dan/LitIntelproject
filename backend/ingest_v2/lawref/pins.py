@@ -44,7 +44,7 @@ _SEP = re.compile(
 _NOT_SECTION = re.compile(
     r"[ ]?(?:-(?=\w)|(?:st|nd|rd|th|er|e|ième)\b|%|(?:per ?cent|percent|pour cent|million|billion|thousand|hundred|dozen|dollars?|cents?|times|days?|weeks?|months?|years?|hours?|minutes?|jours?|mois|ans|années?|heures?|persons?|people|children|"
     r"witnesses|members|employees|applicants?|respondents?|appellants?|others?|more|pages?|cases|of (?:them|these|those|which|whom|\d{4})|a\.m|p\.m|km|kg|metres|feet|inches|acres|miles|months'|days'|years'|"
-    r"Henry|Hen\.|Geo|Vic|Edw|Eliz|Will\.|Wm\.|Car\.|Anne|Jac\.|Ric|January|February|March|April|May \d|June|July|August|September|October|November|December|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|"
+    r"Henry|Hen\.|Geo|Vic|V\.,? ?(?:c|ch)\b|& \d{1,2} (?:V\b|Vic|Geo|Edw|Eliz|Will|Wm)|Edw|Eliz|Will\.|Wm\.|Car\.|Anne|Jac\.|Ric|January|February|March|April|May \d|June|July|August|September|October|November|December|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|"
     r"F\.? ?C\.?|FCA|FCT|SCC|SCR|S\. ?C\. ?R|FC\b|CanLII|C\.C\.C|D\.L\.R|N\.R|F\.T\.R|O\.R|W\.W\.R|Imm\. ?L|A\.C\.W\.S|O\.J|ONCA|BCCA|ABCA|QCCA|QCCS|QCTDP|TCC|CHRT|NSCA|MBCA|SKCA|A\.C\.|U\. ?S\.)\b|,\d{3}\b|\d|/\d{4}|\$)"
 )
 
@@ -231,6 +231,8 @@ def find(t: str, busy: list[tuple[int, int]] = ()) -> list[Group]:
             continue  # "r.4) the service ...": the letter of a list item, not "rule 4"
         word = m.group(0)
         p = a.end()
+        if label == "paragraph" and word.lower().startswith("para") and re.search(r"\b(?:at|aux?)[ \n]$", t[max(0, m.start() - 4):m.start()]) and re.match(r"\d{1,3}(?![\d(.])(?! (?:of|du|de) )", t[p:p + 8]):
+            continue  # "Babcock at para. 22, section 39": a paragraph of a decision
         plural = bool(re.search(r"(?:ions|IONS|phs|es|ss\.?|ules|ULES|rts\.?|rr\.|cs\.|éas|eas|gs\.?|ras?s\.?|auses)$", word)) or word.lower() in ("ss", "ss.", "rr.", "arts.", "paras.", "paras", "§§")
         g = Group(m.start(), p, label, plural, label_text=word)
         first = None
@@ -273,6 +275,11 @@ _BARE = re.compile(r"(?<![\w.,/$#-])(?<!\] )(?<!No\. )(?<!no\. )(" + NUM + r")((
 _SHORTHAND = re.compile(r"(?<![\w.-])([AR])[ ]?(\d{1,3}(?:\.\d{1,2})?)((?:" + SUB + r")*)(?![\w-])")
 _BARE_OF = re.compile(r"(?<=[ (])(\d{1,3}(?:\.\d{1,3})?)(?= (?:of|du|de la) (?:the )?[A-Z])")
 
+# "Part 2 of the Act", "Parts 1 and 2 of the Act", "Schedule 1 of the FAA": a number of something that is not a section
+_OTHER_UNIT = re.compile(
+    r"\b(?:parts?|parties?|divisions?|chapters?|chapitres?|schedules?|annexes?|appendix|appendices|titles?|titres?|columns?|colonnes?|items?|heads?|tariffs?|tarifs?|forms?|formules?|class(?:es)?|categor(?:y|ies)|phases?|volumes?|tables?|tableaux?|books?|livres?|principles?|criteri(?:on|a)|steps?|grounds?|issues?|notes?|nos?\.?)"
+    r"[ \n](?:[\dIVXLA-D.]{1,6}(?:,? (?:and|or|to|et|ou|à) |, |-))*$", re.I)
+
 
 def find_bare(t: str, taken: list[tuple[int, int]]) -> list[Group]:
     """Numbers with brackets and no label ("36(1)(a)"): kept only when reader.py ties them to a law."""
@@ -287,7 +294,7 @@ def find_bare(t: str, taken: list[tuple[int, int]]) -> list[Group]:
         if ti < len(taken) and taken[ti][0] < m.end():
             continue
         subs = subs_of(m.group(2)) if m.re is _BARE else []
-        if m.re is _BARE_OF and _NOT_SECTION.match(t, m.end()):
+        if m.re is _BARE_OF and (_NOT_SECTION.match(t, m.end()) or _OTHER_UNIT.search(t[max(0, m.start() - 60):m.start()])):
             continue
         g = Group(m.start(), m.end(), "bare", False, weak=True)
         _read_group(t, g, m.start(), (m.group(1), subs, m.end()))

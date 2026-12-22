@@ -59,6 +59,10 @@ _IN_FORCE = re.compile(r"\b(?:comes?|came) into force\b|\bdeemed to have come in
 _BOOK_BEFORE = re.compile(r"(?:\((?:[Rr]evised|\d+\w\w|[Ss]econd|[Tt]hird|[Ff]ourth) [Ee]d(?:ition|\.)?[^()\n]{0,30}\)|\bpage \d+|\bat p(?:p|age)?\.? ?\d+|\b\d(?:st|nd|rd|th) ed\.?)[ ,]{1,3}$")
 # "the body section 12 of the plug", "Prior Art 31", "2 Sand, R. 147"
 _THING_BEFORE = re.compile(r"\b(?:(?:body|end|front|rear|tube|pipe|wall|upper|lower|middle|central|side|frame|neck|cylindrical|conical|housing|straight|curved|tail|nose|transition|filter|valve|control) (?:portions? )?|[Pp]rior |\d+ [A-Z][a-z]+\.?, )$")
+# "the CSIS Act", "the NOC Regulations": a short title that still says what it names ("IRPA" and "the Act" are read only next to a section)
+_SHORT_TITLE = re.compile(r"[A-Z][\w&().'-]*(?: [\w&().'-]+){0,6} (?:Act|Code|Regulations?|Regs|Rules|Convention|Order)")
+# "paragraph 2(e) of Part I of Schedule VI to the ETA"
+_IN_SCHEDULE = re.compile(r"[ ,]*(?:of|in|to|du|de la|de l')[ ](?:the )?(?:(?:Part|Partie|Division|Class|Group) [IVXLC\d]+(?:\.\d+)?,? (?:of|to|in|de|du) )?(?:the |l')?(?:Schedule|Annexe|annexe|Appendix)(?: [IVXLCA-H\d]+(?:\.\d+)?)?,? (?:of|to|de|du|à)\b")
 _LOOSE_PARA = re.compile(r"[Pp]aras?\.?")
 _STREET = re.compile(r"\s+(?:[A-Z][\w'-]+ ){1,3}(?:Street|St\.|Avenue|Ave\.?|Road|Rd\.|Boulevard|Blvd|Drive)\b")
 _ACRONYM = re.compile(r"(?:the |this )?([A-Z][A-Za-z]{0,3}[A-Z&][A-Za-z&]{0,6})(?![\w'])")
@@ -195,6 +199,8 @@ class Reader:
     def _fix_generic_names(self) -> None:
         """"the Charter" is the Canadian Charter unless the decision only knows the Quebec one; a declared generic word gets its law."""
         laws = Counter(n.law for n in self.names if n.law)
+        # "the Charter" of a city or a company, in a decision that never names the Canadian one
+        other_charter = not laws.get("acts/CONST-1982") and (bool(self.date) and self.date < "1981" or re.search(r"\b[Cc]harter of the (?:City|Town|Company|Bank|Corporation|Village|Society)\b|\b[Cc]ity [Cc]harter\b", self.t))
         for n in self.names:
             if n.law == "prov/QC/ccq" and self.date and self.date < "1980" and n.cite is None:
                 n.law = "prov/QC/cclc"  # the code in force then was the Civil Code of Lower Canada
@@ -207,7 +213,7 @@ class Reader:
                 if law and not (n.note.startswith(("this", "ce")) and n.words[:1].islower()):
                     n.law, n.how = law, "defined"
                     continue
-            if noun in ("charter", "charte") and n.words[:1].isupper():
+            if noun in ("charter", "charte") and n.words[:1].isupper() and not other_charter:
                 qc = laws.get("prov/QC/charter", 0) + laws.get("prov/QC/C-12", 0)
                 n.law, n.how = ("acts/CONST-1982", "title") if not qc or laws.get("acts/CONST-1982") else ("prov/QC/charter", "title")
 
@@ -343,6 +349,8 @@ class Reader:
                 self.extra.append(y)
                 x.g = P.Group(g.pins[cut - 1].end + lab.start(), g.end, g.label, g.plural, g.pins[cut:], g.weak, False, lab.group(0))
                 x.before = None
+        if x.before is not None and x.after is None and re.match(r" (?:of|de) (?:the |la |l')?[A-Z]{2,7}\b(?! ?\d)", t[e:e + 16]):
+            x.before = None  # "section 75 of the IRPA and section 22.3 of the CA": the unknown initials after it are its law, not the IRPA
         # "s. 34 IRPA" beats "Charter, s. 34 ... "; "of the X" always wins
         if x.after is not None and x.before is not None and not has_of and x.before.how != "generic":
             if self._last_after is x.before and re.search(r"[a-z]", t[x.before.full_end:g.start]) and not t[e:x.after.start].strip(" "):
@@ -867,7 +875,7 @@ class Reader:
         if p >= TAKE.get(self.court, 0.8):
             x.law, x.rule = law, "context" + (":the_" + x.name.kind if x.name is not None else "")
         else:
-            x.reason = "two_laws_fit" if len(ranked) > 1 and ranked[0][1] + ranked[1][1] > 0.8 else "no_clear_law"
+            x.reason = "two_laws_fit" if len(ranked) > 1 and ranked[1][1] >= 0.15 and ranked[0][1] + ranked[1][1] > 0.8 else "no_clear_law"
 
     # ---- result
     def refs(self) -> list[Ref]:
@@ -911,12 +919,14 @@ class Reader:
             last_base = x.g.pins[0].address.split("(")[0]
             last = x
             n = len(x.g.pins)
+            if x.law and _IN_SCHEDULE.match(self.t, x.g.end):
+                x.reason = "only_in_schedule"
             for i, p in enumerate(x.g.pins):
                 s = x.g.start if i == 0 else p.start
                 e = p.end if n > 1 else x.g.end
                 out.append(Ref(s, e, p.address, p.to, x.law, x.rule, round(x.score, 3), x.options if x.law is None else [], x.g.label, gid, i, n, p.part_of_range, None, x.reason, last_base if x.relative else None))
         for nm in self.names:
-            if nm.start in used or nm.how in ("generic", "short", "defined", "document") or not nm.law:
+            if nm.start in used or nm.how in ("generic", "document") or not nm.law or nm.how in ("short", "defined") and not _SHORT_TITLE.fullmatch(nm.words):
                 continue
             if nm.law.startswith("unknown/") and nm.cite is None and not _LAW_TITLE.fullmatch(nm.words):
                 continue

@@ -294,11 +294,14 @@ class Plan:
             got = (b["link_status"], b["law_id"], b["address"])
             want = (e["link_status"], e["law_id"], e["address"])
             level_ok = e["link_level"] is None or b["link_level"] == e["link_level"]
-            extra_ok = all(b[k] == e[k] for k in ("reason_code", "held_out") if k in e)
+            extra_ok = all(b[k] == e[k] for k in ("reason_code", "held_out", "instrument_key") if k in e)
             if got != want or not level_ok or not extra_ok:
                 wrong.append(f"{it['source']}#{it['item']}: got {got} {b['link_level']} {b['reason_code']} held={b['held_out']}, want {want} {e['link_level']} {e.get('reason_code')} held={e.get('held_out')}")
         n = len(data["items"])
-        return [
+        laws = [x for x in data.get("laws", ()) if x[0] in batch_decisions]  # [decision, start, end, pinpoint, law id]: only the law is known
+        other = [x for x in laws if (b := self.index.get((x[0], x[1], x[2], x[3]))) is None or x[4] not in (b["law_id"], b["instrument_key"])]
+        out = [(f"hand answer sheets: the law is the one the readers wrote down ({len(laws)} references)", not other, f"differs {other[:5]}" if other else "all match")] if laws else []
+        return out + [
             (f"known answers present in this export ({n} hand-checked references{'; ' + note if note else ''})", not missing, f"missing {missing[:5]}" if missing else f"{n - len(missing)} found"),
             ("known answers give the same law and address", not wrong and not missing, "; ".join(wrong[:5]) if wrong else "all match"),
         ]

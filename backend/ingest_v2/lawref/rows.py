@@ -116,6 +116,9 @@ def build(r: dict, store: law_link.LawStore, out: dict) -> dict:
     if prov is None:
         out.update(link_status=LINKED, link_level="law", law_id=law_id, reason_code="whole_law_reference", notice_key=notice)
         return out
+    if r.get("reason") == "only_in_schedule":  # "paragraph 2(e) of Part I of Schedule VI to the ETA" is not section 2 of that Act
+        out.update(link_status=SOURCE_NA, law_id=law_id, reason_code="only_in_schedule", notice_key="only_in_schedule")
+        return out
     res = _link(law_id, prov, store)
     out["link_rule"], out["link_flags"], out["law_id"], out["notice_key"] = res.rule, out["link_flags"] + list(res.flags), law_id, notice
     date = str(r.get("date") or "")[:10]

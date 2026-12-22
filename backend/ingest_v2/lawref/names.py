@@ -10,6 +10,7 @@ import bisect
 import gzip
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -32,6 +33,7 @@ PROVINCES = {
 }
 PROVINCE_NAMES = {"ON": "Ontario", "QC": "Quebec", "BC": "British Columbia", "AB": "Alberta", "MB": "Manitoba", "SK": "Saskatchewan", "NS": "Nova Scotia", "NB": "New Brunswick",
                   "NL": "Newfoundland and Labrador", "PE": "Prince Edward Island", "YT": "Yukon", "NT": "Northwest Territories", "NU": "Nunavut"}
+_PROVINCE_WORD = re.compile(r"\b(?:Ontario|ONTARIO|Qu[eé]bec|QU[EÉ]BEC|British Columbia|BRITISH COLUMBIA|Alberta|ALBERTA|Manitoba|MANITOBA|Saskatchewan|SASKATCHEWAN|Nova Scotia|NOVA SCOTIA|New Brunswick|NEW BRUNSWICK|Newfoundland|NEWFOUNDLAND|Prince Edward Island|PRINCE EDWARD ISLAND|Yukon|Northwest Territories|Nunavut|Lower Canada|Upper Canada|Ont|Que|Alta|Sask|Nfld|Man(?=\.))\b")
 FOREIGN = {
     "american", "u s", "us", "united states", "united kingdom", "u k", "uk", "british", "english", "australian", "new zealand", "french", "german", "indian penal", "pakistan", "pakistani", "romanian", "cuban", "israeli",
     "chinese", "russian", "ukrainian", "mexican", "iranian", "turkish", "sri lankan", "nigerian", "hungarian", "polish", "italian", "spanish", "brazilian", "colombian", "jamaican", "irish", "scottish", "dutch", "swiss",
@@ -125,7 +127,15 @@ class Gazetteer:
                 old = self.names.get(k, [])
                 # a curated name goes first; federal laws of the same title stay as options
                 self.names[k] = [base] + [x for x in old if x != base]
+        stored: dict[str, set[str]] = {}
+        for k, ids in self.names.items():
+            for x in ids:
+                if x.startswith("acts/"):
+                    stored.setdefault(loose_key(k), set()).add(x)
         for title, law_id, info in (data.get("mined") or {}).get("names", []):
+            same = stored.get(loose_key(text.key(title)), set())
+            if law_id.startswith("old/") and law_id not in curated.LAWS and len(same) == 1:
+                law_id = next(iter(same))  # "Canada Recovery Benefit Act": a misprint of a stored Act's title, not a former law
             if law_id not in self.laws:
                 self.laws[law_id] = Law(law_id, info or title, "CA", "reg" if re.search(r"Regulation|Rules|Order|R[èe]glement", title) else "act")
             k = text.key(title)
@@ -242,7 +252,7 @@ def _walk(g: Gazetteer, t: str, pos: int) -> tuple[int, str] | None:
 
 def _ok_case(words: str) -> bool:
     """A title is printed with capitals: its last content word starts with one ("the Citizenship act" is not a title)."""
-    w = [x for x in re.findall(r"(?<![-'\w])[A-Za-z\u00c0-\u00ff0-9]+", words) if text.fold(x) not in _CONNECT]
+    w = [x for x in re.findall(r"(?<![-'\w])[A-Za-z\u00c0-\u00ff0-9]+", words) if text.fold(x) not in _CONNECT and x != "no"]
     if len(w) > 2 and words[:1].isupper() and _FR_START.match(words):
         return True
     caps = sum(1 for x in w if x[0].isupper() or x[0].isdigit())
@@ -352,6 +362,7 @@ class Scan:
         self.defs: list[Definition] = []
         self.titles: dict[str, str] = {}  # unknown title key -> law id made for this decision
         self.local: dict[str, Law] = {}
+        self.named_provinces: Counter | None = None
         self.cites = cites.find_all(t)
         self._titles()
         self._settle_titles()
@@ -505,6 +516,8 @@ class Scan:
         elif all(w in _ADJ or w in _CONNECT for w in k.split()):
             if "former" in k or "old" in k:
                 n.note = "former"
+            elif {"federal", "canadian", "canada", "dominion"} & set(k.split()):
+                n.note = "federal"  # "the Canadian Transportation Act", "Dominion Elections Act"
         elif re.search(r"\b(?:Act|Regulations|Code|Rules)\b", lead) or lead.isupper() or re.search(r"\b(?:v|c|Minister|Court|Section|Appeal|Tribunal|Commission|Board|Canada)\b", lead):
             return
         else:
@@ -603,6 +616,8 @@ class Scan:
                 continue
             if i and c.start - spans[i - 1][1] < 60 and re.search(r"[\[(](?:previously|formerly|now|later|am(?:ended|\.)?(?: by)?|ad\.|rep\.|r\.|en\.)[ ,]*$", self.t[spans[i - 1][1]:c.start]):
                 continue  # "Income War Tax Act, R.S.C. 1927, c. 97 [previously S.C. 1917, c. 28]": the same Act's other volume
+            if i and c.kind == "reg" and c.start - spans[i - 1][1] < 60 and re.fullmatch(r"[\s,;]*(?:as )?am(?:ended|\.)[^.\n]*|[;,] ?", self.t[spans[i - 1][1]:c.start]) and re.search(r"SOR/[\d-]+\W*$", self.t[spans[i - 1][0]:spans[i - 1][1]]):
+                continue  # "SOR/93-133, as amended SOR/98-166; SOR/99-379": the instruments that amended the regulation just named
             law, _why = self.g.by_cite(c)
             words = self.t[c.start:c.end]
             if law is None:
@@ -686,7 +701,33 @@ class Scan:
             known = [x for x in fed if g.laws[x].since <= self.date]
             if known:
                 return max(known, key=lambda x: (g.laws[x].since, x.startswith("acts/")))
-        return (fed or list(n.options))[0]
+        return fed[0] if fed else self._of_province(n)
+
+    def _of_province(self, n: Name) -> str:
+        """No federal law has the printed title: the province the decision talks about, never just the first one that has such an Act."""
+        g = self.g
+        if g.laws[n.options[0]].juris not in PROVINCE_NAMES or n.options[0].startswith("prov/QC/cc") or re.search("|".join(PROVINCE_NAMES.values()), g.laws[n.options[0]].title):
+            return n.options[0]
+        named = self._provinces()
+        best = max(n.options, key=lambda x: named[g.laws[x].juris])
+        top = max(named.values(), default=0)
+        if n.note != "federal" and named[g.laws[best].juris] and named[g.laws[best].juris] * 4 >= top:
+            return best
+        k = text.key(n.words)
+        same = {x.law for x in self.names if x.note.startswith("juris:") and x.law and text.key(x.words).endswith(" " + k)}
+        if len(same) == 1:  # "the Judicature Act" where the decision also says "the Ontario Judicature Act"
+            return next(iter(same))
+        near = g.loose.get(loose_key(k), set())
+        if len(near) == 1 and (n.note == "federal" or not top):  # "National Parks Act", "Dominion Elections Act"
+            return next(iter(near))
+        n.how = "unknown"
+        return self._new("unknown/" + k.replace(" ", "-"), n.words, "?", n.kind)
+
+    def _provinces(self) -> Counter:
+        """How often the decision names each province."""
+        if self.named_provinces is None:
+            self.named_provinces = Counter(PROVINCES[text.key(m.group(0))] for m in _PROVINCE_WORD.finditer(self.t))
+        return self.named_provinces
 
     def _unknown(self, n: Name) -> str | None:
         w = n.words.strip()
@@ -711,6 +752,9 @@ class Scan:
             n.how = "generic"  # "Old Act", "Former Act"
             n.note = " ".join(k[:-1])
             return None
+        if w in self.g.short:  # "the CSIS Act", "FC Rules"
+            n.how = "short"
+            return self.g.short[w]
         m = re.fullmatch(r"([A-Z&]{2,6}) (Acts?|Regulations?|Regs|Code|Rules)", w)
         if m:  # "EI Act" next to the Employment Insurance Act
             ini = m.group(1).replace("&", "") + m.group(2)[0]

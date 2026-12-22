@@ -47,6 +47,8 @@ NOT_LAW = [
     "Wigmore on Evidence, vol. 3, § 826, at p. 351",
     "[Repealed, 2001, c. 10, s. 2]",
     "He lives at Section 99 Bank Street.",
+    "Reference re Pan-Canadian Securities Matters, at para. 54",
+    "amended by 56 V. c. 29 and by 5 & 6 Edw. VII",
 ]
 
 
@@ -92,3 +94,51 @@ def test_offsets_point_at_the_printed_words():
 
 def test_a_page_mark_inside_a_title_does_not_break_it():
     assert ("91(27)", "acts/CONST-1867") in refs("under s. 91(27) of the British North\n[page 300]\nAmerica Act, 1867", court="SCC", date="1979-05-01")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Part 2 of the Greenhouse Gas Pollution Pricing Act",
+        "Parts 1 and 2 of the Greenhouse Gas Pollution Pricing Act",
+        "Division 4 of the Immigration and Refugee Protection Act",
+        "Schedule 1 of the Bank Act",
+        "Babcock at para. 22 of the reasons, under the Canada Evidence Act",
+    ],
+)
+def test_a_part_or_a_schedule_is_not_a_section(text):
+    assert sections(text) == []
+
+
+def test_a_paragraph_of_a_decision_beside_a_section():
+    assert sections("Babcock at para. 22, section 39 of the Canada Evidence Act applies") == [("39", "acts/C-5")]
+
+
+def test_an_item_of_a_schedule_is_not_the_section_with_that_number():
+    (r,) = [x for x in reader.read("added to paragraph 2(e) of Part I of Schedule VI to the Excise Tax Act", "FCA", "2020-02-07") if x.address]
+    assert (r.law, r.reason) == ("acts/E-15", "only_in_schedule")
+
+
+def test_a_common_provincial_title_goes_to_the_province_the_decision_is_about():
+    assert refs("ON APPEAL FROM THE SUPREME COURT OF NOVA SCOTIA. By s. 44 of the Judicature Act", court="SCC", date="1897-05-01") == [("44", "prov/NS/240")]
+    assert refs("By s. 44 of the Judicature Act", court="SCC", date="1897-05-01") == [("44", "unknown/judicature-act")]
+    assert refs("section 36.2 of the Canadian Transportation Act", date="2020-05-01") == [("36.2", "acts/C-10.4")]
+
+
+def test_the_charter_of_a_city_is_not_the_canadian_charter():
+    text = "Paragraph 33 of art. 521 of the Charter of the City of Montreal applies. The provisions of the Charter are clear; art. 524 of the Charter as well."
+    assert "acts/CONST-1982" not in [law for _, law in refs(text, court="SCC", date="1985-04-24")]
+
+
+def test_the_instruments_that_amended_a_regulation_do_not_take_its_short_name():
+    text = 'the Patented Medicines (Notice of Compliance) Regulations, SOR/93-133, as amended SOR/98-166; SOR/99-379 (the "PM(NOC) Regulations"). Section 4 of the PM(NOC) Regulations'
+    assert refs(text, date="2004-03-25")[-1] == ("4", "regulations/SOR-93-133")
+
+
+def test_a_misprinted_title_is_still_the_stored_act():
+    assert refs("subsection 3(2) of the Canada Recovery Benefit Act", date="2022-08-31") == [("3(2)", "acts/C-10.10")]
+    assert ("267", "acts/B-9.8594") in refs("s 267 of the Budget Implementation Act, 2021, no. 1, SC 2021 c 23", date="2022-06-29")
+
+
+def test_a_short_title_alone_is_a_reference_to_the_law():
+    assert refs("The authority must be rooted in the CSIS Act.", court="FCA", date="2026-05-29") == [(None, "acts/C-23")]

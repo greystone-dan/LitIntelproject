@@ -33,6 +33,8 @@ ROUTE_BUCKET_PREFIXES: tuple[tuple[tuple[str, ...] | None, str, str | None], ...
 	(None, "/citation-intelligence/search", "citation_map"),
 	(None, "/citation-intelligence/cases", "citation_map"),
 	(None, "/citation-map", "citation_map"),
+	(None, "/cited-case", "citation_map"),
+	(None, "/api/landmark-cases", None),
 	(None, "/api/fc-activity", "analytics"),
 	(None, "/api/judge-profiles", "analytics"),
 	(None, "/api/fc-history", "analytics"),

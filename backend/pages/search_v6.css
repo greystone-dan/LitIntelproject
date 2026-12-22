@@ -137,3 +137,5 @@ html body #searchPanel .case-result.sp-row:hover{background:#f6f9fd;box-shadow:n
 #searchPanel .sp-ct-group summary{display:flex;align-items:center;gap:8px}
 #searchPanel .sp-ct-all{width:16px;height:16px;margin:0;accent-color:#2a62b0;flex:none;cursor:pointer}
 #searchPanel .sp-ct-name{flex:1;min-width:0}
+#landmarkMatch{margin:12px 0;padding:12px 16px;border:1px solid #176c68;border-radius:5px;background:#eef4f2;font-size:16px;line-height:1.5}
+#landmarkMatch p{margin:0}#landmarkMatch p+p{margin-top:6px}#landmarkMatch a{color:#176c68;font-weight:600}

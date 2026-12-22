@@ -80,10 +80,27 @@ function rememberSearch(query){
  try{const list=JSON.parse(localStorage.getItem('ilit_recent_searches')||'[]').filter(x=>x&&x.q&&x.q.toLowerCase()!==q.toLowerCase());
   list.unshift({q,at:new Date().toISOString()});localStorage.setItem('ilit_recent_searches',JSON.stringify(list.slice(0,20)));}catch(error){}
 }
+/* A search that names an often-cited case the library does not hold gets a line to the page of decisions citing it. */
+const landmarkBox=document.createElement('div');landmarkBox.id='landmarkMatch';landmarkBox.hidden=true;$('searchResults').before(landmarkBox);
+let landmarkRun=0;
+async function showLandmark(){
+ const run=++landmarkRun,query=String(searchValues().query||'').trim();
+ landmarkBox.hidden=true;landmarkBox.textContent='';
+ if(!query)return;
+ const found=await fetch('/api/landmark-cases?q='+encodeURIComponent(query.slice(0,300))).then(r=>r.ok?r.json():null).catch(()=>null);
+ if(run!==landmarkRun||!found||!found.results.length)return;
+ found.results.forEach(item=>{
+  const line=document.createElement('p'),link=document.createElement('a'),name=document.createElement('b');
+  name.textContent=item.name;link.href=item.url;link.textContent=`See the ${Number(item.cited_by).toLocaleString('en-CA')} decisions that cite it`;
+  line.append(name,document.createTextNode(`${item.year?` (${item.year})`:''} is not in the library. `),link);landmarkBox.append(line);
+ });
+ landmarkBox.hidden=false;
+}
 const baseRun=window.runProfessionalSearch;
 window.runProfessionalSearch=async function(){
  if(moreButton)moreButton.hidden=true;
  knownTotal=0;
+ showLandmark();
  const result=await baseRun.apply(this,arguments);
  afterSearch();
  return result;
@@ -129,7 +146,7 @@ document.addEventListener('click',event=>{
   ['governmentOutcome','courtFilter','citesFilter','citesCaseId','tagSearch','tagFilter','judgeFilter','yearFilter','caseTypeFilter'].forEach(id=>{const el=$(id);if(el)el.value='';});document.querySelectorAll('#caseTypeBoxes .sp-ct-box').forEach(box=>{box.checked=false;});if(window.__ctSyncFromHidden)window.__ctSyncFromHidden();if(window.__ctCollapse)window.__ctCollapse();
   $('ministerFilter').value='';$('searchSort').value='newest';$('quickSort').value='newest';
   if(window.__pickReset)window.__pickReset();
-  $('searchResults').innerHTML='';if(moreButton)moreButton.hidden=true;
+  $('searchResults').innerHTML='';if(moreButton)moreButton.hidden=true;landmarkRun++;landmarkBox.hidden=true;
   setSearchStatus('Search by case name or citation, or use Show recent cases or Show most cited.');
   if(typeof qfSync==='function')qfSync();if(typeof updateSearchFilterSummary==='function')updateSearchFilterSummary();
   return;

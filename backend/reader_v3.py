@@ -17,7 +17,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import v3_read
+from . import landmark_cases, v3_read
 from .case_formatter import format_decision
 from .contextual_authority.case_structure import structure_outline
 from .contextual_authority.outline_v2 import citation_offset, tag_citation_sections
@@ -77,6 +77,7 @@ def _citation_rows(db: Session, rows: list[dict[str, Any]]) -> list[CaseReaderCi
 		pins = [int(n) for n in (r["pin_paragraphs"] or [])]
 		first = pins[0] if pins else None
 		target = int(r["target_case_id"]) if r["target_case_id"] else None
+		landmark = None if target else landmark_cases.named_by(r.get("identifiers"))
 		out.append(
 			CaseReaderCitationResponse(
 				id=int(r["cite_id"]),
@@ -98,6 +99,8 @@ def _citation_rows(db: Session, rows: list[dict[str, Any]]) -> list[CaseReaderCi
 				target_pinpoint_capped=bool(r["pin_capped"]),
 				target_chunk_texts={str(n): texts[(target, n)] for n in pins if target and (target, n) in texts} or None,
 				resolution_status=r["unresolved_reason"],
+				landmark_slug=landmark["slug"] if landmark else None,
+				landmark_title=landmark["name"] if landmark else None,
 				provenance="v3",
 				unresolved=r["resolution"] != "resolved",
 			)

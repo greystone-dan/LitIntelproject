@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 252
+Active scripts documented: 253
 
 ## Catalog
 
@@ -47,6 +47,7 @@ Active scripts documented: 252
 | `build_fc_metadata_gold_set.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_fc_metadata_gold_set.py --help` |
 | `build_five_case_citation_gold_candidate.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_five_case_citation_gold_candidate.py --help` |
 | `build_label_habit.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_label_habit.py --help` |
+| `build_landmark_cases.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_landmark_cases.py --help` |
 | `build_mason_argument_citation_fixture.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_mason_argument_citation_fixture.py --help` |
 | `build_mason_citation_review_ledger.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_mason_citation_review_ledger.py --help` |
 | `build_paragraph_cited_by.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_paragraph_cited_by.py --help` |
@@ -779,6 +780,20 @@ Active scripts documented: 252
 
 ```powershell
 .\venv\Scripts\python.exe scripts\build_label_habit.py --help
+```
+
+## `scripts/build_landmark_cases.py`
+
+**Purpose:** Build the list of often-cited federal decisions the library does not hold (backend/pages show who cites them). Reads an export of stored citation rows (JSON lines, gzip) and writes data/landmark_cases/landmark_cases_v1.json. Offline: no database, no network. Each input line holds case_id, kind, identifiers, case_name, citation_text, target (the linked library decision or null) and reason (why it is not linked). One old decision is printed many ways ("157 F.T.R. 35", "[1998] F.C.J. No. 1425", "1998 CanLII 8667"). Two printings are one case when they stand in the same citation at least twice, the first-named parties agree and the years are close. Only the identity of each case is stored here; who cites it is always counted from the live citation tables. python scripts/build_landmark_cases.py --rows rows.jsonl.gz --min-citing 20
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_landmark_cases.py --help
 ```
 
 ## `scripts/build_mason_argument_citation_fixture.py`

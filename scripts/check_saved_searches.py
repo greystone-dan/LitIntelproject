@@ -21,6 +21,9 @@ SEARCH_FILTER_KEYS = (
 	"judge",
 	"court",
 	"year",
+	"year_from",
+	"year_to",
+	"law",
 	"sort_by",
 )
 

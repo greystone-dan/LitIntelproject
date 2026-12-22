@@ -22,6 +22,8 @@ class _FakeDb:
         self.statements.append((sql, params))
         if sql.startswith("SELECT c.id FROM cases c WHERE"):
             return _Result([{"id": 11}, {"id": 12}, {"id": 13}])
+        if "unnest(CAST(:type_keys" in sql:
+            return _Result([{"label": "Refugee", "n": 4}])
         if "case_type_labels" in sql:
             return _Result([{"label": "refugee_claim", "n": 4}])
         if "c.court" in sql:
@@ -31,11 +33,12 @@ class _FakeDb:
 
 def test_facets_are_plain_sql_counts_without_paging_params():
     db = _FakeDb()
-    facets = _search_facets(db, "c.title ILIKE :q", {"q": "%x%", "limit": 50, "offset": 0}, None)
+    facets = _search_facets(db, "c.title ILIKE :q", {}, {"q": "%x%", "limit": 50, "offset": 0}, None)
     assert facets == {
         "court": [{"value": "FC", "count": 3}],
         "year": [{"value": "2024", "count": 2}],
         "case_type": [{"value": "refugee_claim", "label": "Refugee / protection claim (ss. 96-97)", "count": 4}],
+        "case_type_group": [{"value": "Refugee", "count": 4}],
         "total": 3,
     }
     first_sql, first_params = db.statements[0]
@@ -49,6 +52,33 @@ def test_facets_are_plain_sql_counts_without_paging_params():
         assert "limit" not in params and "offset" not in params
 
 
+def test_a_groups_counts_leave_out_its_own_pick(monkeypatch):
+    """11 is the only decision that meets both picks: choosing FCA beside a won outcome shows what the count beside FCA said."""
+    monkeypatch.setenv("ILIT_READ_V3", "1")
+    counted = {}
+
+    class Picked(_FakeDb):
+        def execute(self, statement, params):
+            sql = str(statement)
+            if sql.startswith("SELECT c.id, (c.court = 'FCA') IS TRUE AS picked_court, (won) IS TRUE AS picked_government_outcome"):
+                return _Result([
+                    {"id": 11, "picked_court": True, "picked_government_outcome": True},
+                    {"id": 12, "picked_court": True, "picked_government_outcome": False},
+                    {"id": 13, "picked_court": False, "picked_government_outcome": True},
+                ])
+            group = "outcome" if "case_outcomes" in sql else "case_type" if "case_type_labels" in sql else "court" if "c.court" in sql else "year"
+            counted[group] = params["facet_match_ids"]
+            return _Result([{"label": "won", "n": 1}] if group == "outcome" else [])
+
+    own = {"court": "c.court = 'FCA'", "government_outcome": "won"}
+    facets = _search_facets(Picked(), "TRUE", own, {}, None)
+    assert counted == {"court": [11, 13], "outcome": [11, 12], "case_type": [11], "year": [11]} and facets["total"] == 1
+    assert facets["government_outcome"] == [{"value": "won", "count": 1}]
+    # one judge's results are never counted
+    counted.clear()
+    assert "government_outcome" not in _search_facets(Picked(), "TRUE", own, {}, None, count_outcomes=False) and "outcome" not in counted
+
+
 def test_facets_for_no_matches_are_empty_without_further_queries():
     class Empty(_FakeDb):
         def execute(self, statement, params):
@@ -56,7 +86,7 @@ def test_facets_for_no_matches_are_empty_without_further_queries():
             return _Result([])
 
     db = Empty()
-    assert _search_facets(db, "FALSE", {}, None) == {"court": [], "year": [], "case_type": [], "total": 0}
+    assert _search_facets(db, "FALSE", {}, {}, None) == {"court": [], "year": [], "case_type": [], "case_type_group": [], "total": 0}
     assert len(db.statements) == 1
 
 

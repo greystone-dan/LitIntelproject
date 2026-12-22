@@ -77,12 +77,16 @@ from .search_matching import (
 	nearest_name,
 	normalized_tokens,
 	sentence_hits_sql,
+	split_law,
 	split_year_hint,
 	stored_french_citation,
 	tidy_citation,
 )
 from .decision_dates import shown_date
 from .query_syntax import OUTCOME_ALLOWLIST, parse_query
+from .ingest_v2.constitution import CHARTER_LAW_ID
+from .instrument_resolver import resolve_instrument_key
+from .statutes import LEGISLATION_REGISTRY
 
 FC_ACTIVITY_DISPLAY_START_YEAR = 2003
 
@@ -1388,22 +1392,45 @@ def _query_expression_sql(
 	return compile_node(expression) if expression is not None else "FALSE"
 
 
-def _search_facets(db, where_clause, params, cohort_ids):
-	"""Counts of matching decisions by court and year (plain SQL, no model).
+def _law_filter(law: str, params: dict[str, Any], notices: list[str]) -> str:
+	"""Decisions that refer to a law, or to one section of it: "IRPA s. 25", "Citizenship Act"."""
+	name, section = split_law(law)
+	if section and not name:
+		name = "IRPA"
+		notices.append(f"Law applied is read as IRPA s. {section}. Type the law's name to choose another.")
+	if not v3_read.enabled() or not name:
+		return "FALSE"
+	key = resolve_instrument_key(name, "FC")
+	known = LEGISLATION_REGISTRY.get(key or "", {})
+	source = re.search(r"/((?:acts|regulations)/[^/]+)/", str(known.get("source_url") or ""))
+	params["law_key"] = key or ""
+	params["law_id"] = CHARTER_LAW_ID if key == "canada.charter" else source[1] if source else ""
+	params["law_names"] = [name.lower(), *(str(alias).lower() for alias in known.get("aliases", ()))]
+	if section:
+		params["law_section"], params["law_section_below"] = section, f"{section}(%"
+	return v3_read.where_law(bool(section))
 
-	The filter runs once, to list the matching ids; the four counts then read just those rows by id.
-	(Running the filter for each count meant five scans of the whole cases table per search.)"""
+
+def _search_facets(db, shared_clause, own_filters, params, cohort_ids, count_outcomes=True):
+	"""Counts of matching decisions by court, outcome, year and case type (plain SQL, no model).
+
+	The search runs once, to list the matching ids and which of the court, outcome and case type picks each one meets; the counts
+	then read just those rows by id. A group's counts leave out its own pick, so that each is the number that choosing it shows."""
 	facet_params = {k: v for k, v in params.items() if k not in ("limit", "offset")}
-	match_statement = sql_text(f"SELECT c.id FROM cases c WHERE {where_clause}")
+	picks = "".join(f", ({clause}) IS TRUE AS picked_{name}" for name, clause in own_filters.items())
+	match_statement = sql_text(f"SELECT c.id{picks} FROM cases c WHERE {shared_clause}")
 	if cohort_ids is not None:
 		match_statement = match_statement.bindparams(bindparam("cohort_ids", expanding=True))
-	match_ids = [int(row["id"]) for row in db.execute(match_statement, facet_params).mappings().all()]
-	if not match_ids:
-		return {"court": [], "year": [], "case_type": [], "total": 0}
+	matches = db.execute(match_statement, facet_params).mappings().all()
 	by_id = "c.id = ANY(CAST(:facet_match_ids AS integer[]))"
-	id_params = {"facet_match_ids": match_ids}
 
-	def run(expr, limit):
+	def meeting(leave_out: str = "") -> dict[str, list[int]]:
+		names = [f"picked_{name}" for name in own_filters if name != leave_out]
+		return {"facet_match_ids": [int(row["id"]) for row in matches if all(row[name] for name in names)]}
+
+	def run(expr, limit, id_params):
+		if not id_params["facet_match_ids"]:
+			return []
 		statement = sql_text(
 			f"SELECT {expr} AS label, COUNT(*) AS n FROM cases c WHERE {by_id} "
 			f"AND {expr} IS NOT NULL GROUP BY label ORDER BY n DESC, label LIMIT {limit}"
@@ -1414,13 +1441,20 @@ def _search_facets(db, where_clause, params, cohort_ids):
 			if row.get("label") is not None
 		]
 
+	listed, of_types, of_outcomes = meeting(), meeting("case_type"), meeting("government_outcome")
 	facets = {
-		"court": run("c.court", 8),
-		"year": run("EXTRACT(YEAR FROM c.date)::int", 12),
+		"court": run("c.court", 8, meeting("court")),
+		"year": run("EXTRACT(YEAR FROM c.date)::int", 12, listed),
+		"case_type": _case_type_facet(db, by_id, of_types, None) if of_types["facet_match_ids"] else [],
+		"case_type_group": _case_type_group_facet(db, by_id, of_types) if of_types["facet_match_ids"] else [],
 	}
-	facets["case_type"] = _case_type_facet(db, by_id, id_params, None)
+	if count_outcomes and v3_read.enabled():
+		facets["government_outcome"] = [
+			{"value": str(row["label"]), "count": int(row["n"])}
+			for row in db.execute(sql_text(v3_read.government_counts(":facet_match_ids")), of_outcomes).mappings().all()
+		] if of_outcomes["facet_match_ids"] else []
 	# Real number of matching decisions, so a page capped at 50 can still say how many there are.
-	facets["total"] = len(match_ids)
+	facets["total"] = len(listed["facet_match_ids"])
 	return facets
 
 
@@ -1441,6 +1475,20 @@ def _case_type_facet(db, where_clause, facet_params, cohort_ids):
 		for row in rows
 		if row.get("label") in TYPES_BY_KEY
 	]
+
+
+def _case_type_group_facet(db, where_clause, facet_params):
+	"""Counts of matching decisions by group of case types: a decision with two types of one group counts once in it."""
+	rows = db.execute(
+		sql_text(
+			"SELECT g.name AS label, COUNT(DISTINCT c.id) AS n FROM cases c "
+			"JOIN case_type_labels ctl ON ctl.case_id = c.id AND ctl.taxonomy_version = :case_type_version AND ctl.status = 'classified' "
+			"JOIN unnest(CAST(:type_keys AS text[]), CAST(:type_groups AS text[])) AS g(type, name) ON g.type IN (ctl.primary_type, ctl.second_type) "
+			f"WHERE {where_clause} GROUP BY g.name"
+		),
+		{**facet_params, "case_type_version": TAXONOMY_VERSION, "type_keys": list(TYPES_BY_KEY), "type_groups": [t.group for t in TYPES_BY_KEY.values()]},
+	).mappings().all()
+	return [{"value": str(row["label"]), "count": int(row["n"])} for row in rows if row.get("label") is not None]
 
 
 _FACET_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -1744,6 +1792,9 @@ def _fetch_analytics_search_cases(
 	judge: str = "",
 	court: str = "",
 	year: str = "",
+	year_from: str = "",
+	year_to: str = "",
+	law: str = "",
 	cites_case_id: int | None = None,
 	tags: str = "",
 	case_type: str = "",
@@ -1788,7 +1839,10 @@ def _fetch_analytics_search_cases(
 	query_uses_operators = _query_uses_operators(parsed_query) and not _is_plain_sentence(query, parsed_query)
 	# One or more courts, comma separated (a decision matches when its court is any of them).
 	court_values = [value.strip() for value in court.split(",") if value.strip()][:8]
-	scope, scope_sql = _search_courts(court_values)
+	# Names, tags and text are searched in the three courts whichever of them is picked, and the picked courts narrow the list
+	# afterwards like every other filter: the count beside a court is then the number that picking it shows.
+	beyond = [value for value in court_values if value.upper() not in SEARCH_COURTS]
+	scope, scope_sql = _search_courts(court_values if beyond else [])
 	if not court_values and not parsed_query["filters"]["court"] and not cites_case_id and cohort_ids is None:
 		# The decisions citing a case, and a saved set of cases, are listed in full so they match the counts shown for them.
 		filters.append(SEARCH_COURTS_SQL)
@@ -1843,11 +1897,8 @@ def _fetch_analytics_search_cases(
 				params["query_french"] = french
 				query_fields += " OR c.citation = :query_french"
 		topic_fields = "" if names_only else _topic_tag_fields(query, params)
-		# With another filter set, more decisions are ranked, because the filter is applied to the ranked list.
-		narrowed = cohort_ids is not None or any((judge, minister, year, tags, cites, cites_case_id, case_type, government_outcome, decision_outcome))
-		most = ranked_search.MAX_FILTERED_CASES if narrowed else MAX_CASES
 		sentence = not names_only and len(content_words(query)) >= SENTENCE_MIN_WORDS
-		paragraph_hits = ranked_hits = ranked_search.search(query, scope, most) if sentence else None
+		paragraph_hits = ranked_hits = ranked_search.search(query, scope) if sentence else None
 		if ranked_hits is None and sentence:
 			paragraph_hits = search_paragraph_cases(db, query, scope)
 		phrase_index_used = False
@@ -1871,7 +1922,7 @@ def _fetch_analytics_search_cases(
 				# On its own, so that the name indexes are used: joined to the tag lookup by OR they cannot be.
 				query_fields = f"c.id IN (SELECT c.id FROM public.cases c WHERE {query_fields})"
 			if unnamed and not sentence and content_words(query) and not search_full_text:
-				paragraph_hits = ranked_hits = ranked_search.search(query, scope, most)
+				paragraph_hits = ranked_hits = ranked_search.search(query, scope)
 			if unnamed and not sentence and paragraph_hits:
 				short_topic = not tagged
 			elif unnamed and not tagged and not paragraph_hits and not search_full_text and len(normalized_tokens(query)) >= 3:
@@ -1904,15 +1955,15 @@ def _fetch_analytics_search_cases(
 			# Sentence query with the paragraph index available: cases whose best paragraph matches the words.
 			paragraph_case_ids = [hit["case_id"] for hit in paragraph_hits]
 			if paragraph_hits is ranked_hits:
-				best_paragraph = {hit["case_id"]: hit["best_paragraph"] for hit in paragraph_hits}
+				best_paragraph = {hit["case_id"]: hit["best_paragraph"] for hit in paragraph_hits if hit["best_paragraph"]}
 			else:
 				paragraph_best_chunk = {hit["case_id"]: hit["best_chunk_id"] for hit in paragraph_hits}
 			paragraph_counts = {hit["case_id"]: int(hit.get("paragraphs") or 0) for hit in paragraph_hits}
 			if any(hit.get("sampled") for hit in paragraph_hits):
 				notices.append("This word is very common, so only a sample (the first 40,000 matching paragraphs in storage order) was read, and the paragraph counts are partial. Add more words for a complete result.")
 			elif paragraph_hits is ranked_hits:
-				if len(paragraph_hits) == MAX_CASES and not topic_fields:
-					notices.append(f"Showing the {MAX_CASES} best matches. Add words to narrow the search.")
+				if len(paragraph_hits) == ranked_search.MAX_STRONG_CASES and not topic_fields:
+					notices.append(f"Showing the {len(paragraph_hits):,} best matches. Add words to narrow the search.")
 			elif len(paragraph_hits) >= MAX_CASES:
 				notices.append(f"Showing the {MAX_CASES} decisions with the most matching paragraphs. Add words to narrow the search.")
 			params["para_ids"] = paragraph_case_ids
@@ -1962,9 +2013,10 @@ def _fetch_analytics_search_cases(
 			f"AND ct{index}.value IN (:tag_{index}, :tag_{index}_sp))"
 		)
 		params["tag_version"] = ACTIVE_TAG_TAXONOMY_VERSION
+	own_filters: dict[str, str] = {}  # the filters whose choices show counts
 	if government_outcome in {"won", "lost"}:
 		params["government_outcome"] = government_outcome
-		filters.append(v3_read.where_government() if v3_read.enabled() else f"{OLD_GOV_SQL} = :government_outcome")
+		own_filters["government_outcome"] = (v3_read.where_government() if v3_read.enabled() else f"{OLD_GOV_SQL} = :government_outcome")
 	if decision_outcome in {"dismissed", "allowed", "granted"}:
 		params["decision_outcome"] = decision_outcome
 		filters.append(v3_read.where_decision() if v3_read.enabled() else f"{OLD_DECISION_SQL} = :decision_outcome")
@@ -1983,7 +2035,13 @@ def _fetch_analytics_search_cases(
 			else:
 				params[f"court_{index}"] = f"%{value}%"
 				court_clauses.append(f"c.court ILIKE :court_{index}")
-		filters.append("(" + " OR ".join(court_clauses) + ")")
+		court_clause = "(" + " OR ".join(court_clauses) + ")"
+		if beyond:
+			filters.append(court_clause)
+		else:
+			own_filters["court"] = court_clause
+			if cohort_ids is None and not cites_case_id:
+				filters.append(SEARCH_COURTS_SQL)
 	# One or more case types, comma separated (a decision matches when its primary or second type is any of them).
 	case_types = [value.strip() for value in case_type.split(",") if value.strip()][:8]
 	if case_types:
@@ -1995,7 +2053,7 @@ def _fetch_analytics_search_cases(
 				params[f"case_type_{index}"] = value
 				names.append(f":case_type_{index}")
 			listed = ", ".join(names)
-			filters.append(
+			own_filters["case_type"] = (
 				"EXISTS (SELECT 1 FROM case_type_labels ctl WHERE ctl.case_id = c.id "
 				"AND ctl.taxonomy_version = :case_type_version AND ctl.status = 'classified' "
 				f"AND (ctl.primary_type IN ({listed}) OR ctl.second_type IN ({listed})))"
@@ -2012,14 +2070,28 @@ def _fetch_analytics_search_cases(
 		else:
 			params["year"] = f"{year}%"
 			filters.append("CAST(EXTRACT(YEAR FROM c.date) AS text) ILIKE :year")
-	where_clause = " AND ".join(filters)
+	first, last = (value if len(value) == 4 and value.isdigit() and int(value) >= 1000 else "" for value in (year_from, year_to))
+	if first and last and first > last:
+		first, last = last, first
+	if first:
+		params["years_from"] = f"{first}-01-01"
+		filters.append("c.date >= CAST(:years_from AS date)")
+	if last:
+		params["years_to"] = f"{int(last) + 1}-01-01"
+		filters.append("c.date < CAST(:years_to AS date)")
+	if law.strip():
+		filters.append(_law_filter(law, params, notices))
+	shared_clause = " AND ".join(filters)
+	where_clause = " AND ".join([shared_clause, *own_filters.values()])
+	# One judge's results are not counted: the site does not show a judge's record of rulings.
+	count_outcomes = not judge and not parsed_query["filters"]["judge"]
 	if facets_only:
 		if search_full_text:
 			return {"facets": {}}
 		cache_key = _facet_cache_key(params, where_clause)
 		facets = _facet_cache_get(cache_key)
 		if facets is None:
-			facets = _search_facets(db, where_clause, params, cohort_ids)
+			facets = _search_facets(db, shared_clause, own_filters, params, cohort_ids, count_outcomes)
 			_facet_cache_put(cache_key, facets)
 		return {"facets": facets}
 	citation_count = (
@@ -2133,7 +2205,7 @@ def _fetch_analytics_search_cases(
 		"""
 	).bindparams(bindparam("page_ids", expanding=True))
 	facets = (
-		_search_facets(db, where_clause, params, cohort_ids)
+		_search_facets(db, shared_clause, own_filters, params, cohort_ids, count_outcomes)
 		if include_facets and offset == 0 and not search_full_text
 		else {}
 	)
@@ -2233,11 +2305,12 @@ def _ranked_snippets(db: Session, rows: list[Any], best_paragraph: dict[int, tup
 
 
 def clean_search_snippet(raw: str | None) -> str | None:
-	"""Tidy a stored text excerpt for a result card: collapse whitespace and mark the cut ends."""
+	"""Tidy a stored text excerpt for a result card: collapse whitespace and mark the cut ends (one that opens with its
+	paragraph number is not cut there)."""
 	text = " ".join((raw or "").split())
 	if not text:
 		return None
-	return f"\u2026{text}\u2026"
+	return f"{text}\u2026" if re.match(r"\[\d+\] ", text) else f"\u2026{text}\u2026"
 
 
 MINISTER_MENU_MIN_CASES = 3

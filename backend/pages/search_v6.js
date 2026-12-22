@@ -143,11 +143,11 @@ document.addEventListener('click',event=>{
  if(target.closest('#clearSearch,#clearSearchTop')){
   event.stopImmediatePropagation();event.stopPropagation();
   $('caseSearch').reset();$('advancedSearchOptions').reset();
-  ['governmentOutcome','courtFilter','citesFilter','citesCaseId','tagSearch','tagFilter','judgeFilter','yearFilter','caseTypeFilter'].forEach(id=>{const el=$(id);if(el)el.value='';});document.querySelectorAll('#caseTypeBoxes .sp-ct-box').forEach(box=>{box.checked=false;});if(window.__ctSyncFromHidden)window.__ctSyncFromHidden();if(window.__ctCollapse)window.__ctCollapse();
+  ['governmentOutcome','courtFilter','citesFilter','citesCaseId','tagSearch','tagFilter','lawFilter','judgeFilter','yearFilter','yearToFilter','caseTypeFilter'].forEach(id=>{const el=$(id);if(el)el.value='';});document.querySelectorAll('#caseTypeBoxes .sp-ct-box').forEach(box=>{box.checked=false;});if(window.__ctSyncFromHidden)window.__ctSyncFromHidden();if(window.__ctCollapse)window.__ctCollapse();
   $('ministerFilter').value='';$('searchSort').value='newest';$('quickSort').value='newest';
   if(window.__pickReset)window.__pickReset();
   $('searchResults').innerHTML='';if(moreButton)moreButton.hidden=true;landmarkRun++;landmarkBox.hidden=true;
-  setSearchStatus('Search by case name or citation, or use Show recent cases or Show most cited.');
+  setSearchStatus('Search by issue, case name or citation, or use Show recent cases or Show most cited.');
   if(typeof qfSync==='function')qfSync();if(typeof updateSearchFilterSummary==='function')updateSearchFilterSummary();
   return;
  }
@@ -238,7 +238,7 @@ $('mostCitedCases')?.addEventListener('click',()=>{
  $('caseSearch').requestSubmit();
 });
 
-setSearchStatus('Search by case name or citation, or use Show recent cases or Show most cited.');
+setSearchStatus('Search by issue, case name or citation, or use Show recent cases or Show most cited.');
 { /* ?q= opens the search with that text (Workbench recent searches link here) */
  const wanted=new URLSearchParams(location.search).get('q');
  if(wanted&&!$('searchQuery').value){$('searchQuery').value=wanted;setTimeout(()=>$('caseSearch').requestSubmit(),0);}
@@ -283,13 +283,25 @@ setSearchStatus('Search by case name or citation, or use Show recent cases or Sh
  });
  /* Chip in the results bar: drop a ticked type, or all of them. */
  window.__ctSyncFromHidden=()=>{const wanted=new Set(String(hidden.value||'').split(',').filter(Boolean));boxList().forEach(box=>{box.checked=wanted.has(box.value);});sync();};
- window.__ctCounts=rows=>{
+ window.__ctCounts=(rows,groups)=>{
+  const ofGroup=new Map((groups||[]).map(row=>[row.value,row.count]));
+  boxes.querySelectorAll('[data-ct-group-count]').forEach(el=>{const n=ofGroup.get(el.dataset.ctGroupCount);el.textContent=n?fmtNum(n):'';});
   const counts=new Map((rows||[]).map(row=>[row.value,row.count]));
   boxes.querySelectorAll('[data-ct-count]').forEach(el=>{const n=counts.get(el.dataset.ctCount);el.textContent=n?fmtNum(n):'';});
  };
  const basePaint=window.paintSearchRefine;
  if(typeof basePaint==='function')window.paintSearchRefine=function(facets,values,count){
-  window.__ctCounts((facets||{}).case_type);
+  window.__ctCounts((facets||{}).case_type,(facets||{}).case_type_group);
+  /* The number beside an outcome or a court is how many decisions picking it shows. */
+  ['outcome','court'].forEach(group=>{
+   const rows=(facets||{})[group==='outcome'?'government_outcome':'court'],counts=new Map((rows||[]).map(row=>[row.value,row.count]));
+   document.querySelectorAll(`#quickFilters [data-qf="${group}"]`).forEach(chip=>{
+    const n=counts.get(chip.dataset.value);let em=chip.querySelector('em');
+    if(!n){em?.remove();return;}
+    if(!em){em=document.createElement('em');chip.append(' ',em);}
+    em.textContent=fmtNum(n);
+   });
+  });
   return basePaint.apply(this,arguments);
  };
  sync();

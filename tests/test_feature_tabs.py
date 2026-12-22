@@ -195,7 +195,9 @@ def test_data_explorer_word_export_shares_search_actions_with_csv():
         "minister",
         "judge",
         "court",
-        "year",
+        "year_from",
+        "year_to",
+        "law",
         "case_type",
         "sort_by",
         "limit",
@@ -736,7 +738,7 @@ def test_about_and_case_search_mobile_accessibility_contracts():
         'aria-live="polite" aria-atomic="true">'
     ) in html[architecture_start:architecture_end]
     # Case Search already announces search state.
-    assert 'id="searchQuery" aria-label="Case name or citation"' in search_panel
+    assert 'id="searchQuery" aria-label="An issue, a case name or a citation"' in search_panel
     assert 'id="searchMeta" role="status" aria-live="polite"' in search_panel
     assert 'aria-controls="searchSuggestions"' in search_panel
     assert "search-form input:focus-visible" in html

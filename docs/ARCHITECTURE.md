@@ -472,6 +472,7 @@ test checks that these paths continue to exist.
 | `backend/search_matching.py` | Whole-token identity matching shared by search queries |
 | `backend/search_service.py` | Case and passage search/retrieval |
 | `backend/search_thesaurus.py` | Curated immigration-law synonym list used to widen plain-language searches |
+| `backend/search_words.tsv` | Everyday words and the words judges use for them, each with how close it is (plain data, read by `ranked_search.py`) |
 | `backend/security_headers.py` | Opt-in pure-ASGI response security headers |
 | `backend/shared_library.py` | The shared JRU library: decisions saved for everyone on the team, with each note showing who wrote it |
 | `backend/similar_cases.py` | Read-only "similar cases" for the reader: same subject and shares authorities, from stored fingerprints |

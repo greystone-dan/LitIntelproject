@@ -2323,12 +2323,13 @@ _SEARCH_SORT_VALUES = {"relevance", "newest", "oldest", "minister", "most_cited"
 
 
 def _reject_invalid_search_values(
-	*, year: str = "", sort_by: str | None = None, limit: int | None = None, offset: int | None = None
+	*, year: str = "", year_from: str = "", year_to: str = "", sort_by: str | None = None, limit: int | None = None, offset: int | None = None
 ) -> None:
 	"""422 for values the search would otherwise silently ignore (the site's own pages never send these)."""
 	problems: list[str] = []
-	if year and not (len(year) == 4 and year.isascii() and year.isdigit()):
-		problems.append("year must be a four-digit year")
+	for name, value in (("year", year), ("year_from", year_from), ("year_to", year_to)):
+		if value and not (len(value) == 4 and value.isascii() and value.isdigit()):
+			problems.append(f"{name} must be a four-digit year")
 	if sort_by is not None and sort_by not in _SEARCH_SORT_VALUES:
 		problems.append("sort_by must be one of " + ", ".join(sorted(_SEARCH_SORT_VALUES)))
 	if limit is not None and limit < 1:
@@ -2349,6 +2350,9 @@ def search_analytics_cases(
 	judge: str = "",
 	court: str = "",
 	year: str = "",
+	year_from: str = "",
+	year_to: str = "",
+	law: str = "",
 	cites_case_id: int | None = None,
 	tags: str = "",
 	case_type: str = "",
@@ -2362,10 +2366,10 @@ def search_analytics_cases(
 	suggest: bool = False,
 	db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-	_reject_invalid_search_values(year=year, sort_by=sort_by, limit=limit, offset=offset)
+	_reject_invalid_search_values(year=year, year_from=year_from, year_to=year_to, sort_by=sort_by, limit=limit, offset=offset)
 	return _run_analytics_case_search(
 		db, query=query, cites=cites, government_outcome=government_outcome, decision_outcome=decision_outcome,
-		minister=minister, judge=judge, court=court, year=year, cites_case_id=cites_case_id, tags=tags, case_type=case_type, search_full_text=search_full_text,
+		minister=minister, judge=judge, court=court, year=year, year_from=year_from, year_to=year_to, law=law, cites_case_id=cites_case_id, tags=tags, case_type=case_type, search_full_text=search_full_text,
 		sort_by=sort_by, limit=limit, offset=offset, cohort_id=cohort_id, include_facets=facets, include_citation_stats=citation_stats, names_only=suggest,
 	)
 
@@ -2393,6 +2397,9 @@ def search_analytics_facets(
 	judge: str = "",
 	court: str = "",
 	year: str = "",
+	year_from: str = "",
+	year_to: str = "",
+	law: str = "",
 	cites_case_id: int | None = None,
 	tags: str = "",
 	case_type: str = "",
@@ -2401,10 +2408,10 @@ def search_analytics_facets(
 	db: Session = Depends(get_db),
 ) -> dict[str, Any]:
 	"""Court, year and case-type counts for the current filters, loaded after the results so they never delay them."""
-	_reject_invalid_search_values(year=year)
+	_reject_invalid_search_values(year=year, year_from=year_from, year_to=year_to)
 	return _run_analytics_case_search(
 		db, query=query, cites=cites, government_outcome=government_outcome, decision_outcome=decision_outcome,
-		minister=minister, judge=judge, court=court, year=year, cites_case_id=cites_case_id, tags=tags, case_type=case_type, search_full_text=search_full_text,
+		minister=minister, judge=judge, court=court, year=year, year_from=year_from, year_to=year_to, law=law, cites_case_id=cites_case_id, tags=tags, case_type=case_type, search_full_text=search_full_text,
 		cohort_id=cohort_id, facets_only=True,
 	)
 
@@ -2443,6 +2450,9 @@ def export_search_analytics_cases(
 	judge: str = "",
 	court: str = "",
 	year: str = "",
+	year_from: str = "",
+	year_to: str = "",
+	law: str = "",
 	cites_case_id: int | None = None,
 	tags: str = "",
 	case_type: str = "",
@@ -2469,6 +2479,9 @@ def export_search_analytics_cases(
 			judge=judge,
 			court=court,
 			year=year,
+			year_from=year_from,
+			year_to=year_to,
+			law=law,
 			cites_case_id=cites_case_id,
 			tags=tags,
 			case_type=case_type,
@@ -4211,6 +4224,9 @@ def export_search_docx(
 	judge: str = "",
 	court: str = "",
 	year: str = "",
+	year_from: str = "",
+	year_to: str = "",
+	law: str = "",
 	cites_case_id: int | None = None,
 	tags: str = "",
 	search_full_text: bool = False,
@@ -4227,6 +4243,9 @@ def export_search_docx(
 		"judge": judge,
 		"court": court,
 		"year": year,
+		"year_from": year_from,
+		"year_to": year_to,
+		"law": law,
 		"cites_case_id": cites_case_id or "",
 		"tags": tags,
 		"search_full_text": search_full_text,
@@ -4245,6 +4264,9 @@ def export_search_docx(
 			judge=judge,
 			court=court,
 			year=year,
+			year_from=year_from,
+			year_to=year_to,
+			law=law,
 			cites_case_id=cites_case_id,
 			tags=tags,
 			search_full_text=search_full_text,

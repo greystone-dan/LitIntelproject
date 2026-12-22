@@ -912,7 +912,7 @@ Active scripts documented: 255
 
 ## `scripts/build_search_index.py`
 
-**Purpose:** Build the files behind the ranked case search (backend/ranked_search.py) from the stored paragraphs. Reads the database only. python scripts/build_search_index.py --site-dir C:\ilit\app --out C:\ilit\search_index It reads the FC, FCA and SCC paragraphs of pipeline v3, which decisions cite which, and which decisions are stored as not about immigration, and writes one new folder of number files (about 1.3 GB for the whole library) under --out. Nothing is written to the database and older folders are left alone. The site uses the newest finished folder in ILIT_SEARCH_INDEX_DIR, from its next start. Run it again after new decisions are added. To go back, delete the newest folder or clear the setting, and restart.
+**Purpose:** Build the files behind the ranked case search (backend/ranked_search.py) from the stored paragraphs. Reads the database only. python scripts/build_search_index.py --site-dir C:\ilit\app --out C:\ilit\search_index It reads the FC, FCA and SCC paragraphs of pipeline v3 with their headings, where each decision cites which other decision, and which decisions are stored as not about immigration, and writes one new folder of number files (about 1.2 GB for the whole library) under --out. Nothing is written to the database and older folders are left alone. The site uses the newest finished folder in ILIT_SEARCH_INDEX_DIR, from its next start. Run it again after new decisions are added. To go back, delete the newest folder or clear the setting, and restart.
 
 **Operational class:** Evaluation, audit, or build artifact
 

@@ -150,6 +150,22 @@ def split_year_hint(query: str) -> tuple[str, str]:
 	return match["text"], match["year"]
 
 
+_SECTION_NUMBER = r"(\d+(?:\.\d+)*(?:\s*\([0-9A-Za-z.]+\))*)(?![\w.])"
+_LAW_SECTION = re.compile(r"\b(?:ss?|sections?|subsections?|paragraphs?|paras?|rules?|r|articles?|arts?|regs?)\b\.?\s*" + _SECTION_NUMBER, re.I)
+_BARE_SECTION = re.compile(r"(?<![\w.])(?!(?:18|19|20)\d\d\b)" + _SECTION_NUMBER)
+
+
+def split_law(value: str) -> tuple[str, str]:
+	"""("IRPA", "25(1)") for "IRPA s. 25(1)", "s 25(1) of the IRPA" or "irpa 25(1)"; ("Citizenship Act", "") for a law alone."""
+	text = " ".join(str(value or "").split())
+	match = _LAW_SECTION.search(text) or _BARE_SECTION.search(text)
+	if not match:
+		return text.strip(" ,.;"), ""
+	name = f"{text[:match.start()]} {text[match.end():]}"
+	name = re.sub(r"^(?:\W|\b(?:of|the|under|in)\b)+|(?:\W|\b(?:of|the|under|in)\b)+$", "", name, flags=re.I)
+	return " ".join(name.split()), re.sub(r"\s+", "", match[1]).lower()
+
+
 def loose_title_pattern(query: str) -> str:
 	"""%baker%v%canada% for "Baker v Canada": words in order, so the "v." of a caption still matches.
 

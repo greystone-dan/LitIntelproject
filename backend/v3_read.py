@@ -613,20 +613,43 @@ _LATEST_DETAILS = (
 _LATEST_OUTCOMES = "(SELECT DISTINCT ON (case_id) case_id, outcome FROM ingest_v2.case_outcomes  ORDER BY case_id, run_id DESC)"
 
 
-def where_government(param: str = ":government_outcome") -> str:
-    """Set-based filter. Only the small government_side text goes through the per-decision sort (not the whole
-    metadata document), and the side is worked out once per row."""
-    side = sql_side("g.gside")
+def _government_results(among: str = "TRUE") -> str:
+    """(case_id, result) for the decisions `among` keeps: won, lost, mixed, or NULL. Only the small government_side text goes
+    through the per-decision sort (not the whole metadata document), and the side is worked out once per row."""
     return (
-        "c.id IN (SELECT g.case_id FROM (SELECT DISTINCT ON (case_id) case_id, "
-        "fields -> 'government_side' -> 0 ->> 'value' AS gside FROM ingest_v2.case_metadata_all "
-        "WHERE run_id IN (SELECT run_id FROM ingest_v2.metadata_all_runs WHERE state = 'finished') "
-        "ORDER BY case_id, run_id DESC) g "
-        f"JOIN {_LATEST_OUTCOMES} o ON o.case_id = g.case_id "
-        f"JOIN LATERAL (SELECT {side} AS s) sd ON true "
-        "WHERE sd.s IS NOT NULL AND (CASE WHEN o.outcome = 'granted_in_part' THEN 'mixed' "
+        "(SELECT g.case_id, CASE WHEN sd.s IS NULL THEN NULL WHEN o.outcome = 'granted_in_part' THEN 'mixed' "
         "WHEN o.outcome = 'dismissed' THEN CASE sd.s WHEN 'applicant' THEN 'lost' ELSE 'won' END "
-        f"WHEN o.outcome = 'granted' THEN CASE sd.s WHEN 'applicant' THEN 'won' ELSE 'lost' END END) = {param})"
+        "WHEN o.outcome = 'granted' THEN CASE sd.s WHEN 'applicant' THEN 'won' ELSE 'lost' END END AS result "
+        "FROM (SELECT DISTINCT ON (case_id) case_id, "
+        "fields -> 'government_side' -> 0 ->> 'value' AS gside FROM ingest_v2.case_metadata_all "
+        f"WHERE run_id IN (SELECT run_id FROM ingest_v2.metadata_all_runs WHERE state = 'finished') AND {among} "
+        "ORDER BY case_id, run_id DESC) g "
+        f"JOIN (SELECT DISTINCT ON (case_id) case_id, outcome FROM ingest_v2.case_outcomes WHERE {among} ORDER BY case_id, run_id DESC) o "
+        "ON o.case_id = g.case_id "
+        f"JOIN LATERAL (SELECT {sql_side('g.gside')} AS s) sd ON true)"
+    )
+
+
+def where_government(param: str = ":government_outcome") -> str:
+    """Set-based filter on who won."""
+    return f"c.id IN (SELECT w.case_id FROM {_government_results()} w WHERE w.result = {param})"
+
+
+def government_counts(ids_param: str) -> str:
+    """How many of the listed decisions the government won and lost."""
+    listed = f"case_id = ANY(CAST({ids_param} AS integer[]))"
+    return f"SELECT w.result AS label, count(*) AS n FROM {_government_results(listed)} w WHERE w.result IN ('won', 'lost') GROUP BY w.result"
+
+
+def where_law(section: bool) -> str:
+    """Decisions that refer to a law (:law_names, lower case; :law_key when the site knows it by a key), or to one section of it
+    (:law_section, with whatever stands below it: 25 finds 25(1), not 25.1)."""
+    pinned = " AND (s.address = :law_section OR s.address LIKE :law_section_below)" if section else ""
+    return (
+        "c.id IN (SELECT x.source_case_id FROM (SELECT DISTINCT s.run_id, s.source_case_id FROM ingest_v2.statute_refs s "
+        "WHERE s.link_status = 'linked' AND NOT s.held_out AND s.law_id IN (SELECT lv.law_id FROM ingest_v2.law_versions lv "
+        "WHERE lv.instrument_key = :law_key OR lv.law_id = :law_id OR lower(lv.title) = ANY(CAST(:law_names AS text[])) "
+        f"OR lower(lv.short_title) = ANY(CAST(:law_names AS text[]))){pinned}) x WHERE {stat_current('x')})"
     )
 
 

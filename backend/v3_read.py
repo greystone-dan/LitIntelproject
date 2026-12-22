@@ -205,6 +205,7 @@ def law_references(db: Session, case_id: int) -> list[dict[str, Any]]:
             SELECT s.ref_id, s.offset_start, s.offset_end, s.reference_text, s.instrument_key, s.normalized_reference,
                    s.pinpoint, s.link_status, s.link_level, s.law_version_id, s.address, s.provision_index,
                    s.provision_section, s.provision_subsection, s.provision_paragraph, s.provision_is_range_or_list,
+                   s.reason_code, s.notice_key, s.law_note, s.link_flags,
                    lv.title AS law_title, lv.short_title AS law_short_title, lv.current_to AS law_current_to,
                    lp.text AS provision_text, lp.label AS provision_label, lp.marginal_note
               FROM ingest_v2.statute_refs s JOIN cur ON cur.run_id = s.run_id

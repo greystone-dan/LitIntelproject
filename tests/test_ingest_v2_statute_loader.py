@@ -109,11 +109,18 @@ def test_known_answers_catch_a_wrong_link(xml_root, tmp_path):
     bp.write_text(json.dumps(bad))
     assert all(ok for _, ok, _ in L.Plan(rows, store, known_path=gp).known_answer_checks())
     assert not all(ok for _, ok, _ in L.Plan(rows, store, known_path=bp).known_answer_checks())
+    good["laws"] = [[101, a, b, "34(1)(b.1)", "acts/I-2.5"]]
+    gp.write_text(json.dumps(good))
+    assert all(ok for _, ok, _ in L.Plan(rows, store, known_path=gp).known_answer_checks())
+    good["laws"] = [[101, a, b, "34(1)(b.1)", "acts/C-46"]]
+    gp.write_text(json.dumps(good))
+    assert not all(ok for _, ok, _ in L.Plan(rows, store, known_path=gp).known_answer_checks())
 
 
 def test_the_repo_known_answers_file_is_well_formed():
     data = json.loads(L.KNOWN_ANSWERS.read_text(encoding="utf-8"))
-    assert len(data["items"]) == 48
+    assert len(data["items"]) == 48 and len(data["laws"]) >= 500
+    assert all(len(x) == 5 and x[1] < x[2] and x[4].startswith(("acts/", "regulations/", "old/")) for x in data["laws"])
     for it in data["items"]:
         assert {"decision_id", "start", "end", "pinpoint", "expect"} <= set(it)
 

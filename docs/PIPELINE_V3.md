@@ -13,7 +13,7 @@ Pipeline v3 is the set of rule-based readers that turn a decision's text into th
 | 4 | Case citations | `citations.py` | `citation_runs`, `citation_decisions`, `case_citations`, `citation_gaps` |
 | 5 | Links to library decisions | `citation_resolve.py` | `citation_resolve_runs`, `case_citation_resolutions` |
 | 6 | Pinpoints | `citation_pinpoints.py` | `case_citation_pinpoints` |
-| 7 | Law references | law rows of the same reader pass as layer 4; `statute_rows.py`, `law_link.py`, `law_gap.py` | `statute_runs`, `statute_refs` |
+| 7 | Law references | the law reader (`backend/ingest_v2/lawref/`, see [LAW_REFERENCES.md](LAW_REFERENCES.md)); `statute_rows.py`, `law_link.py` | `statute_runs`, `statute_refs` |
 | 8 | Tags | `tags.py`, `tag_vocab.py` | `tag_runs`, `tag_topics`, `tag_spellings`, `tag_decisions`, `tag_hits` |
 
 Not per decision (run on their own when needed): law text (`scripts/ingest_v2_laws_write.py`, when laws are added or updated) and table creation (`scripts/ingest_v2_*_create_tables.py`, once per database).
@@ -44,7 +44,7 @@ Step 3, rebuild the files behind the ranked case search, so that new decisions a
 ## What to know
 
 - **Links to a new decision from older ones.** The intake links the new decisions' own citations. Older decisions that cite a new decision keep "not in the library" until a full re-link of their citation run (`scripts/ingest_v2_citation_resolve.py`), which is its own run and approval.
-- **Law-reference rules.** New decisions get the rules in the repo. Statute run 3 also used about 57,000 picks made by scripts outside the repo (link-gap work of 4 Dec 2026). Until those rules are moved into `law_link.py` / `statute_rows.py`, a new decision is linked with run 2's rules.
+- **Law-reference rules.** FC, FCA and SCC decisions are read by `backend/ingest_v2/lawref/`. The picks carried from statute runs 2 and 3 (`statute_carry.py`) are for exports of the older reader only.
 - **Outcomes (reader 4).** For each decision it finds the sentence in which the court rules, in the order, at the end of the reasons and in the opening, in the stored text and in the official French version, and weighs them. It stores what was ruled on (`kind`: the case, a motion, a stay, costs, directions ...), the result, the court's own words, and `flagged` when it is not certain. A decision that rules on nothing keeps its kind and no result; it is never guessed. The site (`backend/decision_results.py`) shows a flagged result as "not certain" and counts only certain rulings on the case itself as a government win or loss.
 - **French versions.** The database holds one text per decision, English where there is one. What the French versions of the existing library say is in `outcome_rules/french_readings.jsonl.gz`, built from the public French texts by `scripts/build_outcome_french_readings.py`; rebuild it when the French rules change. A new decision is read from its own text only, unless its French version is in that file.
 - **Reading every outcome again** (after a change to the rules): `scripts/check_outcome_reader.py` against the graded decisions first, then `scripts/ingest_v2_outcome_readings.py store`, which writes only the decisions whose reading changed, then `scripts/build_filter_index.py` and a restart.

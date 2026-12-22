@@ -27,14 +27,8 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--gaps")
     ap.add_argument("--court")
-    ap.add_argument("--titles", help="read-only export CSV (citation, secondary_citation, title) for the name-vs-library-title check; keep it out of git")
     args = ap.parse_args()
     csv.field_size_limit(10**9)
-    titles = None
-    if args.titles:
-        from backend.ingest_v2.title_check import load_titles
-
-        titles = load_titles(args.titles)
     stat: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
     t0 = time.time()
     gfh = open(args.gaps, "w", newline="", encoding="utf-8") if args.gaps else None
@@ -56,7 +50,7 @@ def main() -> int:
                 year = int(row["date"][:4])
             stat[court]["decisions"] += 1
             try:
-                res = read_citations(text, court, row.get("language"), row.get("citation"), year, titles=titles)
+                res = read_citations(text, court, row.get("language"), row.get("citation"), year)
             except Exception as exc:  # one bad decision must not stop a run
                 stat[court]["exception"] += 1
                 w.writerow([row.get("id"), row.get("citation"), court, "EXCEPTION", "failed", repr(exc)])

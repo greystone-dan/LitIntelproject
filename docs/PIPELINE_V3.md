@@ -10,8 +10,8 @@ Pipeline v3 is the set of rule-based readers that turn a decision's text into th
 | 2 | Details (docket, date, judge, parties...) | `metadata.py` | `metadata_all_runs`, `case_metadata_all` |
 | 3 | Outcome (FC, FCA, SCC) | `outcome_rules/` (reader 4) | `outcome_reading_runs`, `outcome_readings` |
 | 3 | Outcome (RPD, RAD) | `outcome.py` + `outcome_ending.py` (reader 3) | `outcome_runs`, `case_outcomes` |
-| 4 | Case citations | `citations.py` | `citation_runs`, `citation_decisions`, `case_citations`, `citation_gaps` |
-| 5 | Links to library decisions | `citation_resolve.py` | `citation_resolve_runs`, `case_citation_resolutions` |
+| 4 | Case citations | `citations.py`, `case_reader/` | `citation_runs`, `citation_decisions`, `case_citations`, `citation_gaps` |
+| 5 | Links to library decisions | `case_reader/links.py` (rows of reader 1.0.0), `citation_resolve.py` (older rows) | `citation_resolve_runs`, `case_citation_resolutions` |
 | 6 | Pinpoints | `citation_pinpoints.py` | `case_citation_pinpoints` |
 | 7 | Law references | the law reader (`backend/ingest_v2/lawref/`, see [LAW_REFERENCES.md](LAW_REFERENCES.md)); `statute_rows.py`, `law_link.py` | `statute_runs`, `statute_refs` |
 | 8 | Tags | `tags.py`, `tag_vocab.py` | `tag_runs`, `tag_topics`, `tag_spellings`, `tag_decisions`, `tag_hits` |

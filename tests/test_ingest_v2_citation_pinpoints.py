@@ -212,8 +212,8 @@ def test_create_export_plan_apply_refusals_and_undo_on_a_throwaway_database(tmp_
     assert run_script(pin_script, "--step", "plan", "--cites-file", str(cites), "--targets-file", str(targets), "--plan-out", str(pplan), "--dry-run-file", str(tmp_path / "d.txt")) == 0
     records = list(cs.read_plan(pplan))
     statuses = {r["raw"]: r["status"] for r in records}
-    assert statuses.get("at para. 3") == "ok"
-    assert statuses.get("at para. 99") == "none_exist"
+    assert statuses.get("at para 3") == "ok"
+    assert statuses.get("at para 99 and at paras 1-2") == "partly_missing"   # paragraph 99 does not exist, 1 and 2 do
     sha, fp = ps.file_sha256(pplan), ps.plan_fingerprint(pplan)
     common = ["--step", "apply", "--resolve-run", str(rrun), "--code-commit", "t", "--plan-file", str(pplan), "--expect-plan-sha256", sha,
               "--expect-fingerprint", fp, "--undo-file", str(tmp_path / "undo.txt")]
@@ -227,7 +227,7 @@ def test_create_export_plan_apply_refusals_and_undo_on_a_throwaway_database(tmp_
     with engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM ingest_v2.case_citation_pinpoints WHERE pin_run_id = 1")).scalar_one() == len(records)
         assert conn.execute(text("SELECT count(*) FROM ingest_v2.case_citation_resolutions")).scalar_one() == t.parts   # resolutions untouched
-        row = conn.execute(text("SELECT indexes, found, status FROM ingest_v2.case_citation_pinpoints WHERE raw = 'at para. 3'")).one()
+        row = conn.execute(text("SELECT indexes, found, status FROM ingest_v2.case_citation_pinpoints WHERE raw = 'at para 3'")).one()
         assert row.status == "ok" and row.found == [3] and row.indexes == [2]
     # a pin run that is not run 1 does not collide, and undo removes only the chosen run
     assert run_script(pin_script, *common, "--expect-rows", str(len(records))) == 0

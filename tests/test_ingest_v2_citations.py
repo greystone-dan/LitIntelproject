@@ -49,13 +49,6 @@ def test_statute_words_inside_case_name_flagged():
     assert all(r.status == "flagged" for r in st), [(r.text, r.flags) for r in st]
 
 
-def test_dropped_words_in_name_flagged():
-    from backend.ingest_v2.citations import _name_differs
-
-    assert _name_differs("Merck & Co. v. Apotex Inc., 2003 FCA 488", "Co. v. Apotex Inc., 2003 FCA 488")
-    assert not _name_differs("Re Lai, [1998] FCJ no 503", "Lai (Re), [1998] F.C.J. No. 503")
-
-
 def test_joint_short_form_flagged():
     t = ("[1] See Argueles v Canada, 2001 FC 1, and Kalombo v Canada, 2002 FC 2.\n\n"
          "[2] Argueles and Kalombo, above, are clear.\n")
@@ -73,33 +66,16 @@ def test_provision_left_out_is_flagged():
 
 
 
-def test_name_that_lost_its_start_is_flagged():
+def test_name_keeps_its_start():
     t = "[1] Kingsford relies on Monster, Inc v Mattel, Inc, 2014 TMOB 197 [Monster] and 3M Company v Integrity Supply, 2015 TMOB 136.\n"
     rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind in ("case", "neutral")]
-    bad = [r for r in rows if r.text.split()[0].strip(",.") in ("Inc", "Company")]
-    assert bad and all(r.status == "flagged" for r in bad)
-
-
-def test_junk_start_is_flagged():
-    from backend.ingest_v2.citations import _starts_mid_name
-
-    assert _starts_mid_name("(QL) and Sarker v. Canada (MCI), [2005] F.C.J. No. 435")
-    assert _starts_mid_name("and the earlier decision in Foo v. Bar, 2001 FC 5")
-    assert not _starts_mid_name("Sarker v. Canada (MCI), [2005] F.C.J. No. 435")
+    assert [r.case_name for r in rows] == ["Monster, Inc v Mattel, Inc", "3M Company v Integrity Supply"]
 
 
 def test_list_of_provisions_gives_marked_sibling_rows():
     t = "[1] See the Access to Information Act, R.S.C., 1985, c. A-1, ss.13, 15.\n"
     rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "statute"]
     assert len(rows) >= 2 and all(r.group_size == len(rows) for r in rows) and "list_member" in rows[0].flags
-
-
-def test_court_bracket_start_is_flagged():
-    from backend.ingest_v2.citations import _starts_mid_name
-
-    assert _starts_mid_name("(F.C.A.) and SmithKline Beecham Pharma Inc. v. Apotex Inc., [2001] 4 F.C. 518")
-    assert _starts_mid_name("(Q.L.) (T.D.) and Louis v. Canada (M.C.I.), [1999] F.C.J. No. 1101")
-    assert not _starts_mid_name("(2004), 42 Imm. L.R. (3d) 280, 2004 FC 770")
 
 
 def test_provision_typo_and_trailing_letters_are_flagged():
@@ -130,16 +106,13 @@ def test_old_year_and_book_title_are_flagged():
     assert rows and all(r.status == "flagged" for r in rows)
 
 
-def test_round5_faults_are_flagged():
+def test_round5_faults_are_read_whole():
     t = ("[1] See Colistro v BMO Bank of Montreal, 2008 FCA 154 at para 8; 6245820 Canada Inc. v Perrella, 2011 FC 728 at para 55.\n"
          "[2] RJR-MacDonald v. Canada (Attorney General), [1994] 1 S.C.R. 311, 111 D.L.R. (4th) 385. [3] The test is low: RJR-Macdonald, supra at page 337; later.\n")
     rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind in ("case", "case_short")]
-    perrella = [r for r in rows if "Perrella" in r.text]
-    assert perrella and all(r.status == "flagged" for r in perrella)
-    colistro = [r for r in rows if "Colistro" in r.text]
-    assert colistro and all(r.status == "flagged" or "6245820" not in r.text for r in colistro)
+    assert [r.case_name for r in rows][:2] == ["Colistro v BMO Bank of Montreal", "6245820 Canada Inc. v Perrella"]
     supra = [r for r in rows if r.text.startswith("RJR-Macdonald")]
-    assert not any(r.status == "sure" for r in supra if not r.pinpoint)
+    assert len(supra) == 1 and supra[0].pinpoint and "1994 1 SCR 311" in supra[0].identifiers
 
 
 def test_defined_short_name_for_an_act_is_flagged():
@@ -156,21 +129,18 @@ def test_version_word_and_citation_conflict_are_flagged():
     assert rows and all(r.status == "flagged" for r in rows if "Indian" in r.text or "Patent Rules" in r.text)
 
 
-def test_positive_checks_hold_unnamed_instrument_and_bad_names():
-    from backend.ingest_v2.citations import _instrument_named, _name_passes
+def test_positive_checks_hold_unnamed_instrument():
+    from backend.ingest_v2.citations import _instrument_named
 
     assert _instrument_named("section 96 of the IRPA", "Immigration and Refugee Protection Act, S.C. 2001, c. 27 s. 96")
     assert _instrument_named("section 348 of the Criminal Code of Canada", "Criminal Code, R.S.C. 1985, c. C-46 s. 348")
     assert not _instrument_named("section 7 of this section", "Federal Courts Act, R.S.C. 1985, c. F-7 s. 7")
-    assert _name_passes("Vavilov v. Canada, 2019 SCC 65", "")
-    assert _name_passes("(1999), 166 F.T.R. 245", "")
-    assert not _name_passes("and the Minister, 2019 SCC 65", "")
 
 
-def test_name_preceded_by_capitalised_words_and_comma_is_held():
+def test_name_with_company_form_after_a_comma():
     t = "[1] The decision in Société Guy Laroche, Société Anonyme v Boutique L’Ensemblier Inc. (1993), 53 CPR(3d) 86 at pp 94-95 is apposite.\n"
     rows = [r for r in read_citations(t, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "case"]
-    assert rows and all(r.status == "flagged" for r in rows)
+    assert [r.case_name for r in rows] == ["Société Guy Laroche, Société Anonyme v Boutique L’Ensemblier Inc."]
     ok = "[1] However, Vavilov v. Canada, 2019 SCC 65 at para 10 applies.\n"
     rows = [r for r in read_citations(ok, "FC", own_citation="2020 FC 1", decision_year=2020).rows if r.kind == "case"]
     assert rows and "name_starts_mid_name" not in rows[0].flags
@@ -299,13 +269,13 @@ def test_s_198_cut_from_r_s_1985_is_not_a_section():
     assert not any(r.status == "sure" and r.text.startswith("S.") for r in rows)
 
 
-def test_name_stored_from_after_and_ampersand_or_court_bracket_is_held():
+def test_name_with_and_ampersand_or_court_bracket_is_read_whole():
     text = (
         "[1] The test is in Committee for Justice and Liberty v Canada (National Energy Board), [1978] 1 SCR 369 at para 40.\n\n"
         "[2] It was described in Buttes Gas & Oil Co. v. Hammer (No. 3), [1980] 3 All E.R. 475, at p. 483.\n\n"
         "[3] See Mitchell v. City of Toronto (1921), 64 D.L.R. 569 (Ont. C.A.) and Shtitz v. C.N.R., [1927] 1 D.L.R. 951 (Sask. C.A.).\n"
     )
     res = read_citations(text, "FC", own_citation="2020 FC 1", decision_year=2020)
-    for r in res.rows:
-        if r.kind in ("case", "neutral") and r.text.startswith(("Liberty v", "Oil Co.", "(Ont. C.A.)", "Shtitz")):
-            assert r.status == "flagged" and "name_starts_mid_name" in r.flags, (r.text, r.flags)
+    names = [r.case_name for r in res.rows if r.kind in ("case", "neutral")]
+    assert names == ["Committee for Justice and Liberty v Canada (National Energy Board)", "Buttes Gas & Oil Co. v. Hammer (No. 3)",
+                     "Mitchell v. City of Toronto", "Shtitz v. C.N.R."]

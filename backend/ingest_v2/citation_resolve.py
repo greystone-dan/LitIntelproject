@@ -43,7 +43,9 @@ from backend.ingest_v2 import citation_link_rules as rules
 from backend.ingest_v2.citation_link_rules import load_forms
 from backend.ingest_v2.title_check import _tokens, compare_name
 
-RESOLVER_VERSION = "0.12.0"
+# 1.0.0: rows of the case reader (citations.py 1.0.0) are linked by case_reader/links.py, once per case; the rules below still link the
+# rows of the readers before it.
+RESOLVER_VERSION = "1.0.0"
 # B01/B02 release, narrowed (0.5.0): a full citation that prints the library decision's own key links although the printed name
 # differs, but only when the FIRST-named party of the printed name fits the first party of the library title. Offline blind reads
 # (2026-12-07): 497 right, 0 wrong, 20 unsure of 517 rows. The wider release (any shared word) read 0.3% wrong and 9% unsure and

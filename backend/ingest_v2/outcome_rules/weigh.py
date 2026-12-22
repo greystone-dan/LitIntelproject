@@ -8,7 +8,10 @@ from dataclasses import replace
 
 from .adjust import adjust
 from .case_or_motion import case_or_motion
+from .decided_by_the_order import named_by_the_order
 from .model import Answer, Place, Reading, Vote, is_sure, stands_out
+from .point_by_point import point_by_point
+from .settled_by_the_order import settled_by_the_order
 
 WEIGHT = {"order": 3, "conclusion": 2, "opening": 2}
 FIRM_LEVELS = ("main", "motion", "leave", "decision")
@@ -63,7 +66,10 @@ def weigh(english: Reading | None, french: Reading | None, court: str) -> Answer
     if answer.kind in ("special", "side", "soft") and not answer.matter:
         ruled = [r for r in (english, french) if r and r.result and r.kind == answer.kind]
         answer.matter = ruled[0].matter if ruled else None
-    return answer
+    if court == "FC":
+        answer = settled_by_the_order(answer, english)
+    answer = point_by_point(answer, english, court)
+    return named_by_the_order(answer, english) if court == "FC" else answer
 
 
 def _unstated(answer: Answer, english: Reading) -> Answer:

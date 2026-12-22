@@ -138,6 +138,11 @@ def _quote(text: str, answer: Answer, reading: Reading) -> tuple[str, str, int, 
     """The sentence of the order, else of the conclusion, else of the opening, that states the result."""
     if not answer.result:
         return None
+    if answer.shown_by:
+        point = answer.shown_by
+        begin, stop = point.start, min(point.end, point.start + QUOTE_LENGTH)
+        begin += len(text[begin:stop]) - len(text[begin:stop].lstrip())
+        return squeeze(text[begin:stop]).strip(), reading.language, begin, stop
     if reading.unstated and (reading.result is None or reading.matter == "order"):
         sign = reading.unstated
         return squeeze(sign.words).strip(), reading.language, sign.start, sign.end

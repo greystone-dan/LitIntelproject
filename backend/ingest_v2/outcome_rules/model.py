@@ -63,6 +63,15 @@ class Contrary(NamedTuple):
     words: str
 
 
+class Point(NamedTuple):
+    """One point of the order, or the sentence that announces it."""
+
+    words: str  # without the full stops of "Mr." and "No.", so that a rule can look for the end of a sentence
+    start: int
+    end: int
+    what: str = ""  # application, appeal, motion ...
+
+
 class Sign(NamedTuple):
     """A sentence that gives the result away without a ruling word."""
 
@@ -103,6 +112,8 @@ class Reading:
     # English text only: checks of the order against the answer
     contrary: list[Contrary] = field(default_factory=list)
     divided: str | None = None  # words that say success was divided
+    points: list[Point] = field(default_factory=list)  # Federal Court: the points of the order
+    said_in_part: Point | None = None  # the judge's closing words: "allowed in part"
     sentence: str = ""  # the whole sentence around the ruling
     plain_answers: dict[str, set[str]] | None = None  # results of the plain sentences, by "main" and "motion"
     closing: tuple[str, str] | None = None  # (result, kind) of one plain sentence at the end
@@ -133,6 +144,7 @@ class Answer:
     matter: str | None = None  # for a kind other than main, decision and motion
     # kind and result as the quoted sentence has them, where they were named anew
     ruled: tuple[str, str] | None = None
+    shown_by: Point | None = None  # the point of the order that settles it, where it is not that sentence
 
 
 def is_sure(reading: Reading | None, family: str) -> bool:

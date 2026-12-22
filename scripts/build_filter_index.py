@@ -17,13 +17,14 @@ import time
 from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from sqlalchemy import text
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend import v3_read  # noqa: E402
+from backend import decision_results, v3_read  # noqa: E402
 from backend.batch_safety import lower_process_priority, make_limited_engine  # noqa: E402
 from backend.case_types.taxonomy import TAXONOMY_VERSION, TYPES_BY_KEY  # noqa: E402
 from backend.filter_index import COURTS, FILTERS_VERSION, RESULTS, RULINGS, Filters, stored_now  # noqa: E402
@@ -41,11 +42,6 @@ NAMED_FOR_THEIR_LAW = {"United States", "United Kingdom", "France", "Australia",
 UNKNOWN_DAY = -(10**6)
 
 CASES_SQL = text("SELECT id, court, date, title, citation, SUBSTRING(title FROM 'Canada [(]([^)]*)[)]') AS minister FROM public.cases WHERE court = ANY(:courts) ORDER BY id")
-RESULTS_SQL = text(f"SELECT w.case_id, w.result FROM {v3_read._government_results()} w WHERE w.result IS NOT NULL")
-RULINGS_SQL = text(
-    "SELECT o.case_id, CASE o.outcome WHEN 'granted' THEN 'allowed' WHEN 'dismissed' THEN 'dismissed' WHEN 'granted_in_part' THEN 'mixed' END "
-    f"FROM {v3_read._LATEST_OUTCOMES} o"
-)
 JUDGES_SQL = text(
     "SELECT m.case_id, coalesce(m.fields -> 'author' -> 0 ->> 'value', m.fields -> 'panel_judge' -> 0 ->> 'value', m.fields -> 'header_judge' -> 0 ->> 'value', "
     f"m.fields -> 'back_judge' -> 0 ->> 'value', m.fields -> 'panel_member' -> 0 ->> 'value') FROM {v3_read._LATEST_DETAILS} m"
@@ -71,6 +67,16 @@ CITIZENS_SQL = text(
     "SELECT v.case_id, substring(p.text FROM :citizen_of) FROM ingest_v2.case_current v "
     "JOIN ingest_v2.paragraphs p ON p.version_id = v.version_id AND p.paragraph_index < 60 WHERE p.text ~ :citizen_of ORDER BY v.case_id, p.paragraph_index"
 )
+
+
+def results_sql(db: Any) -> str:
+    """Who won, for the government: the decisions where that is known."""
+    return f"SELECT w.case_id, w.result FROM {v3_read.government_results(db)} w WHERE w.result IS NOT NULL"
+
+
+def rulings_sql(db: Any) -> str:
+    """What the court did with what was before it, in the words of the search filter."""
+    return f"SELECT o.case_id, {decision_results.sql_filter_word('o')} FROM {decision_results.results_table(db)} o"
 
 
 def topic_tree() -> tuple[list[dict[str, object]], dict[str, list[int]]]:
@@ -216,8 +222,8 @@ def build(db, folder: Path, began: float) -> Path:
     save("day", np.array([row[2].toordinal() if row[2] else UNKNOWN_DAY for row in cases], dtype=np.int32))
     save("year", np.array([row[2].year if row[2] else 0 for row in cases], dtype=np.int16))
     names["title"], names["citation"] = [row[3] or "" for row in cases], [row[4] or "" for row in cases]
-    save("result", per_case(db.execute(RESULTS_SQL), {r: n for n, r in enumerate(RESULTS) if r}, 0, np.uint8))
-    save("ruling", per_case(db.execute(RULINGS_SQL), {r: n for n, r in enumerate(RULINGS) if r}, 0, np.uint8))
+    save("result", per_case(db.execute(text(results_sql(db))), {r: n for n, r in enumerate(RESULTS) if r}, 0, np.uint8))
+    save("ruling", per_case(db.execute(text(rulings_sql(db))), {r: n for n, r in enumerate(RULINGS) if r}, 0, np.uint8))
     judges = {int(c): " ".join(str(j).split()) for c, j in db.execute(JUDGES_SQL) if j and c in place}
     ministers = {int(row[0]): row[5] for row in cases if row[5]}
     for name, said in (("judge", judges), ("minister", ministers)):

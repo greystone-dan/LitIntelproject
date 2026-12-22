@@ -51,17 +51,19 @@ from backend.ingest_v2 import citation_resolve as resolver
 from backend.ingest_v2 import citation_resolve_store as links
 from backend.ingest_v2 import citation_store as cites
 from backend.ingest_v2 import metadata_all_store as details
+from backend.ingest_v2 import outcome_reading_store as readings
 from backend.ingest_v2 import outcome_store as outcomes
 from backend.ingest_v2 import statute_loader as laws
 from backend.ingest_v2 import store as chunks
 from backend.ingest_v2 import tag_store as tags
 from backend.ingest_v2.citation_pinpoints import PIN_VERSION
+from backend.ingest_v2.outcome_rules import READER_VERSION
 from backend.ingest_v2.runlib import module_file_sha256
 
 SCHEMA = "ingest_v2"
 INTAKE_VERSION = "1.0.0"
 COURTS = ("FC", "FCA", "SCC", "RPD", "RAD")
-LAYERS = ("paragraphs", "details", "outcome", "citations", "links", "pinpoints", "law_references", "tags")
+LAYERS = ("paragraphs", "details", "outcome", "outcome_readings", "citations", "links", "pinpoints", "law_references", "tags")
 
 SELECT_NEW = text(
     "SELECT c.id FROM public.cases c WHERE c.court IN :courts AND c.full_text IS NOT NULL AND c.full_text <> '' "
@@ -73,7 +75,7 @@ SELECT_DECISIONS = text(
 ).bindparams(bindparam("ids", expanding=True), bindparam("courts", expanding=True))
 REQUIRED_TABLES = (
     "runs", "case_versions", "case_current", "parts", "headings", "paragraphs", "metadata_all_runs", "case_metadata_all",
-    "outcome_runs", "case_outcomes", "citation_runs", "citation_decisions", "case_citations", "citation_gaps",
+    "outcome_runs", "case_outcomes", "outcome_reading_runs", "outcome_readings", "citation_runs", "citation_decisions", "case_citations", "citation_gaps",
     "citation_resolve_runs", "case_citation_resolutions", "case_citation_pinpoints", "statute_runs", "statute_refs",
     "law_runs", "law_versions", "law_provisions", "tag_runs", "tag_topics", "tag_spellings", "tag_decisions", "tag_hits",
 )
@@ -102,9 +104,12 @@ class IntakePlan:
     chunk_write: list = field(default_factory=list)          # store.CaseRows to write
     detail_write: list = field(default_factory=list)         # metadata_all_store.MetadataRow
     detail_same: int = 0
-    outcome_write: list = field(default_factory=list)        # outcome_store.OutcomeRow
+    outcome_write: list = field(default_factory=list)        # outcome_store.OutcomeRow (RPD and RAD)
     outcome_same: int = 0
     outcome_latest_run: int | None = None
+    reading_write: list = field(default_factory=list)        # outcome_reading_store.ReadingRow (FC, FCA and SCC)
+    reading_same: int = 0
+    reading_latest_run: int | None = None
     citation_records: list = field(default_factory=list)     # citation_store plan records
     law_plan: object | None = None                           # statute_loader.Plan (None when the decisions hold no law rows)
     tag_vocab: dict | None = None
@@ -277,9 +282,14 @@ def reader_versions() -> dict:
     from backend.ingest_v2.citations import CITATIONS_VERSION
 
     return {"chunker": CHUNKER_VERSION, "metadata": details.reader.METADATA_VERSION, "outcome": outcomes.reader.OUTCOME_VERSION,
+            "outcome_readings": READER_VERSION,
             "citations": CITATIONS_VERSION, "resolver": resolver.RESOLVER_VERSION, "pinpoints": PIN_VERSION,
             "law_link": laws.law_link.LAW_LINK_VERSION, "law_gap": laws.law_gap.LAW_GAP_VERSION,
             "row_builder": laws.statute_rows.ROW_BUILDER_VERSION, "tagger": tagger.TAGS_VERSION, "vocabulary": tag_vocab.VOCAB_VERSION}
+
+
+def _reading_words(row: dict) -> str:
+    return f"{row['kind']} {row['result'] or 'no result'}{' (flagged)' if row['flagged'] else ''}"
 
 
 def build_plan(conn: Connection, decisions: list[Decision], *, law_store, code_commit: str, selection: str,
@@ -333,8 +343,17 @@ def build_plan(conn: Connection, decisions: list[Decision], *, law_store, code_c
     m["layers"]["details"] = {"case_metadata_all": len(plan.detail_write), "same": plan.detail_same,
                               "status": dict(sorted(Counter(x.row["status"] for x in plan.detail_write).items()))}
 
-    # 3 outcome
-    rows = [outcomes.build_row(d.id, d.court, d.citation, d.full_text) for d in decisions]
+    # 3 outcome: the court decisions with reader 4, the RPD and RAD ones with the older reader
+    rows = [readings.build_row(d.id, d.court, d.citation, d.full_text) for d in decisions if d.court in readings.SCOPE]
+    plan.reading_write, unchanged = readings.split_changed(rows, readings.current_fingerprints(conn, ids))
+    plan.reading_same = len(unchanged)
+    plan.reading_latest_run = readings.latest_run_id(conn)
+    m["layers"]["outcome_readings"] = {
+        "outcome_readings": len(plan.reading_write), "same": plan.reading_same,
+        "results_sha256": readings.results_sha256(plan.reading_write) if plan.reading_write else None,
+        "answers": dict(sorted(Counter(_reading_words(x.row) for x in plan.reading_write).items())),
+    }
+    rows = [outcomes.build_row(d.id, d.court, d.citation, d.full_text) for d in decisions if d.court not in readings.SCOPE]
     plan.outcome_write, unchanged = outcomes.split_changed(rows, outcomes.current_fingerprints(conn, ids))
     plan.outcome_same = len(unchanged)
     plan.outcome_latest_run = outcomes.latest_run_id(conn)
@@ -435,7 +454,9 @@ def report_lines(plan: IntakePlan) -> list[str]:
         f"(new decisions {L['paragraphs']['pointers_new']}, changed text {L['paragraphs']['pointers_moved']}); same as stored {L['paragraphs']['same']}; "
         f"held out, chunking failed its checks: {L['paragraphs']['held_out_failed_checks'] or 'none'}",
         f"  2 details: case_metadata_all {L['details']['case_metadata_all']} (same as stored {L['details']['same']}) {L['details']['status']}",
-        f"  3 outcome: case_outcomes {L['outcome']['case_outcomes']} (same as stored {L['outcome']['same']}) {L['outcome']['answers']}",
+        f"  3 outcome: outcome_readings {L['outcome_readings']['outcome_readings']} (same as stored {L['outcome_readings']['same']}) "
+        f"{L['outcome_readings']['answers']}; RPD and RAD: case_outcomes {L['outcome']['case_outcomes']} (same as stored {L['outcome']['same']}) "
+        f"{L['outcome']['answers']}",
         f"  4 citations: citation_decisions {L['citations']['decisions']}, case_citations {L['citations']['rows']}, citation_gaps {L['citations']['gaps']}; "
         f"no version (not written) {L['citations']['no_version'] or 'none'}",
         f"  5 links: case_citation_resolutions {L['links']['parts']} (resolved {L['links']['resolved']}, unresolved {L['links']['unresolved']}); "
@@ -463,7 +484,7 @@ def per_decision_rows(plan: IntakePlan) -> list[tuple]:
     ncites = {r["case_id"]: len(r["rows"]) for r in plan.citation_records}
     nlaws = Counter(b["source_case_id"] for b in plan.law_plan.built) if plan.law_plan else Counter()
     nhits = {r["case_id"]: len(r["hits"]) for r in plan.tag_records}
-    outcome = {x.case_id: x.row["outcome"] for x in plan.outcome_write}
+    outcome = {x.case_id: x.row["outcome"] for x in plan.outcome_write} | {x.case_id: _reading_words(x.row) for x in plan.reading_write}
     return [(d.id, d.court, (d.citation or "")[:28], paras.get(d.id), ncites.get(d.id, 0), plan.links_resolved.get(d.id, 0), nlaws.get(d.id, 0), nhits.get(d.id, 0), outcome.get(d.id))
             for d in plan.decisions]
 
@@ -617,6 +638,16 @@ def apply_plan(conn: Connection, plan: IntakePlan, *, code_commit: str, note: st
         say(f"  2 details: run {run} case_metadata_all {got}")
 
     # 3 outcome
+    if plan.reading_write:
+        with conn.begin():
+            run = readings.write_run(conn, plan.reading_write, code_commit=code_commit, selection=plan.manifest["selection"],
+                                     decisions_planned=len(plan.reading_write) + plan.reading_same, decisions_same=plan.reading_same,
+                                     seen_latest_run=plan.reading_latest_run, note=note)
+            got = readings.run_row_count(conn, run)
+            _same("outcome_readings", L["outcome_readings"]["outcome_readings"], got)
+        undo.add("outcome_readings", run, {"outcome_readings": got})
+        actual["outcome_readings"] = {"run_id": run, "outcome_readings": got}
+        say(f"  3 outcome: run {run} outcome_readings {got}")
     if plan.outcome_write:
         with conn.begin():
             run = outcomes.write_run(conn, plan.outcome_write, code_commit=code_commit, selection=plan.manifest["selection"],
@@ -759,6 +790,7 @@ _NEWER = {
     "paragraphs": f"SELECT count(*) FROM {SCHEMA}.runs WHERE run_id > :r AND state <> 'undone'",
     "details": f"SELECT count(*) FROM {SCHEMA}.metadata_all_runs WHERE run_id > :r AND state <> 'undone'",
     "outcome": f"SELECT count(*) FROM {SCHEMA}.outcome_runs WHERE run_id > :r",
+    "outcome_readings": f"SELECT count(*) FROM {SCHEMA}.outcome_reading_runs WHERE run_id > :r",
     "citations": f"SELECT count(*) FROM {SCHEMA}.citation_runs WHERE run_id > :r AND state <> 'undone'",
     "links": f"SELECT count(*) FROM {SCHEMA}.citation_resolve_runs WHERE resolve_run_id > :r AND state <> 'undone'",
     "pinpoints": f"SELECT count(DISTINCT pin_run_id) FROM {SCHEMA}.case_citation_pinpoints WHERE pin_run_id > :r",
@@ -792,6 +824,8 @@ def _row_count(conn: Connection, layer: str, run: int) -> dict:
         return {"case_metadata_all": details.run_row_count(conn, run)}
     if layer == "outcome":
         return {"case_outcomes": outcomes.run_row_count(conn, run)}
+    if layer == "outcome_readings":
+        return {"outcome_readings": readings.run_row_count(conn, run)}
     if layer == "citations":
         return cites.run_counts(conn, run)
     if layer == "links":
@@ -847,6 +881,8 @@ def undo_apply(conn: Connection, record: dict, expect_total: int) -> list[str]:
                 details.undo_run(conn, run)
             elif layer == "outcome":
                 outcomes.undo_run(conn, run)
+            elif layer == "outcome_readings":
+                readings.undo_run(conn, run)
             elif layer == "citations":
                 cites.undo_run(conn, run, rows)
             elif layer == "links":

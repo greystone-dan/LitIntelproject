@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import decision_results, v3_read
 from .database import Case, CaseOutcome, CaseTag, Citation, StatuteReference
 from .citations import _citation_variants
 from .legal_tagger_v3 import ACTIVE_TAG_TAXONOMY_VERSION
@@ -47,6 +48,14 @@ def _unresolved_authority_label(citation: Citation) -> str:
 
 
 def _outcome(db: Session, case_id: int, metadata: dict) -> dict:
+    if v3_read.enabled():
+        found = decision_results.one(db, case_id)
+        outcome = decision_results.words(found["kind"], found["result"], found["flagged"]) if found else None
+        return {
+            "label": outcome or "unclassified",
+            "raw_label": outcome,
+            "provenance": {"storage": "outcome_readings", "source": found and found["reader_version"], "disposition_evidence": found and found["quote"]},
+        }
     # Match the canonical reader's latest-assignment selection, including ties.
     row = db.scalar(
         select(CaseOutcome).where(CaseOutcome.case_id == case_id)

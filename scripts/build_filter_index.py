@@ -237,8 +237,7 @@ def build(db, folder: Path, began: float) -> Path:
 
     cites = np.array(db.execute(CITES_SQL).all(), dtype=np.int64).reshape(-1, 2)
     inside = np.array([[place.get(int(a), -1), place.get(int(b), -1)] for a, b in cites], dtype=np.int64).reshape(-1, 2)
-    save("cited_by", np.bincount(inside[inside[:, 1] >= 0, 1], minlength=size).astype(np.int32))
-    names["citing_elsewhere"] = int((inside[:, 0] < 0).sum())  # decisions of other courts that cite: these files cannot list them
+    save("cited_by", np.bincount(inside[inside[:, 1] >= 0, 1], minlength=size).astype(np.int32))  # by decisions of any court
     inside = inside[(inside >= 0).all(axis=1)]
     for part, values in zip(("start", "value"), grouped(inside[:, 0], inside[:, 1], size)):
         save(f"cites_{part}", values)

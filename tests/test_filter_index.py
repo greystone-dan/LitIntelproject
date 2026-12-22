@@ -113,10 +113,11 @@ def test_a_cited_case_keeps_the_other_filters_and_leaves_the_tribunals_out(folde
     assert found["facets"]["total"] == 2 and not found["notice"]
 
 
-def test_words_of_the_cover_page_are_not_offered_as_topics(filters):
+def test_results_and_words_of_the_cover_page_are_not_offered_as_topics(filters):
     offered = {topic["key"] for topic, shown in zip(filters.names["topic"], filters._offered_topics) if shown}
     assert "issue.refugee_protection.internal_flight_alternative" in offered
     assert not {"proceeding.certified_question", "proceeding.motions_and_procedure.videoconference_hearing"} & offered
+    assert "proceeding.judicial_review.disposition_of_the_application.application_allowed" not in offered  # a result, not a topic
 
 
 def test_a_law_is_read_as_the_database_filter_reads_it(filters):

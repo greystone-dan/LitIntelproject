@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 254
+Active scripts documented: 255
 
 ## Catalog
 
@@ -197,6 +197,7 @@ Active scripts documented: 254
 | `load_issue_maps.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\load_issue_maps.py --help` |
 | `load_note_links.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\load_note_links.py --help` |
 | `load_position_tags.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\load_position_tags.py --help` |
+| `load_test_site.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\load_test_site.py --help` |
 | `map_fc_seed_to_local_cases.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\map_fc_seed_to_local_cases.py --help` |
 | `measure_refined_pinpoints.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\measure_refined_pinpoints.py --help` |
 | `merge_argument_lists.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\merge_argument_lists.py --help` |
@@ -2881,6 +2882,20 @@ Active scripts documented: 254
 
 ```powershell
 .\venv\Scripts\python.exe scripts\load_position_tags.py --help
+```
+
+## `scripts/load_test_site.py`
+
+**Purpose:** Act as several people using the site at once, and time every request. Reads pages only (GET); no sign-in, nothing is stored. python scripts/load_test_site.py http://127.0.0.1:8001 --people 12 --seconds 60 Each person opens the search page, searches in plain words, opens one of the first decisions with everything the reader asks for, looks at who cites it, then searches for a case name; between steps they pause for 2 to 6 seconds, as a reader does. No two people search for the same thing at the same time. `--people 1` gives the numbers to compare with. A person who meets an error goes on with the next step. A run is stopped early when more than a tenth of the requests fail, so that a struggling site is left alone (a page the site does not have, 404, is shown but not counted for that).
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\load_test_site.py --help
 ```
 
 ## `scripts/map_fc_seed_to_local_cases.py`

@@ -93,7 +93,9 @@ def _positive_int(name: str, default: int | None) -> int | None:
 
 
 def _queue_seconds() -> float:
-	raw = os.getenv("HEAVY_ENDPOINT_QUEUE_SECONDS", "0")
+	"""How long a request waits for its turn before it is refused. With no wait, 12 readers at once had 11 of 247 requests refused
+	(22 Dec 2026) although each needed only a second."""
+	raw = os.getenv("HEAVY_ENDPOINT_QUEUE_SECONDS", "10")
 	try:
 		value = float(raw)
 	except ValueError as exc:

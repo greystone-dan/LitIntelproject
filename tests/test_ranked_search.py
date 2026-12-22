@@ -123,3 +123,23 @@ def test_a_case_name_is_not_ranked_by_its_text(ranked):
 def test_a_filter_ranks_more_decisions(ranked):
     analytics_service.fetch_analytics_search_cases(ProbedDB(), query="duty of fairness", year="2019")
     assert ranked[0][2] == ranked_search.MAX_FILTERED_CASES
+
+
+def conditions(db):
+    return db.page_sql.split("ORDER BY", 1)[0].split("WHERE", 1)[1]
+
+
+@pytest.mark.parametrize(("named", "tagged"), [(True, True), (True, False), (False, True)])
+def test_the_list_looks_only_for_what_the_check_found(ranked, named, tagged):
+    db = ProbedDB()
+    db.named, db.tagged = named, tagged
+    analytics_service.fetch_analytics_search_cases(db, query="procedural fairness")
+    # names in a list of their own, so that the name indexes serve them beside the tag lookup
+    assert ("c.id IN (SELECT c.id FROM public.cases c WHERE" in conditions(db)) is (named and tagged)
+    assert ("c.title ILIKE" in conditions(db)) is named and (":topic_tag_0" in conditions(db)) is tagged
+
+
+def test_a_list_that_can_hold_other_courts_keeps_every_condition(ranked):
+    db = ProbedDB()
+    analytics_service.fetch_analytics_search_cases(db, query="procedural fairness", cites_case_id=5)
+    assert "c.title ILIKE" in conditions(db) and ":topic_tag_0" in conditions(db)

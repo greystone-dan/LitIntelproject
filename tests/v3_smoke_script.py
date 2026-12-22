@@ -52,9 +52,9 @@ with Session(e) as db:
         ("tag_runs", "{}"), ("tag_topics", '{"tree": "flat", "tree_name": "Exact words"}'), ("tag_spellings", "{}"), ("tag_decisions", "{}"), ("tag_hits", '{"hit_id": 900}'),
     ):
         db.execute(text(f"insert into ingest_v2.{table} select (jsonb_populate_record(x, CAST(:change AS jsonb) || '{{\"run_id\": 99}}')).* from ingest_v2.{table} x"), {"change": change})
-    analytics_service._TAG_VOCABULARY_CACHE.update({"at": 0.0, "rows": []})
+    analytics_service._TAG_VOCABULARY_CACHE.update({"version": None, "rows": []})
     assert [(t["count"], t["category"]) for t in analytics_service.fetch_tag_suggestions(db, "proc")] == [(1, "")]
-    analytics_service._TAG_VOCABULARY_CACHE.update({"at": 0.0, "rows": []})
+    analytics_service._TAG_VOCABULARY_CACHE.update({"version": None, "rows": []})
     db.rollback()
     # an often-cited case the library does not hold: its page counts the decision that cites it and shows the paragraph
     from backend import landmark_cases

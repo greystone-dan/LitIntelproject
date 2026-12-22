@@ -64,12 +64,32 @@ class VocabDB:
 
 
 def test_tag_suggestions_match_substring_prefix_first_and_cache_the_vocabulary():
-	analytics_service._TAG_VOCABULARY_CACHE.update({"at": 0.0, "rows": []})
+	analytics_service._TAG_VOCABULARY_CACHE.update({"version": None, "rows": []})
 	VocabDB.calls = 0
 	rows = analytics_service.fetch_tag_suggestions(VocabDB(), "reason")
 	assert rows[0]["value"] == "reasonableness" and rows[0]["count"] == 900
 	assert [r["label"] for r in analytics_service.fetch_tag_suggestions(VocabDB(), "removal order")] == ["removal order"]
 	assert VocabDB.calls == 1
+
+
+def test_the_tags_are_counted_again_only_for_a_newer_run_and_by_one_request_at_a_time(monkeypatch):
+	class RunsDB(VocabDB):
+		newest = 1
+
+		def scalar(self):
+			return self.newest
+
+	monkeypatch.setattr(analytics_service.v3_read, "enabled", lambda: True)
+	monkeypatch.setattr(analytics_service, "_TAG_VOCABULARY_CACHE", {"version": None, "rows": []})
+	db, VocabDB.calls = RunsDB(), 0
+	assert len(analytics_service.tag_vocabulary(db)) == 3 and VocabDB.calls == 2
+	analytics_service.tag_vocabulary(db)
+	assert VocabDB.calls == 3  # the newest run was asked for, the tags were not counted
+	db.newest = 2
+	with analytics_service._TAG_VOCABULARY_LOCK:  # another request is counting: this one gets the list there is
+		assert len(analytics_service.tag_vocabulary(db)) == 3 and VocabDB.calls == 4
+	analytics_service.tag_vocabulary(db)
+	assert VocabDB.calls == 6 and analytics_service._TAG_VOCABULARY_CACHE["version"] == 2
 
 
 def test_short_topic_query_also_matches_stored_tags():

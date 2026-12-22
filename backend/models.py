@@ -280,6 +280,8 @@ class CaseReaderCitationResponse(BaseModel):
 	# reader data's law_sections (the reader shows the section with the cited words marked).
 	provision_index: int | None = None
 	section_key: str | None = None
+	# One sentence for a law reference with no stored text (which law it is and why its text is not here), or a caution about a linked one.
+	link_note: str | None = None
 	provenance: str = "local"
 	unresolved: bool = False
 	layer_spans: dict[str, dict[str, int | None]] | None = None

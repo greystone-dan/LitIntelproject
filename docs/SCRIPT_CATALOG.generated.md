@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 253
+Active scripts documented: 254
 
 ## Catalog
 
@@ -56,6 +56,7 @@ Active scripts documented: 253
 | `build_position_preview_lf.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_position_preview_lf.py --help` |
 | `build_position_tags.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_position_tags.py --help` |
 | `build_refined_citations.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_refined_citations.py --help` |
+| `build_search_index.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_search_index.py --help` |
 | `build_statute_demand_report.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_statute_demand_report.py --help` |
 | `build_statute_index.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_statute_index.py --help` |
 | `build_treatment_distillation.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_treatment_distillation.py --help` |
@@ -906,6 +907,20 @@ Active scripts documented: 253
 
 ```powershell
 .\venv\Scripts\python.exe scripts\build_refined_citations.py --help
+```
+
+## `scripts/build_search_index.py`
+
+**Purpose:** Build the files behind the ranked case search (backend/ranked_search.py) from the stored paragraphs. Reads the database only. python scripts/build_search_index.py --site-dir C:\ilit\app --out C:\ilit\search_index It reads the FC, FCA and SCC paragraphs of pipeline v3, which decisions cite which, and which decisions are stored as not about immigration, and writes one new folder of number files (about 1.3 GB for the whole library) under --out. Nothing is written to the database and older folders are left alone. The site uses the newest finished folder in ILIT_SEARCH_INDEX_DIR, from its next start. Run it again after new decisions are added. To go back, delete the newest folder or clear the setting, and restart.
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_search_index.py --help
 ```
 
 ## `scripts/build_statute_demand_report.py`

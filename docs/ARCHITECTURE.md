@@ -461,6 +461,7 @@ test checks that these paths continue to exist.
 | `backend/prompts/research_system.txt` | Experimental `/research` system prompt |
 | `backend/query_embedding_providers.py` | Applies enhanced-mode policy to query and case-ingestion provider selection, errors, and vector dimensions |
 | `backend/query_syntax.py` | Parses Case Search query operators and builds the interpretation echo |
+| `backend/ranked_search.py` | Plain-language case search over index files kept in memory maps: no model, no AI, no database work while ranking |
 | `backend/reader_keyword_tags.py` | The reader's fixed keyword tags (forum, statute, issue, analysis) for a piece of text |
 | `backend/reader_layers.py` | Stored layers for one decision in the reader: decided issues and one-line paragraph notes |
 | `backend/reader_service.py` | Case-reader, citation-pass, and metadata formatting services |

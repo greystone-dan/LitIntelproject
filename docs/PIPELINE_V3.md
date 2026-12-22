@@ -38,6 +38,8 @@ python scripts/ilit_ingest.py --site-dir C:\ilit\app --undo D:\ilit_intake\<date
 
 `--new` takes every decision with text and no stored paragraphs; `--ids FILE` takes a list. The apply computes the plan again and stops unless the manifest is identical to the approved one. Then each layer is one transaction: insert, count, and roll back and stop on any difference from the prediction. The undo record is saved after each layer, so a stop part-way says exactly what was kept.
 
+Step 3, rebuild the files behind the ranked case search, so that new decisions are found by their text: `python scripts/build_search_index.py --site-dir C:\ilit\app --out <the folder ILIT_SEARCH_INDEX_DIR names>`, then restart the site. It only reads the database. Until then a new decision is found by its name, citation and tags, but not by its text. Without the setting the site uses the older paragraph search.
+
 ## What to know
 
 - **Links to a new decision from older ones.** The intake links the new decisions' own citations. Older decisions that cite a new decision keep "not in the library" until a full re-link of their citation run (`scripts/ingest_v2_citation_resolve.py`), which is its own run and approval.

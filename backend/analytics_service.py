@@ -57,7 +57,7 @@ from .judge_issue_record import (
 	fetch_judge_profile_issues,
 	flagged_not_immigration_ids,
 )
-from . import v3_read
+from . import ranked_search, v3_read
 from .legal_tagger_v3 import ACTIVE_TAG_TAXONOMY_VERSION
 from .case_types.display import case_type_payload
 from .case_types.taxonomy import TAXONOMY_VERSION, TYPES_BY_KEY
@@ -65,6 +65,7 @@ from .paragraph_search import MAX_CASES, ParagraphSearchTimeout, search_paragrap
 from .search_matching import (
 	FOLDED_TITLE_SQL,
 	READER_JSON,
+	SENTENCE_MIN_WORDS,
 	content_words,
 	docket_query,
 	english_citation,
@@ -1779,6 +1780,7 @@ def _fetch_analytics_search_cases(
 		filters.append(SEARCH_COURTS_SQL)
 	paragraph_case_ids: list[int] = []
 	paragraph_best_chunk: dict[int, int] = {}
+	best_paragraph: dict[int, tuple[int, int]] = {}
 	paragraph_counts: dict[int, int] = {}
 	minister_expression = "SUBSTRING(c.title FROM 'Canada [(]([^)]*)[)]')"
 	citation_match, party_match, match_params = identity_sql(query)
@@ -1827,7 +1829,13 @@ def _fetch_analytics_search_cases(
 				params["query_french"] = french
 				query_fields += " OR c.citation = :query_french"
 		topic_fields = "" if names_only else _topic_tag_fields(query, params)
-		paragraph_hits = None if names_only else search_paragraph_cases(db, query, scope)
+		# With another filter set, more decisions are ranked, because the filter is applied to the ranked list.
+		narrowed = cohort_ids is not None or any((judge, minister, year, tags, cites, cites_case_id, case_type, government_outcome, decision_outcome))
+		most = ranked_search.MAX_FILTERED_CASES if narrowed else MAX_CASES
+		sentence = not names_only and len(content_words(query)) >= SENTENCE_MIN_WORDS
+		paragraph_hits = ranked_hits = ranked_search.search(query, scope, most) if sentence else None
+		if ranked_hits is None and sentence:
+			paragraph_hits = search_paragraph_cases(db, query, scope)
 		phrase_index_used = False
 		if not names_only and not params.get("match_citation"):
 			# Is anything named like this, or stored with it as a tag? If not it is a topic, and the decisions' text answers it.
@@ -1837,7 +1845,16 @@ def _fetch_analytics_search_cases(
 				params,
 			).mappings().all()
 			unnamed = bool(probe) and not probe[0]["named"]
-			if unnamed and not probe[0]["tagged"] and not paragraph_hits and not search_full_text and len(normalized_tokens(query)) >= 3:
+			tagged = bool(probe) and bool(probe[0]["tagged"])
+			if unnamed:
+				# No name holds the query, so the count and the page need not read every case name again.
+				query_fields = "FALSE"
+			if unnamed and not sentence and content_words(query) and not search_full_text:
+				paragraph_hits = ranked_hits = ranked_search.search(query, scope, most)
+			if unnamed and not sentence and paragraph_hits:
+				short_topic = not tagged
+			elif unnamed and not tagged and not paragraph_hits and not search_full_text and len(normalized_tokens(query)) >= 3:
+				short_topic = True
 				try:
 					paragraph_hits = search_short_query(db, query, SEARCH_SCAN_TIMEOUT_MS, scope)
 				except ParagraphSearchTimeout as error:
@@ -1845,6 +1862,9 @@ def _fetch_analytics_search_cases(
 						status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
 						detail="That search was too broad to finish in time. Add more specific words.",
 					) from error
+			else:
+				short_topic = False
+			if short_topic:
 				near = "" if corrected_from else _corrected_name(db, query, len(paragraph_hits or []))
 				if near:
 					again = {name: value for name, value in arguments.items() if name not in {"db", "query", "corrected_from"}}
@@ -1862,10 +1882,16 @@ def _fetch_analytics_search_cases(
 		if paragraph_hits:
 			# Sentence query with the paragraph index available: cases whose best paragraph matches the words.
 			paragraph_case_ids = [hit["case_id"] for hit in paragraph_hits]
-			paragraph_best_chunk = {hit["case_id"]: hit["best_chunk_id"] for hit in paragraph_hits}
+			if paragraph_hits is ranked_hits:
+				best_paragraph = {hit["case_id"]: hit["best_paragraph"] for hit in paragraph_hits}
+			else:
+				paragraph_best_chunk = {hit["case_id"]: hit["best_chunk_id"] for hit in paragraph_hits}
 			paragraph_counts = {hit["case_id"]: int(hit.get("paragraphs") or 0) for hit in paragraph_hits}
 			if any(hit.get("sampled") for hit in paragraph_hits):
 				notices.append("This word is very common, so only a sample (the first 40,000 matching paragraphs in storage order) was read, and the paragraph counts are partial. Add more words for a complete result.")
+			elif paragraph_hits is ranked_hits:
+				if len(paragraph_hits) == MAX_CASES and not topic_fields:
+					notices.append(f"Showing the {MAX_CASES} best matches. Add words to narrow the search.")
 			elif len(paragraph_hits) >= MAX_CASES:
 				notices.append(f"Showing the {MAX_CASES} decisions with the most matching paragraphs. Add words to narrow the search.")
 			params["para_ids"] = paragraph_case_ids
@@ -2112,7 +2138,7 @@ def _fetch_analytics_search_cases(
 		else {}
 	)
 	rows = [by_id[case_id] for case_id in page_ids if case_id in by_id]
-	paragraph_snippets = _paragraph_snippets(db, rows, paragraph_best_chunk, query) if paragraph_best_chunk else {}
+	paragraph_snippets = _paragraph_snippets(db, rows, paragraph_best_chunk, query) if paragraph_best_chunk else _ranked_snippets(db, rows, best_paragraph, query) if best_paragraph else {}
 	citation_counts = _page_citation_counts(db, [int(row["id"]) for row in rows]) if include_citation_stats else {}
 	case_types = _page_case_types(db, [int(row["id"]) for row in rows])
 	return {
@@ -2168,6 +2194,21 @@ def _paragraph_snippets(db: Session, rows: list[Any], best_chunk: dict[int, int]
 		return {}
 	by_chunk = {int(item["id"]): str(item["excerpt"] or "") for item in found}
 	return {case_id: by_chunk[chunk_id] for case_id, chunk_id in best_chunk.items() if chunk_id in by_chunk}
+
+
+def _ranked_snippets(db: Session, rows: list[Any], best_paragraph: dict[int, tuple[int, int]], query: str) -> dict[int, str]:
+	"""Each page result's best paragraph (pipeline v3), cut to the part that holds most of the typed words."""
+	wanted = {best_paragraph[int(row["id"])]: int(row["id"]) for row in rows if int(row["id"]) in best_paragraph}
+	if not wanted:
+		return {}
+	found = db.execute(
+		sql_text(
+			"SELECT p.version_id, p.paragraph_index, p.text FROM ingest_v2.paragraphs p JOIN unnest(CAST(:versions AS bigint[]), CAST(:places AS integer[])) "
+			"AS w(version_id, paragraph_index) ON w.version_id = p.version_id AND w.paragraph_index = p.paragraph_index"
+		),
+		{"versions": [version for version, _ in wanted], "places": [place for _, place in wanted]},
+	).mappings().all()
+	return {wanted[int(r["version_id"]), int(r["paragraph_index"])]: ranked_search.excerpt(str(r["text"] or ""), query) for r in found}
 
 
 def clean_search_snippet(raw: str | None) -> str | None:

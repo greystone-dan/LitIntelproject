@@ -2,6 +2,7 @@ import base64
 import binascii
 import hmac
 import os
+import threading
 import time
 from pathlib import Path
 from contextlib import asynccontextmanager
@@ -14,7 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match, Mount
 from starlette.staticfiles import StaticFiles
 
-from . import load_shedding
+from . import load_shedding, ranked_search
 from .audit import RequestAuditMiddleware
 from .database import init_db
 from .db_limits import register_timeout_handlers
@@ -43,6 +44,7 @@ from .tour_cache import TourCacheMiddleware
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    threading.Thread(target=ranked_search.warm, daemon=True).start()
     yield
 
 

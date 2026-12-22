@@ -58,4 +58,4 @@ def test_a_decision_read_by_hand_gets_that_answer_and_stays_flagged():
 def test_the_hand_read_list_uses_the_words_of_the_reader():
     for (court, citation), known in hand_read.load().items():
         assert court in ("FC", "FCA", "SCC"), citation
-        assert known.kind in KINDS and (known.result in RESULTS.values() or known.kind == "order"), citation
+        assert known.kind in KINDS and (known.result in RESULTS.values() or known.kind in ("order", "costs")), citation

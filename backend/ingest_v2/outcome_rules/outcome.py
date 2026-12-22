@@ -13,9 +13,10 @@ from .rulings import find_rulings
 from .supreme_court import Version, is_reference, judgment_of_the_court, read_version, weigh_supreme_court
 from .weigh import weigh
 
-READER_VERSION = "4.0.1"
+READER_VERSION = "4.0.2"
 RESULTS = {"A": "granted", "D": "dismissed", "M": "granted_in_part"}
 # the case itself, then what else a decision may rule on, then decisions with no win or loss
+# a motion that ends the whole action counts as the case; one that lets go only some defendants does not
 KINDS = (
     *("case", "motion", "stay", "leave", "contempt", "step"),
     *("costs", "directions", "order", "question", "reference", "no_text", "unknown"),

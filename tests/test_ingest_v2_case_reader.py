@@ -3,6 +3,7 @@
 import pytest
 
 from backend.ingest_v2.case_reader import read_cases
+from backend.ingest_v2.case_reader.numbers import find_numbers
 from backend.ingest_v2.case_reader.links import Library
 from backend.ingest_v2.case_reader.resolve import from_case_reader, resolve_rows
 from backend.ingest_v2.case_reader.rows import refs_from_rows, to_rows
@@ -564,3 +565,28 @@ def test_a_tie_between_two_rare_words_is_not_left_to_chance():
             dict(id=72, court="FC", citation="2004 FC 210", secondary_citation=None, title="Exerleisure v. Canada (Attorney General)", date="2004-02-11"),
             dict(id=73, court="FC", citation="2004 FC 211", secondary_citation=None, title="Outletmark v. Canada (Attorney General)", date="2004-02-11")]
     assert Library(rows).same_name("Quigley Exerleisure Outletmark v. Harbourfront Corp.", {2004}, {"FC"}) == [71]
+
+
+def test_a_report_that_lost_its_volume_is_not_a_decision_number():
+    keys = [k for n in find_numbers("[2012] FCR 473 ") for k in n.keys]
+    assert keys == ["2012 FCR 473"]
+
+
+def test_a_judge_beside_a_number_the_library_holds():
+    rows = [dict(id=81, court="FC", citation="2009 FC 982", secondary_citation=None, title="Brokenhead First Nations v. Canada", date="2009-09-30"),
+            dict(id=82, court="FC", citation="2009 FC 682", secondary_citation=None, title="Campbell v. Canada (Citizenship and Immigration)", date="2009-07-02")]
+    assert 82 not in [x[1] for x in linked("[1] The Judgment of Justice Campbell, 2009 FC 982, determined costs.\n", Library(rows), date="2013-01-30")]
+
+
+def test_the_judgment_appealed_from_on_the_last_page():
+    text = "[1] See Smith v. Canada, 2004 FC 9.\n\nFEDERAL COURT OF APPEAL\nNAMES OF COUNSEL AND SOLICITORS OF RECORD\nDOCKET: A-131-08 (APPEAL FROM A JUDGMENT OF JUSTICE O’KEEFE OF THE FEDERAL COURT (2008 FC 203) DATED FEBRUARY 18, 2008)\n"
+    r = read_cases(text, "FCA", "Spike Marks Inc. v. Canada (Attorney General)", "2008 FCA 406")
+    assert "2008 FC 203" in [k for m in r.mentions for k in m.keys]
+
+
+def test_a_short_name_before_a_bracket_and_a_named_trial_decision():
+    text = ("[1] Canada (Minister of Citizenship and Immigration) v Vavilov, 2019 SCC 65 [Vavilov] applies. Corlac Inc v Weatherford Canada Inc, 2010 FC 602, varied 2011 FCA 228 at paras 123-124 [Corlac].\n\n"
+            "[2] The standard is the same even after Vavilov (Ntamag v Canada (Citizenship and Immigration), 2020 FC 40 at para 7).\n\n[3] Justice Phelan in the Federal Court decision of Corlac at para 337, held so.\n")
+    r = read_cases(text, "FC", "Ponican v. Canada (Citizenship and Immigration)", "2020 FC 999")
+    named = {m.name: " ".join(r.authorities[m.authority].keys) for m in r.mentions if m.start > text.index("[2]") and m.authority is not None}
+    assert "2019 SCC 65" in named["Vavilov"] and "2010 FC 602" in named["Corlac"]

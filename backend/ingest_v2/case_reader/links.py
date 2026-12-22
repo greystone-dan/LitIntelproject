@@ -571,6 +571,8 @@ def _misprinted(a, lib: Library, source_id: int, source_date: str | None) -> Lin
     """"Rizzo & Rizzo Shoes Ltd. (Re), [1988] 1 S.C.R. 27" for [1998]: one keystroke away stands a decision of that very name."""
     if any(_has_slip_room(k) is False for k in a.keys):
         return None
+    if re.match(r"(?:(?:Mr|Mrs|Ms|Madam|Madame)\.?\s+)?(?:Chief\s+|Associate\s+)*(?:Justice|Juge|Prothonotary|Judge)\b", a.name or "") and any(k in lib.by_key and _has_scope_neutral((k,)) for k in a.keys):
+        return None     # "the Judgment of Justice Campbell, 2009 FC 982": the judge, not a case called Campbell
     hits = {}
     for k in a.keys:
         for other in _one_key_away(k):

@@ -24,8 +24,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import backend.ingest_v2.citation_resolve as cr
+from backend.ingest_v2.case_reader import links
+from backend.ingest_v2.case_reader.resolve import from_case_reader, resolve_rows
 
 ROW_KEYS = ("row_seq", "kind", "citation_text", "normalized", "identifiers", "case_name", "offset_start", "offset_end", "confidence")
+CASE_READER_KEYS = ROW_KEYS + ("pinpoint", "group_index", "flags")
 
 
 def main() -> int:
@@ -35,7 +38,9 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     with open(a.library_csv, newline="", encoding="utf-8") as f:
-        lib = cr.build_library(list(csv.DictReader(f)))
+        cases = [{**r, "id": int(r["id"])} for r in csv.DictReader(f)]
+    lib = cr.build_library(cases)
+    case_lib = links.load_library([r for r in cases if r["court"] in cr.SCOPE])      # for rows of the case reader (1.0.0)
     files = sorted(glob.glob(a.plan_glob))
     if not files:
         raise SystemExit(f"no files match {a.plan_glob}")
@@ -43,10 +48,12 @@ def main() -> int:
     res = []
     for line in gzip.open(io.BytesIO(raw), "rt", encoding="utf-8"):
         j = json.loads(line)
-        rows = [{k: r[k] for k in ROW_KEYS} for r in j["rows"]]
+        new = from_case_reader(j["rows"])
+        rows = [{k: r.get(k) for k in CASE_READER_KEYS} if new else {k: r[k] for k in ROW_KEYS} for r in j["rows"]]
         cid = j["case_id"]
         info = lib["info"].get(cid) or {}
-        for p in cr.resolve_decision(rows, cid, lib, info.get("date"), info.get("title")):
+        parts = resolve_rows(rows, cid, case_lib, info.get("date")) if new else cr.resolve_decision(rows, cid, lib, info.get("date"), info.get("title"))
+        for p in parts:
             res.append([cid, p["row_seq"], p["part_seq"], p["target_case_id"], p["reason"], p["competing"], p["name_check"], p["candidate_case_id"], p["anchor_row_seq"]])
     Path(a.out).write_text(json.dumps(res), encoding="utf-8")
     print(f"resolver {cr.RESOLVER_VERSION}: {len(res)} parts -> {a.out}")

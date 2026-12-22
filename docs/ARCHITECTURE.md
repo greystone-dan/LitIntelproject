@@ -234,6 +234,20 @@ test checks that these paths continue to exist.
 | `backend/filter_index.py` | What every decision can be filtered by, held in memory: court, date, who won, case type, judge, country, topics, laws |
 | `backend/health.py` | Bounded liveness and dependency-readiness probes |
 | `backend/ingest_v2/__init__.py` | Second-generation ingestion (plan: chunking-v2, 2026-11-21). Scope is FC, FCA and SCC; the code and the first chunking |
+| `backend/ingest_v2/case_reader/__init__.py` | The case-citation reader: finds every reference to another decision and groups the references by case. See reader.py |
+| `backend/ingest_v2/case_reader/aliases.py` | Which short names a case can go by, and whether two printed names are the same case (pure Python) |
+| `backend/ingest_v2/case_reader/data/known_case_names.csv` | Full case names that belong to one case in 95% of the decisions that print them, with the number of that case. Built by `scripts/build_case_reference_tables.py` |
+| `backend/ingest_v2/case_reader/data/known_numbers.csv` | Second report numbers of library decisions ("174 DLR4TH 193" is 1999 2 SCR 817). Built by `scripts/build_case_reference_tables.py` |
+| `backend/ingest_v2/case_reader/data/known_short_names.csv` | Short names two or more decisions define for the same case. Built by `scripts/build_case_reference_tables.py` |
+| `backend/ingest_v2/case_reader/data/second_names.csv` | A second name several decisions print for a library decision. Built by `scripts/build_case_reference_tables.py` |
+| `backend/ingest_v2/case_reader/footnotes.py` | Join a footnote to the words it hangs on |
+| `backend/ingest_v2/case_reader/known.py` | Short names the courts use for one case ("Dunsmuir", "Newfoundland Nurses"), learned from the library itself |
+| `backend/ingest_v2/case_reader/links.py` | Link every case a decision refers to, once per case, and say why when there is no link (pure Python, no database) |
+| `backend/ingest_v2/case_reader/names.py` | Read case names (styles of cause) as printed: "Baker v. Canada (Minister of Citizenship and Immigration)", "In re Sproule", "Mercier c. R." |
+| `backend/ingest_v2/case_reader/numbers.py` | Find every case-citation number in a decision (pure Python, no database) |
+| `backend/ingest_v2/case_reader/reader.py` | Read every reference to another decision, grouped by the case it means (pure Python, no database, no model) |
+| `backend/ingest_v2/case_reader/resolve.py` | One decision's stored citation rows -> a link or a plain reason for each (pure Python, no database) |
+| `backend/ingest_v2/case_reader/rows.py` | The reader's answer as rows for ingest_v2.case_citations, and back again (pure Python) |
 | `backend/ingest_v2/checks.py` | Automatic checks run on every chunked decision (chunking-v2 plan, section 2.7) |
 | `backend/ingest_v2/chunker.py` | Chunker v2: split an FC, FCA or SCC decision into parts, headings and paragraphs |
 | `backend/ingest_v2/citation_decisions_court_check_rpd_rad.sql` | TODO: describe this file |

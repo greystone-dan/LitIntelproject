@@ -16,7 +16,7 @@ _CITEISH = re.compile(r"\[?1[6-9]\d\d\]?|\d+\s+[A-Z][A-Za-z.& ]{0,14}\s*\(?\w*\)
 _MARK = re.compile(r"(?<![\n\w])(?:\[(?P<a>\d{1,3})\]|\((?P<b>\d{1,3})\))|(?<=[A-Za-z.,’'\]\")])\[(?P<a2>\d{1,3})\]|(?<=[a-zé.,’'\")])[ \u00a0](?P<c>\d{1,3})(?=[ \u00a0,.;:\n—-])(?!\s*(?:[A-Z][a-z]?\.|per\b|%|days|years|months|of\b|and\b|to\b))|(?<=[a-z][.,;’'\")])(?<!\bs\.)(?<!\bc\.)(?<!\bp\.)(?<!pp\.)(?<!ss\.)(?<!art\.)(?<!ara\.)(?<!ras\.)(?<!sec\.)(?<!ect\.)(?<!ol\.)(?<![Nn]o\.) ?(?P<d>\d{1,2})(?=[\s;,)])|(?<=[a-zé])(?P<e>\d{1,2})(?=[\s,.;:)]|$)")
 
 
-_NEXT_NAME = re.compile(r";|\sv\.\s")       # the mark after another name belongs to that name
+_NEXT_NAME = re.compile(r";|\sv\.\s|\bsupra\b|\b(?:Re|In\s+re|Ex\s+parte)\s+[A-Z]")       # the mark after another name belongs to that name, and "supra" needs no note
 
 
 @dataclass

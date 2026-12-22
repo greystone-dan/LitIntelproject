@@ -108,7 +108,19 @@ _LISTED = {("communications", "energy"), ("retail", "wholesale"), ("automobile",
 _FR_CASE_WORD = re.compile(r"(?:causes?|affaires?|arrêts?|décisions?|jugements?|cas|instances?)\s+$")
 
 
+_AFTER_SHORT_NAME = re.compile(r"(?P<short>\[[^\]\n]{2,60}\])\s*[,;]?\s+(?:(?:and|et|or)\s+)?")
+
+
 def left_party(text: str, end: int, floor: int = 0) -> tuple[int, int] | None:
+    """The party before "v.": it starts after the short name of the case before it, "... Chief Justice Wagner [Vavilov], and Canada Post Corp v. ..."."""
+    span = _left_party(text, end, floor)
+    if span is None or "]" not in text[span[0] : span[1]]:
+        return span
+    told = [m for m in _AFTER_SHORT_NAME.finditer(text, *span) if not _SQUARE_OFFICE.match(m.group("short")) and text[m.end() : m.end() + 1].isupper()]
+    return (told[-1].end(), span[1]) if told and told[-1].end() < span[1] else span
+
+
+def _left_party(text: str, end: int, floor: int = 0) -> tuple[int, int] | None:
     """Span of the party that ends at ``end`` (just before "v."), read leftward."""
     window_start = max(floor, end - 260)
     tokens = []
@@ -344,7 +356,7 @@ def _starts_another_name(text: str, pos: int, stop: int) -> bool:
     if m is None:
         return False
     between = text[pos : m.start()]
-    return not re.search(r"[.;:]\s|,\s", re.sub(r"\b(?:R|Ltd|Inc|Co|Corp|St|al)\.", "", between))
+    return not re.search(r"[.;:]\s|,\s", re.sub(r"\b(?:Ltd|Inc|Co|Corp|St|al|[A-Z](?:\.[A-Z])*)\.", "", between))
 
 
 def separators(text: str):

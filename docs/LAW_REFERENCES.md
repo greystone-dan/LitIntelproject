@@ -38,5 +38,22 @@ No decision text, no provincial law text and no treaty text is stored in them. Q
 ## Checking a change
 
 - `python -m pytest -q tests/test_ingest_v2_lawref_reader.py tests/test_ingest_v2_lawref_rows.py`
-- `backend/ingest_v2/statute_known_answers.json` holds hand-checked references. `statute_loader.Plan` compares every run with it and stops on a difference.
+- `backend/ingest_v2/statute_known_answers.json` holds hand-checked references (48 by the Reviewer, and the law of 513 more from the hand answer sheets). `statute_loader.Plan` compares every run with it and stops on a difference.
 - `scripts/research/lawref_corpus.py guess` and `fit` hide the printed law and measure how often the reader still finds it.
+
+## Measured on 2026-12-22 (offline, nothing written to the database)
+
+Whole library, 54,607 decisions of the three courts. "Before" is the stored run of 2026-12-19.
+
+| | Before | After |
+|---|---|---|
+| References | 1,243,551 | 1,347,379 |
+| Linked | 726,004 (58.4%) | 936,442 (69.5%) |
+| Law known, text not held, reason given | 55,202 (4.4%) | 326,045 (24.2%) |
+| Law not determined | 462,345 (37.2%) | 84,892 (6.3%) |
+
+- On 3,000 decisions kept out of building and tuning, after a first look at that set and five general fixes: 37,637 links are the same as before; hand reading of 130 of the new or changed links found about 93% of "was not linked", 97% of "was not found" and 83% of "other law than before" right. Together with the unchanged links, about 98 to 99 of 100 links are right. The samples are small.
+- With the printed law hidden (7,311 references), the reader names a law for 87.6% of them and is right for 97.5% of those.
+- Of 1,885 decisions with no law reference at all, 3 had one that was missed.
+
+Known gaps: sections of the former Immigration Act quoted in decisions after 2002, New Brunswick and federal Official Languages Acts side by side, French quotations where the Privacy Act and the Access to Information Act alternate, and lower-case "code civil".

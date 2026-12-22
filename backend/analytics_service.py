@@ -1602,11 +1602,25 @@ def _split_tag_values(raw: str) -> list[str]:
 	return seen[:5]
 
 
-# Search covers the three courts the site is about; tribunal decisions stay stored but are not offered as results.
+# A search looks in the three courts the site is about unless the person picks a court. Tribunal decisions (RPD, RAD) stay
+# one click away on the court filter, instead of crowding the results of a topic search.
 SEARCH_COURTS = ("FC", "FCA", "SCC")
 SEARCH_COURTS_SQL = "c.court IN ('FC', 'FCA', 'SCC')"
+_STORED_COURTS = {"FC", "FCA", "SCC", "RPD", "RAD"}
 _CASE_NAME_CACHE: dict[str, Any] = {"at": 0.0, "words": {}}
 _CASE_NAME_TTL_SECONDS = 6 * 3600
+
+
+def _search_courts(picked: list[str]) -> tuple[list[str] | None, str]:
+	"""The courts whose names and text are searched, as lower-case codes and as SQL: the picked ones, else the three.
+
+	(None, "TRUE") when a picked court is not a stored code ("Appeal"): the court filter itself then does the narrowing."""
+	if not picked:
+		return [court.lower() for court in SEARCH_COURTS], SEARCH_COURTS_SQL
+	codes = list(dict.fromkeys(value.upper() for value in picked))
+	if not set(codes) <= _STORED_COURTS:
+		return None, "TRUE"
+	return [code.lower() for code in codes], "c.court IN (" + ", ".join(f"'{code}'" for code in codes) + ")"
 
 
 def _case_name_words(db: Session) -> dict[str, int]:
@@ -1728,7 +1742,7 @@ def _fetch_analytics_search_cases(
 	limit = max(1, min(limit, 100))
 	offset = max(0, offset)
 	notices: list[str] = []
-	filters = ["TRUE", SEARCH_COURTS_SQL]
+	filters = ["TRUE"]
 	params: dict[str, Any] = {"limit": limit, "offset": offset}
 	if cohort_ids is not None:
 		filters.append("c.id IN :cohort_ids")
@@ -1750,6 +1764,12 @@ def _fetch_analytics_search_cases(
 	year = "".join(character for character in year if character.isdigit())[:4]
 	parsed_query = parse_query(query)
 	query_uses_operators = _query_uses_operators(parsed_query) and not _is_plain_sentence(query, parsed_query)
+	# One or more courts, comma separated (a decision matches when its court is any of them).
+	court_values = [value.strip() for value in court.split(",") if value.strip()][:8]
+	scope, scope_sql = _search_courts(court_values)
+	if not court_values and not parsed_query["filters"]["court"] and not cites_case_id and cohort_ids is None:
+		# The decisions citing a case, and a saved set of cases, are listed in full so they match the counts shown for them.
+		filters.append(SEARCH_COURTS_SQL)
 	paragraph_case_ids: list[int] = []
 	paragraph_best_chunk: dict[int, int] = {}
 	paragraph_counts: dict[int, int] = {}
@@ -1800,14 +1820,13 @@ def _fetch_analytics_search_cases(
 				params["query_french"] = french
 				query_fields += " OR c.citation = :query_french"
 		topic_fields = "" if names_only else _topic_tag_fields(query, params)
-		scope = [value.lower() for value in SEARCH_COURTS]
 		paragraph_hits = None if names_only else search_paragraph_cases(db, query, scope)
 		phrase_index_used = False
 		if not names_only and not params.get("match_citation"):
 			# Is anything named like this, or stored with it as a tag? If not it is a topic, and the decisions' text answers it.
-			tagged_sql = f"EXISTS (SELECT 1 FROM public.cases c WHERE {SEARCH_COURTS_SQL} AND (FALSE{topic_fields}))" if topic_fields else "FALSE"
+			tagged_sql = f"EXISTS (SELECT 1 FROM public.cases c WHERE {scope_sql} AND (FALSE{topic_fields}))" if topic_fields else "FALSE"
 			probe = db.execute(
-				sql_text(f"SELECT EXISTS (SELECT 1 FROM public.cases c WHERE {SEARCH_COURTS_SQL} AND ({query_fields})) AS named, {tagged_sql} AS tagged"),
+				sql_text(f"SELECT EXISTS (SELECT 1 FROM public.cases c WHERE {scope_sql} AND ({query_fields})) AS named, {tagged_sql} AS tagged"),
 				params,
 			).mappings().all()
 			unnamed = bool(probe) and not probe[0]["named"]
@@ -1901,8 +1920,6 @@ def _fetch_analytics_search_cases(
 	if judge:
 		params["judge"] = f"%{judge}%"
 		filters.append(v3_read.where_judge() if v3_read.enabled() else f"{OLD_JUDGE_SQL} ILIKE :judge")
-	# One or more courts, comma separated (a decision matches when its court is any of them).
-	court_values = [value.strip() for value in court.split(",") if value.strip()][:8]
 	if court_values:
 		court_clauses = []
 		for index, value in enumerate(dict.fromkeys(court_values)):

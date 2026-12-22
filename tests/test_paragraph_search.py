@@ -456,10 +456,12 @@ class ProbedDB(AnalyticsDB):
 	"""Answers "is anything named like this, or tagged with it?" and keeps the page statement apart."""
 
 	named = tagged = False
-	page_sql = ""
+	page_sql = probe_sql = ""
 
 	def execute(self, statement, params):
 		self.statement = str(statement)
+		if self.statement.startswith("SELECT EXISTS"):
+			self.probe_sql = self.statement
 		if "LIMIT :limit" in self.statement:
 			self.page_sql = self.statement
 		return super().execute(statement, params)
@@ -542,11 +544,29 @@ def test_a_mistyped_name_is_corrected_and_the_page_says_so(monkeypatch):
 	assert result["notice"] is None and result["matched_in"] == "text"
 
 
-def test_search_covers_the_three_courts_only():
+LIMIT_SQL = "WHERE TRUE AND c.court IN ('FC', 'FCA', 'SCC')"
+
+
+@pytest.mark.parametrize("query", ["", "Baker", "IMM-3433-17"])
+def test_search_covers_the_three_courts_unless_a_court_is_picked(query):
 	db = AnalyticsDB()
-	for query in ("", "Baker", "court:FC", "IMM-3433-17"):
-		analytics_service.fetch_analytics_search_cases(db, query=query, include_facets=False)
-	assert db.sql.count("WHERE TRUE AND c.court IN ('FC', 'FCA', 'SCC')") == 4
+	analytics_service.fetch_analytics_search_cases(db, query=query, include_facets=False)
+	assert LIMIT_SQL in db.sql
+	for picked in ({"court": "RPD"}, {"court": "FC,RAD"}, {"query": "court:RPD"}, {"cites_case_id": 5}, {"cohort_ids": [1, 2]}):
+		db = AnalyticsDB()
+		analytics_service.fetch_analytics_search_cases(db, **{"query": query, "include_facets": False, **picked})
+		assert LIMIT_SQL not in db.sql
+
+
+def test_a_picked_tribunal_is_searched_by_name_and_by_text(monkeypatch):
+	asked = []
+	monkeypatch.setattr(analytics_service, "search_short_query", lambda db, text, timeout, courts: asked.append(courts) or HITS)
+	db = ProbedDB()
+	result = analytics_service.fetch_analytics_search_cases(db, query="duty of fairness", court="RPD")
+	assert asked == [["rpd"]] and result["results"] and db.params["court_0"] == "%RPD%"
+	assert "c.court IN ('RPD')" in db.probe_sql and "'SCC'" not in db.probe_sql + db.page_sql
+	# a court typed another way still works; the court filter alone narrows it
+	assert analytics_service._search_courts(["Refugee"]) == (None, "TRUE")
 
 
 def test_phrase_search_applies_the_court_filter_before_the_cut_and_keeps_answers_apart():

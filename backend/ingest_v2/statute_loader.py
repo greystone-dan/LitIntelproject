@@ -242,8 +242,9 @@ class Plan:
             ("a provision- or parent-level row has an address and index", all(
                 b["address"] is not None and b["provision_index"] is not None for b in self.built if b["link_level"] in ("provision", "parent")), ""),
             ("only in-scope court rows", {b["_court"] for b in self.built} <= set(SCOPE_COURTS), ",".join(sorted({b["_court"] for b in self.built}))),
-            ("earlier-version rows only in decisions dated before " + statute_rows.EARLIER_VERSION_BEFORE,
-             not any(b["_date"] >= statute_rows.EARLIER_VERSION_BEFORE for b in self.built if b["reason_code"] == law_gap.EARLIER_VERSION), ""),
+            ("earlier-version rows only in decisions dated before " + statute_rows.EARLIER_VERSION_BEFORE + ", or citing an older edition, or older than the Act",
+             not any(b["_date"] >= statute_rows.EARLIER_VERSION_BEFORE and not {"cited_from_old_revision", "enacted_after_decision"} & set(b["link_flags"] or ())
+                     for b in self.built if b["reason_code"] == law_gap.EARLIER_VERSION), ""),
             ("a row whose words name a provincial law (rule province_in_title) is never linked",
              not any(b["link_status"] == statute_rows.LINKED for b in self.built
                      if b["extract_result"] == "not_federal" and "province_in_title" in str(b["extract_rule"] or "")),
@@ -293,11 +294,14 @@ class Plan:
             got = (b["link_status"], b["law_id"], b["address"])
             want = (e["link_status"], e["law_id"], e["address"])
             level_ok = e["link_level"] is None or b["link_level"] == e["link_level"]
-            extra_ok = all(b[k] == e[k] for k in ("reason_code", "held_out") if k in e)
+            extra_ok = all(b[k] == e[k] for k in ("reason_code", "held_out", "instrument_key") if k in e)
             if got != want or not level_ok or not extra_ok:
                 wrong.append(f"{it['source']}#{it['item']}: got {got} {b['link_level']} {b['reason_code']} held={b['held_out']}, want {want} {e['link_level']} {e.get('reason_code')} held={e.get('held_out')}")
         n = len(data["items"])
-        return [
+        laws = [x for x in data.get("laws", ()) if x[0] in batch_decisions]  # [decision, start, end, pinpoint, law id]: only the law is known
+        other = [x for x in laws if (b := self.index.get((x[0], x[1], x[2], x[3]))) is None or x[4] not in (b["law_id"], b["instrument_key"])]
+        out = [(f"hand answer sheets: the law is the one the readers wrote down ({len(laws)} references)", not other, f"differs {other[:5]}" if other else "all match")] if laws else []
+        return out + [
             (f"known answers present in this export ({n} hand-checked references{'; ' + note if note else ''})", not missing, f"missing {missing[:5]}" if missing else f"{n - len(missing)} found"),
             ("known answers give the same law and address", not wrong and not missing, "; ".join(wrong[:5]) if wrong else "all match"),
         ]
@@ -632,7 +636,7 @@ def resolve(conn: Connection, plan: Plan, batch_decisions: int = 400, lookup=Non
         if b["link_level"] in ("provision", "parent") and b["law_id"] in res.law_version_ids:
             need[b["law_id"]].add((b["address"], b["provision_index"]))
     for law, pairs in need.items():
-        have = {(a, ix) for a, ix in conn.execute(text(f"SELECT address, provision_index FROM {SCHEMA}.law_provisions WHERE version_id = :v AND zone = 'body'"), {"v": res.law_version_ids[law]})}
+        have = {(a, ix) for a, ix in conn.execute(text(f"SELECT address, provision_index FROM {SCHEMA}.law_provisions WHERE version_id = :v AND zone IN ('body', 'schedule')"), {"v": res.law_version_ids[law]})}
         res.address_mismatch += len(pairs - have)
     res.lines = [
         f"  decisions in the plan {len(case_ids)}; with a current version {len(case_ids) - len(res.no_version)}; WITHOUT one {len(res.no_version)} ({res.no_version_rows} references, not written by this run)",

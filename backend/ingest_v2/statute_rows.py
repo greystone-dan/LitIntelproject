@@ -25,6 +25,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 from backend.ingest_v2 import constitution, law_gap, law_link
+from backend.ingest_v2.lawref import rows as lawref_rows
 
 ROW_BUILDER_VERSION = "0.3.1"  # 0.3.1: an earlier-version row whose law the decision names only by another title gets no law (old_title_laws); 0.3.0: a row the reader read as a provincial title never takes the Charter from an older key; a section of a federal law cited by a decision dated before 1988-12-12 is an earlier version (see EARLIER_VERSION_BEFORE); 0.2.0: optional link-gap overlay (apply_link_gap); without an overlay the rows are those of 0.1.0
 
@@ -165,6 +166,8 @@ def build_row(r: dict, store: law_link.LawStore, named: dict, cache: dict | None
         "link_status": UNDETERMINED, "link_level": None, "reason_code": None, "law_id": None, "address": None,
         "provision_index": None, "link_rule": None, "link_flags": [], "notice_key": None, "held_out": False, "hold_out_reason": None,
     }
+    if lawref_rows.is_ours(r):  # the second reader decided the law and says why when there is none
+        return lawref_rows.build(r, store, out)
     if not law_id:
         gap, inferred = _gap_with_inferred(r)
         if gap is not None:

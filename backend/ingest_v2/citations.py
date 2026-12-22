@@ -4,7 +4,7 @@ one to the paragraph it sits in. Pure function: no database, no network, no mode
 Standard (Daniel, 2026-11-23): every value is right or flagged. A value that is not read with confidence is left
 empty or flagged, never guessed. The key number is "wrong with no flag".
 
-The finding itself is done by backend.citation_refine (hand-checked in earlier rounds). This module adds:
+Cases are found by backend.ingest_v2.case_reader, laws by backend.citation_refine (hand-checked in earlier rounds). This module adds:
   * the paragraph anchor (paragraph_index and printed number, from the ingest_v2 chunker's offsets),
   * a clear status per row: "sure" or "flagged", with the reasons,
   * a gap check: citation-shaped text that no row covers is reported (a miss is never silent).
@@ -19,12 +19,10 @@ from dataclasses import dataclass, field
 
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 
-CITATIONS_VERSION = "0.14.6"  # 0.14.6 = a case name starts at the case, not at the judge or court before it ("Justice Near in Garcia v Canada", "Supreme Court in R v Anderson") nor at the court label that closes the citation before ("(F.C.T.D.) and Mitra v. Canada"); 0.14.5 = a name read up to "v. The" / "v. Her" / "v. His" runs on to the word after it ("Prosko v. The King", "v. Her Majesty the Queen"); 0.14.4 = 0.14.3 + a headnote list heading ("Statutes and Regulations Cited") is trimmed from the law name after it (case 53164); "paragraphs 8 and 9 (F.C.A.)" and other paragraph pinpoints with a court's note are pinpoints into a cited decision, not law references; 0.14.3 = 0.14.2 + a Charter-shaped number ("ss 24(1) analysis") in a decision that never names the Charter takes the law the decision itself ties the section to (thread only, never the habit); "..., SC 2020 c 12, s 2" after a section of the Act is the Act's own enacting section: one span with the section row, not a second row, and not in the stored citation text; 0.14.2 = 0.14.1 + the thread and habit never take a law when the words after the number name a different one ("87(3) of the Regulations" is not the Act, "of the PLTA", "of the 1947 Act": blind read T4), nor when the number belongs to a report, manual, guideline or named Statute; 0.14.1 = 0.14.0 + the thread and habit leave a number alone when it is "of the same Act", "of that Act", "de la même loi", "de cette loi" (blind read T2: "la même loi" was the 1952 Income Tax Act); 0.14.0 = 0.13.0 + section thread and library habit (law_thread.py): a bare section number takes the law this decision ties that same section number to in its own words when every tie agrees, the label is in that law and no other named law has it (context:thread), else the only fitting named law when the library-wide habit of that exact label is that law (context:habit); never when the words beside the number point elsewhere ("of the Charter", "former", an amending chapter note, French "la section"); 0.13.0 = 0.12.0 + statute wave R4: a bare number inside quoted law text takes the quoted law, from a law heading over the quote or from a named reference just before it whose section is one of the quote's provision lines (context:quote); 0.12.0 = 0.11.2 + statute wave R3: a quote lead-in counts only in the same paragraph; "s. 7 rights" and other Charter shapes go to the Charter when the decision names it (context:charter); a bare number goes to the only law named in its paragraph or the two before that has the section (context:6); undefined Quebec code abbreviations (C.C.Q., C.p.c.) are provincial and "Cr. C." is the Criminal Code; "what is now" is an earlier version; 0.11.2 = 0.11.1 + R2 final fixes: a section inside quoted law text takes only the quote's lead-in; a law named later in the sentence never wins; amending notes, land descriptions, unit names and manuals are not sections; "previously Rule 419" and laws made after the decision are the earlier version; 0.11.1 = 0.11.0 + R2 fix pass: "of the Rules" is a law, not a label; an Act is not given to a bare number its regulations also have (IRPR 78(4)); "the Rules" never goes to unlisted rules; a book's "[s. 17]" is not a statute; "Pre-1985 Indian Act" and R.S.C. 1970 citations are the earlier version, not today's law; 0.11.0 = 0.10.1 + statute wave R2: "the Act" and bare numbers by a ladder (context:act, context:1 to 4, see law_context.py), no "nearest Act" or "IRPA anywhere" guess; Act words printed after a bare number ("section 242(2) of the Code") are read; "Part III of the Canada Labour Code (the Code)" learned; 0.10.1 = 0.10.0 + R1 fix pass: constitutional statutes with a province name (Manitoba Act, 1870; Alberta and Saskatchewan Acts; Terms of Union) are named, not provincial; 0.10.0 = 0.9.10 + statute wave R1 (resolve: names): Act words matched against the whole Justice Laws list, the decision's own short names learned ("[CTA]", "(the Act)"), provincial and foreign citations give not_federal, repealed federal Acts named (see law_resolve.py); E5 carry-over: names cut before "of" repaired, "Judges Act,\nv." not a case name; 0.9.10 = 0.9.9 + E5 round 3 candidates: a name broken over two lines is not trimmed as a heading, party words ("and Rules"), "An Act" alone and "X Act (Can.) (Re.)" case names are not laws; 0.9.9 = 0.9.8 + E5 round 2: stuck heading lines (more than one, any capitalised words), heading names ("Purpose of Act"), names cut at Code/Rules before "of", treaty and handbook sections are not laws; 0.9.8 = 0.9.7 + statute wave E5: hour/day counts in a list, heading lines and "Act and Regulations" are not law words; four-digit regulation sections (8503, 8517(4)(a)) and "art. N para. 1 C.C.Q." get rows; 0.9.7 = 0.9.6 + statute wave E4: plural "Acts" kept, a cut number in a list drops only that member, "idem, c. N," amendment notes, c. C‑46 with a non-breaking hyphen, French "l’article N" gets a row; 0.9.6 = 0.9.5 + statute wave E3: cut words, cut section numbers, "as am" amendment notes and "Reference re" case names are not law references (see law_cleanup.py); 0.9.5 = 0.9.4 + statute wave E2: a row for every law mention, none for non-laws (see law_sweep.py); 0.9.4 = 0.9.3 + statute wave E1: section numbers and Act names read as printed (see law_extract.py); ranges kept as two ends
+CITATIONS_VERSION = "1.0.0"  # 1.0.0 = cases are read by a new reader (backend/ingest_v2/case_reader): one grammar for every law report and court, every mention of a case joined to that case (full citation, second number, footnote, name alone, short name, "ibid"), a reason instead of a guess for a short name that fits two cases, and no row for a company, a board or a word that is not a case; law rows are read as before; 0.14.6 = a case name starts at the case, not at the judge or court before it ("Justice Near in Garcia v Canada", "Supreme Court in R v Anderson") nor at the court label that closes the citation before ("(F.C.T.D.) and Mitra v. Canada"); 0.14.5 = a name read up to "v. The" / "v. Her" / "v. His" runs on to the word after it ("Prosko v. The King", "v. Her Majesty the Queen"); 0.14.4 = 0.14.3 + a headnote list heading ("Statutes and Regulations Cited") is trimmed from the law name after it (case 53164); "paragraphs 8 and 9 (F.C.A.)" and other paragraph pinpoints with a court's note are pinpoints into a cited decision, not law references; 0.14.3 = 0.14.2 + a Charter-shaped number ("ss 24(1) analysis") in a decision that never names the Charter takes the law the decision itself ties the section to (thread only, never the habit); "..., SC 2020 c 12, s 2" after a section of the Act is the Act's own enacting section: one span with the section row, not a second row, and not in the stored citation text; 0.14.2 = 0.14.1 + the thread and habit never take a law when the words after the number name a different one ("87(3) of the Regulations" is not the Act, "of the PLTA", "of the 1947 Act": blind read T4), nor when the number belongs to a report, manual, guideline or named Statute; 0.14.1 = 0.14.0 + the thread and habit leave a number alone when it is "of the same Act", "of that Act", "de la même loi", "de cette loi" (blind read T2: "la même loi" was the 1952 Income Tax Act); 0.14.0 = 0.13.0 + section thread and library habit (law_thread.py): a bare section number takes the law this decision ties that same section number to in its own words when every tie agrees, the label is in that law and no other named law has it (context:thread), else the only fitting named law when the library-wide habit of that exact label is that law (context:habit); never when the words beside the number point elsewhere ("of the Charter", "former", an amending chapter note, French "la section"); 0.13.0 = 0.12.0 + statute wave R4: a bare number inside quoted law text takes the quoted law, from a law heading over the quote or from a named reference just before it whose section is one of the quote's provision lines (context:quote); 0.12.0 = 0.11.2 + statute wave R3: a quote lead-in counts only in the same paragraph; "s. 7 rights" and other Charter shapes go to the Charter when the decision names it (context:charter); a bare number goes to the only law named in its paragraph or the two before that has the section (context:6); undefined Quebec code abbreviations (C.C.Q., C.p.c.) are provincial and "Cr. C." is the Criminal Code; "what is now" is an earlier version; 0.11.2 = 0.11.1 + R2 final fixes: a section inside quoted law text takes only the quote's lead-in; a law named later in the sentence never wins; amending notes, land descriptions, unit names and manuals are not sections; "previously Rule 419" and laws made after the decision are the earlier version; 0.11.1 = 0.11.0 + R2 fix pass: "of the Rules" is a law, not a label; an Act is not given to a bare number its regulations also have (IRPR 78(4)); "the Rules" never goes to unlisted rules; a book's "[s. 17]" is not a statute; "Pre-1985 Indian Act" and R.S.C. 1970 citations are the earlier version, not today's law; 0.11.0 = 0.10.1 + statute wave R2: "the Act" and bare numbers by a ladder (context:act, context:1 to 4, see law_context.py), no "nearest Act" or "IRPA anywhere" guess; Act words printed after a bare number ("section 242(2) of the Code") are read; "Part III of the Canada Labour Code (the Code)" learned; 0.10.1 = 0.10.0 + R1 fix pass: constitutional statutes with a province name (Manitoba Act, 1870; Alberta and Saskatchewan Acts; Terms of Union) are named, not provincial; 0.10.0 = 0.9.10 + statute wave R1 (resolve: names): Act words matched against the whole Justice Laws list, the decision's own short names learned ("[CTA]", "(the Act)"), provincial and foreign citations give not_federal, repealed federal Acts named (see law_resolve.py); E5 carry-over: names cut before "of" repaired, "Judges Act,\nv." not a case name; 0.9.10 = 0.9.9 + E5 round 3 candidates: a name broken over two lines is not trimmed as a heading, party words ("and Rules"), "An Act" alone and "X Act (Can.) (Re.)" case names are not laws; 0.9.9 = 0.9.8 + E5 round 2: stuck heading lines (more than one, any capitalised words), heading names ("Purpose of Act"), names cut at Code/Rules before "of", treaty and handbook sections are not laws; 0.9.8 = 0.9.7 + statute wave E5: hour/day counts in a list, heading lines and "Act and Regulations" are not law words; four-digit regulation sections (8503, 8517(4)(a)) and "art. N para. 1 C.C.Q." get rows; 0.9.7 = 0.9.6 + statute wave E4: plural "Acts" kept, a cut number in a list drops only that member, "idem, c. N," amendment notes, c. C‑46 with a non-breaking hyphen, French "l’article N" gets a row; 0.9.6 = 0.9.5 + statute wave E3: cut words, cut section numbers, "as am" amendment notes and "Reference re" case names are not law references (see law_cleanup.py); 0.9.5 = 0.9.4 + statute wave E2: a row for every law mention, none for non-laws (see law_sweep.py); 0.9.4 = 0.9.3 + statute wave E1: section numbers and Act names read as printed (see law_extract.py); ranges kept as two ends
 
 # A row below this confidence is never "sure".
 SURE_MIN_CONFIDENCE = 0.85
-# A short form ("Vavilov at para 85") is scored 0.8 by the engine; it is made sure only by the checks below.
-SHORT_MIN_CONFIDENCE = 0.8
 
 NEUTRAL_RE = re.compile(r"\b((?:19|20)\d{2})\s+(FCA|FCT|FC|SCC|CSC|CAF|CF)\s+(\d{1,5})\b")
 REPORTER_RE = re.compile(r"\[((?:18|19|20)\d{2})\]\s+(\d{1,3})\s+(S\.?C\.?R\.?|F\.?C\.?|R\.?C\.?S\.?)\s+(\d{1,4})")
@@ -46,17 +44,9 @@ INSTRUMENT_WORD_RE = re.compile(
 )
 OLD_YEAR_AFTER_RE = re.compile(r"^,?\s*(?:18\d\d|19(?:[0-7]\d|8[0-4]))\b(?!,?\s*c\.)")
 TITLE_AFTER_RE = re.compile(r"^\s+(?:Annotated|Digest|Commentary|Handbook|Guide|Screening|Reports?|Guidelines?|Manual|Policy|Review)\b", re.IGNORECASE)
-# Round 5 faults: a numbered company ("6245820 Canada Inc. v Perrella") cut after its number, the number stuck on the
-# previous pinpoint, and a pinpoint written "at page 337" right after the stored words that was not read.
-DIGITS_BEFORE_RE = re.compile(r"\d{5,}\s+$")
-DIGITS_AT_END_RE = re.compile(r";\s*\d{5,}\s*$")
-PINPOINT_AFTER_RE = re.compile(r"^[\s,]*(?:at\s+)?(?:pages?|pp?\.?|paras?\.?|paragraphs?)\s*\d", re.IGNORECASE)
 # "[the Immigration Act]": the decision's own short name, which may be a different Act than the words suggest.
 DEFINED_TERM_RE = re.compile(r"[\[(]\s*(?:the\s+)?[\"“”]?([A-Z][\w ,’'.-]{5,60}?(?:Act|Code|Regulations?|Rules))[\"“”]?\s*[\])]")
 TRAILING_LETTERS_RE = re.compile(r"^\s*,\s*\([a-z0-9]{1,4}\)(?:\s*(?:,|or|and|et|ou)\s*\([a-z0-9]{1,4}\))*")
-YEAR_FIRST = 1875
-COURT_START = {"FC": 2003, "FCT": 1971, "FCA": 1971, "SCC": 1876, "CSC": 1876, "CAF": 1971, "CF": 2003}
-MAX_NUMBER = {"FC": 2200, "FCA": 700, "SCC": 140, "CSC": 140, "CAF": 700, "CF": 2200, "FCT": 1500}
 
 
 @dataclass
@@ -117,14 +107,6 @@ def _paragraph_lookup(chunks: ChunkResult):
     return find
 
 
-def _plausible_neutral(year: int, court: str, number: int) -> bool:
-    return (
-        YEAR_FIRST <= year <= 2030
-        and year >= COURT_START.get(court, 1800)
-        and number <= MAX_NUMBER.get(court, 99999)
-    )
-
-
 def read_citations(
     text: str,
     court: str,
@@ -133,7 +115,6 @@ def read_citations(
     decision_year: int | None = None,
     chunks: ChunkResult | None = None,
     own_dockets: tuple[str, ...] = (),
-    titles=None,
 ) -> CitationResult:
     from backend.citation_refine import refine_document
 
@@ -159,17 +140,14 @@ def read_citations(
     law_rows, cleanup_drops = drop_rows_that_are_not_references(law_rows, text)  # wave E3: cut words, cut numbers, amendment notes, case names
     not_laws = not_laws + name_drops + sweep_drops + cleanup_drops
     law_rows.sort(key=lambda r: (r.offset_start, r.offset_end, r.group_index or 0))
-    own_ids: set[str] = set()
-    if own_citation:
-        from backend.citation_refine import identifier_keys
+    from backend.ingest_v2.case_reader import read_cases
+    from backend.ingest_v2.case_reader.rows import to_rows
 
-        own_ids = set(identifier_keys(own_citation))
-    rows: list[CitationRow] = []
+    # 1.0.0: cases are read by backend/ingest_v2/case_reader, which groups every mention under the case it means. The first line of a
+    # stored decision is its title: the decision's own name is not a citation.
+    title = text.lstrip().split("\n", 1)[0][:300]
     decision_flags: list[str] = []
-    for r in refined.cases.rows:
-        if r.kind == "docket":
-            continue  # dockets are metadata, not authorities
-        rows.append(_build(r, text, find, own_ids, decision_year, "case", titles))
+    rows: list[CitationRow] = [_case_row(r, find, decision_year) for r in to_rows(text, read_cases(text, court, title, own_citation))]
     rows.extend(resolve_law_rows(extract_law_rows(law_rows, text, find), text, decision_year))
     rows = _split_two_instrument_rows(rows)
     rows.sort(key=lambda x: (x.start, x.end))
@@ -184,7 +162,6 @@ def read_citations(
 
     resolve_thread(rows, text, court)  # 0.14.0: the decision's own section thread, then the library habit of the label
     _section_fit(rows, text)
-    _short_form_checks(rows)
     _label_law_results(rows)
     gaps = _gaps(text, rows, find, own_citation)
     if gaps:
@@ -198,8 +175,6 @@ def read_citations(
 
 # Positive checks (0.7.0): a row is "sure" only when it passes them; anything else is held.
 ACRONYM_OK = ("irpa", "irpr", "charter", "ccra", "cca")
-NAME_MARKER_RE = re.compile(r"\s(?:v\.?|c\.|vs\.?|\(Re\)|Re:?|Reference re|Renvoi)\s|\b(?:In re|Re|R\.|Reference re)\b", re.IGNORECASE)
-NAME_START_RE = re.compile(r"^[A-Z0-9À-ÝÉ«“\"\[(]")
 
 
 def _instrument_named(words: str, normalized: str) -> bool:
@@ -210,40 +185,6 @@ def _instrument_named(words: str, normalized: str) -> bool:
     return any(re.search(r"\b" + a + r"\b", w) for a in ACRONYM_OK)
 
 
-def _name_passes(words: str, normalized: str) -> bool:
-    """A case row with a printed name is sure only if the name starts like a name and carries a party marker."""
-    head = re.split(r"\s*(?:\[\d{4}\]|\(\d{4}\)|\d{4}\s+[A-Z]{2,5}\s+\d+|,\s*\d)", words, maxsplit=1)[0]
-    if not head.strip():
-        return True  # name-less citation (year or reporter first)
-    return bool(NAME_START_RE.match(head.strip()) and NAME_MARKER_RE.search(" " + head.strip() + " "))
-
-
-# "Société Guy Laroche, Société Anonyme v Boutique ...": capitalised words and a comma right before the name mean the name may start earlier.
-_NAME_BEFORE_COMMA_RE = re.compile(r"((?:[A-ZÉÈÀ][\w’'\-]*\.?\s+){0,4}[A-ZÉÈÀ][\w’'\-]*),\s*$")
-_SENTENCE_WORDS = set(
-    "However Indeed Thus Further Moreover Also Finally First Second Third Similarly Accordingly Therefore See Contra Compare Cf Here Again "
-    "Instead Additionally Notably Specifically Conversely Rather Yet Hence Likewise Nevertheless Furthermore Otherwise Now Then Today Recently "
-    "Previously Consequently Importantly Alternatively Generally Typically Overall Ultimately Of Course Thereafter Lastly Namely".split()
-)
-
-
-def _name_may_start_earlier(text: str, start: int) -> bool:
-    m = _NAME_BEFORE_COMMA_RE.search(text[max(0, start - 60) : start])
-    if not m:
-        return False
-    words = [w.strip(".") for w in m.group(1).split()]
-    return not (words[0] in _SENTENCE_WORDS or all(w in _SENTENCE_WORDS for w in words))
-
-
-# "Committee for Justice and Liberty v ...", "Buttes Gas & Oil Co. v ...": a name stored from after an "and" or "&" that was part of the party name.
-_AND_BEFORE_RE = re.compile(r"(?:[A-Z][\w.’'\-]*\s+(?:and|et)\s+|&\s*|&amp;\s*)$")
-_PAREN_NAME_RE = re.compile(r"^\((?!Re\b|\d{4}\))[^)]{1,40}\)\s*(?:and|et|&)?\s*[A-Z][^,]{1,80}?\s(?:v\.?|c\.)\s")
-
-
-def _name_after_and(text: str, start: int, words: str) -> bool:
-    if not words[:1].isupper() and not words[:1] == "(":
-        return False
-    return bool(_AND_BEFORE_RE.search(text[max(0, start - 40) : start])) and bool(NAME_MARKER_RE.search(" " + words[:90] + " "))
 
 
 # "IRPA Regulations" stored as the Act; one span naming two instruments ("Competition Act and Trademarks Act") stored as one.
@@ -324,88 +265,22 @@ def _renamed_acts(text: str) -> set[str]:
     return out
 
 
-def _build(r, text, find, own_ids, decision_year, family, titles=None) -> CitationRow:
-    """One case row (family "case"). Law rows are made by extract_law_rows and resolve_law_rows."""
-    flags: list[str] = []
-    idx, num, ps, pe = find(r.offset_start)
+def _case_row(r, find, decision_year) -> CitationRow:
+    """One row of the case reader. "sure" means the reader knows which case the words mean; whether the library holds it is the linker's answer."""
+    idx, num, _start, stop = find(r.offset_start)
+    flags = list(r.extra_flags)
     if idx is None:
         flags.append("outside_paragraphs")  # front matter, headings, back matter
-    elif r.offset_end > pe + 1:
+    elif r.offset_end > stop + 1:
         flags.append("spans_paragraphs")
-    if text[r.offset_start : r.offset_end] != r.citation_text:
-        flags.append("span_text_mismatch")
-    kind = r.kind
-    if r.confidence < (SHORT_MIN_CONFIDENCE if kind == "case_short" else SURE_MIN_CONFIDENCE):
-        flags.append("low_confidence")
-    ids = tuple(getattr(r, "identifiers", ()) or ())
-    if kind == "case_name" or (not ids and kind != "case_short"):
-        flags.append("name_only_no_identifier")
-    if kind == "case_short" and not ids:
-        flags.append("short_form_unresolved")
-    if own_ids and ids and set(ids) & own_ids:
-        flags.append("self_citation")
-    for m in NEUTRAL_RE.finditer(r.normalized_citation or r.citation_text):
-        year, ct, number = int(m.group(1)), m.group(2), int(m.group(3))
-        if not _plausible_neutral(year, ct, number):
-            flags.append("implausible_neutral_citation")
-        if decision_year and year > decision_year:
-            flags.append("cites_later_year")
-    if kind in ("case", "neutral") and _starts_mid_name(r.citation_text):
-        flags.append("name_starts_mid_name")  # "Company v Integrity ..." for "3M Company v Integrity ..."
-    if kind in ("case", "neutral") and DIGITS_BEFORE_RE.search(text[max(0, r.offset_start - 14) : r.offset_start]):
-        flags.append("name_starts_mid_name")  # "6245820 Canada Inc. v Perrella" cut after the number
-    if DIGITS_AT_END_RE.search(r.citation_text or ""):
-        flags.append("pinpoint_truncated")  # the start of the next case name is stuck on the pinpoint
-    if kind in ("case", "case_short") and not getattr(r, "pinpoints", ()) and PINPOINT_AFTER_RE.match(text[r.offset_end : r.offset_end + 30]):
-        flags.append("pinpoint_not_read")  # "RJR-Macdonald, supra at page 337"
-    if kind in ("case", "neutral") and (r.citation_text or "")[:1].isupper() and _name_may_start_earlier(text, r.offset_start):
-        flags.append("name_starts_mid_name")  # capitalised words and a comma sit right before the stored name
-    if kind in ("case", "neutral") and (_name_after_and(text, r.offset_start, r.citation_text or "") or _PAREN_NAME_RE.match(r.citation_text or "")):
-        flags.append("name_starts_mid_name")  # stored from after an "and"/"&" in the party name, or from a "(Court)" bracket
-    if titles and kind == "case" and getattr(r, "case_name", None):
-        from backend.ingest_v2.title_check import check_row
-
-        verdict = check_row(r.case_name, f"{r.normalized_citation or ''} {r.citation_text or ''}", titles, text[max(0, r.offset_start - 60) : r.offset_start])
-        if verdict in ("cut", "differs"):
-            flags.append("name_differs_from_library_title")  # the citation is in the library and its title does not agree with this name
-        elif verdict == "shorter":
-            flags.append("name_shorter_than_title")  # the decision prints a shorter name than the library title
-    if kind == "case" and not _name_passes(r.citation_text or "", r.normalized_citation or ""):
-        flags.append("name_not_checked")  # the printed name does not start like a name or has no party marker
-    if kind == "case" and _name_differs(r.citation_text, r.normalized_citation or ""):
-        flags.append("name_differs_from_text")
-    pin = getattr(r, "pinpoints", ())
-    for p in pin:
-        if getattr(p, "truncated", False):
-            flags.append("pinpoint_truncated")
-        if getattr(p, "open_ended", False):
-            flags.append("pinpoint_open_ended")
-        if not p.values:
-            flags.append("pinpoint_empty")
-    if (r.citation_text or "")[-1:].isdigit() and text[r.offset_end : r.offset_end + 1].isdigit():
-        flags.append("number_cut")  # "section 3501" read as "section 350": the span stops inside a number
-    flags = list(dict.fromkeys(flags))
+    years = [int(k[:4]) for k in r.identifiers if re.match(r"(?:19|20)\d\d [A-Z]+ \d+$", k)]
+    if decision_year and years and min(years) > decision_year:
+        flags.append("cites_later_year")   # printed so in the decision: usually a slip in the year
+    known = r.group_index is not None and "cites_later_year" not in flags and r.step != "case_no_full_citation"
     return CitationRow(
-        kind=kind,
-        text=r.citation_text,
-        start=r.offset_start,
-        end=r.offset_end,
-        paragraph_index=idx,
-        paragraph_number=num,
-        normalized=r.normalized_citation,
-        identifiers=ids,
-        pinpoint=getattr(r, "pinpoint", None),
-        case_name=getattr(r, "case_name", None),
-        confidence=r.confidence,
-        rule=getattr(r, "step", ""),
-        status="flagged" if _blocking(flags) else "sure",
-        flags=flags,
-        instrument_key=getattr(r, "instrument_key", None),
-        provision=getattr(r, "provision", None),
-        group_index=getattr(r, "group_index", None),
-        group_size=getattr(r, "group_size", None),
-        normalized_base=re.sub(r",?\s*at\s+(?:paras?\.|pp?\.).*$", "", r.normalized_citation or ""),
-        law_id=None,
+        kind=r.kind, text=r.citation_text, start=r.offset_start, end=r.offset_end, paragraph_index=idx, paragraph_number=num,
+        normalized=r.normalized_citation, identifiers=r.identifiers, pinpoint=r.pinpoint, case_name=r.case_name, confidence=r.confidence,
+        rule=r.step, status="sure" if known else "flagged", flags=flags, normalized_base=r.normalized_base, group_index=r.group_index, group_size=r.group_size,
     )
 
 
@@ -742,35 +617,10 @@ def _split_two_instrument_rows(rows: list[CitationRow]) -> list[CitationRow]:
     return out
 
 
-_NAME_END = re.compile(r",?\s*(?:\(?\d|\[)")
 
 
-def _name_tokens(value: str) -> list[str]:
-    head = _NAME_END.split(value, maxsplit=1)[0]
-    return [t for t in re.findall(r"[^\W_]+", head.casefold()) if t not in ("v", "c", "re")]
 
 
-def _name_differs(words: str, normalized: str) -> bool:
-    """The normalized form must keep every word of the name as printed (a dropped "St. Mary's" is a wrong name)."""
-    a, b = _name_tokens(words), _name_tokens(normalized)
-    return bool(a) and a != b
-
-
-_SUFFIX_FIRST = {
-    "inc", "ltd", "limited", "company", "co", "corp", "corporation", "llc", "llp", "sa", "s.a", "ag", "gmbh",
-    "cie", "ulc", "lp", "plc", "bv", "nv", "pty", "incorporated", "ltée", "ltee", "inc.", "ltd.",
-}
-
-
-_JUNK_START = re.compile(r"^(?:\((?:[A-Za-z]\.?){1,6}\)|\)|[a-z]|and\b|or\b|see\b)")
-
-
-def _starts_mid_name(words: str) -> bool:
-    """A case row whose words begin with a company suffix ("Inc v Mattel"), a closing bracket, "(QL) and ..." or a
-    lowercase word has lost the start of the name or picked up words that are not part of it."""
-    w = words.strip()
-    first = re.split(r"[\s,]+", w, maxsplit=1)[0].strip(".,;").lower()
-    return first in _SUFFIX_FIRST or bool(_JUNK_START.match(w))
 
 
 # "instrument_unresolved" and "instrument-only" flags are informational for statutes: they do not make a row unsure.
@@ -779,36 +629,6 @@ _INFO_ONLY = {"instrument_unresolved", "pinpoint_open_ended", "list_member", "na
 
 def _blocking(flags: list[str]) -> bool:
     return any(f not in _INFO_ONLY for f in flags)
-
-
-_ALIAS_CUT = re.compile(r"[,\s]*(?:\(|at\s|supra|above|ci-dessus|précité).*$", re.IGNORECASE | re.DOTALL)
-
-
-def _short_form_checks(rows: list[CitationRow]) -> None:
-    """A short form is "sure" only when it carries a pinpoint (or supra/above) AND its short name points at one
-    case only in this decision. A bare party name ("Apotex") is a mention, not a reference: flagged."""
-    targets: dict[str, set[str]] = {}
-    for r in rows:
-        if r.kind == "case_short":
-            alias = _ALIAS_CUT.sub("", r.text.strip("() ")).strip().lower()
-            targets.setdefault(alias, set()).add(r.normalized_base or r.normalized or "")
-    for r in rows:
-        if r.kind != "case_short":
-            continue
-        alias = _ALIAS_CUT.sub("", r.text.strip("() ")).strip().lower()
-        if re.search(r"\b(?:and|et|&)\b", alias):
-            r.flags.append("several_names")  # "Argueles and Kalombo, above": one row cannot stand for two cases
-        if not r.pinpoint and not re.search(r"supra|above|ci-dessus|précité", r.text, re.IGNORECASE):
-            r.flags.append("bare_name_mention")
-        if len(targets.get(alias, ())) > 1:
-            r.flags.append("ambiguous_short_name")
-        first_full = min(
-            (x.start for x in rows if x.kind in ("case", "neutral") and set(x.identifiers) & set(r.identifiers)),
-            default=None,
-        )
-        if r.identifiers and (first_full is None or first_full > r.start):
-            r.flags.append("short_form_before_full_cite")
-        _refresh(r)
 
 
 def _refresh(r: CitationRow) -> None:

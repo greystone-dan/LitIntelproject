@@ -273,11 +273,15 @@ class CaseReaderCitationResponse(BaseModel):
 	provision_is_range_or_list: bool | None = None
 	# An often-cited case the library does not hold has a page of its own (/cited-case/<slug>).
 	landmark_slug: str | None = None
+	# Which case of this decision the row means: rows with one number are mentions of the same case.
+	case_group: int | None = None
 	landmark_title: str | None = None
 	# v3 law references: the stored row this reference lands on, and the key of the whole section around it in the
 	# reader data's law_sections (the reader shows the section with the cited words marked).
 	provision_index: int | None = None
 	section_key: str | None = None
+	# One sentence for a law reference with no stored text (which law it is and why its text is not here), or a caution about a linked one.
+	link_note: str | None = None
 	provenance: str = "local"
 	unresolved: bool = False
 	layer_spans: dict[str, dict[str, int | None]] | None = None

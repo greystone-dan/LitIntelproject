@@ -228,11 +228,12 @@ def test_create_plan_apply_refusals_and_undo_on_a_throwaway_database(tmp_path, m
         conn.execute(text("DROP SCHEMA IF EXISTS ingest_v2 CASCADE"))
         conn.execute(text("DROP TABLE IF EXISTS public.cases"))
         conn.execute(text((root / "schema.sql").read_text(encoding="utf-8")))
-        conn.execute(text("CREATE TABLE public.cases (id bigint PRIMARY KEY, court text, citation text, secondary_citation text, title text, date date, docket_number text)"))
+        conn.execute(text("CREATE TABLE public.cases (id bigint PRIMARY KEY, court text, citation text, secondary_citation text, title text, date date, docket_number text, full_text text)"))
         for i, c, cit, title, d in [(1, "SCC", "2019 SCC 65", "Canada (Minister of Citizenship and Immigration) v. Vavilov", "2019-12-19"),
                                     (2, "SCC", "2008 SCC 9", "Dunsmuir v. New Brunswick", "2008-03-07"), (3, "FC", "2015 FC 100", "Zhang v. Canada", "2015-02-01"),
                                     (10, "FC", "2020 FC 10", "Smith v. Canada", "2020-01-01"), (11, "FC", "2020 FC 11", "Wang v. Canada", "2020-01-02")]:
-            conn.execute(text("INSERT INTO public.cases VALUES (:i, :c, :cit, NULL, :t, :d, NULL)"), {"i": i, "c": c, "cit": cit, "t": title, "d": d})
+            conn.execute(text("INSERT INTO public.cases VALUES (:i, :c, :cit, NULL, :t, :d, NULL, :ft)"),
+                         {"i": i, "c": c, "cit": cit, "t": title, "d": d, "ft": texts.get(i, (c, title))[1]})
         conn.commit()
         run = store.start_run(conn, mode="pilot", code_commit="t", selection="t", decisions_planned=2)
         store.write_batch(conn, run, [store.build_rows(i, c, f"c{i}", t) for i, (c, t) in texts.items()])
@@ -272,7 +273,7 @@ def test_create_plan_apply_refusals_and_undo_on_a_throwaway_database(tmp_path, m
         for r in records:
             t.add(r)
         assert t.parts + t.skipped_kinds == stored, (t.parts, t.skipped_kinds, stored)
-        assert t.by_rung.get("neutral", 0) >= 3 and t.by_reason.get("other_court_neutral") == 1
+        assert t.by_rung.get("neutral", 0) >= 3 and t.by_reason.get("gap_other_court") == 1
         sha, fp = rs.file_sha256(plan), rs.plan_fingerprint(plan)
         common = ["--step", "apply", "--citation-run", str(crun), "--code-commit", "t", "--plan-file", str(plan), "--expect-plan-sha256", sha,
                   "--expect-fingerprint", fp, "--expect-resolved", str(t.resolved), "--undo-file", str(tmp_path / "undo.txt")]

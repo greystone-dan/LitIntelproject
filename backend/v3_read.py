@@ -154,6 +154,7 @@ def citations(db: Session, case_id: int) -> list[dict[str, Any]]:
             WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.citation_decisions WHERE source_case_id = :c AND read_status = 'read' AND run_id IN {FIN_CIT})
             SELECT cc.cite_id, cc.offset_start, cc.offset_end, cc.kind, cc.citation_text, cc.normalized, cc.pinpoint,
                    cc.case_name, cc.status AS extract_status, cc.paragraph_index, cc.identifiers,
+                   CASE WHEN cc.flags::text LIKE '%"how:%' THEN cc.group_index END AS case_group,
                    r.resolution, r.target_case_id, r.rung, r.reason AS unresolved_reason, r.resolution_id,
                    t.title AS target_title, t.citation AS target_citation,
                    pp.paragraphs AS pin_paragraphs, pp.label AS pin_label, pp.open_ended AS pin_open_ended,
@@ -205,6 +206,7 @@ def law_references(db: Session, case_id: int) -> list[dict[str, Any]]:
             SELECT s.ref_id, s.offset_start, s.offset_end, s.reference_text, s.instrument_key, s.normalized_reference,
                    s.pinpoint, s.link_status, s.link_level, s.law_version_id, s.address, s.provision_index,
                    s.provision_section, s.provision_subsection, s.provision_paragraph, s.provision_is_range_or_list,
+                   s.reason_code, s.notice_key, s.law_note, s.link_flags,
                    lv.title AS law_title, lv.short_title AS law_short_title, lv.current_to AS law_current_to,
                    lp.text AS provision_text, lp.label AS provision_label, lp.marginal_note
               FROM ingest_v2.statute_refs s JOIN cur ON cur.run_id = s.run_id

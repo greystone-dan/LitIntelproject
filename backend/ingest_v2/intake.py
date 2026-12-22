@@ -237,7 +237,7 @@ def _link_rows_from_records(records: list[dict], written: set[int]) -> dict[int,
             rows.append(SimpleNamespace(cite_id=next_id, source_case_id=c, row_seq=r["row_seq"], kind=r["kind"], citation_text=r["citation_text"],
                                         normalized=r["normalized"], identifiers=r["identifiers"], case_name=r["case_name"],
                                         offset_start=r["offset_start"], offset_end=r["offset_end"], confidence=r["confidence"], flags=r["flags"],
-                                        pinpoint=r["pinpoint"]))
+                                        pinpoint=r["pinpoint"], group_index=r["group_index"]))
             next_id -= 1
         if rows:
             by_case[c] = rows

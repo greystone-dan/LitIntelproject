@@ -2,10 +2,10 @@
 
 This file is generated from `backend.main:app.openapi()` by `scripts/generate_api_reference.py`. Do not edit it manually.
 
-Generated: 2026-12-22T14:18:22.035679+00:00
+Generated: 2026-12-22T15:07:22.227565+00:00
 OpenAPI title: FastAPI
 OpenAPI version: 0.1.0
-OpenAPI operations: 143 across 140 paths
+OpenAPI operations: 144 across 141 paths
 Hidden operations: 152 excluded from OpenAPI
 
 The live OpenAPI UI is available at `/docs`. This appendix records the route contract present when it was generated. Request/response component definitions remain available in the live schema. Routes deliberately hidden from OpenAPI are appended with their handler signature.
@@ -129,6 +129,7 @@ Search Analytics Cases
 - `year_from` (query, optional; string, default `""`)
 - `year_to` (query, optional; string, default `""`)
 - `law` (query, optional; string, default `""`)
+- `country` (query, optional; string, default `""`)
 - `cites_case_id` (query, optional; integer | null)
 - `tags` (query, optional; string, default `""`)
 - `case_type` (query, optional; string, default `""`)
@@ -153,6 +154,36 @@ Get Analytics Search Case
 **Parameters**
 
 - `case_id` (path, required; integer)
+
+**Responses**
+
+- `200`: Successful Response; `application/json`: `object`
+- `422`: Validation Error; `application/json`: `HTTPValidationError`
+
+### `GET /analytics/search/choices`
+
+Search Analytics Choices
+
+The choices of one filter that hold the typed text, with how many of the decisions now listed each would leave.
+
+**Parameters**
+
+- `group` (query, required; string)
+- `q` (query, optional; string, default `""`)
+- `query` (query, optional; string, default `""`)
+- `cites` (query, optional; string, default `""`)
+- `government_outcome` (query, optional; string, default `""`)
+- `decision_outcome` (query, optional; string, default `""`)
+- `minister` (query, optional; string, default `""`)
+- `judge` (query, optional; string, default `""`)
+- `court` (query, optional; string, default `""`)
+- `year_from` (query, optional; string, default `""`)
+- `year_to` (query, optional; string, default `""`)
+- `law` (query, optional; string, default `""`)
+- `country` (query, optional; string, default `""`)
+- `cites_case_id` (query, optional; integer | null)
+- `tags` (query, optional; string, default `""`)
+- `case_type` (query, optional; string, default `""`)
 
 **Responses**
 
@@ -225,6 +256,7 @@ Court, year and case-type counts for the current filters, loaded after the resul
 - `year_from` (query, optional; string, default `""`)
 - `year_to` (query, optional; string, default `""`)
 - `law` (query, optional; string, default `""`)
+- `country` (query, optional; string, default `""`)
 - `cites_case_id` (query, optional; integer | null)
 - `tags` (query, optional; string, default `""`)
 - `case_type` (query, optional; string, default `""`)
@@ -2031,6 +2063,7 @@ Export Search Analytics Cases
 - `year_from` (query, optional; string, default `""`)
 - `year_to` (query, optional; string, default `""`)
 - `law` (query, optional; string, default `""`)
+- `country` (query, optional; string, default `""`)
 - `cites_case_id` (query, optional; integer | null)
 - `tags` (query, optional; string, default `""`)
 - `case_type` (query, optional; string, default `""`)
@@ -2062,8 +2095,10 @@ Export up to 200 cases using the Data Explorer search filters.
 - `year_from` (query, optional; string, default `""`)
 - `year_to` (query, optional; string, default `""`)
 - `law` (query, optional; string, default `""`)
+- `country` (query, optional; string, default `""`)
 - `cites_case_id` (query, optional; integer | null)
 - `tags` (query, optional; string, default `""`)
+- `case_type` (query, optional; string, default `""`)
 - `search_full_text` (query, optional; boolean, default `false`)
 - `sort_by` (query, optional; string, default `"relevance"`)
 - `limit` (query, optional; integer, default `50`)

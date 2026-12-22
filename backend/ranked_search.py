@@ -13,6 +13,8 @@ paragraph search. The ranking is the one measured in the December 2026 search st
 4. What later judges cite a decision for: the sentences that cite it are searched too, and each citing decision gives it at most
    one vote. That score is added to the decision's own, in full only when several citing decisions agree.
 5. The paragraph shown is the one that answers best in the judge's own reasons, rather than in a party's argument or the facts.
+6. A search put in everyday words ("police would not help them") is also run in the judges' words for that issue ("state
+   protection"), and the two lists are added up (search_everyday.tsv, a fixed list written beforehand).
 """
 
 from __future__ import annotations
@@ -52,6 +54,9 @@ LEADERS = 60  # decisions brought in by what later judges cite them for, though 
 LEAST_COVERED = 0.3  # share of the search a citing passage must hold to vote
 ISSUES = 3  # issues of the tag tree read into one search
 ISSUE_FIT = 0.62  # how well a tag wording must fit the search (0 to 1)
+EVERYDAY_FIT = 0.45  # how well an everyday wording must fit the search for the judges' words to be searched too
+EVERYDAY_COVERS = 0.5  # the share of the search that the wording must hold: "incompetent former counsel" is not about an interpreter
+EVERYDAY_WEIGHT = 1.0
 ISSUE_BRANCHES = ("issue.", "proceeding.", "enforcement.", "review.", "evidence.", "fact.", "doctrine.", "standard.", "law.")
 UNKNOWN_RARITY = 8.0
 FILLER = frozenset("a an the of to in is was were are be been being for on and or by with as at from it its that this these those not no".split())
@@ -59,6 +64,7 @@ TOKEN = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
 _FOLD = str.maketrans(ACCENTED + "\u2019", UNACCENTED + "'")
 _TAG_FILE = Path(__file__).parent / "ingest_v2" / "tag_vocab" / "tag_groups.tsv"
 _WORD_FILE = Path(__file__).parent / "search_words.tsv"
+_EVERYDAY_FILE = Path(__file__).parent / "search_everyday.tsv"
 
 
 def words_of(text: str) -> list[str]:
@@ -90,6 +96,7 @@ class Index:
         self.case_cited, self.case_other_law, self.case_court = np.asarray(self.case_cited), np.asarray(self.case_other_law), np.asarray(self.case_court)
         self._plain: dict[int, dict[int, float]] | None = None
         self._issues: _Issues | None = None
+        self._everyday: _Wordings | None = None
 
     def term(self, word: str) -> int | None:
         """The number of a word's stem, or None when no stored paragraph holds the word."""
@@ -136,35 +143,34 @@ class Index:
             self._issues = _Issues(self)
         return self._issues
 
+    def everyday(self) -> _Wordings:
+        """The judges' words for an issue, found by the everyday wordings of it (search_everyday.tsv)."""
+        if self._everyday is None:
+            rows = [line.split("\t") for line in _EVERYDAY_FILE.read_text(encoding="utf-8").splitlines()[1:]]
+            wordings = [(tuple(words_of(wording)), judges_words) for judges_words, wordings in rows for wording in wordings.split(" | ")]
+            # a search that is nearest to a phrase of the judges' own is left as it is
+            self._everyday = _Wordings(self, wordings + [(words, "") for words in (*_tag_wordings()[0], *(tuple(words_of(judges_words)) for judges_words, _ in rows))])
+        return self._everyday
 
-class _Issues:
-    """Which issues of the tag tree a search is about, from the shares of words that a tag wording and the search have in common."""
 
-    def __init__(self, index: Index) -> None:
+class _Wordings:
+    """Which issue a search is about, from the shares of words that a known wording of the issue and the search have in common."""
+
+    def __init__(self, index: Index, wordings: Iterable[tuple[tuple[str, ...], str]]) -> None:
         columns: dict[int | str, int] = {}  # a term's number, or the word itself when no paragraph holds it
-        self.wordings: dict[str, list[list[int]]] = {}  # topic to its wordings' terms, shortest first
         self.topic: list[str] = []
         held: list[tuple[int, int]] = []
-
-        def add(words: tuple[str, ...], topic: str) -> list[int | str]:
-            terms = list(dict.fromkeys(term if (term := index.term(word)) is not None else word for word in words if word not in SENTENCE_STOPWORDS))
-            if terms:
+        for words, topic in wordings:
+            if terms := _terms_of(index, words):
                 held.extend((columns.setdefault(term, len(columns)), len(self.topic)) for term in terms)
                 self.topic.append(topic)
-            return terms
-
-        for topic, wordings in _tag_wordings()[1].items():
-            if topic.startswith(ISSUE_BRANCHES):
-                known = {tuple(terms): None for words in wordings if (terms := add(words, topic))}
-                self.wordings[topic] = [[t for t in terms if isinstance(t, int)] for terms in sorted(known, key=len)[:12]]
-                add(tuple(words_of(topic.split(".")[-1].replace("_", " "))), topic)
         self.columns = columns
         self.rarity = np.array([min(UNKNOWN_RARITY, index.citing_rarity(t) or UNKNOWN_RARITY) if isinstance(t, int) else UNKNOWN_RARITY for t in columns])
         rows = np.array(sorted(held), dtype=np.int64).reshape(-1, 2)
         self.start, self.rows = np.searchsorted(rows[:, 0], np.arange(len(columns) + 1)), rows[:, 1]
         self.whole = np.bincount(rows[:, 1], weights=self.rarity[rows[:, 0]], minlength=len(self.topic))
 
-    def named_in(self, ideas: list[tuple[dict[int, float], float]]) -> list[tuple[str, float]]:
+    def named_in(self, ideas: list[tuple[dict[int, float], float]], least: float = ISSUE_FIT, most: int = ISSUES, of_search_least: float = 0.0) -> list[tuple[str, float]]:
         """The issues that fit the search best, each with its fit (0 to 1)."""
         found, covered = np.zeros(len(self.topic)), np.zeros(len(self.topic))
         for idea, rarity in ideas:
@@ -179,12 +185,31 @@ class _Issues:
         of_wording = np.minimum(found / self.whole, 1)
         of_search = covered / max(1e-9, sum(rarity for _, rarity in ideas))
         fit = 1.6 * of_wording * of_search / (0.6 * of_wording + of_search + 1e-9)
+        fit[of_search < of_search_least] = 0
         issues: dict[str, float] = {}
         for at in np.argsort(-fit, kind="stable")[:200]:
-            if fit[at] < ISSUE_FIT or len(issues) == ISSUES:
+            if fit[at] < least or len(issues) == most:
                 break
             issues.setdefault(self.topic[at], float(fit[at]))
         return list(issues.items())
+
+
+class _Issues(_Wordings):
+    """The issues of the tag tree, found by the tag wordings and by their own names."""
+
+    def __init__(self, index: Index) -> None:
+        self.wordings: dict[str, list[list[int]]] = {}  # topic to its wordings' terms, shortest first
+        entries: list[tuple[tuple[str, ...], str]] = []
+        for topic, wordings in _tag_wordings()[1].items():
+            if topic.startswith(ISSUE_BRANCHES):
+                known = {tuple(terms): None for words in wordings if (terms := _terms_of(index, words))}
+                self.wordings[topic] = [[t for t in terms if isinstance(t, int)] for terms in sorted(known, key=len)[:12]]
+                entries.extend((words, topic) for words in (*wordings, tuple(words_of(topic.split(".")[-1].replace("_", " ")))))
+        super().__init__(index, entries)
+
+
+def _terms_of(index: Index, words: Iterable[str]) -> list[int | str]:
+    return list(dict.fromkeys(term if (term := index.term(word)) is not None else word for word in words if word not in SENTENCE_STOPWORDS))
 
 
 @lru_cache(maxsize=1)
@@ -348,7 +373,32 @@ def _cited_rows(index: Index, cases: np.ndarray) -> tuple[np.ndarray, np.ndarray
 
 
 def rank(index: Index, query: str, courts: Iterable[str] | None = None, max_cases: int = MAX_STRONG_CASES) -> list[dict[str, Any]]:
-    typed = [w for w in dict.fromkeys(words_of(query)) if w not in SENTENCE_STOPWORDS][:MAX_WORDS]
+    """The decisions that answer a search, best first; one put in everyday words is also run in the judges' words."""
+    courts = None if courts is None else list(courts)
+    hits = _rank(index, query, courts, max_cases)
+    if not hits or not index.holds_citing_passages:
+        return hits
+    for judges_words, fit in index.everyday().named_in(_ideas(index, _typed(query))[0], EVERYDAY_FIT, 1, EVERYDAY_COVERS):
+        if not judges_words:
+            break
+        said = _rank(index, judges_words, courts, max_cases)
+        found = {hit["case_id"]: hit | {"score": hit["score"] / hits[0]["score"]} for hit in hits}
+        for hit in said:
+            score = EVERYDAY_WEIGHT * fit * hit["score"] / said[0]["score"]
+            typed_hit = found.get(hit["case_id"])
+            found[hit["case_id"]] = hit | {"score": score} if typed_hit is None else typed_hit | {
+                "score": typed_hit["score"] + score, "best_paragraph": hit["best_paragraph"] or typed_hit["best_paragraph"],
+            }
+        hits = sorted(found.values(), key=lambda hit: -hit["score"])[:max_cases]
+    return hits
+
+
+def _typed(query: str) -> list[str]:
+    return [w for w in dict.fromkeys(words_of(query)) if w not in SENTENCE_STOPWORDS][:MAX_WORDS]
+
+
+def _rank(index: Index, query: str, courts: Iterable[str] | None, max_cases: int) -> list[dict[str, Any]]:
+    typed = _typed(query)
     terms = list(dict.fromkeys(t for t in map(index.term, typed) if t is not None))
     if not terms:
         return []
@@ -486,6 +536,7 @@ def warm() -> None:
     if index and index.holds_citing_passages:
         index.plain_words()
         index.issues()
+        index.everyday()
 
 
 def search(query: str, courts: Iterable[str] | None, max_cases: int = MAX_STRONG_CASES) -> list[dict[str, Any]] | None:

@@ -16,7 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match, Mount
 from starlette.staticfiles import StaticFiles
 
-from . import analytics_service, load_shedding, ranked_search, v3_read
+from . import analytics_service, filter_index, load_shedding, ranked_search, v3_read
 from .audit import RequestAuditMiddleware
 from .database import SessionLocal, init_db
 from .db_limits import register_timeout_handlers
@@ -48,7 +48,9 @@ def _prepare() -> None:
         ranked_search.warm()
         if v3_read.enabled():
             with SessionLocal() as db:
+                filter_index.warm(db)
                 analytics_service.tag_vocabulary(db)
+                analytics_service.fetch_about_stats(db)
     except Exception:
         logging.getLogger(__name__).warning("the first reads at the start failed; the first visitor waits for them", exc_info=True)
 

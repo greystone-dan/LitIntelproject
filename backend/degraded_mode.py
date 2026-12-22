@@ -129,7 +129,8 @@ const fetchPanel = (() => {
         skeleton.setAttribute('aria-live', 'polite');
         skeleton.textContent = 'Loading…';
         if (button && container.contains(button)) container.prepend(skeleton);
-        else container.replaceChildren(skeleton);
+        // `keep`: what is shown stays, for the caller to dim, until the answer replaces it.
+        else if (!options.keep || !container.children.length) container.replaceChildren(skeleton);
         // Defer work until the promise has been installed in the WeakMap.
         const pending = Promise.resolve().then(async () => {
             try {

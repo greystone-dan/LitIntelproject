@@ -68,6 +68,31 @@ def test_the_same_question_in_everyday_words(folder, monkeypatch):
     assert "imprison" in words["jail"] and "solicitor" in words["lawyer"]
 
 
+def test_a_search_in_everyday_words_is_also_run_in_the_judges_words(folder, monkeypatch):
+    courts = ["fc", "fca", "scc"]
+    before = {hit["case_id"]: hit for hit in ranked_search.search("person not shown the report", courts)}
+    rows = folder / "everyday.tsv"
+    rows.write_text("judges' words\teveryday\nextrinsic evidence disclosed\tfile was heard late | person not shown the report\n", encoding="utf-8")
+    monkeypatch.setattr(ranked_search, "_EVERYDAY_FILE", rows)
+    index = ranked_search.current()
+    monkeypatch.setattr(index, "_everyday", None)
+    hits = {hit["case_id"]: hit for hit in ranked_search.rank(index, "person not shown the report", courts)}
+    assert before[1]["best_paragraph"] == (10, 5) and hits[1]["best_paragraph"] == (10, 1)
+    assert 6 in hits and hits[1]["score"] > before[1]["score"]
+    # words the judges use themselves, and a search that shares only a word or two with the wording, are left as they are
+    monkeypatch.setattr(ranked_search, "_rank", lambda index, query, *_: asked.append(query) or [{"case_id": 1, "score": 1.0, "best_paragraph": None}])
+    for query in ("extrinsic evidence disclosed", "report on submissions filed in Ottawa"):
+        asked = []
+        ranked_search.rank(index, query, courts)
+        assert asked == [query]
+
+
+def test_the_everyday_list_is_well_formed():
+    rows = [line.split("\t") for line in ranked_search._EVERYDAY_FILE.read_text(encoding="utf-8").splitlines()]
+    assert all(len(row) == 2 and all(wording.strip() for wording in row[1].split(" | ")) for row in rows)
+    assert len({judges_words for judges_words, _ in rows}) == len(rows)
+
+
 def test_the_issue_a_search_names(folder):
     issues = ranked_search.current().issues()
     issues_of = lambda query: dict(issues.named_in(ranked_search._ideas(ranked_search.current(), ranked_search.words_of(query))[0]))

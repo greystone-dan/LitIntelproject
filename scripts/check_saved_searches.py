@@ -24,6 +24,9 @@ SEARCH_FILTER_KEYS = (
 	"year_from",
 	"year_to",
 	"law",
+	"country",
+	"tags",
+	"case_type",
 	"sort_by",
 )
 

@@ -198,6 +198,7 @@ def test_data_explorer_word_export_shares_search_actions_with_csv():
         "year_from",
         "year_to",
         "law",
+        "country",
         "case_type",
         "sort_by",
         "limit",

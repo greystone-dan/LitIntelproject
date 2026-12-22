@@ -1,0 +1,239 @@
+"""The filters held in memory: the files, what each filter keeps, and that a count is what picking it shows."""
+
+from datetime import date
+
+import pytest
+
+from backend import analytics_service, filter_index, v3_read
+from backend.case_types.taxonomy import TYPES_BY_KEY
+from scripts import build_filter_index as script
+
+TYPE_ONE, TYPE_TWO = list(TYPES_BY_KEY)[:2]
+CASES = [
+    (11, "FC", date(2020, 5, 1), "Okoye v. Canada (Citizenship and Immigration)", "2020 FC 1", "Citizenship and Immigration"),
+    (12, "FC", date(2021, 5, 1), "Pérez v. Canada (Public Safety)", "2021 FC 2", "Public Safety"),
+    (13, "FCA", date(2015, 1, 9), "Canada (Citizenship and Immigration) v. Huruglica", "2016 FCA 93", "Citizenship and Immigration"),
+    (14, "SCC", None, "Canada (Attorney General) v. Ward", "[1993] 2 SCR 689", "Attorney General"),
+]
+STORED = {"decisions": 4, "tags": 1, "laws": 1, "citations": 1, "details": 1, "outcomes": 1, "case_types": 3}
+ROWS = {
+    script.CASES_SQL: CASES,
+    script.RESULTS_SQL: [(11, "won"), (12, "lost"), (13, "lost"), (99, "won")],
+    script.RULINGS_SQL: [(11, "dismissed"), (12, "allowed"), (13, "dismissed")],
+    script.JUDGES_SQL: [(11, "Zinn J."), (12, "Go  J."), (13, "Stratas J.A."), (14, None)],
+    script.TYPES_SQL: [(11, TYPE_ONE, TYPE_TWO), (12, TYPE_TWO, None)],
+    script.CITES_SQL: [(11, 14), (12, 14), (12, 13), (13, 14), (11, 99)],
+    script.ACTS_SQL: [("acts/I-2.5", "canada.irpa", "Immigration and Refugee Protection Act", None)],
+    script.LAWS_SQL: [(11, "acts/I-2.5", "96"), (12, "acts/I-2.5", "25(1)"), (13, "acts/I-2.5", ""), (12, "acts/unknown", "1")],
+    script.TAGS_SQL: [],
+    script.CITIZENS_SQL: [(11, "Nigeria"), (11, "Ghana"), (12, "Mexico City"), (13, "Atlantis")],
+}
+
+
+class Found(list):
+    """The rows of one statement, read the ways the code reads them."""
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        return self
+
+    def one(self):
+        return self[0]
+
+
+class DB:
+    """Answers each statement of the build with its rows; the site's own statements get none."""
+
+    def __init__(self, rows=ROWS, stored=STORED):
+        self.rows, self.stored, self.asked = rows, dict(stored), []
+
+    def execution_options(self, **_):
+        return self
+
+    def execute(self, statement, params=None):
+        self.asked.append(str(statement))
+        return Found([self.stored] if statement is filter_index.STORED_SQL else self.rows.get(statement, []))
+
+
+def tags():
+    """Three topics: decision 11 holds the first in two paragraphs and the second in one, 12 the second in a heading."""
+    topics, of_tag = script.topic_tree()
+    tag = {topics[numbers[0]]["key"]: name for name, numbers in of_tag.items()}
+    ifa, credibility = tag["issue.refugee_protection.internal_flight_alternative"], tag["issue.refugee_protection.credibility"]
+    return [(11, ifa, 3, False), (11, ifa, 9, False), (11, credibility, 4, False), (12, credibility, None, True), (13, "no.such.tag", 1, False), (99, ifa, 1, True)]
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    script.build(DB({**ROWS, script.TAGS_SQL: tags()}), tmp_path / "filters-20261222-000000", 0.0)
+    monkeypatch.setenv("ILIT_SEARCH_INDEX_DIR", str(tmp_path))
+    monkeypatch.setattr(filter_index, "_state", {"folder": None, "filters": None, "checked": 0.0, "fresh": False})
+    return tmp_path
+
+
+@pytest.fixture
+def filters(folder):
+    return filter_index.current(DB())
+
+
+def listed(filters, **chosen):
+    unset = {name: "" for name in ("government_outcome", "decision_outcome", "minister", "judge", "law", "country", "tags", "case_type")}
+    picks = filter_index.picked(filters, [], **{**unset, "courts": [], "years": [], "cites_case_id": None, **chosen})
+    return filters.case_id[filter_index.kept(filters, range(filters.size), picks)].tolist()
+
+
+def test_each_filter_keeps_its_decisions(filters):
+    assert listed(filters) == [11, 12, 13, 14]
+    assert listed(filters, government_outcome="lost") == [12, 13]
+    assert listed(filters, decision_outcome="allowed") == [12] and listed(filters, decision_outcome="granted") == []
+    assert listed(filters, minister="citizenship") == [11, 13]
+    assert listed(filters, judge="zinn") == [11] and listed(filters, judge="nobody") == []
+    assert listed(filters, courts=["fca", "SCC"]) == [13, 14]
+    assert listed(filters, years=[("2021", "2016")]) == [11, 12] and listed(filters, years=[("", "2020")]) == [11, 13]
+    assert listed(filters, cites_case_id=14) == [11, 12, 13]
+    assert listed(filters, case_type=TYPE_TWO) == [11, 12]
+
+
+def test_a_law_is_read_as_the_database_filter_reads_it(filters):
+    assert listed(filters, law="IRPA") == [11, 12, 13]
+    assert listed(filters, law="IRPA s. 25") == [12] and listed(filters, law="irpa s. 25(1)") == [12] and listed(filters, law="IRPA s. 2") == []
+    assert listed(filters, law="Immigration and Refugee Protection Act s. 96") == [11]
+    assert listed(filters, law="96") == [11]  # a bare section is one of IRPA
+
+
+def test_a_topic_needs_two_paragraphs_or_a_heading(filters):
+    assert listed(filters, tags="internal flight alternative") == [11]
+    assert listed(filters, tags="credibility") == [12]  # 11 mentions it in one paragraph only
+    assert listed(filters, tags="credibility,internal flight alternative") == [] and listed(filters, tags="no such topic") == []
+
+
+def test_the_country_is_the_first_one_someone_is_a_citizen_of(filters):
+    assert listed(filters, country="nigeria") == [11] and listed(filters, country="Mexico") == [12]
+    assert listed(filters, country="Ghana") == [] and listed(filters, country="Atlantis") == []
+
+
+def test_the_country_named_most_unless_courts_name_it_for_its_law():
+    topics, of_tag = script.topic_tree()
+    tag = {topics[numbers[0]]["key"]: name for name, numbers in of_tag.items()}
+    hits = [(case, tag[key], n, False) for case, key in ((1, "place.west_africa.nigeria"), (2, "place.north_america.united_states")) for n in range(3)]
+    *_, names, country = script.topics_and_countries([*hits, (3, tag["place.west_africa.nigeria"], 0, False)], [], {1: 0, 2: 1, 3: 2})
+    assert [names[n] if n >= 0 else "" for n in country] == ["Nigeria", "", ""]
+    *_, names, country = script.topics_and_countries(hits, [(2, "United States")], {1: 0, 2: 1})
+    assert names[country[1]] == "United States"
+
+
+def test_two_decisions_in_one_case_are_told_apart(filters):
+    filters.names["title"][3] = "Canada (Citizenship and Immigration) v. Huruglica"
+    filters.value["cites"][:] = [3, 2, 3, 2]
+    rows = filter_index.offer(filters, "cites", filter_index.kept(filters, range(filters.size), {}))
+    assert [row["label"] for row in rows] in (["Huruglica", "Huruglica ([1993] 2 SCR 689)"], ["Huruglica", "Huruglica (2016 FCA 93)"])
+
+
+def test_a_count_is_what_picking_it_shows(filters):
+    everything = range(filters.size)
+    for chosen in ({}, {"government_outcome": "lost"}, {"courts": ["FC"]}, {"years": [("2016", "2021")]}):
+        picks = filter_index.picked(filters, [], **{
+            **{name: "" for name in ("government_outcome", "decision_outcome", "minister", "judge", "law", "country", "tags", "case_type")},
+            "courts": [], "years": [], "cites_case_id": None, **chosen,
+        })
+        counts = filter_index.facets(filters, everything, picks, "", True)
+        assert counts["total"] == len(listed(filters, **chosen))
+        for group, pick in (
+            ("court", lambda v: {"courts": [v]}), ("government_outcome", lambda v: {"government_outcome": v}), ("case_type", lambda v: {"case_type": v}),
+            ("law", lambda v: {"law": v}), ("cites", lambda v: {"cites_case_id": int(v)}), ("country", lambda v: {"country": v}),
+        ):
+            for row in counts[group]:
+                assert row["count"] == len(listed(filters, **{**chosen, **pick(row["value"])})), (chosen, group, row)
+        for year, count in counts["years"]:
+            assert count == len(listed(filters, **{**chosen, "years": [(str(year), str(year))]}))
+
+
+def test_a_judges_decisions_are_not_summed_up(filters):
+    counts = filter_index.facets(filters, range(filters.size), {}, "", False)
+    assert "government_outcome" not in counts and not {"topic", "law", "cites", "country"} & set(counts)
+
+
+def test_choices_by_typing(filters):
+    everything = filter_index.kept(filters, range(filters.size), {})
+    rows = filter_index.matching(filters, "cites", "ward", everything)
+    assert rows == [{"value": "14", "label": "Ward", "detail": "[1993] 2 SCR 689", "count": 3}]
+    assert [row["label"] for row in filter_index.matching(filters, "cites", "2016 fca", everything)] == ["Huruglica"]
+    assert [row["label"] for row in filter_index.matching(filters, "law", "irpa 25", everything)] == ["IRPA s. 25"]
+    assert filter_index.matching(filters, "topic", "ifa", everything)[0]["label"] == "Internal flight alternative"
+    assert filter_index.matching(filters, "judge", "zinn", everything) == [{"value": "Zinn J.", "label": "Zinn J."}]
+    assert filter_index.matching(filters, "country", "nig", everything)[0]["count"] == 1
+
+
+def test_the_name_a_case_goes_by():
+    names = {
+        "Canada (Minister of Citizenship and Immigration) v. Vavilov": "Vavilov", "Okoye v. Canada (Citizenship and Immigration)": "Okoye",
+        "Dunsmuir v. New Brunswick": "Dunsmuir", "Mahjoub (Re)": "Mahjoub", "R. v. Appulonappa": "Appulonappa", "BAKER v. CANADA": "Baker",
+    }
+    assert {title: filter_index.short_name(title) for title in names} == names
+
+
+def test_the_files_answer_only_while_they_match_what_is_stored(folder, monkeypatch):
+    assert filter_index.current(DB()) is not None
+    moved_on = DB(stored={**STORED, "tags": 2})
+    assert filter_index.current(moved_on) is not None  # looked at again after a while, not on every search
+    filter_index._state["checked"] = 0.0
+    assert filter_index.current(moved_on) is None
+    filter_index._state["checked"] = 0.0
+    assert filter_index.current(DB()) is not None
+    monkeypatch.delenv("ILIT_SEARCH_INDEX_DIR")
+    assert filter_index.current(DB()) is None
+
+
+def test_an_unfinished_build_is_passed_over(folder):
+    (folder / "filters-20261223-000000").mkdir()
+    newer = folder / "filters-20261224-000000"
+    newer.mkdir()
+    (newer / "filters.json").write_text('{"filters_version": "0"}', encoding="utf-8")
+    assert filter_index.current(DB()).size == 4
+
+
+class Row(dict):
+    def __missing__(self, _):
+        return None
+
+
+class SearchDB(DB):
+    """The site's own search: the decisions it names, whatever the filters."""
+
+    def execute(self, statement, params=None):
+        found = super().execute(statement, params)
+        return Found(Row(id=i) for i in params["page_ids"]) if "c.id IN" in str(statement) else found
+
+
+@pytest.fixture
+def site(folder, monkeypatch):
+    monkeypatch.setattr(v3_read, "enabled", lambda: True)
+    monkeypatch.setattr(analytics_service, "_REMEMBERED", {})
+    monkeypatch.setattr(analytics_service, "_page_case_types", lambda *_: {})
+    return SearchDB()
+
+
+def test_the_search_filters_in_memory(site):
+    found = analytics_service.fetch_analytics_search_cases(site, country="Nigeria", include_facets=False, include_citation_stats=False)
+    assert [row["case_id"] for row in found["results"]] == [11] and found["facets"]["total"] == 1
+    assert [row["case_id"] for row in analytics_service.fetch_analytics_search_cases(site, sort_by="oldest")["results"]] == [13, 11, 12, 14]
+    assert [row["case_id"] for row in analytics_service.fetch_analytics_search_cases(site, sort_by="most_cited")["results"]][:2] == [14, 13]
+    assert not any("OFFSET :offset" in sql for sql in site.asked)
+
+
+def test_the_choices_of_one_filter(site):
+    def choices(**chosen):
+        return analytics_service.fetch_analytics_search_cases(site, choices_of="cites", choices_like="ward", **chosen)["choices"]
+
+    assert choices()[0]["count"] == 3 and choices(court="FC")[0]["count"] == 2
+    assert "count" not in choices(judge="Zinn")[0]
+
+
+def test_other_courts_and_missing_files_use_the_database_filters(site, monkeypatch):
+    analytics_service.fetch_analytics_search_cases(site, court="RPD")
+    assert any("OFFSET :offset" in sql for sql in site.asked)
+    monkeypatch.delenv("ILIT_SEARCH_INDEX_DIR")
+    found = analytics_service.fetch_analytics_search_cases(site, country="Nigeria")
+    assert "country filter is left out" in found["notice"]

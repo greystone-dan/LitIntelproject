@@ -72,7 +72,7 @@ function afterSearch(){
  const rows=document.querySelectorAll('#searchResults .case-result').length;
  shown=rows;lastValues=searchValues();window.__spQuery=lastValues.query;
  rememberSearch(lastValues.query);
- if(moreButton){moreButton.hidden=rows<PAGE;moreButton.textContent=`Show ${PAGE} more`;}
+ if(moreButton){moreButton.hidden=rows<PAGE||(knownTotal>0&&rows>=knownTotal);moreButton.textContent=`Show ${PAGE} more`;}
 }
 /* Recent searches: kept in this browser only, shown on the Workbench home. */
 function rememberSearch(query){
@@ -135,6 +135,12 @@ function setAdvanced(open){
  advancedButton.setAttribute('aria-expanded',String(open));
  advancedButton.textContent=open?'Hide advanced':'Advanced';
  syncTopOffset();
+ if(open&&!lastValues&&!offered.total)offerFromLibrary();
+}
+/* Opened before any search: the choices of the whole library. */
+async function offerFromLibrary(){
+ const found=await fetch('/analytics/search/facets').then(r=>r.ok?r.json():null).catch(()=>null);
+ if(found&&found.facets&&!lastValues)window.paintSearchRefine(found.facets,searchValues(),0);
 }
 document.addEventListener('click',event=>{
  const target=event.target;
@@ -143,7 +149,7 @@ document.addEventListener('click',event=>{
  if(target.closest('#clearSearch,#clearSearchTop')){
   event.stopImmediatePropagation();event.stopPropagation();
   $('caseSearch').reset();$('advancedSearchOptions').reset();
-  ['governmentOutcome','courtFilter','citesFilter','citesCaseId','tagSearch','tagFilter','lawFilter','judgeFilter','yearFilter','yearToFilter','caseTypeFilter'].forEach(id=>{const el=$(id);if(el)el.value='';});document.querySelectorAll('#caseTypeBoxes .sp-ct-box').forEach(box=>{box.checked=false;});if(window.__ctSyncFromHidden)window.__ctSyncFromHidden();if(window.__ctCollapse)window.__ctCollapse();
+  ['governmentOutcome','courtFilter','citesFilter','citesCaseId','tagSearch','tagFilter','lawFilter','countryFilter','judgeFilter','yearFilter','yearToFilter','caseTypeFilter'].forEach(id=>{const el=$(id);if(el)el.value='';});document.querySelectorAll('#caseTypeBoxes .sp-ct-box').forEach(box=>{box.checked=false;});if(window.__ctSyncFromHidden)window.__ctSyncFromHidden();if(window.__ctCollapse)window.__ctCollapse();
   $('ministerFilter').value='';$('searchSort').value='newest';$('quickSort').value='newest';
   if(window.__pickReset)window.__pickReset();
   $('searchResults').innerHTML='';if(moreButton)moreButton.hidden=true;landmarkRun++;landmarkBox.hidden=true;
@@ -155,74 +161,142 @@ document.addEventListener('click',event=>{
 $('advancedSearchOptions').addEventListener('submit',event=>{event.preventDefault();$('caseSearch').requestSubmit();});
 $('applyFilters')?.addEventListener('click',event=>{event.preventDefault();$('caseSearch').requestSubmit();});
 
-/* Advanced: pick the case that is cited (Cases citing) and pick tags (Tag). Stored data only, no AI. */
-(function(){
- const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const fire=()=>document.getElementById('advancedSearchOptions')?.dispatchEvent(new Event('input',{bubbles:true}));
- const debounce=(fn,ms)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}};
- const citesInput=$('citesFilter'),citesId=$('citesCaseId'),citesList=$('citesPickList'),citesNote=$('citesPickNote');
- const tagInput=$('tagSearch'),tagHidden=$('tagFilter'),tagList=$('tagPickList'),tagChips=$('tagChips');
- if(!citesInput||!tagInput)return;
- let picked=[],citeGen=0;
- const closeList=l=>{l.hidden=true;l.innerHTML=''};
- function showPicked(item){
-  citesId.value=item?String(item.case_id):'';
-  citesNote.hidden=!item;
-  citesNote.innerHTML=item?'Showing cases that cite '+esc(item.title)+(item.citation?' ('+esc(item.citation)+')':'')+' <button type="button" class="sp-x" id="citesClear" aria-label="Remove this filter">&times;</button>':'';
-  fire();
+/* Advanced: every filter offers what the listed decisions hold, with how many of them each choice leaves. Picking one runs the
+   search again at once. Stored data only, no AI. */
+const filterForm=$('advancedSearchOptions');
+let runTimer=0,offered={},topics=[],caseName='';
+function applyFilters(){clearTimeout(runTimer);runTimer=setTimeout(()=>{qfSync();updateSearchFilterSummary();$('caseSearch').requestSubmit();},120);}
+window.__applyFilters=applyFilters;
+const PICKS={
+ topic:{input:'tagSearch',list:'tagPickList',offer:'tagOffer',shown:6},
+ law:{input:'lawFilter',list:'lawPickList',offer:'lawOffer',shown:5},
+ cites:{input:'citesFilter',list:'citesPickList',offer:'citesOffer',shown:5},
+ country:{input:'countryFilter',list:'countryPickList',offer:'countryOffer',shown:5},
+ judge:{input:'judgeFilter',list:'judgePickList'},
+};
+const pickedValue=group=>group==='cites'?$('citesCaseId').value:group==='topic'?'':$(PICKS[group].input).value.trim();
+function setPick(group,row){
+ if(group==='topic'){if(row&&topics.length<5&&!topics.some(t=>t.value===row.value))topics.push({value:row.value,label:row.label});$('tagSearch').value='';paintTopics();}
+ else if(group==='cites'){$('citesCaseId').value=row?row.value:'';caseName=row?row.label:'';$('citesFilter').value=caseName;}
+ else $(PICKS[group].input).value=row?row.value:'';
+}
+function paintTopics(){
+ $('tagFilter').value=topics.map(t=>t.value).join(',');
+ $('tagChips').innerHTML=topics.map(t=>`<span class="sp-tag">${escHtml(t.label)} <button type="button" data-v="${escHtml(t.value)}" aria-label="Remove topic ${escHtml(t.label)}">&times;</button></span>`).join('');
+}
+const countText=row=>row.count===undefined?'':fmtNum(row.count);
+/* A few choices under each box, before anything is typed. */
+function paintOffers(facets){
+ offered=facets||{};
+ Object.entries(PICKS).forEach(([group,pick])=>{
+  const box=pick.offer&&$(pick.offer);if(!box)return;
+  const on=pickedValue(group).toLowerCase(),rows=(offered[group]||[]).slice(0,pick.shown);
+  box.innerHTML=rows.map(row=>`<button type="button" class="qf-chip${on&&on===String(row.value).toLowerCase()?' is-active':''}" data-pick="${group}" data-value="${escHtml(row.value)}" title="${escHtml([row.label,row.detail].filter(Boolean).join(', '))}"><span>${escHtml(row.label)}</span> <em>${countText(row)}</em></button>`).join('');
+ });
+ paintYears(offered.years);
+}
+filterForm.addEventListener('click',event=>{
+ const chip=event.target.closest('.sp-offer [data-pick]');
+ if(!chip)return;
+ const group=chip.dataset.pick,row=(offered[group]||[]).find(item=>String(item.value)===chip.dataset.value);
+ setPick(group,chip.classList.contains('is-active')?null:row);applyFilters();
+});
+$('tagChips').addEventListener('click',event=>{
+ const button=event.target.closest('button[data-v]');if(!button)return;
+ topics=topics.filter(t=>t.value!==button.dataset.v);paintTopics();applyFilters();
+});
+/* Typing in a box looks through every choice, not only the ones offered. */
+const lists={};
+function closeLists(){Object.values(PICKS).forEach(pick=>{const list=$(pick.list);list.hidden=true;list.innerHTML='';});}
+Object.entries(PICKS).forEach(([group,pick])=>{
+ const input=$(pick.input),list=$(pick.list);let run=0,timer=0;
+ const paint=rows=>{
+  lists[group]=rows;
+  list.innerHTML=rows.map((row,index)=>`<button type="button" data-index="${index}"><b>${escHtml(row.label)}</b><span>${escHtml([row.detail,row.count===undefined?'':`${countText(row)} decision${row.count===1?'':'s'}`].filter(Boolean).join(' · '))}</span></button>`).join('')||'<div class="sp-pick-empty">Nothing in these decisions</div>';
+  list.hidden=false;
+ };
+ const lookup=async()=>{
+  const q=input.value.trim(),mine=++run;
+  if(!q){if((offered[group]||[]).length)paint(offered[group]);else{list.hidden=true;}return;}
+  const params=new URLSearchParams({group,q});
+  Object.entries(searchValues()).forEach(([key,value])=>{if(value&&!['sort_by','limit',group==='cites'?'cites':'',group].includes(key))params.set(key,value)});
+  const found=await fetch(`/analytics/search/choices?${params}`).then(r=>r.ok?r.json():null).catch(()=>null);
+  if(found&&mine===run&&document.activeElement===input)paint((found.choices||[]).filter(row=>group!=='topic'||!topics.some(t=>t.value===row.value)));
+ };
+ input.addEventListener('focus',lookup);
+ input.addEventListener('input',()=>{if(group==='cites'){$('citesCaseId').value='';caseName='';}clearTimeout(timer);timer=setTimeout(lookup,150);});
+ input.addEventListener('keydown',event=>{
+  if(event.key==='Escape'){closeLists();return;}
+  if(event.key!=='Enter')return;
+  event.preventDefault();clearTimeout(timer);run++;
+  if(group==='topic'&&input.value.trim()&&!list.hidden&&lists.topic&&lists.topic[0])setPick('topic',lists.topic[0]);
+  closeLists();applyFilters();
+ });
+ input.addEventListener('change',()=>{if(!input.value.trim()&&group!=='topic'){setPick(group,null);applyFilters();}});
+ list.addEventListener('mousedown',event=>event.preventDefault());
+ list.addEventListener('click',event=>{
+  const button=event.target.closest('button[data-index]');if(!button)return;
+  setPick(group,lists[group][Number(button.dataset.index)]);run++;closeLists();input.blur();applyFilters();
+ });
+ input.addEventListener('blur',()=>{run++;setTimeout(()=>{if(document.activeElement!==input)list.hidden=true;},150);});
+});
+$('ministerFilter').addEventListener('change',applyFilters);
+['yearFilter','yearToFilter'].forEach(id=>$(id).addEventListener('change',()=>{if(/^(\d{4})?$/.test($(id).value.trim()))applyFilters();}));
+/* Decisions by year: click a bar for one year, or drag across several. */
+const yearBox=$('yearBars'),yearNote=$('yearNote');let firstBar=null;
+function paintYears(rows){
+ rows=rows||[];yearBox.hidden=rows.length<2;if(yearBox.hidden){yearNote.textContent='';return;}
+ /* The first bar holds the few oldest decisions together, so that a handful of very old ones do not flatten the rest. */
+ const all=rows.reduce((sum,row)=>sum+row[1],0),oldest=rows[0][0],to=rows[rows.length-1][0];
+ let early=0;const from=rows.find(row=>(early+=row[1])>all*.02)[0],step=Math.max(1,Math.ceil((to-from+1)/44)),counts=new Map();
+ rows.forEach(([year,n])=>{const at=to-Math.floor((to-Math.max(year,from))/step)*step;counts.set(at,(counts.get(at)||0)+n)});
+ const top=Math.max(...counts.values()),a=Number($('yearFilter').value)||0,b=Number($('yearToFilter').value)||9999,bars=[];
+ const first=to-Math.floor((to-from)/step)*step;
+ for(let last=first;last<=to;last+=step){
+  const n=counts.get(last)||0,start=last===first?Math.min(oldest,last-step+1):last-step+1,inside=last>=a&&start<=b;
+  bars.push(`<button type="button" tabindex="-1" class="${inside?'':'out'}" data-from="${start}" data-to="${last}" data-n="${n}" aria-label="${start===last?last:`${start} to ${last}`}: ${fmtNum(n)}"><i style="height:${n?Math.max(4,Math.round(100*n/top)):0}%"></i></button>`);
  }
- citesInput.addEventListener('input',()=>{
-  if(citesId.value){citesId.value='';citesNote.hidden=true;fire();}
-  lookup();
- });
- const lookup=debounce(async()=>{
-  const q=citesInput.value.trim(),gen=++citeGen;
-  if(q.length<2){closeList(citesList);return}
-  try{
-   const r=await fetch('/analytics/search/cases?'+new URLSearchParams({query:q,limit:'6',sort_by:'relevance',facets:'0',citation_stats:'0',suggest:'1'}));
-   if(!r.ok||gen!==citeGen)return;
-   const rows=((await r.json()).results||[]).slice(0,6);
-   citesList.innerHTML=rows.map(x=>'<button type="button" data-id="'+x.case_id+'"><b>'+esc(x.title)+'</b><span>'+esc([x.citation,x.court].filter(Boolean).join(' · '))+'</span></button>').join('')||'<div class="sp-pick-empty">No matching cases</div>';
-   citesList.hidden=false;
-   citesList._rows=rows;
-  }catch(e){}
- },220);
- citesList.addEventListener('click',e=>{
-  const b=e.target.closest('button[data-id]');if(!b)return;
-  const item=(citesList._rows||[]).find(x=>String(x.case_id)===b.dataset.id);if(!item)return;
-  citesInput.value=item.title;closeList(citesList);showPicked(item);
- });
- citesNote.addEventListener('click',e=>{if(e.target.closest('#citesClear')){citesInput.value='';showPicked(null);}});
- function paintTags(){
-  tagHidden.value=picked.map(t=>t.value).join(',');
-  tagChips.innerHTML=picked.map(t=>'<span class="sp-tag">'+esc(t.label)+' <button type="button" data-v="'+esc(t.value)+'" aria-label="Remove tag '+esc(t.label)+'">&times;</button></span>').join('');
-  fire();
- }
- const lookupTags=debounce(async()=>{
-  const q=tagInput.value.trim();
-  try{
-   const r=await fetch('/analytics/search/tags?'+new URLSearchParams({q,limit:'10'}));
-   if(!r.ok||q!==tagInput.value.trim())return;
-   const rows=((await r.json()).tags||[]).filter(t=>!picked.some(p=>p.value===t.value));
-   tagList._rows=rows;
-   tagList.innerHTML=rows.map(t=>'<button type="button" data-v="'+esc(t.value)+'"><b>'+esc(t.label)+'</b><span>'+Number(t.count).toLocaleString()+' cases'+(t.category?' · '+esc(String(t.category).replace(/_/g,' ')):'')+'</span></button>').join('')||'<div class="sp-pick-empty">No matching tags</div>';
-   tagList.hidden=false;
-  }catch(e){}
- },200);
- tagInput.addEventListener('input',lookupTags);
- tagInput.addEventListener('focus',lookupTags);
- tagList.addEventListener('click',e=>{
-  const b=e.target.closest('button[data-v]');if(!b)return;
-  const t=(tagList._rows||[]).find(x=>x.value===b.dataset.v);
-  if(t&&picked.length<5){picked.push(t);tagInput.value='';closeList(tagList);paintTags();}
- });
- tagChips.addEventListener('click',e=>{
-  const b=e.target.closest('button[data-v]');if(!b)return;
-  picked=picked.filter(t=>t.value!==b.dataset.v);paintTags();
- });
- document.addEventListener('click',e=>{if(!e.target.closest('.sp-pick')){closeList(citesList);closeList(tagList);}});
- window.__pickReset=()=>{picked=[];paintTags();citesNote.hidden=true;closeList(citesList);closeList(tagList);};
-})();
+ yearBox.innerHTML=bars.join('');
+ yearNote.textContent=spanText([oldest,to]);yearNote.dataset.rest=yearNote.textContent;
+}
+const barAt=event=>document.elementFromPoint(event.clientX,event.clientY)?.closest?.('#yearBars button');
+const spanOf=(one,two)=>[Math.min(one.dataset.from,two.dataset.from),Math.max(one.dataset.to,two.dataset.to)];
+const spanText=([from,to])=>from===to?String(from):`${from} to ${to}`;
+yearBox.addEventListener('pointerdown',event=>{firstBar=barAt(event);if(firstBar)event.preventDefault();});
+document.addEventListener('pointermove',event=>{
+ const bar=barAt(event);
+ if(!bar){if(!firstBar&&yearNote.dataset.rest)yearNote.textContent=yearNote.dataset.rest;return;}
+ const span=spanOf(firstBar||bar,bar),within=[...yearBox.children].filter(b=>b.dataset.from>=span[0]&&b.dataset.to<=span[1]);
+ if(firstBar)[...yearBox.children].forEach(b=>b.classList.toggle('out',!within.includes(b)));
+ const total=within.reduce((sum,b)=>sum+Number(b.dataset.n),0);
+ yearNote.textContent=`${spanText(span)}: ${fmtNum(total)} decision${total===1?'':'s'}`;
+});
+document.addEventListener('pointerup',event=>{
+ if(!firstBar)return;
+ const last=barAt(event)||firstBar,[from,to]=spanOf(firstBar,last);firstBar=null;
+ const same=$('yearFilter').value===String(from)&&$('yearToFilter').value===String(to);
+ $('yearFilter').value=same?'':from;$('yearToFilter').value=same?'':to;applyFilters();
+});
+/* The filters in use, above the results; each can be taken off there. */
+const pickedBar=document.createElement('div');pickedBar.id='spPicked';pickedBar.hidden=true;$('searchRefine').after(pickedBar);
+function paintPicked(){
+ const values=searchValues(),rows=[];
+ const add=(label,clear)=>rows.push({label,clear});
+ if(values.government_outcome)add(values.government_outcome==='won'?'Government won':'Individual won',()=>{$('governmentOutcome').value='';});
+ values.court.split(',').filter(Boolean).forEach(court=>add(court,()=>{$('courtFilter').value=values.court.split(',').filter(c=>c&&c!==court).join(',');}));
+ values.case_type.split(',').filter(Boolean).forEach(type=>{const box=document.querySelector(`#caseTypeBoxes .sp-ct-box[value="${CSS.escape(type)}"]`);add(box?box.nextElementSibling.textContent:type,()=>{$('caseTypeFilter').value=values.case_type.split(',').filter(t=>t&&t!==type).join(',');window.__ctSyncFromHidden?.();});});
+ topics.forEach(topic=>add(topic.label,()=>{topics=topics.filter(t=>t!==topic);paintTopics();}));
+ if(values.law)add(values.law,()=>setPick('law',null));
+ if(values.cites_case_id||values.cites)add(`Citing ${caseName||values.cites}`,()=>setPick('cites',null));
+ if(values.country)add(values.country,()=>setPick('country',null));
+ if(values.judge)add(`Judge ${values.judge}`,()=>setPick('judge',null));
+ if(values.minister)add(values.minister,()=>{$('ministerFilter').value='';});
+ if(values.year_from||values.year_to)add(values.year_from&&values.year_to?spanText([values.year_from,values.year_to]):values.year_from?`From ${values.year_from}`:`Up to ${values.year_to}`,()=>{$('yearFilter').value='';$('yearToFilter').value='';});
+ pickedBar.hidden=!rows.length;pickedBar.textContent='';
+ rows.forEach(row=>{const button=document.createElement('button');button.type='button';button.textContent=`${row.label} ×`;button.setAttribute('aria-label',`Remove filter ${row.label}`);button.addEventListener('click',()=>{row.clear();applyFilters();});pickedBar.append(button);});
+}
+window.__pickReset=()=>{topics=[];caseName='';paintTopics();closeLists();$('citesCaseId').value='';paintPicked();};
+{const basePaint=window.paintSearchRefine;window.paintSearchRefine=function(facets){if(facets&&facets.total!==undefined)paintOffers(facets);paintPicked();return basePaint.apply(this,arguments);};}
 
 /* Recent cases: newest decisions first, current filters kept */
 $('recentCases')?.addEventListener('click',()=>{
@@ -271,15 +345,13 @@ setSearchStatus('Search by issue, case name or citation, or use Show recent case
   group.querySelectorAll('.sp-ct-box').forEach(box=>{box.checked=all.checked;});
   setTimeout(()=>{group.open=wasOpen;},0);
   sync();
-  document.getElementById('advancedSearchOptions')?.dispatchEvent(new Event('input',{bubbles:true}));
-  if(typeof qfSync==='function')qfSync();
+  window.__applyFilters();
  });
  window.__ctCollapse=()=>{boxes.querySelectorAll('.sp-ct-group').forEach(group=>{group.open=false;});};
  boxes.addEventListener('change',event=>{
   if(!event.target.classList.contains('sp-ct-box'))return;
   sync();
-  document.getElementById('advancedSearchOptions')?.dispatchEvent(new Event('input',{bubbles:true}));
-  if(typeof qfSync==='function')qfSync();
+  window.__applyFilters();
  });
  /* Chip in the results bar: drop a ticked type, or all of them. */
  window.__ctSyncFromHidden=()=>{const wanted=new Set(String(hidden.value||'').split(',').filter(Boolean));boxList().forEach(box=>{box.checked=wanted.has(box.value);});sync();};

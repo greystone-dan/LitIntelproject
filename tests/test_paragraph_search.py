@@ -460,14 +460,14 @@ class ProbedDB(AnalyticsDB):
 
 	def execute(self, statement, params):
 		self.statement = str(statement)
-		if self.statement.startswith("SELECT EXISTS"):
+		if self.statement.startswith("SELECT (SELECT count"):
 			self.probe_sql = self.statement
 		if "LIMIT :limit" in self.statement:
 			self.page_sql = self.statement
 		return super().execute(statement, params)
 
 	def all(self):
-		if self.statement.startswith("SELECT EXISTS"):
+		if self.statement.startswith("SELECT (SELECT count"):
 			return [dict(named=self.named, tagged=self.tagged)]
 		return super().all()
 

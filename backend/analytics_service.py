@@ -1840,15 +1840,22 @@ def _fetch_analytics_search_cases(
 		if not names_only and not params.get("match_citation"):
 			# Is anything named like this, or stored with it as a tag? If not it is a topic, and the decisions' text answers it.
 			tagged_sql = f"EXISTS (SELECT 1 FROM public.cases c WHERE {scope_sql} AND (FALSE{topic_fields}))" if topic_fields else "FALSE"
+			# Counted, not EXISTS: expecting an early first match, the database then reads every case name in turn instead of using
+			# the name indexes (0.5 s against 5 ms when no name holds the query).
 			probe = db.execute(
-				sql_text(f"SELECT EXISTS (SELECT 1 FROM public.cases c WHERE {scope_sql} AND ({query_fields})) AS named, {tagged_sql} AS tagged"),
+				sql_text(f"SELECT (SELECT count(*) FROM public.cases c WHERE {scope_sql} AND ({query_fields})) > 0 AS named, {tagged_sql} AS tagged"),
 				params,
 			).mappings().all()
 			unnamed = bool(probe) and not probe[0]["named"]
 			tagged = bool(probe) and bool(probe[0]["tagged"])
-			if unnamed:
-				# No name holds the query, so the count and the page need not read every case name again.
-				query_fields = "FALSE"
+			if probe and cohort_ids is None and not cites_case_id:
+				# What the check did not find is left out of the count and the page, which would look for it again. (A saved set
+				# and the decisions citing a case can hold other courts than the check read, so they keep every condition.)
+				query_fields = "FALSE" if unnamed else query_fields
+				topic_fields = topic_fields if tagged else ""
+			if not unnamed and topic_fields:
+				# On its own, so that the name indexes are used: joined to the tag lookup by OR they cannot be.
+				query_fields = f"c.id IN (SELECT c.id FROM public.cases c WHERE {query_fields})"
 			if unnamed and not sentence and content_words(query) and not search_full_text:
 				paragraph_hits = ranked_hits = ranked_search.search(query, scope, most)
 			if unnamed and not sentence and paragraph_hits:

@@ -17,14 +17,14 @@ from backend.ingest_v2.lawref import names as N
 from backend.ingest_v2.lawref import pins as P
 from backend.ingest_v2.lawref import priors, shapes, text
 
-READER_VERSION = "1.0.0"
+READER_VERSION = "1.0.1"
 
 DOC = "document"
 
 # words that may stand between a section and the law it belongs to
 _PART = r"(?:(?:Part|Division|Schedule|Appendix|Annex|Chapter|Title|the (?:First |Second )?Schedule|Column|Table|Form)(?: [IVXLC\dA-Z.]+)?(?: |, ))"
 _AFTER = re.compile(
-    r"(?:\)(?= (?:of|du|de)\b))?[ \n]*(?P<br>\((?:[^()\n]{1,60})\) ?)?,? ?(?:(?:both|each|all|respectively|inclusive|et seq\.?|ff\.?|and following|thereof)[ ,]*)?"
+    r"(?:\)(?= (?:of|du|de)\b))?[ \n]*(?P<br>\((?:[^()\n]{1,110})\) ?)?,? ?(?:(?:both|each|all|respectively|inclusive|et seq\.?|ff\.?|and following|thereof)[ ,]*)?"
     r"(?P<of>(?:of|to|under|in|from|within|pursuant to|found in|set out in|contained in|as set out in|provided (?:for )?(?:in|by)|enacted by|made under|du|de la|de l'|des|de|d'|dans|OF|UNDER|TO|IN)[ \n]+)?"
     r"(?:(?:both|each|all|the schedule|schedule [\dIVX]+|" + _PART + r"(?:of |to |in |de |du )?)[ ]?)*(?:(?:[Tt]he|THE|la|le|les|l'|both the|said)[ \n]?)?(?:(?:federal|former|old|new|current|said|same|Canadian|amended|present|then|provincial|applicable|relevant|1976|1985)[ \n])*(?P<q>[\"'(\[]?)"
 )
@@ -71,6 +71,7 @@ _LAW_WORD = re.compile(r"\b(?:Act|Loi|Regulations?|R[èe]glement|Code|Rules|Char
 _LAW_TITLE = re.compile(
     r"(?!(?:Nations?|Neither|Act|Would|Impugned|Applicable|Relevant|Amended|Proposed|Draft|Several|Provincial|Federal|Provincial|Both|Said|Enabling|Parent|Home|Model|Current|New|Old|This|Our|Their|Parties|Citizenship or|Plan|Fees|BMS)\b)(?!.*\b(?:Unlawful|Criminal) Act$)(?!.*(?:^|[ -])Supreme Court)"
     r"(?:An Act .+|Loi .+|(?:[A-Z(][\w'&.,()-]*|and|of|the|for|to|in|on|or|respecting) (?:.+ )?(?:Act(?:,? (?:of )?\d{4})?|Ordinance(?:,? (?:of )?\d{4})?|(?:Penal|Criminal|Election|Electoral|Membership|Building|Civil|Labou?r|Evidence|Highway|Tax|Family|Commercial) Code|(?:\S+ ){2,}Regulations?))")
+_FORMER = re.compile(r"\b(?:[Ff]ormer|[Oo]ld) $")
 _NUMBERED = re.compile(r"\[\d{1,4}\]")
 _PROV_LINE = re.compile(
     r"[ \"'*\u2022\[]*(?:(?:[Ss]ections?|[Ss]\.|[Aa]rticles?|[Rr]ule|[Ss]ubsection)? ?(?P<num>\d{1,4}(?:\.\d{1,4})*[A-Z]?)(?P<dot>\.|-)?[ ]*(?P<subs>(?:\([ ]?[\w.]{1,6}[ ]?\)[ ]*)*)|(?P<only>(?:\([ ]?[\w.]{1,6}[ ]?\)[ ]*)+)|(?P<dots>\.\.\.|\[ ?\. ?\. ?\. ?\]|\u2026|\[\u2026\]))"
@@ -349,6 +350,8 @@ class Reader:
                 self.extra.append(y)
                 x.g = P.Group(g.pins[cut - 1].end + lab.start(), g.end, g.label, g.plural, g.pins[cut:], g.weak, False, lab.group(0))
                 x.before = None
+        if x.before is not None and x.g.label == "rule" and x.before.how != "generic" and not self._has_rules(x.before.law) and re.search(r"\)|\band\b", t[x.before.end:g.start]):
+            x.before = None  # "under Rule 26 (possible exclusion under Article 1E of the Refugee Convention) and Rule 27": an Act or a treaty has no rules
         if x.before is not None and x.after is None and re.match(r" (?:of|de) (?:the |la |l')?[A-Z]{2,7}\b(?! ?\d)", t[e:e + 16]):
             x.before = None  # "section 75 of the IRPA and section 22.3 of the CA": the unknown initials after it are its law, not the IRPA
         # "s. 34 IRPA" beats "Charter, s. 34 ... "; "of the X" always wins
@@ -358,6 +361,11 @@ class Reader:
             else:
                 x.after = None
         self._last_after = x.after
+
+    def _has_rules(self, law_id: str | None) -> bool:
+        """Can "Rule 5" be a part of this law? Not of an Act, a Charter or a convention, unless its title says so."""
+        L = self.law(law_id)
+        return L is None or L.kind not in ("act", "charter", "treaty", "code", "amending") or bool(re.search(r"\b(?:Rules?|R[èe]gles|Regulations?|Code of Civil Procedure|Code of Practice|Judicature)\b", L.title))
 
     def _document_acronym(self, pos: int) -> bool:
         """"paragraph 3(c) of the AAJR": initials the decision explains with words that name no law."""
@@ -452,7 +460,7 @@ class Reader:
                     last = j
             votes: Counter = Counter()
             for k in range(i, last + 1):
-                for law in {x[0] for x in hits.get(k, ())}:
+                for law in dict.fromkeys(x[0] for x in hits.get(k, ())):  # in the order found, so a tie always falls the same way
                     votes[law] += 1
             # a line that only one law holds counts more
             sec = None
@@ -519,6 +527,9 @@ class Reader:
         t0 = self.t
         for x in self.groups:
             nm = x.after
+            if x.g.label == "rule" and nm is None and self.court in ("FC", "FCA") and self.date >= "1998-04-25" and _FORMER.search(t0, max(0, x.g.start - 8), x.g.start):
+                x.law, x.rule, x.name, prev = "old/federal-court-rules", "context:former_rule", None, x  # "former Rule 331A": the rules before 1998
+                continue
             if nm is not None and nm.how == "generic" and not nm.law and re.search(r"\b(?:same|même)\b", nm.note) and prev is not None and prev.law and x.g.start - prev.g.end < 900:
                 x.name = nm
                 if self._kind_fits(x, prev.law):
@@ -595,6 +606,8 @@ class Reader:
             for p in (L.parents if L else ()):
                 if p not in out and p in self.g.laws:
                     out.append(p)
+        if "acts/B-3" in c and "regulations/C.R.C.,_c._368" not in out:
+            out.append("regulations/C.R.C.,_c._368")  # "Rule 36" of a bankruptcy decision: the Bankruptcy and Insolvency General Rules
         if self.court in ("FC", "FCA", "TCC"):
             r = "regulations/SOR-98-106" if self.date >= "1998-04-25" else "old/federal-court-rules"
             for k in (r, "acts/F-7"):
@@ -820,6 +833,14 @@ class Reader:
             for law, c in list(tab.items())[:3]:
                 if c >= 3 and c / tot >= 0.3 and law not in pool:
                     pool.append(law)
+        if x.g.label == "rule" and self.date >= "1998-06":
+            tied = self.top_law.get(x.g.pins[0].address.split("(")[0], {})
+            old, new, general = "old/federal-court-rules", "regulations/SOR-98-106", "regulations/C.R.C.,_c._368"
+            for law in (old, "old/exchequer-court-rules"):
+                if law in pool and not tied.get(law) and (law != old or not self.mention[law]):
+                    pool.remove(law)  # the decision only says "former Rule 1214": its other rules are those in force
+            if new in pool and self.mention[general] > self.mention[new] and not tied.get(new):
+                pool.remove(new)  # a trustee's discipline: "section 13.5 of the Act and Rule 45"
         return pool
 
     def _score(self, x: _G, hide: bool = False) -> dict[str, float]:
@@ -829,6 +850,8 @@ class Reader:
                 continue
             L = self.law(law)
             if L is None or (L.since and self.date and L.since > self.date and law in self.g.laws and self.mention.get(law, 0) == 0):
+                continue
+            if x.g.label == "rule" and x.name is None and not self._has_rules(law):
                 continue
             f = self.features(x, law, hide)
             if f.get("absent", 0) == 1.0 and not hide and x.name is None:
@@ -926,7 +949,7 @@ class Reader:
                 e = p.end if n > 1 else x.g.end
                 out.append(Ref(s, e, p.address, p.to, x.law, x.rule, round(x.score, 3), x.options if x.law is None else [], x.g.label, gid, i, n, p.part_of_range, None, x.reason, last_base if x.relative else None))
         for nm in self.names:
-            if nm.start in used or nm.how in ("generic", "document") or not nm.law or nm.how in ("short", "defined") and not _SHORT_TITLE.fullmatch(nm.words):
+            if nm.start in used or nm.how in ("generic", "document") or not nm.law or nm.law.startswith("doc/") or nm.how in ("short", "defined") and not _SHORT_TITLE.fullmatch(nm.words):
                 continue
             if nm.law.startswith("unknown/") and nm.cite is None and not _LAW_TITLE.fullmatch(nm.words):
                 continue

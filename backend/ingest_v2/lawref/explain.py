@@ -13,7 +13,7 @@ from backend.ingest_v2.lawref.names import PROVINCE_NAMES, Law
 NOTICES: dict[str, str] = {
     "former_immigration_act": "This is the former Immigration Act (R.S.C. 1985, c. I-2, repealed in 2002). iLit is unable to use the text of this law because of permissions issues.",
     "immigration_regs_1978": "This is the former Immigration Regulations, 1978 (SOR/78-172). iLit does not have this text yet.",
-    "former_federal_law": "{law} is a federal law that is no longer in force. iLit holds federal laws as they read today, so its text is not here.",
+    "former_federal_law": "{law} is a federal law that is not among the federal laws iLit holds as they read today. It was repealed or replaced, or it only changed other laws.",
     "federal_amending_law": "\"{law}\" amended other laws. iLit holds federal laws as they read today, so its own text is not here.",
     "quebec": "{law} is a Quebec law. iLit does not store provincial law text.",
     "provincial": "{law} is a law of {place}. iLit does not store provincial law text.",
@@ -22,7 +22,7 @@ NOTICES: dict[str, str] = {
     "treaty": "{law} is an international instrument. iLit stores Canadian federal law only.",
     "foreign_law": "{law} is a law of another country. iLit stores Canadian federal law only.",
     "early_statute": "{law} is an early statute cited by the year of a king's or queen's reign. iLit holds federal laws as they read today.",
-    "earlier_version": "This decision cites an earlier version of {law}, whose sections were numbered differently. iLit only has today's text.",
+    "earlier_version": "This decision cites an earlier version of {law}, whose sections may have had other numbers. iLit only has today's text.",
     "section_not_in_current_text": "{law} has no section {section} in the version iLit holds (today's text). The section was probably repealed or renumbered after this decision.",
     "part_not_in_current_text": "{law} holds section {section}, but not the exact part cited, in the version iLit holds (today's text).",
     "only_in_schedule": "This part of {law} is in a schedule, which iLit cannot link to yet.",

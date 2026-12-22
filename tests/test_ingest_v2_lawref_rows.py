@@ -105,3 +105,17 @@ def test_a_code_left_by_an_older_run_is_not_shown_as_a_law_name(store):
     (b,) = build(store, "Section 14 requires a public consultation.")
     card = law_reference_responses([_stored(b, law_note="repealed_not_in_current_list")])[0]
     assert card.authority_document_title is None and card.link_note
+
+
+def test_a_regulation_made_after_the_decision_is_an_earlier_version():
+    class Store:
+        has = staticmethod(lambda law: True)
+        law_notice = staticmethod(lambda law: None)
+
+    row = {"law_id": "regulations/SOR-2002-156", "law_name": "Rules of the Supreme Court of Canada", "law_since": "2002", "provision": "18", "date": "1995-02-02"}
+    store = Store()
+    store._lawref_links = {("regulations/SOR-2002-156", "18"): law_link.LinkResult(status="linked", cause=None, law_id="regulations/SOR-2002-156", address="18", provision_index=1, rule="")}
+    got = rows.build(row, store, {"link_flags": []})
+    assert (got["link_status"], got["reason_code"]) == ("source_not_available", "earlier_version")
+    got = rows.build(dict(row, date="2005-02-02"), store, {"link_flags": []})
+    assert got["link_status"] == "linked"

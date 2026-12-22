@@ -12,6 +12,7 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
 
@@ -22,6 +23,8 @@ DATA = Path(__file__).resolve().parents[3] / "data" / "statute_index" / "law_nam
 KIND_WORD = r"Acts?|Code|Regulations?|Regs\.?|Rules|Orders?|Charter|Convention|Protocol|Covenant|Declaration|By-?[Ll]aws?|Ordinances?|Treaty|Constitution|Tariff|Agreement"
 _KIND = re.compile(r"(?<![\w-])(?:" + KIND_WORD + r"|ACTS?|CODE|REGULATIONS?|RULES|CHARTER|CONVENTION)(?![\w-])")
 _CAP = re.compile(r"(?<![A-Za-z\u00c0-\u00ff0-9])[A-Z\u00c0-\u00dd][A-Za-z\u00c0-\u00ff]*|(?<![\w.,-])1[89]\d\d(?= (?:Convention|Protocol|Geneva|Refugee))")
+_COURT_RULES = re.compile(r"(?:Federal|Exchequer|Supreme) Courts?(?: of Canada)? rules")  # "rule 66 of the Exchequer Court rules"; not "the Federal Court rules that ..."
+_RULE_OF_THE = re.compile(r"\b[Rr]ules? \d[^.;\n]{0,40} of the $")
 _WORD = re.compile(r"[A-Za-z\u00c0-\u00ff0-9]+")
 _GAP = re.compile(r" {5,24}|(?:[ '&(),\"/-]|\n(?!\n)|\. (?=\d)|\.(?=[A-Z])){0,4}")
 _YEAR_AFTER = re.compile(r"(?:,? ?\(?|,? of )((?:1[789]|20)\d\d)(?:-\d\d(?:\d\d)?)*\)?(?![\d(])")
@@ -37,6 +40,12 @@ _PROVINCE_WORD = re.compile(r"\b(?:Ontario|ONTARIO|Qu[eé]bec|QU[EÉ]BEC|British
 FOREIGN = {
     "american", "u s", "us", "united states", "united kingdom", "u k", "uk", "british", "english", "australian", "new zealand", "french", "german", "indian penal", "pakistan", "pakistani", "romanian", "cuban", "israeli",
     "chinese", "russian", "ukrainian", "mexican", "iranian", "turkish", "sri lankan", "nigerian", "hungarian", "polish", "italian", "spanish", "brazilian", "colombian", "jamaican", "irish", "scottish", "dutch", "swiss",
+    "india", "india s", "indian citizenship", "indian income", "indian evidence", "indian contract", "indian criminal", "indian passport", "indian companies", "czech", "cuba", "cuba s", "ghana", "ghanaian", "danish", "rwandan", "rwanda", "thai", "malaysian", "china s", "djibouti", "south africa", "south african", "st lucia", "st lucia s", "kenyan", "ugandan", "tanzanian", "afghan",
+    "ethiopian", "eritrean", "haitian", "peruvian", "chilean", "argentine", "argentinian", "ecuadorian", "venezuelan", "honduran", "salvadoran", "guatemalan", "nicaraguan", "costa rican", "panamanian", "dominican", "trinidadian", "guyanese", "barbadian",
+    "grenadian", "vincentian", "japanese", "korean", "south korean", "north korean", "vietnamese", "philippine", "indonesian", "burmese", "cambodian", "nepalese", "nepali", "bhutanese", "iraqi", "jordanian", "saudi", "kuwaiti", "yemeni", "libyan", "tunisian",
+    "moroccan", "sudanese", "somali", "congolese", "cameroonian", "senegalese", "ivorian", "togolese", "guinean", "malian", "angolan", "zimbabwean", "zambian", "namibian", "burundian", "gambian", "liberian", "serbian", "croatian", "bosnian", "kosovar",
+    "macedonian", "bulgarian", "slovak", "slovakian", "slovenian", "austrian", "swedish", "norwegian", "finnish", "icelandic", "estonian", "latvian", "lithuanian", "moldovan", "belarusian", "georgian", "armenian", "azerbaijani", "kazakh", "uzbek", "portuguese",
+    "maltese", "cypriot", "gold coast",
     "belgian", "greek", "egyptian", "lebanese", "syrian", "algerian", "albanian", "bangladeshi", "bangladesh", "imperial", "california", "new york", "florida", "texas", "delaware", "massachusetts", "hong kong", "singapore",
 }
 _COUNTRY = re.compile(r"\b(?:India|Indian|Pakistani?|Bangladeshi?|Sri Lankan?|Nigerian?|Kenyan?|Ghana|Ghanaian|Israeli?|Jamaican?|Trinidad|Guyana|Nepal|Nepalese|Bhutan|Tibetan?|Malaysian?|Singapore|Australian?|New Zealand|United Kingdom|British|England|Uganda|Tanzania|Zimbabwe|South African?|Lebanese|Lebanon|Iranian?|Haitian?|Burma|Myanmar)\b")
@@ -53,6 +62,16 @@ _LEAD = {
 }
 _OWNERS = {"Applicant", "Applicants", "Respondent", "Plaintiff", "Defendant", "Court", "Board", "Tribunal", "Minister", "Prothonotary", "Judge", "Appellant", "Commission", "Officer", "Today", "Canada", "Parliament"}
 _DOC_TITLE = re.compile(r"\b(?:Orders?|Agreements?|Declaration|Protocol|By-?[Ll]aws?|Constitution|Tariff|Proclamation)$")
+# "Re B.C. Motor Vehicle Act, [1985] 2 S.C.R. 486", "Reference re ss. 193 and 195.1(1)(c) of the Criminal Code (Man.), [1990] 1 S.C.R. 1123": a case named after a law
+_REFERENCE = re.compile(r"\b(?:(?:Reference|REFERENCE|Renvoi)(?: [Rr][Ee]\b:?| relatif \u00e0| sur)?|(?:In )?(?:Re|RE|re)\b:?) (?:(?:the|la|le) |[A-Z][\w.]*\.? ){0,4}(?:(?:ss?\.|[Ss]ections?|art\.) ?\d[^\n;]{0,60} (?:of|de) (?:the |la |le )?)?$")
+_REPORTED = re.compile(r"(?: ?\([^()\n]{1,60}\))*(?:, (?:19|20)\d\d)?(?:,? (?:ss?\.|[Ss]ections?|art\.) ?\d[^\n\[;]{0,40})?[,.]? ?(?:\[(?:18|19|20)\d\d\]|\((?:18|19|20)\d\d\),? \d+ [A-Z]|(?:19|20)\d\d [A-Z][A-Za-z]{1,5} \d+\b)")
+_ELECTIONS = re.compile(r"(?:Band )?Elections? (?:Act|Code|Regulations?|Law)")
+_NATION = re.compile(r"\b(?:First Nations?|Indian Band|Band Council|Cree Nation|Band [Ee]lections?)\b")
+_BOOK = re.compile(r"(?:.*\b)?Annotated\b.*|(?:.* )?(?:Crankshaw|Tremeear|Taschereau|Martin|Snow|Watt|Gowling)(?:'s|s') .*")
+_DOC_CODE = re.compile(r"(?:.* )?(?:National Occupation(?:al)?(?: Classification)?|NOC|N\.O\.C\.|Job|CSA|Rail|Postal|Area|Zip|Bar|Source|Dress|Product|Position|Occupation(?:al)?) Code")
+_NOT_OUR_COURT = re.compile(r"\b(?:UK|U\.K\.|United Kingdom|British|Home Secretary|New Zealand|Australian)\b[^\n]{0,80}\bImmigration Rules\b")
+# "the Charter of the City of Montreal", "la Charte de la Ville de Montréal": a city's or company's own Act, never the Canadian or Quebec Charter
+_OWN_CHARTER = re.compile(r"\b(?:[Cc]harter of the (?:[Cc]ity|[Tt]own|[Vv]illage|[Mm]unicipality|[Cc]ompany|[Cc]orporation|[Bb]ank)\b(?: of (?:the )?(?:St\.? |la |Portage la )?[A-Z][\w\u00c0-\u00ff-]+)?|[Cc]harte de la (?:[Vv]ille|[Cc]it[\u00e9e]) de [A-Z][\w\u00c0-\u00ff-]+)")
 _CONNECT = {"of", "and", "the", "for", "to", "in", "on", "with", "respecting", "by", "from", "at", "or", "against", "under", "certain", "other", "an", "a", "its", "as", "between", "relating", "concerning", "de", "la", "du", "des", "le", "et"}
 
 
@@ -96,6 +115,7 @@ class Gazetteer:
     def __init__(self, data: dict):
         self.laws: dict[str, Law] = {}
         self.names: dict[str, list[str]] = {}
+        self.aliases: dict[str, list[str]] | None = None  # law id -> its name keys, made when first asked
         self.annual: dict[str, list[str]] = data["annual"]
         self.chapters: dict[str, list[str]] = data["chapters"]
         self.children: dict[str, list[str]] = {}
@@ -106,13 +126,15 @@ class Gazetteer:
             for p in parents:
                 self.children.setdefault(p, []).append(law_id)
         for law_id, (title, _kind, names, _cit) in data["provincial"].items():
+            title = _AMENDED_NOTE.sub("", title)
             self.laws[law_id] = Law(law_id, title, law_id.split("/")[1], "act")
             for n in names:
                 self._add(n, law_id)
         self.prov_regs: dict[str, str] = {}
         for title, law_id, cit in data.get("provincial_regs", ()):
             juris = law_id.split("/")[1]
-            self.laws[law_id] = Law(law_id, title, juris, "reg")
+            shown = f"{cit} ({title.capitalize() if title.upper()[:-1] == title[:-1] else title})" if len(title.split()) < 3 else title  # "General" alone says nothing
+            self.laws[law_id] = Law(law_id, shown, juris, "reg")
             self.prov_regs.setdefault(cites.reg_key(juris, cit), law_id)
             if len(title.split()) >= 4 and re.search(r"\b(?:Regulations?|Rules)\b", title):  # "General Regulation" alone says nothing
                 k = text.key(title)
@@ -173,6 +195,29 @@ class Gazetteer:
                 node = node.setdefault(w, {})
             node[""] = k
 
+    def titled(self, words: str, law_id: str, strict: bool = False) -> bool:
+        """Can the printed title be this law's? One chapter can hold several Acts, and a chapter number can be reused or misprinted.
+
+        strict: a treaty, where one word makes it another one ("Canada-Austria" and "Canada-Korea Income Tax Convention").
+        """
+        k = text.key(words)
+        if law_id in self.names.get(k, ()) or _FR_START.match(words) or re.search(r"(?<![A-Za-z])(?:[A-Z]{2,6}|[A-Z]\.(?: ?[A-Z]\.)+)(?![A-Za-z])", words):
+            return True
+        a = _content(k)
+        if not a:
+            return True
+        if self.aliases is None:
+            self.aliases = {}
+            for key, ids in self.names.items():
+                for x in ids:
+                    self.aliases.setdefault(x, []).append(key)
+        for key in {text.key(self.laws[law_id].title), *self.aliases.get(law_id, ())}:
+            b = _content(key)
+            same = len(a & b)
+            if b and same / min(len(a), len(b)) > 0.5 and not (strict and a - b and b - a) or SequenceMatcher(None, k, key).ratio() > 0.8 and not (strict and same):
+                return True
+        return not _content(text.key(self.laws[law_id].title)) and not self.aliases.get(law_id)
+
     def by_cite(self, c: cites.Cite | None) -> tuple[str | None, str]:
         """(law id or None, why). A federal chapter or number gives its Justice law; anything else is reported by its jurisdiction."""
         if c is None:
@@ -180,6 +225,8 @@ class Gazetteer:
         if c.juris == "CA":
             if c.kind == "reg":
                 law_id = "regulations/" + c.number
+                if c.number in curated.OLD_NUMBERS:
+                    return curated.OLD_NUMBERS[c.number], "number"
                 if law_id in self.laws:
                     return law_id, "number"
                 y = c.number.split("-")
@@ -197,6 +244,8 @@ class Gazetteer:
             ids = self.annual.get(f"{c.year}:{c.number}", []) if not c.revision else []
             return (ids[0], "annual") if len(ids) == 1 else (None, "annual_many" if ids else "annual_not_stored")
         if c.kind == "reg":
+            if re.match(r"R\.? ?R\.? ?Q", c.number):  # the Quebec regulations of 1981 were renumbered since: "r. 20" is another regulation today
+                return None, "provincial_not_listed"
             law_id = self.prov_regs.get(cites.reg_key(c.juris, c.number))
             return (law_id, "provincial") if law_id else (None, "provincial_not_listed")
         for key in (f"{c.juris}:{c.year}:{c.number}", f"{c.juris}::{c.number}"):
@@ -206,13 +255,29 @@ class Gazetteer:
         return None, "provincial_not_listed"
 
 
+_AMENDED_NOTE = re.compile(r"\s+amended (?:19|20)\d\d\b.*$")  # a list's own note after the title
 _SMALL = {"of", "and", "the", "for", "to", "in", "on", "a", "an", "or", "de", "la", "du", "des", "sur", "et", "les", "le", "l", "d", "canada", "canadian"}
+
+
+def _made_in(law_id: str) -> str:
+    """The year in a provincial law's own number ("prov/BC/2012-13", "prov/ON/RRO-1990-Reg-194"), or ""."""
+    m = re.match(r"prov/[A-Z]+/(?:RRO-|RRNWT-|RRNB-)?((?:19|20)\d\d)-", law_id)
+    return m.group(1) if m else ""
 
 
 def loose_key(k: str) -> str:
     """One key for near misses of a title: word order, plurals and small words do not count ("Financial Administrations Act")."""
     w = {re.sub(r"(?:al|s|es)$", "", x) if len(x) > 4 else re.sub(r"s$", "", x) if x in ("acts", "rules", "drugs") else x for x in k.split() if x not in _SMALL}
     return " ".join(sorted(w))
+
+
+_SAYS_NOTHING = {"act", "regulation", "rule", "code", "law", "reg", "respecting", "former", "old", "new", "federal"}
+
+
+def _content(k: str) -> set[str]:
+    """The telling words of a title, cut short: "implement" and "implementation", "animal" and "animals" are one word."""
+    words = {re.sub(r"al$", "", x.rstrip("s"))[:7] for x in k.replace("queen", "king").split() if x not in _SMALL and not x.isdigit()}
+    return {x for x in words if x not in _SAYS_NOTHING}
 
 
 @lru_cache(maxsize=1)
@@ -304,6 +369,7 @@ def _generic_left(t: str, end_kind: re.Match) -> int | None:
 # titles that start with their kind word, or run on in lower case
 _NOT_IN_TITLE = r"(?:(?!\bR\. v\.)[^\n;\"\u2026])"
 _AN_ACT = re.compile(r"(?<![\w-])An Act (?:further )?(?:to|respecting|for|relating to|in relation to|in respect of|in amendment|concerning|amending|providing|intituled)\b")
+_REG_ABOUT = re.compile(r"(?<![\w-])(?:General )?(?:(?:Regulations?|Decree|Rules|Order) (?:respecting|concerning|relating to|governing)|Tariff of|Code of [Ee]thics of|Rules of [Pp]ractice (?:of|in)) ")
 _AMENDS = re.compile(r" (?:to )?(?:[Aa]mend|[Aa]mending) ")
 _FR_TITLE = re.compile(r"(?<![\w-])(?:Loi|R[\u00e8e]glement|D[\u00e9e]cret|R[\u00e8e]gles) (?:(?:canadienne |g[\u00e9e]n[\u00e9e]rale )?(?:sur|concernant|visant|portant|modifiant|constituant|relative?s? (?:aux?|\u00e0)|sp[\u00e9e]cial\w*|no \d)|de \d{4} sur)\b")
 _CAPS_RUN = r"(?:the |les? |la )?[A-Z][\w'-]*(?:,? (?:(?:of|the|on|for|and|to|in|against|from|by|with|at|or|other|certain|relating|respecting|all) ){0,3}[A-Z][\w'-]*)*"
@@ -383,7 +449,7 @@ class Scan:
             if m.start() < end or text.fold(m.group(0)) not in first:
                 continue
             got = _walk(g, t, m.start())
-            if not got or not _ok_case(t[m.start():got[0]]):
+            if not got or not _ok_case(t[m.start():got[0]]) and not (_COURT_RULES.fullmatch(t[m.start():got[0]]) and _RULE_OF_THE.search(t[max(0, m.start() - 60):m.start()])):
                 continue
             e, k = got
             if t[e:e + 1] == "." and k.endswith(("c", "q")):
@@ -455,6 +521,11 @@ class Scan:
                     e, k = known[k].end, k + 1
             if e:
                 add.append(Name(m.start(), e, None, "unknown", t[m.start():e], "act"))
+        for m in _REG_ABOUT.finditer(t):  # "Regulation respecting dairy products substitutes, R.R.Q. 1981, c. P-30, r. 15"
+            e = None if inside(m.start()) else cite_after(m.start(), 200)
+            k = bisect.bisect_left(cs, m.start())
+            if e and len(t[m.start():e].split()) >= 4 and self.cites[k].kind == "reg":
+                add.append(Name(m.start(), e, None, "unknown", t[m.start():e], "reg"))
         for m in _FR_TITLE.finditer(t):
             got = inside(m.start())
             if got:
@@ -486,6 +557,8 @@ class Scan:
                 continue
             words = re.sub(r"(?:,? (?:Article|Articles|Section|The|This|In|It|Can|Canada|CTS))+$", "", words)
             add.append(Name(m.start(), m.start() + len(words), None, "unknown", words, "treaty"))
+        for m in _OWN_CHARTER.finditer(t):
+            add.append(Name(m.start(), m.end(), None, "unknown", m.group(0)[:1].upper() + m.group(0)[1:], "charter"))
         if not add:
             return known
         add.sort(key=lambda n: (n.start, -n.end))
@@ -561,6 +634,9 @@ class Scan:
                     n.cite = c2
             if t[n.full_end:n.full_end + 1] in ")]" and t[n.end:n.full_end].count("(") + t[n.end:n.full_end].count("[") > t[n.end:n.full_end].count(")") + t[n.end:n.full_end].count("]"):
                 n.full_end += 1
+        if c and c.kind == "act":  # "S.O. 1998, c. 15, Sch. B": the schedule that holds the Act belongs to its citation
+            m = re.compile(r",? ?\(?(?:Sch(?:ed)?\.?|Schedule) [A-Z\d]{1,3}\)?(?=[,;.)\n]|$)").match(t, n.full_end)
+            n.full_end = m.end() if m else n.full_end
         part = re.compile(r",? ?Part I,? of (?:the |Schedule B[^\n]{0,20})?Constitution Act, 1982(?:,? ?(?:being )?(?:\[?being )?Schedule B,? (?:to|of) the Canada Act,? 1982(?:,? ?\(U\.?K\.?\))?(?:,? 1982)?(?:,? c\.? ?11)?(?:,? ?\(U\.?K\.?\))?)?", re.I)
         for rx in (part, re.compile(r",? ?(?:\[|\()?(?:being )?(?:Schedule B|enacted as Schedule B),? (?:to|of) the Canada Act,? 1982(?:,? ?\(U\.?K\.?\))?(?:,? 1982)?(?:,? c\.? ?11)?(?:,? ?\(U\.?K\.?\))?(?:\]|\))?", re.I)):
             pm = rx.match(t, n.full_end)
@@ -596,6 +672,14 @@ class Scan:
                         n.law, n.how, n.options = self._new("foreign/" + text.key(n.words).replace(" ", "-"), n.words, "FOREIGN", n.kind), "unknown", ()
                 else:
                     n.law = self._unknown(n)
+        printed = {self.g.by_cite(c)[0] for c in self.cites}
+        for n in self.names:  # "the Limitation Act" of a British Columbia case of 1985 is not the Act of 2012: same title and province, no number
+            if n.law and n.law.startswith("prov/") and self.date and _made_in(n.law) > self.date[:4] and n.law not in printed:
+                law, juris = self.law(n.law), n.law.split("/")[1]
+                title = re.sub(r",? (?:19|20)\d\d$", "", law.title)
+                n.law, n.options = self._new(f"prov/{juris}/{text.key(title).replace(' ', '-')}", title, juris, n.kind), ()
+            if n.law and n.cite is None and _REPORTED.match(self.t, n.end) and _REFERENCE.search(self.t[max(0, n.start - 110):n.start]):
+                n.law, n.how, n.options = "doc/case-name", "document", ()
         # titles inside the citation tail of an earlier one are the same mention
         out = []
         for n in self.names:
@@ -648,6 +732,16 @@ class Scan:
         g, c = self.g, n.cite
         if c is not None:
             law, why = g.by_cite(c)
+            if law and c.kind == "act" and why in ("annual", "provincial") and not g.titled(n.words, law, n.kind == "treaty"):
+                law = None  # another Act of the same chapter: the printed title names it
+                if n.law and n.law.startswith("acts/") and len(n.options) == 1:
+                    return n.law  # a misprinted chapter after a federal title
+            if law and c.kind == "reg" and why == "provincial" and n.kind != "act" and not re.search(r"\(", g.laws[law].title) and not g.titled(n.words, law):
+                law = None
+            if why == "number" and c.number in curated.OLD_NUMBERS and g.titled(n.words, law):
+                return law
+            if law and why == "number" and n.law and n.law.startswith("old/") and not g.titled(n.words, law):
+                return n.law
             if c.juris == "REGNAL":
                 return n.law or self._new("old/" + text.key(n.words).replace(" ", "-"), n.words, "CA", n.kind)
             if c.juris == "CA":
@@ -665,6 +759,8 @@ class Scan:
                 fed = [x for x in n.options if g.laws[x].juris == "CA"]
                 if fed:
                     return self._pick_option(n)
+                if n.kind == "treaty" and not re.search(r"\b(?:Act|Loi)\b", n.words):  # "Canada-Austria Income Tax Convention, 1980, S.C. 1980-81-82-83, c. 44": the treaty, not the Act that enacts it
+                    return n.law or self._new("int/" + self._tkey(n).replace(" ", "-"), n.words, "INT", "treaty")
                 return self._new("old/" + text.key(n.words).replace(" ", "-"), n.words, "CA", n.kind)
             if law:
                 return law
@@ -708,6 +804,9 @@ class Scan:
         g = self.g
         if g.laws[n.options[0]].juris not in PROVINCE_NAMES or n.options[0].startswith("prov/QC/cc") or re.search("|".join(PROVINCE_NAMES.values()), g.laws[n.options[0]].title):
             return n.options[0]
+        if _ELECTIONS.fullmatch(n.words) and len(_NATION.findall(self.t)) > 2:  # a First Nation's own election law, not the province's
+            n.how = "unknown"
+            return self._new("unknown/first-nation-" + text.key(n.words).replace(" ", "-"), n.words, "?", n.kind)
         named = self._provinces()
         best = max(n.options, key=lambda x: named[g.laws[x].juris])
         top = max(named.values(), default=0)
@@ -737,6 +836,9 @@ class Scan:
             return ids[0] if ids else self._new("int/" + k.replace(" ", "-"), w, "INT", "treaty")
         if w.startswith("An Act"):
             return self._new("unknown/" + text.key(w)[:80].replace(" ", "-"), w, "CA", "act")
+        if _DOC_CODE.fullmatch(w) or _BOOK.fullmatch(w):  # "Tremeear's Criminal Code": a book about the law
+            n.how = "document"
+            return "doc/" + text.key(w).replace(" ", "-")
         if _DOC_TITLE.search(w) and not re.search(r"Remission|Regulation|Convention|Treaty|International|United Nations|UN ", w):
             n.how = "document"  # "Settlement Agreement", "Deportation Order": a document, not a law
             return "doc/" + text.key(w).replace(" ", "-")
@@ -752,6 +854,18 @@ class Scan:
             n.how = "generic"  # "Old Act", "Former Act"
             n.note = " ".join(k[:-1])
             return None
+        if w == "RPD Rules":  # the Refugee Protection Division's rules of 2002, replaced in December 2012
+            n.how = "short"
+            new = "2012-256" in self.t or self.date >= "2012-12-15" and "2002-228" not in self.t
+            return "regulations/SOR-2012-256" if new else "regulations/SOR-2002-228"
+        if w == "General Rules" and "Harmonized System" in self.t:
+            n.how = "short"
+            return "int/harmonized-system-rules"
+        if w == "United Nations Convention" and "refugee" in self.t and not re.match(r"\s(?:[Aa]gainst|[Oo]n|[Ff]or|[Tt]o|[Rr]elat)", self.t[n.end:n.end + 8]):
+            n.how = "short"
+            return "int/refugee-convention"
+        if w == "Immigration Rules" and (_NOT_OUR_COURT.search(self.t) or not re.search(r"(?:\b[Tt]he |[\"'(\[\n])$", self.t[max(0, n.start - 5):n.start])):
+            return self._new("unknown/immigration-rules", w, "?", n.kind)  # another country's rules, or no rules in particular
         if w in self.g.short:  # "the CSIS Act", "FC Rules"
             n.how = "short"
             return self.g.short[w]
@@ -800,7 +914,10 @@ class Scan:
                     if generic and kind_of(w) != kind_of(n.words) and text.key(w) in ("regulations", "rules", "code", "charter", "convention", "regulation") and kind_of(n.words) != "treaty":
                         good = False
                     if good:
-                        self.defs.append(Definition(n.start, w, n.law, generic, m.start(), m.end()))
+                        whose = n
+                        if not generic and i and n.start - self.names[i - 1].full_end < 120 and self.names[i - 1].law and not self._stands_for(w, n) and self._stands_for(w, self.names[i - 1]):
+                            whose = self.names[i - 1]  # "Commissioner's Standing Orders (Grievances and Appeals), found in the RCMP Regulations, 2014 [CSO Appeals]"
+                        self.defs.append(Definition(n.start, w, whose.law, generic, m.start(), m.end()))
                         got = True
                 pos = m.end()
                 if got:
@@ -808,6 +925,13 @@ class Scan:
         self.by_def: dict[str, list[Definition]] = {}
         for d in self.defs:
             self.by_def.setdefault(text.key(d.words), []).append(d)
+
+    def _stands_for(self, short: str, n: Name) -> bool:
+        """Does a declared short name fit this law's title: its initials, or a telling word of it?"""
+        law = self.law(n.law)
+        titles = (n.words, law.title if law else n.words)
+        caps = re.sub(r"[^A-Z]", "", short)
+        return any(len(caps) >= 2 and caps[:3] in _initials(x) or _content(text.key(short)) & _content(text.key(x)) for x in titles)
 
     def defined(self, words: str, pos: int) -> str | None:
         """The law a short name was declared to mean: the last declaration before pos, else the first one after."""

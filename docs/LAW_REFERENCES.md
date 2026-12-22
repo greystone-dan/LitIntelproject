@@ -15,13 +15,16 @@ Every row that does not link has a reason code, and `explain.py` has one plain s
 ## Steps
 
 1. `text.py` makes a copy of the decision with odd spaces, dashes and quotes made plain. It has the same length, so every offset still points at the stored text.
-2. `names.py` finds every law named: about 9,500 federal titles (English and French), provincial Acts, treaties, former laws, short names a decision defines ("(the Act)", "[IRPA]") and printed citations (`cites.py`).
+2. `names.py` finds every law named: about 9,500 federal titles (English and French), provincial Acts, treaties, former laws, short names a decision defines ("(the Act)", "[IRPA]") and printed citations (`cites.py`). A chapter number alone does not settle the law, because one chapter can hold several Acts ("S.O. 1997, c. 25"): the printed title has to agree with it. A book about a law ("Martin's Annual Criminal Code") is not the law, and neither is a case named after one ("Re B.C. Motor Vehicle Act, [1985] 2 S.C.R. 486"). A First Nation's own election Act is not the province's.
 3. `pins.py` finds every section, rule or article number, with its lists and ranges, and leaves out paragraph numbers of decisions, law reports, addresses and dates.
 4. `reader.py` ties a number to the law printed beside it. Numbers of a contract, policy, affidavit or judgment are dropped.
 5. A number with no law beside it is weighed against each law the decision names: does that law have the section, which law is named nearest, what the rest of the decision uses the number for, what the library usually means by it (`priors.py`), and whether the words around it are about that section's subject (`shapes.py`). The best law is taken only when its chance is at least 0.8 (0.9 in Supreme Court decisions). Otherwise the row says that two laws fit, or that none is clear.
+   "Rule N" is given only to a law that has rules, and "former Rule N" in a Federal Courts decision after 1998 means the rules before 1998.
 6. `rows.py` looks the section up in the stored law text and writes the ending and its reason.
 
-Decisions dated before 12 December 1988, or citing an older edition, use section numbers that later changed. Those rows name the law and are not linked to today's section.
+The same decision always gives the same rows: no step may depend on the order of a Python set (a test runs the reader under two hash seeds).
+
+Decisions dated before 12 December 1988, or citing an older edition, use section numbers that later changed. Those rows name the law and are not linked to today's section. The same holds for an Act or regulation made after the decision was written.
 
 ## Data files (`data/statute_index/`)
 
@@ -43,15 +46,16 @@ No decision text, no provincial law text and no treaty text is stored in them. Q
 
 ## Measured on 2026-12-22 (offline, nothing written to the database)
 
-Whole library, 54,607 decisions of the three courts. "Before" is the stored run of 2026-12-19.
+Whole library, 54,607 decisions of the three courts. "Before" is the stored run of 2026-12-19, "After" is reader 1.0.1.
 
 | | Before | After |
 |---|---|---|
-| References | 1,243,551 | 1,347,379 |
-| Linked | 726,004 (58.4%) | 936,442 (69.5%) |
-| Law known, text not held, reason given | 55,202 (4.4%) | 326,045 (24.2%) |
-| Law not determined | 462,345 (37.2%) | 84,892 (6.3%) |
+| References | 1,243,551 | 1,345,082 |
+| Linked | 726,004 (58.4%) | 935,869 (69.6%) |
+| Law known, text not held, reason given | 55,202 (4.4%) | 325,530 (24.2%) |
+| Law not determined | 462,345 (37.2%) | 83,683 (6.2%) |
 
+- The hand reading below was done on reader 1.0.0. Reader 1.0.1 changed about 15,900 references of the whole library: the rules above on titles, case names and dates, and a tie that fell differently from run to run.
 - On 3,000 decisions kept out of building and tuning, after a first look at that set and five general fixes: 37,637 links are the same as before; hand reading of 130 of the new or changed links found about 93% of "was not linked", 97% of "was not found" and 83% of "other law than before" right. Together with the unchanged links, about 98 to 99 of 100 links are right. The samples are small.
 - With the printed law hidden (7,311 references), the reader names a law for 87.6% of them and is right for 97.5% of those.
 - Of 1,885 decisions with no law reference at all, 3 had one that was missed.

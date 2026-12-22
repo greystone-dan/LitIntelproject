@@ -126,6 +126,8 @@ def build(r: dict, store: law_link.LawStore, out: dict) -> dict:
     if law_id.startswith("acts/") and law_id not in KEPT_NUMBERS:
         older = ("before_1985_revision" if date and date < REVISION_DATE else "cited_from_old_revision" if "cited_from_old_revision" in (r.get("flags") or ())
                  else "enacted_after_decision" if _enacted_later(r.get("law_since"), date) else None)
+    elif law_id.startswith("regulations/") and _enacted_later(r.get("law_since"), date):
+        older = "enacted_after_decision"  # the Supreme Court's rules of 2002 in a decision of 1995
     if older:
         out["link_flags"] = out["link_flags"] + [older]
         out.update(link_status=SOURCE_NA, reason_code="earlier_version", notice_key="earlier_version")

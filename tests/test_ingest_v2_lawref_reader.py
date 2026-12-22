@@ -142,3 +142,106 @@ def test_a_misprinted_title_is_still_the_stored_act():
 
 def test_a_short_title_alone_is_a_reference_to_the_law():
     assert refs("The authority must be rooted in the CSIS Act.", court="FCA", date="2026-05-29") == [(None, "acts/C-23")]
+
+
+# ---- names that went to the wrong law (Reviewer, 2026-12-22, and a check of every name in the library against its law)
+
+def titles(text, court="SCC", date="2005-03-17"):
+    r = reader.Reader(text, court, date)
+    return [(x.address, r.law(x.law).title if x.law else None) for x in r.refs()]
+
+
+def test_a_quebec_regulation_number_is_not_a_rule():
+    text = "Charter of Rights, s. 2(b). Regulation respecting dairy products substitutes, R.R.Q. 1981, c. P-30, r. 15, s. 40(1)(c)."
+    assert titles(text)[-1] == ("40(1)(c)", "Regulation respecting dairy products substitutes")
+    assert "15" not in [a for a, _ in titles(text)]
+
+
+def test_two_acts_of_one_chapter_keep_their_own_titles():
+    assert titles("Ontario Energy Board Act, 1998, S.O. 1998, c. 15, Sch. B, s. 25.") == [("25", "Ontario Energy Board Act, 1998")]
+    assert titles("the Canada-Austria Income Tax Convention, 1980, S.C. 1980-81-82-83, c. 44", court="FCA") == [(None, "Canada-Austria Income Tax Convention")]
+    # the same Act under another wording keeps its text
+    assert refs("s. 10 of An Act to Implement the North American Free Trade Agreement, S.C. 1993, c. 44") == [("10", "acts/N-23.8")]
+    assert ("42", "acts/C-16.8") in refs("section 42 of the Canadian Forces Members and Veterans Re-establishment and Compensation Act, S.C. 2005, c. 21")
+
+
+def test_a_rule_does_not_belong_to_an_act_or_a_treaty():
+    text = ("under Rule 26 (possible exclusion under Article 1E of the Refugee Convention) and Rule 27 (issues relating to the integrity of the refugee protection system) "
+            "of the Refugee Protection Division Rules, SOR/2012-256")
+    assert ("27", "regulations/SOR-2012-256") in refs(text, date="2019-01-16")
+    assert ("27", "int/refugee-convention") not in refs(text, date="2019-01-16")
+
+
+def test_the_charter_of_a_city_has_its_own_name():
+    assert titles("prescribed under arts. 1090 and 1092 of the Charter of the city of Montreal, 1960, S.Q. 1959-60, c. 102.", date="2017-10-13")[0] == ("1090", "Charter of the city of Montreal")
+
+
+def test_short_rule_names_depend_on_the_decision():
+    assert refs("Rule 11 of the RPD Rules", date="2010-01-05") == [("11", "regulations/SOR-2002-228")]
+    assert refs("Rule 11 of the RPD Rules", date="2022-01-05") == [("11", "regulations/SOR-2012-256")]
+    assert refs("Rule 17 of the Immigration Rules", date="2015-01-26") == [("17", "regulations/SOR-93-22")]
+    assert refs("She previously complied with Immigration Rules.", date="2023-03-20") == []
+
+
+def test_a_case_reporter_is_not_a_rule():
+    assert refs("the rule in Browne v Dunn ((1893), 6 R. 67 (HL)); 9 Can. S. C. R. 12", date="2015-05-05") == []
+
+
+def test_every_run_gives_the_same_answer():
+    """A line that two laws share must not depend on the order Python happens to keep a set in."""
+    import subprocess
+    import sys
+
+    line = "the head of a government institution shall refuse to disclose any record requested under this Act that contains information obtained in confidence from"
+    code = f"from backend.ingest_v2.lawref import reader; t = 'The Privacy Act and the Access to Information Act apply.\\n{line}\\n(a) section 8 applies.'; print([(r.address, r.law, r.score) for r in reader.read(t, 'FC', '2010-01-01')])"
+    out = {subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, env={"PYTHONHASHSEED": s, "PATH": ""}).stdout for s in ("0", "3")}
+    assert len(out) == 1
+
+
+def test_a_former_regulation_cited_by_its_number_is_not_todays():
+    text = "pursuant to former Rule 2006 of the Federal Court Rules, C.R.C., c. 663. The requirement of former Rule 331A did not apply."
+    assert refs(text, date="2011-07-07") == [("2006", "old/federal-court-rules"), ("331A", "old/federal-court-rules")]
+
+
+def test_other_countries_and_books():
+    assert refs("section 5 of the Djibouti Citizenship Act") == [("5", "foreign/djibouti-citizenship-act")]
+    assert refs("section 3 of the Indian Citizenship Act") == [("3", "foreign/indian-citizenship-act")]
+    assert refs("section 88 of the Indian Act") == [("88", "acts/I-5")]
+    assert refs("Tremeear's Annotated Criminal Code") == []
+
+
+def test_a_marginal_note_is_not_a_rule():
+    assert refs("National Defence Act\nRules\n36. The Committee may make rules.", date="2015-05-05")[1:] == []
+
+
+def test_a_short_name_after_two_laws_goes_to_the_one_it_fits():
+    text = "subsection 33(1) of Commissioner's Standing Orders (Grievances and Appeals), found in the Royal Canadian Mounted Police Regulations, 2014, SOR/2014-281 [CSO Appeals]. See section 25 of the CSO Appeals."
+    assert refs(text, date="2021-08-25")[-1] == ("25", "regulations/SOR-2014-289")
+
+
+def test_former_rule_does_not_take_the_other_rules_with_it():
+    got = refs("Costs are assessed under the Federal Court Rules, 1998. Current Rule 340 is more restrictive than former Rule 1214.", date="2002-12-23")
+    assert ("340", "regulations/SOR-98-106") in got and ("1214", "old/federal-court-rules") in got
+
+
+def test_court_rules_written_small():
+    assert refs("The motion was brought under rule 66 of the Exchequer Court rules, which allowed it.", date="1965-01-09")[0] == ("66", "old/exchequer-court-rules")
+    assert refs("The motion was brought under rule 66 of the Federal Courts rules, which allowed it.", date="2010-01-09")[0] == ("66", "regulations/SOR-98-106")
+
+
+def test_a_case_named_after_a_law_is_not_a_reference_to_it():
+    assert refs('It avoids the "adjudication of policy matters": Re B.C. Motor Vehicle Act, [1985] 2 S.C.R. 486, at p. 503.') == []
+    assert refs("See Reference re ss. 193 and 195.1(1)(c) of the Criminal Code (Man.), [1990] 1 S.C.R. 1123.") == []
+    assert refs("See Reference re Firearms Act (Can.), 2000 SCC 31.") == []
+    assert refs("This is about section 5 of the Firearms Act, 1995, c. 39.") != []
+    assert refs("The Minister acted re section 91 of the Criminal Code.") == [("91", "acts/C-46")]
+
+
+def test_a_first_nations_own_election_act_is_not_the_provinces():
+    text = "The Pelican Lake First Nation is in Saskatchewan. The First Nation held a vote. The First Nation relied on section 12(2) of the Election Act. An Ontario lawyer acted."
+    assert refs(text)[0] == ("12(2)", "unknown/first-nation-election-act")
+
+
+def test_a_province_law_made_after_the_decision_keeps_only_its_title():
+    text = "This British Columbia action was started late under section 3 of the Limitation Act of British Columbia."
+    assert refs(text, date="1985-05-05")[0] == ("3", "prov/BC/limitation-act")

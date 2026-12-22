@@ -199,7 +199,7 @@ closeDecisionReader=function(){
   if(!document.body.classList.contains('live-doc-open'))return;
   document.body.classList.remove('live-doc-open');tellWorkbench(false);clearTools();
   $('searchPanel').hidden=true;panel.hidden=false;
-  const back=$('caseReaderPanel').querySelector('.return-to-results');if(back)back.innerHTML='&larr; Back to case results';
+  const back=$('caseReaderPanel').querySelector('.return-to-results');if(back)back.innerHTML='&larr; Back to results';
 };
 refresh();
 })();

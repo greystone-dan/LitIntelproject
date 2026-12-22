@@ -37,7 +37,11 @@ LISTS = ("topic", "law", "cites")  # what a decision can have several of
 SHOWN = 8  # choices offered for a list
 # A topic, law or case that nearly every result has does not narrow the list, and one in a single result is not a pattern.
 NEARLY_ALL, FEWEST = 0.9, 2
-NOT_SUGGESTED = ("place.", "org.", "actor.", "added", "law.")  # topics that can be picked by name but are not offered
+# Topics that can be picked by name but are not offered. The last two stand in the closing formula and on the cover page of
+# thousands of decisions, whatever they are about ("no question is certified", "held by videoconference").
+NOT_SUGGESTED = (
+    "place.", "org.", "actor.", "added", "law.", "proceeding.certified_question", "proceeding.motions_and_procedure.videoconference_hearing",
+)
 RECHECK_SECONDS = 300
 
 # What the files were made from. The same statement runs at the build and, now and then, on the site.
@@ -252,7 +256,11 @@ def picked(
     if country.strip():
         picks["country"] = filters.in_country(country)
     if cites_case_id:
-        picks["cites"] = filters.having("cites", filters.places([cites_case_id]))
+        case = filters.places([cites_case_id])
+        picks["cites"] = filters.having("cites", case)
+        tribunals = int(filters.cited_by[case].sum() - filters.held["cites"][case].sum())
+        if tribunals and not courts:
+            notices.append(f"{tribunals:,} tribunal decisions (RPD and RAD) also cite this case. Pick those courts to see them.")
     for topic in [part.strip() for part in tags.split(",") if part.strip()][:5]:
         picks["topic"] = picks.get("topic", everything) & filters.about(topic)
     if case_type.strip(" ,"):

@@ -1871,7 +1871,7 @@ def _fetch_analytics_search_cases(
 	picks: dict[str, Any] = {}
 	if not (names_only or search_full_text or beyond or cohort_ids is not None or len(year) in (1, 2, 3)) and v3_read.enabled():
 		held = filter_index.current(db)
-		if held and cites_case_id and (held.names["citing_elsewhere"] or not len(held.places([cites_case_id]))):
+		if held and cites_case_id and not len(held.places([cites_case_id])):
 			held = None
 	if held:
 		picks = filter_index.picked(

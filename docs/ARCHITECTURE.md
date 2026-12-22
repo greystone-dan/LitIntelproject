@@ -233,7 +233,8 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/checks.py` | Automatic checks run on every chunked decision (chunking-v2 plan, section 2.7) |
 | `backend/ingest_v2/chunker.py` | Chunker v2: split an FC, FCA or SCC decision into parts, headings and paragraphs |
 | `backend/ingest_v2/citation_decisions_court_check_rpd_rad.sql` | TODO: describe this file |
-| `backend/ingest_v2/citation_forms_v1.csv` | Parallel-citation list for resolver 0.6.0: year-qualified reporter number to library decision, learned from neutral-key rows seen in two or more citing decisions |
+| `backend/ingest_v2/citation_forms_v2.csv` | Second numbers of library decisions (SCR, FCR, FCJ, FTR, DLR ...) learned from decisions that print them beside a neutral citation, with how many decisions print each |
+| `backend/ingest_v2/citation_link_rules.py` | Evidence rules of the citation resolver (0.12.0): learned numbers, one-digit slips, short names a decision defines, own party names (pure helpers) |
 | `backend/ingest_v2/citation_pinpoint_schema.sql` | The one new ingest_v2 table for paragraph pinpoints (applied by hand, insert-only; a record, not a migration) |
 | `backend/ingest_v2/citation_pinpoint_store.py` | Export, plan, write and undo of paragraph pinpoints in ingest_v2 (insert-only; the only deletes are the undo of a run's own rows) |
 | `backend/ingest_v2/citation_pinpoints.py` | Paragraph pinpoints of resolved case citations, checked against the cited decision's stored paragraphs (pure Python, no database) |

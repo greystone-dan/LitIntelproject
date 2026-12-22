@@ -665,3 +665,20 @@ def test_the_next_name_is_still_found_after_a_name_with_an_article():
 	spans = [text[r.offset_start : r.offset_end] for r in refine_document(text, source_citations=[None], keep_ranges=True, longer_span_wins=True).cases.rows]
 	assert "Prosko v. The King (1922), 63 S.C.R. 226" in spans
 	assert any(s.endswith("Smith v. Her Majesty the Queen") for s in spans)
+
+
+@pytest.mark.parametrize(
+	"text,expected,name",
+	[
+		("As Justice Near in Garcia v Canada, 2012 FC 412 at paragraph 20, said", "Garcia v Canada, 2012 FC 412 at paragraph 20", "Garcia v. Canada"),
+		("The Supreme Court in R v Anderson, 2014 SCC 41 held so", "R v Anderson, 2014 SCC 41", "R v. Anderson"),
+		("See Ali, 2003 FCT 12 (F.C.T.D.) and Mitra v. Canada, 2002 FCT 541.", "Mitra v. Canada, 2002 FCT 541", "Mitra v. Canada"),
+		("As Lord Parmoor in Bourne v. Keane said", "Bourne v. Keane", None),
+		("That was Her Majesty the Queen in Right of Manitoba v. Air Canada, [1980] 2 S.C.R. 303.", "Her Majesty the Queen in Right of Manitoba v. Air Canada, [1980] 2 S.C.R. 303", None),
+	],
+)
+def test_a_case_name_starts_at_the_case_not_at_who_said_it(text, expected, name):
+	rows = refine_document(text, source_citations=[None], keep_ranges=True, longer_span_wins=True).cases.rows
+	row = next(r for r in rows if r.citation_text.strip() == expected)
+	assert text[row.offset_start : row.offset_end].strip() == expected
+	assert name is None or row.case_name == name

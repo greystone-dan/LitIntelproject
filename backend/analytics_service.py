@@ -1663,14 +1663,15 @@ def fetch_tag_suggestions(db, query: str, limit: int = 12) -> list[dict[str, Any
 		if v3_read.enabled():
 			# Each decision counts once, from its newest finished run, and only in the courts a search covers, so the number
 			# beside a tag is the number of decisions picking it finds. A tag of one exact wording has no category to show.
+			# "IS TRUE" keeps the check a lookup beside the index scan; as a plain join the 15 million hits get sorted first.
 			vocabulary_sql = (
 				"WITH cur AS MATERIALIZED (SELECT d.source_case_id, max(d.run_id) AS run_id FROM ingest_v2.tag_decisions d "
 				f"JOIN public.cases c ON c.id = d.source_case_id AND {SEARCH_COURTS_SQL} "
 				f"WHERE d.read_status = 'read' AND d.run_id IN {v3_read.FIN_TAG} GROUP BY d.source_case_id) "
 				"SELECT REPLACE(LOWER(t.name), ' ', '_') AS value, MIN(CASE WHEN t.tree <> 'flat' THEN t.tree_name END) AS category, SUM(k.n) AS n "
-				"FROM (SELECT h.run_id, h.topic_key, COUNT(*) AS n FROM (SELECT DISTINCT run_id, topic_key, source_case_id FROM ingest_v2.tag_hits "
-				"WHERE run_id = ANY(ARRAY(SELECT DISTINCT run_id FROM cur))) h "
-				"JOIN cur ON cur.source_case_id = h.source_case_id AND cur.run_id = h.run_id GROUP BY h.run_id, h.topic_key) k "
+				"FROM (SELECT h.run_id, h.topic_key, COUNT(DISTINCT h.source_case_id) AS n FROM ingest_v2.tag_hits h "
+				"WHERE h.run_id = ANY(ARRAY(SELECT DISTINCT run_id FROM cur)) "
+				"AND ((h.source_case_id, h.run_id) IN (SELECT source_case_id, run_id FROM cur)) IS TRUE GROUP BY h.run_id, h.topic_key) k "
 				"JOIN ingest_v2.tag_topics t ON t.run_id = k.run_id AND t.topic_key = k.topic_key AND :version = :version "
 				"GROUP BY 1 ORDER BY n DESC"
 			)

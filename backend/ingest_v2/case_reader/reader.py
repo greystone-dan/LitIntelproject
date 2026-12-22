@@ -94,6 +94,7 @@ class Authority:
     aliases: list[str] = field(default_factory=list)   # the short names the decision itself gives the case: "[Vavilov]"
     first: int = 0
     history_of: int | None = None
+    dated: str | None = None        # "2007-03-31", printed beside a court file number: one file can hold several decisions
 
     @property
     def has_number(self) -> bool:
@@ -461,6 +462,26 @@ class _Book:
         return [a for a in self.items if any(same_parties(name, x, a) for x in (a,))] if name else []
 
 
+_MONTHS = {m: i for i, names in enumerate((("january", "janvier"), ("february", "février"), ("march", "mars"), ("april", "avril"), ("may", "mai"), ("june", "juin"), ("july", "juillet"),
+           ("august", "août"), ("september", "septembre"), ("october", "octobre"), ("november", "novembre"), ("december", "décembre")), 1) for m in names}
+_DATE = re.compile(r"\b(?:(?P<m>[A-Z][a-z]{2,8})\.?\s+(?P<d>\d{1,2}),?\s+(?P<y>(?:19|20)\d\d)|(?P<d2>\d{1,2})(?:er|st|nd|rd|th)?\s+(?P<m2>[A-Za-zéû]{3,9})\.?,?\s+(?P<y2>(?:19|20)\d\d))\b")
+
+
+def _date_beside(text: str, floor: int, start: int, chain: _Chain) -> str | None:
+    """The date of the order in "an order made on March 31, 2007, in Jenner v. The Queen, docket A-601-06", or right after the file number."""
+    def first(found) -> str | None:
+        for m in found:
+            month = _MONTHS.get((m.group("m") or m.group("m2")).lower())
+            if month and 1 <= int(m.group("d") or m.group("d2")) <= 31:
+                return f"{m.group('y') or m.group('y2')}-{month:02d}-{int(m.group('d') or m.group('d2')):02d}"
+        return None
+
+    before = re.split(r";|\.\s+[A-Z]|\n", text[max(floor, start - 90) : start])[-1]
+    after = re.split(r";|\.\s+[A-Z]|\n", text[chain.end : chain.end + 50])[0]
+    inside = text[start : chain.end]
+    return first(_DATE.finditer(inside)) or first(_DATE.finditer(after)) or first(reversed(list(_DATE.finditer(before))))
+
+
 def _names_another(name: N.Name, a: Authority, book: _Book) -> bool:
     words = " ".join(name.text.split())
     return any(b is not a and b.style == "v" and b.has_number and dict(party_aliases(b)).get(words) in ("strong", "declared") for b in book.items)
@@ -602,6 +623,8 @@ def read_cases(text: str, court: str | None = None, title: str | None = None, ow
                     a.name, a.left, a.right, a.style = base.name, base.left, base.right, base.style
             book.add_numbers(a, chain)
             book.add_name(a, name)
+            if a.dated is None and all(n.kind == "docket" for n in a.numbers):
+                a.dated = _date_beside(text, last_chain[0].end if last_chain else 0, chain.name.start if chain.name else chain.start, chain)
             for other in chain.second:
                 book.add_name(a, other)
             if chain.front:

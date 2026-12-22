@@ -360,7 +360,7 @@ def link_authority(a, lib: Library, source_id: int, source_date: str | None = No
             return Link(None, None, DISAGREE, key, fit, i)
     if docket:
         hit = {i for k in docket for i in lib.by_docket.get(k, ()) if i != source_id}
-        good = [i for i in hit if name_fits(name, lib.info[i].title) in ("match", "part") and not later(lib.info[i], source_date)]
+        good = [i for i in hit if name_fits(name, lib.info[i].title) in ("match", "part") and not later(lib.info[i], source_date) and _same_day(a.dated, lib.info[i].date)]
         if len(good) == 1:
             return Link(good[0], "docket", None, docket[0], "match")
     if a.keys or a.years and a.courts:
@@ -373,6 +373,16 @@ def link_authority(a, lib: Library, source_id: int, source_date: str | None = No
             why = OUT_DOCKET
         return Link(None, None, why, a.keys[0], "none" if not name else None, None)
     return _known_name(a, lib, source_id, source_date)
+
+
+def _same_day(printed: str | None, decided: str) -> bool:
+    """One court file holds several decisions: when the date is printed, it has to be this decision's (reasons can follow the order by some weeks)."""
+    if not printed or len(decided) < 10:
+        return True
+    try:
+        return abs((date.fromisoformat(printed) - date.fromisoformat(decided[:10])).days) <= 60
+    except ValueError:
+        return True
 
 
 _CROWN_SIDE = re.compile(r"^(?:R\.?|Reg\.?|Regina|Rex|(?:Her|His|Sa|The|La|Le)?\s*(?:Majesty|Majesté)?\s*(?:the|la|le)?\s*(?:Queen|King|Reine|Roi|Crown))(?:\s.*)?$", re.I)
@@ -421,6 +431,7 @@ def _by_name(a, lib: Library, source_id: int, source_date: str | None) -> Link |
     files = {k for k in a.keys if _DOCKET.match(k)}
     if files:       # the court file printed is not this decision's: another decision about the same person
         fits = [i for i in fits if not lib.info[i].dockets or lib.info[i].dockets & files]
+    fits = [i for i in fits if _same_day(a.dated, lib.info[i].date)]
     fits = [i for i in fits if all(_year_possible(k, lib.info[i]) and database_date_fits(k, lib.info[i]) is not False for k in a.keys)]
     exact = [i for i in fits if lib.info[i].cite_year in a.years]
     fits = exact or fits
@@ -628,6 +639,7 @@ class CaseRef:
     courts: set[str]
     names: list[str] = field(default_factory=list)
     history_of: int | None = None
+    dated: str | None = None
 
     def keys_are_neutral(self) -> bool:
         return any(re.match(r"^\d{4} (?:FC|FCT|FCA|SCC) \d+$", k) for k in self.keys)

@@ -238,3 +238,11 @@ def test_the_court_the_sentence_names_settles_a_shared_name(lib):
 def test_short_names_that_were_missed(text, short):
     rows = rows_of(text)
     assert [r.citation_text for r in rows][1:] == [short] and {r.group_index for r in rows} == {0}
+
+
+def test_a_court_file_links_only_to_the_decision_of_the_printed_date():
+    lib = Library([*LIBRARY, dict(id=50, court="FCA", citation="2008 FCA 196", secondary_citation=None, title="Jenner v. Canada", date="2008-05-28", docket_number="A-601-06")])
+    story = "[1] " + "The parties agree on the facts. " * 60 + "\n\n"
+    other = linked(story + "[2] In an order made on March 31, 2007, in Jenner v. Canada, docket A-601-06, the Court refused costs.\n", lib)
+    same = linked(story + "[2] See Jenner v. Canada, May 28, 2008, docket A-601-06.\n", lib)
+    assert other[0][1] == "court_file_not_held" and same[0][1] == 50

@@ -246,3 +246,13 @@ def test_a_court_file_links_only_to_the_decision_of_the_printed_date():
     other = linked(story + "[2] In an order made on March 31, 2007, in Jenner v. Canada, docket A-601-06, the Court refused costs.\n", lib)
     same = linked(story + "[2] See Jenner v. Canada, May 28, 2008, docket A-601-06.\n", lib)
     assert other[0][1] == "court_file_not_held" and same[0][1] == 50
+
+
+def test_a_date_in_may_is_not_the_may_case():
+    text = "[1] See May v. Ferndale Institution, 2005 SCC 82.\n\n[2] May, at para. 40, explains the test.\n\n[3] On May 14, 2013, he applied. In May 2014 he was refused.\n"
+    assert [r.citation_text for r in rows_of(text)][1:] == ["May, at para. 40"]
+
+
+def test_a_body_with_a_defined_name_is_not_a_case():
+    text = "[1] The decision is Bell Canada v. Rogers, 2019 CITT 12 [Tribunal].\n\n[2] The Tribunal finds that Rogers engaged in it. If the Tribunal is right, the appeal fails.\n"
+    assert [r.kind for r in rows_of(text)] == ["case"]

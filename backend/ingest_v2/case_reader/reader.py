@@ -794,6 +794,8 @@ def _short_names(text, header, own, book: _Book, mentions, spans, taken, take, n
         options = table[words]
         before, after = text[max(0, s - 60) : s], text[e : e + 60]
         end, pins, supra, note = _short_tail(text, e, spans)
+        if not supra and (words in _A_BODY or words in _MONTH_NAMES and _DAY_AFTER.match(after) or _LAW_OF.search(before)):
+            continue        # "the Tribunal finds", "On May 14, 2013", "Gillese, The Law of Trusts"
         front = None if pins else PIN_BEFORE_RE.search(text[max(0, s - 90) : s])
         if front:
             pins = [" ".join(front.group("pin").split())]
@@ -939,6 +941,11 @@ class _Seen:
     person: bool = False
 
 
+# Words a decision defines for a body, a group or a step in the file; used alone they are never the name of a case.
+_A_BODY = frozenset("Board Tribunal Commission Commissioner Commissioners President Class Members Action Hearing Discipline Injunction Affidavit Constitution Provincial Schools Agency Committee Council Department Minister Union Association Corporation Company Employer Applicants Respondents Case".split())
+_MONTH_NAMES = frozenset(("March", "April", "May", "June", "August"))
+_DAY_AFTER = re.compile(r"\s+\d{1,2}(?:\b|,)|\s+(?:19|20)\d\d\b|,\s+(?:19|20)\d\d\b")
+_LAW_OF = re.compile(r"\b(?:Laws?|Droit)\s+(?:of|on|des?)\s+(?:the\s+)?$")
 _BOOK_AFTER = re.compile(r"\s*,?\s*(?:vol\.|\d{1,2}(?:st|nd|rd|th)\s+ed\b|op\.\s*cit)", re.I)
 _PLAIN_CASE_AFTER = re.compile(r"\s+(?:[\w-]+\s)?(?:case|decision|judgment|judgement|tests?|framework|factors?|analysis|principles?|trilogy|ruling|criteria|standard|approach|exception|presumption|requirements?|rule|warnings?|line\s+of\s+(?:cases|authority)|inquiry|doctrine|regime)\b")
 _HELD_IN = re.compile(r"\b(?:held|stated|decided|contemplated|decision|decisions|judgment|judgments|reasons|noted|observed|explained|discussed|articulated|established|enunciated|set\s+out|laid\s+down|described|outlined|developed|affirmed|confirmed|cited|applied|followed|adopted|recogni[sz]ed|concluded|found|said|wrote|summari[sz]ed|identified|formulated|majority|dissent|Court|J\.|C\.J\.|JJ\.|J\.A\.|principles?|test|approach|reasoning|framework|language|facts|issue|situation|case|cases|law|as|arrêts?|affaires?|jugement|décision)\s+(?:by\s+[\w.’' ]{3,40}\s)?(?:in|of|from|dans)\s+(?:the\s+)?[\"“«(]?$", re.I)

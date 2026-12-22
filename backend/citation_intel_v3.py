@@ -14,13 +14,12 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from . import citation_map as cm
-from . import v3_read
+from . import decision_results, v3_read
 from .database import Case
 from .decision_dates import date_is_wrong, decision_year, shown_date
 from .ingest_v2 import outcome_sides
 
-_MENTIONS = text(
-    f"""
+_MENTIONS = f"""
     SELECT r.resolution_id, r.cite_id, r.source_case_id, cc.citation_text, cc.paragraph_index,
            c.title, c.citation, c.court, c.date,
            coalesce(m.fields -> 'author' -> 0 ->> 'value', m.fields -> 'panel_judge' -> 0 ->> 'value',
@@ -28,31 +27,30 @@ _MENTIONS = text(
                     m.fields -> 'panel_member' -> 0 ->> 'value') AS judge_a,
            NULL::text AS judge_b,
            m.fields -> 'government_side' -> 0 ->> 'value' AS gov_side,
-           o.outcome AS ruling
+           o.kind, o.result, o.flagged
       FROM ingest_v2.case_citation_resolutions r
       JOIN ingest_v2.case_citations cc ON cc.cite_id = r.cite_id
       {v3_read.res_current('r')}
       JOIN public.cases c ON c.id = r.source_case_id
       LEFT JOIN LATERAL (SELECT fields FROM ingest_v2.case_metadata_all
                           WHERE case_id = r.source_case_id AND run_id IN (SELECT run_id FROM ingest_v2.metadata_all_runs WHERE state = 'finished') ORDER BY run_id DESC LIMIT 1) m ON true
-      LEFT JOIN LATERAL (SELECT outcome FROM ingest_v2.case_outcomes
-                          WHERE case_id = r.source_case_id ORDER BY run_id DESC LIMIT 1) o ON true
+      LEFT JOIN LATERAL {{results}} o ON true
      WHERE r.resolve_run_id = {v3_read.RES_IDS}
        AND r.target_case_id = :c AND r.resolution = 'resolved' AND r.source_case_id <> :c
      ORDER BY c.date DESC NULLS LAST, r.source_case_id, r.cite_id
-    """
-)
+"""
 
 
 def _mentions(db: Session, case_id: int) -> list[dict[str, Any]]:
-    rows = [dict(r) for r in db.execute(_MENTIONS, {"c": case_id}).mappings()]
+    sql = _MENTIONS.format(results=decision_results.results_table(db, "case_id = r.source_case_id"))
+    rows = [dict(r) for r in db.execute(text(sql), {"c": case_id}).mappings()]
     for r in rows:
         r["judge"] = r["judge_a"] or r["judge_b"]
         r["year"], r["shown_date"] = decision_year(r["citation"], r["date"]), shown_date(r["citation"], r["date"])
         if date_is_wrong(r["citation"], r["date"]):
             r["date"] = None  # not used for the first and latest dates
         side = outcome_sides.normalize_side(r["gov_side"])
-        r["gov_result"] = outcome_sides.decide(r["ruling"], side).government_result if r["ruling"] else None
+        r["gov_result"] = decision_results.government_result(r["kind"], r["result"], r["flagged"], side)
     return rows
 
 

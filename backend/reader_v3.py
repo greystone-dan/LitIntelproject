@@ -18,7 +18,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import landmark_cases, v3_read
+from . import decision_results, landmark_cases, v3_read
 from .case_formatter import format_decision
 from .contextual_authority.case_structure import structure_outline
 from .contextual_authority.outline_v2 import citation_offset, tag_citation_sections
@@ -273,9 +273,10 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 	judge = v3_read.author_line(db, case_id)  # who wrote the reasons (the search card shows the first author)
 	if judge:
 		metadata.append(CaseReaderMetadataFieldResponse(key="judge", value=judge, source="v3_details"))
-	outcome = v3_read.outcome(db, case_id)
-	if outcome:
-		metadata.append(CaseReaderMetadataFieldResponse(key="decision_outcome", value=outcome["outcome"], source="v3_outcomes"))
+	found = decision_results.one(db, case_id)
+	if found:
+		outcome = decision_results.words(found["kind"], found["result"], found["flagged"])
+		metadata.append(CaseReaderMetadataFieldResponse(key="decision_outcome", value=outcome, source="v3_outcomes"))
 
 	blocks = format_decision(case.full_text, {})
 	try:

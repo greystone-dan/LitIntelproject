@@ -21,7 +21,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from . import v3_read
+from . import decision_results, v3_read
 from .citation_refine.cases import identifier_keys
 from .decision_dates import decision_year, shown_date
 from .ingest_v2 import outcome_sides
@@ -45,15 +45,16 @@ _MENTIONS = f"""
       FROM hits h
       JOIN ingest_v2.case_citations cc ON cc.cite_id = h.cite_id
       {v3_read.cit_current('cc', whole_table=True)}
+      JOIN public.cases c ON c.id = cc.source_case_id AND c.court IN ('FC', 'FCA', 'SCC')
 """
 _CITING = """
     SELECT c.id, c.title, c.citation, c.court, c.date,
-           m.fields -> 'government_side' -> 0 ->> 'value' AS gov_side, o.outcome AS ruling
+           m.fields -> 'government_side' -> 0 ->> 'value' AS gov_side, o.kind, o.result, o.flagged
       FROM public.cases c
       LEFT JOIN LATERAL (SELECT fields FROM ingest_v2.case_metadata_all
                           WHERE case_id = c.id AND run_id IN (SELECT run_id FROM ingest_v2.metadata_all_runs WHERE state = 'finished')
                           ORDER BY run_id DESC LIMIT 1) m ON true
-      LEFT JOIN LATERAL (SELECT outcome FROM ingest_v2.case_outcomes WHERE case_id = c.id ORDER BY run_id DESC LIMIT 1) o ON true
+      LEFT JOIN LATERAL {results} o ON true
      WHERE c.id = ANY(:ids) AND c.court IN ('FC', 'FCA', 'SCC')
 """
 _PARAGRAPHS = """
@@ -178,11 +179,11 @@ def _citing(db: Session, slug: str) -> list[dict[str, Any]]:
         if not mentions:
             return []
         out = []
-        for row in db.execute(text(_CITING), {"ids": list(mentions)}).mappings():
+        for row in db.execute(text(_CITING.format(results=decision_results.results_table(db, "case_id = c.id"))), {"ids": list(mentions)}).mappings():
             rows = mentions[int(row["id"])]
             first = next((r for r in rows if r["kind"] == "case" and r["paragraph_index"] is not None), None) or rows[0]
             side = outcome_sides.normalize_side(row["gov_side"])
-            result = outcome_sides.decide(row["ruling"], side).government_result if row["ruling"] else None
+            result = decision_results.government_result(row["kind"], row["result"], row["flagged"], side)
             out.append(
                 {
                     "case_id": int(row["id"]), "title": row["title"], "citation": row["citation"], "court": row["court"],

@@ -221,6 +221,7 @@ test checks that these paths continue to exist.
 | `backend/database.py` | SQLAlchemy engine, sessions, ORM schema, and database setup |
 | `backend/db_limits.py` | Opt-in engine limits, script engine helper, and precise safe timeout responses |
 | `backend/decision_dates.py` | The year of a decision when its stored date is plainly wrong |
+| `backend/decision_results.py` | How a decision ended, as the site shows it: what the court ruled on, the result, and whether the reading is certain |
 | `backend/degraded_mode.py` | Narrow database-connection outage classification, safe HTML/JSON 503 responses, and opt-in retryable panel script |
 | `backend/deidentify.py` | Reversible document de-identification |
 | `backend/deidentify_names.py` | Finds personal names for the de-identification tool |
@@ -278,6 +279,30 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/metadata_store.py` | Write the metadata reader's first fields (docket, decision date, judge) into ingest_v2, and undo a run |
 | `backend/ingest_v2/outcome.py` | Outcome reader for ingest_v2: what the court ordered on the proceeding, with a safety flag for every doubt |
 | `backend/ingest_v2/outcome_ending.py` | Outcome reader 3.1.0 (the second reading and the cross-check; the first reading is outcome.py, 2.9.2): how the case ended (granted / dismissed / granted in part) with a true/false doubt flag |
+| `backend/ingest_v2/outcome_reading_schema.sql` | Two new empty tables for the outcome readings (runs, one row per decision). Not a migration: applied by hand |
+| `backend/ingest_v2/outcome_reading_store.py` | Store the outcome readings of FC, FCA and SCC decisions (reader 4, backend/ingest_v2/outcome_rules) and undo a run |
+| `backend/ingest_v2/outcome_rules/__init__.py` | Reads the outcome of a decision from its text, by rules alone (no model, no network) |
+| `backend/ingest_v2/outcome_rules/adjust.py` | Last step: an order that rules both ways, or a ruling on one part only, is not a plain win or loss |
+| `backend/ingest_v2/outcome_rules/both_ways.py` | Does the order also rule the other way, or only on a part? Words that go against a plain answer |
+| `backend/ingest_v2/outcome_rules/case_or_motion.py` | Is it the case that is decided, or only a motion in it? |
+| `backend/ingest_v2/outcome_rules/dissents.py` | Appeal decisions with a dissent: find the dissenting reasons and leave them out |
+| `backend/ingest_v2/outcome_rules/french.py` | What the official French versions say, kept in a small file: the database holds the English text only |
+| `backend/ingest_v2/outcome_rules/french_readings.jsonl.gz` | What the French versions of the library say about each outcome, one line per decision |
+| `backend/ingest_v2/outcome_rules/in_passing.py` | A ruling that no plain sentence states: "an order dismissing the motion will issue", "the certificate is reasonable"  |
+| `backend/ingest_v2/outcome_rules/model.py` | The data the outcome reader passes from step to step |
+| `backend/ingest_v2/outcome_rules/one_text.py` | Read one text (English or French): find the places that state the ruling and pick the one to rely on |
+| `backend/ingest_v2/outcome_rules/outcome.py` | The outcome of one decision: what was decided, the result, how sure it is, and the court's own words |
+| `backend/ingest_v2/outcome_rules/passage.py` | One answer from the rulings of one passage (an order, the conclusion of the reasons, the opening summary) |
+| `backend/ingest_v2/outcome_rules/plain.py` | Is there, in the order or the last words of the reasons, a plain sentence that rules on the whole matter? |
+| `backend/ingest_v2/outcome_rules/reasons.py` | Rulings the judge states in the reasons: the conclusion at the end and the summary at the start |
+| `backend/ingest_v2/outcome_rules/rulings.py` | Finds every ruling in a passage: the verb, what the court rules on, and the result |
+| `backend/ingest_v2/outcome_rules/special.py` | Orders that state a result without the words "granted" or "dismissed": a stay, a payment, a declaration  |
+| `backend/ingest_v2/outcome_rules/supreme_court.py` | Supreme Court: the one-line result printed after the reasons, the headnote's "Held", and the same two in French |
+| `backend/ingest_v2/outcome_rules/unstated.py` | No ruling word: read the result from what the court orders, or from what it finds about the decision under review |
+| `backend/ingest_v2/outcome_rules/vocabulary.py` | The words of a ruling: what the court rules on (matters) and how it rules (verbs), in English and French |
+| `backend/ingest_v2/outcome_rules/weigh.py` | Weigh every place that states the ruling, in both languages, and say how sure the answer is |
+| `backend/ingest_v2/outcome_rules/without_trial.py` | Federal Court: judgment without a trial. When the plaintiff gets it the action succeeds, when the defendant gets it the action is over |
+| `backend/ingest_v2/outcome_rules/zones.py` | Where a decision ends and where its order blocks stand (JUDGMENT, ORDER, THIS COURT ORDERS ...) |
 | `backend/ingest_v2/outcome_schema.sql` | TODO: describe this file |
 | `backend/ingest_v2/outcome_sides.py` | Draft, offline: which side the government is on and whether it won, from the stored ruling (not wired to any script or table yet) |
 | `backend/ingest_v2/outcome_sides_schema.sql` | Draft, not applied: new empty tables for which side the government is on and whether it won |

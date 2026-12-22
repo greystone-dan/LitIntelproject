@@ -15,7 +15,7 @@ import re
 import threading
 import time
 from collections.abc import Iterable
-from functools import cached_property
+from functools import cached_property, lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -37,10 +37,20 @@ LISTS = ("topic", "law", "cites")  # what a decision can have several of
 SHOWN = 8  # choices offered for a list
 # A topic, law or case that nearly every result has does not narrow the list, and one in a single result is not a pattern.
 NEARLY_ALL, FEWEST = 0.9, 2
-# Topics that can be picked by name but are not offered. The last two stand in the closing formula and on the cover page of
+# Topics that say how a case or a motion ended. They are results under another name, so they are not offered beside the Outcome
+# filter, and the demo refuses them with a judge like any other result (site_view.search_judge_slice_refused).
+RESULT_TOPICS = (
+    "proceeding.judicial_review.disposition_of_the_application", "proceeding.judicial_review.leave_for_judicial_review.leave_denied",
+    "proceeding.judicial_review.leave_for_judicial_review.leave_granted", "proceeding.motions_and_procedure.motion_granted",
+    "proceeding.motions_and_procedure.motion_dismissed", "proceeding.appeals_from_court_decisions.appeal_allowed",
+    "proceeding.appeals_from_court_decisions.appeal_dismissed", "enforcement.removal_from_canada.stay_of_removal.stay_granted_or_refused",
+)
+# Topics that can be picked by name but are not offered. The two in the second line stand in the closing formula and on the cover page of
 # thousands of decisions, whatever they are about ("no question is certified", "held by videoconference").
 NOT_SUGGESTED = (
-    "place.", "org.", "actor.", "added", "law.", "proceeding.certified_question", "proceeding.motions_and_procedure.videoconference_hearing",
+    "place.", "org.", "actor.", "added", "law.",
+    "proceeding.certified_question", "proceeding.motions_and_procedure.videoconference_hearing",
+    *RESULT_TOPICS,
 )
 RECHECK_SECONDS = 300
 
@@ -63,6 +73,18 @@ def stored_now(db: Any) -> dict[str, int]:
 
 def slug(name: str) -> str:
     return re.sub(r"\W+", "_", fold_accents(name).lower()).strip("_")
+
+
+@lru_cache(maxsize=1)
+def result_topic_names() -> frozenset[str]:
+    """Every key, name and wording that picks a topic of RESULT_TOPICS, as slugs."""
+    names: set[str] = set()
+    for file, key_column in (("old_topics.tsv", 0), ("tag_groups.tsv", 2)):
+        with (Path(__file__).parent / "ingest_v2" / "tag_vocab" / file).open(encoding="utf-8") as rows:
+            for columns in (line.rstrip("\n").split("\t") for line in rows):
+                if len(columns) > key_column and columns[key_column].startswith(RESULT_TOPICS):
+                    names |= {slug(columns[0]), slug(columns[1].split(" > ")[-1])}
+    return frozenset(names)
 
 
 _GOVERNMENT = re.compile(r"\s*(the )?(canada|minister|attorney general|solicitor general|her majesty|his majesty|the queen|the king|regina)\b|^r\.?$", re.I)

@@ -29,6 +29,8 @@ import time
 from contextvars import ContextVar
 from pathlib import Path
 
+from .query_syntax import parse_query
+
 VIEW_COOKIE = "ilit_view"
 ROLES = ("owner", "claude")
 _TRUE = {"1", "true", "yes", "on"}
@@ -219,15 +221,23 @@ _OUTCOME_PARAMS = ("decision_outcome", "government_outcome")
 def search_judge_slice_refused(path: str, query_string: bytes) -> bool:
     """Demo view: the Search tab keeps its Judge box, but a judge filter is refused when combined with an outcome filter
     on ANY path (one check on the query string, so no export, table or stats route can rebuild one judge's granted or
-    dismissed numbers), and on the facet counts."""
+    dismissed numbers), and on the facet counts. Typed in the search box ("judge:Smith outcome:dismissed") or picked as a
+    topic ("Application dismissed"), a judge and a result are the same two filters."""
     from urllib.parse import parse_qs
 
     params = parse_qs(query_string.decode("latin-1"), keep_blank_values=False)
-    if "judge" not in params:
+    searches = [value for name in ("query", "q") for value in params.get(name, ())]
+    typed = [parse_query(value) for value in searches if "judge" in params or "judge:" in value.lower()]
+    if "judge" not in params and not any(search["filters"]["judge"] for search in typed):
         return False
     if path.rstrip("/") == "/analytics/search/facets":
         return True
-    return any(name in params for name in _OUTCOME_PARAMS)
+    if any(name in params for name in _OUTCOME_PARAMS) or any(search["filters"]["outcome"] for search in typed):
+        return True
+    from .filter_index import result_topic_names, slug
+
+    topics = [*(tag for value in params.get("tags", ()) for tag in value.split(",")), *(" ".join(search["terms"]) for search in typed)]
+    return any(slug(topic) in result_topic_names() for topic in topics)
 
 
 def claude_may(method: str, path: str) -> bool:

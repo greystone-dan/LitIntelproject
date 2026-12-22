@@ -24,6 +24,7 @@ from .dev_login import router as dev_login_router
 from .pin_login import router as pin_login_router
 from . import member_login
 from .bug_report import BugButtonMiddleware, router as bug_report_router
+from .cited_case_routes import router as cited_case_router
 from .usage_log import UsageLogMiddleware, router as usage_log_router
 from .site_view import SiteViewMiddleware
 from .health import liveness, readiness
@@ -193,6 +194,7 @@ app.include_router(dev_login_router)
 app.include_router(pin_login_router)
 app.include_router(member_login.router)
 app.include_router(bug_report_router)
+app.include_router(cited_case_router)
 app.include_router(usage_log_router)
 
 

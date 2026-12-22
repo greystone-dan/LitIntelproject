@@ -2,11 +2,11 @@
 
 This file is generated from `backend.main:app.openapi()` by `scripts/generate_api_reference.py`. Do not edit it manually.
 
-Generated: 2026-12-22T00:52:42.079242+00:00
+Generated: 2026-12-22T01:39:59.790372+00:00
 OpenAPI title: FastAPI
 OpenAPI version: 0.1.0
-OpenAPI operations: 142 across 139 paths
-Hidden operations: 150 excluded from OpenAPI
+OpenAPI operations: 143 across 140 paths
+Hidden operations: 152 excluded from OpenAPI
 
 The live OpenAPI UI is available at `/docs`. This appendix records the route contract present when it was generated. Request/response component definitions remain available in the live schema. Routes deliberately hidden from OpenAPI are appended with their handler signature.
 
@@ -364,6 +364,21 @@ Judge Profile Issues
 
 - `200`: Successful Response; `application/json`: `object`
 - `404`: Unknown canonical judge slug (detail.code: unknown_judge)
+- `422`: Validation Error; `application/json`: `HTTPValidationError`
+
+### `GET /api/landmark-cases`
+
+Find Landmark Cases
+
+Often-cited cases outside the library that a search names, for the line above the search results.
+
+**Parameters**
+
+- `q` (query, optional; string, default `""`)
+
+**Responses**
+
+- `200`: Successful Response; `application/json`: `object`
 - `422`: Validation Error; `application/json`: `HTTPValidationError`
 
 ### `GET /api/legislation/cases`
@@ -2717,6 +2732,40 @@ Handler: `backend.routes.citation_intelligence_page`
 **Hidden from OpenAPI.**
 
 Handler: `backend.routes.citation_pass_page`
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /cited-case`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.cited_case_routes.cited_cases_page`
+
+**Handler parameters**
+
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /cited-case/{slug}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.cited_case_routes.cited_case_page`
+
+**Handler parameters**
+
+- `slug` (str; required)
+- `court` (str; default `''`)
+- `result` (str; default `''`)
+- `year` (int | None; default `None`)
+- `sort` (str; default `'newest'`)
+- `page` (int; default `Query(1)`)
+- `db` (Session; default `Depends(get_db)`)
 
 **Responses**
 

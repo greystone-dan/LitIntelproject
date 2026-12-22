@@ -197,6 +197,7 @@ test checks that these paths continue to exist.
 | `backend/citation_treatment.py` | Pure rules that label how a decision treats a cited authority |
 | `backend/citation_treatment_service.py` | Loads stored citations and verifies treatment labels against source text |
 | `backend/citations.py` | Extracts, validates, resolves, and measures citation evidence |
+| `backend/cited_case_routes.py` | Addresses of the pages for often-cited decisions the library does not hold (see ``landmark_cases.py``) |
 | `backend/contextual_authority/__init__.py` | Contextual-authority analysis package |
 | `backend/contextual_authority/case_structure.py` | Case structure: label every paragraph of a decision with its structural role (no AI) |
 | `backend/contextual_authority/context_units.py` | Builds contextual text units for analysis |
@@ -326,6 +327,7 @@ test checks that these paths continue to exist.
 | `backend/judge_feature.py` | ILIT_JUDGE_PROFILES switch: hides the judge profile feature (default hidden) |
 | `backend/judge_issue_record.py` | Aggregates judge-linked issue outcomes with explicit denominators |
 | `backend/judge_normalization.py` | Deterministic judge-name normalization (no database, no AI) |
+| `backend/landmark_cases.py` | Often-cited federal decisions the library does not hold, and who cites them |
 | `backend/learned_positions.py` | Whose-position tags from the cue rules plus a small learned model (numpy only, no model call) |
 | `backend/learned_positions_weights.npz` | TODO: describe this file |
 | `backend/legal_tagger.py` | Deterministic evidence-bearing legal tags |
@@ -360,6 +362,7 @@ test checks that these paths continue to exist.
 | `backend/pages/changelog_tab.py` | About page views: overview text plus the changelog tab rendered from `data/changelog/changelog.json` |
 | `backend/pages/citation_map.py` | Citation Map page builder |
 | `backend/pages/citation_pass.py` | Citation Pass QA page builder |
+| `backend/pages/cited_case.py` | Pages for often-cited decisions the library does not hold: one case (``/cited-case/<slug>``) and the list of all of them |
 | `backend/pages/coming_soon_argument.py` | Coming soon: the long page on the argument-breakdown work (whose position) |
 | `backend/pages/coming_soon_content.py` | Words for the Coming soon pages |
 | `backend/pages/coming_soon_demo.html` | Seven clickable Coming soon demos (reference library, smarter tags, coverage, Supreme Court data expansion, profiles and teams, argument breakdown, live document reader) that run on fixed, invented data in the browser with no network calls. |

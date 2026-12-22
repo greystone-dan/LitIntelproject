@@ -47,6 +47,16 @@ with Session(e) as db:
     found = analytics_service.fetch_analytics_search_cases(db, query="imm 1 2020")
     assert [r["case_id"] for r in found["results"]] == [1] and found["matched_in"] == "file number", found
     assert not analytics_service.fetch_analytics_search_cases(db, query="IMM-2-20")["results"]
+    # an often-cited case the library does not hold: its page counts the decision that cites it and shows the paragraph
+    from backend import landmark_cases
+    assert landmark_cases.listing(db) == []
+    db.execute(text("insert into ingest_v2.case_citations(run_id,source_case_id,case_version_id,row_seq,offset_start,offset_end,kind,citation_text,confidence,status,normalized,paragraph_index,identifiers) values (1,1,1,9,61,70,'case','Cepeda',0.9,'sure','Cepeda',0,'{1998 CANLII 8667,157 FTR 35}')"))
+    assert [(c["slug"], c["cited_by"]) for c in landmark_cases.listing(db)] == [("cepeda-gutierrez-1998", 1)]
+    shown = landmark_cases.page(db, "cepeda-gutierrez-1998")
+    assert [(r["case_id"], r["mentions"]) for r in shown["rows"]] == [(1, 1)] and (shown["rows"][0]["before"] or shown["rows"][0]["cited"]), shown
+    assert [c.landmark_slug for c in reader_v3.build_case_reader_data_v3(1, db).citations if c.citation_text == "Cepeda"] == ["cepeda-gutierrez-1998"]
+    landmark_cases._mentions_cache.clear(), landmark_cases._citing_cache.clear()
+    db.rollback()
     # a newer citation run takes over only once its links are stored; until then the older run and its links stay
     links = [(c["cite_id"], c["target_case_id"]) for c in v3_read.citations(db, 1)]
     assert [target for _, target in links] == [2], links

@@ -18,11 +18,12 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import landmark_cases, v3_read
+from . import decision_results, landmark_cases, v3_read
 from .case_formatter import format_decision
 from .contextual_authority.case_structure import structure_outline
 from .contextual_authority.outline_v2 import citation_offset, tag_citation_sections
 from .database import Case
+from .ingest_v2.lawref.explain import notice as law_notice
 from .document_structure import locate_chunk_layers, map_span_to_located_layers
 from .opinion_parts import opinion_parts, outline_dividers
 from .models import (
@@ -138,6 +139,21 @@ def _shown_law_name(name: str | None, section: str | None) -> str | None:
 	return name
 
 
+def _named_law(row: dict[str, Any]) -> str | None:
+	"""The law a reference names when iLit does not hold its text. Rows of older runs keep a code there ("repealed_not_in_current_list"), not a name."""
+	note = (row.get("law_note") or "").strip()
+	return None if not note or re.fullmatch(r"[a-z0-9_]+", note) else note
+
+
+def _link_note(row: dict[str, Any], law_name: str | None) -> str | None:
+	"""Why a reference shows no law text, or what to know about the text it shows, in one sentence (backend/ingest_v2/lawref/explain.py)."""
+	code = row.get("notice_key") or (row.get("reason_code") if row["link_status"] != "linked" else None)
+	key = row.get("instrument_key") or ""
+	juris = key.split("/")[1] if key.startswith("prov/") and key.count("/") >= 2 else ""
+	options = [f[len("option:"):] for f in row.get("link_flags") or [] if str(f).startswith("option:")]
+	return law_notice(code, law_name or "", juris, row.get("pinpoint") or "", options) or None
+
+
 def law_reference_responses(
 	rows: list[dict[str, Any]],
 	sections: dict[str, dict[str, Any]] | None = None,
@@ -160,7 +176,10 @@ def law_reference_responses(
 		linked = r["link_status"] == "linked" and bool(text.strip())
 		# the card names the law the way people do ("Immigration and Refugee Protection Act"), not by its long title
 		# ("An Act respecting immigration to Canada and the granting of refugee protection ...")
-		law_name = _shown_law_name((r.get("law_short_title") or "").strip() or r["law_title"], r["provision_section"])
+		law_name = _shown_law_name((r.get("law_short_title") or "").strip() or r["law_title"] or _named_law(r), r["provision_section"])
+		number = r["address"]
+		if r.get("notice_key") == "printed_in_irpa_schedule":  # Article 1F of the Refugee Convention, shown from the schedule to the IRPA
+			law_name, number = _named_law(r) or law_name, r["pinpoint"]
 		url = justice_laws_url(r.get("law_id"), r["provision_section"], law_name) if r["link_status"] == "linked" else None
 		out.append(
 			CaseReaderCitationResponse(
@@ -176,7 +195,7 @@ def law_reference_responses(
 				authority_document_title=law_name,
 				authority_document_url=justice_laws_url(r.get("law_id"), None, law_name) if url else None,
 				legislation_url=url,
-				authority_section_number=r["address"],
+				authority_section_number=number,
 				authority_section_text=text if linked else None,
 				source_title=law_name,
 				provision_text=text if linked else None,
@@ -188,6 +207,7 @@ def law_reference_responses(
 				section_key=key if section is not None else None,
 				statute_version_label=str(r["law_current_to"]) if r["law_current_to"] else None,
 				resolution_status=r["link_status"],
+				link_note=_link_note(r, law_name),
 				provenance="v3",
 				unresolved=not linked,
 			)
@@ -285,9 +305,10 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 	judge = v3_read.author_line(db, case_id)  # who wrote the reasons (the search card shows the first author)
 	if judge:
 		metadata.append(CaseReaderMetadataFieldResponse(key="judge", value=judge, source="v3_details"))
-	outcome = v3_read.outcome(db, case_id)
-	if outcome:
-		metadata.append(CaseReaderMetadataFieldResponse(key="decision_outcome", value=outcome["outcome"], source="v3_outcomes"))
+	found = decision_results.one(db, case_id)
+	if found:
+		outcome = decision_results.words(found["kind"], found["result"], found["flagged"])
+		metadata.append(CaseReaderMetadataFieldResponse(key="decision_outcome", value=outcome, source="v3_outcomes"))
 
 	blocks = format_decision(case.full_text, {})
 	try:

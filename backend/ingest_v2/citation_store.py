@@ -24,6 +24,7 @@ import bisect
 import gzip
 import hashlib
 import json
+import logging
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Iterable, Iterator
@@ -42,6 +43,8 @@ ROW_FIELDS = (
     "identifiers", "pinpoint", "case_name", "confidence", "rule", "status", "flags", "group_index", "group_size",
 )
 PLAN_VERSION = 1
+LAW_READER_COURTS = ("FC", "FCA", "SCC")  # read by backend/ingest_v2/lawref; other courts keep the citation reader's law rows
+log = logging.getLogger(__name__)
 
 
 # ---- reading one decision ---------------------------------------------------------------------------------------
@@ -52,7 +55,7 @@ def read_decision(case_id: int, court: str, citation: str | None, date: str | No
     The reader is called with the same arguments as scripts/ingest_v2_citations_offline.py gives it (no library titles).
     One bad decision must not stop a run: an exception becomes a record with read_status 'failed'.
     """
-    return read_decision_and_laws(case_id, court, citation, date, language, full_text)[0]
+    return _read(case_id, court, citation, date, language, full_text)[0]
 
 
 def law_export_row(r, case_id: int, court: str, date: str | None, reader_version: str) -> dict:
@@ -69,8 +72,23 @@ def law_export_row(r, case_id: int, court: str, date: str | None, reader_version
 
 def read_decision_and_laws(case_id: int, court: str, citation: str | None, date: str | None, language: str | None,
                            full_text: str) -> tuple[dict, list[dict]]:
-    """read_decision, plus the law-family rows it leaves out, in the statute export format (one reader pass for both).
-    A failed read gives no law rows."""
+    """read_decision, plus the decision's law references in the statute export format.
+
+    The law references of FC, FCA and SCC decisions come from their own reader (backend/ingest_v2/lawref); if that reader fails on a decision,
+    or for another court, they are the citation reader's law-family rows. A failed read gives no law rows."""
+    rec, laws = _read(case_id, court, citation, date, language, full_text)
+    if rec["read_status"] == "read" and court in LAW_READER_COURTS:
+        from backend.ingest_v2.lawref import rows as lawref_rows
+
+        try:
+            laws = lawref_rows.export_rows(case_id, court, date, full_text)
+        except Exception as exc:  # noqa: BLE001 - the older rows stand in, and their reader_version shows it
+            log.warning("law reader failed on decision %s: %r", case_id, exc)
+    return rec, laws
+
+
+def _read(case_id: int, court: str, citation: str | None, date: str | None, language: str | None, full_text: str) -> tuple[dict, list[dict]]:
+    """The citation reader's pass: the plan record, and the law-family rows it leaves out."""
     from backend.ingest_v2.citations import CITATIONS_VERSION, read_citations
 
     rec = {

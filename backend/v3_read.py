@@ -24,6 +24,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from . import decision_results
+
 _TRUE = {"1", "true", "yes", "on"}
 CHUNK_ID_BASE = 100_000  # a paragraph's reader id = version_id * CHUNK_ID_BASE + paragraph_index (the reader needs a number)
 
@@ -203,6 +205,7 @@ def law_references(db: Session, case_id: int) -> list[dict[str, Any]]:
             SELECT s.ref_id, s.offset_start, s.offset_end, s.reference_text, s.instrument_key, s.normalized_reference,
                    s.pinpoint, s.link_status, s.link_level, s.law_version_id, s.address, s.provision_index,
                    s.provision_section, s.provision_subsection, s.provision_paragraph, s.provision_is_range_or_list,
+                   s.reason_code, s.notice_key, s.law_note, s.link_flags,
                    lv.title AS law_title, lv.short_title AS law_short_title, lv.current_to AS law_current_to, lv.law_id,
                    lp.text AS provision_text, lp.label AS provision_label, lp.marginal_note
               FROM ingest_v2.statute_refs s JOIN cur ON cur.run_id = s.run_id
@@ -519,16 +522,6 @@ def hidden_tag_hit(row: dict[str, Any], parties: frozenset[str] | None = None) -
     return bool(parties) and party_name_hit(row, parties or frozenset())
 
 
-def outcome(db: Session, case_id: int) -> dict[str, Any] | None:
-    rows = _rows(
-        db,
-        "SELECT outcome, flagged, reason, reader_version, run_id FROM ingest_v2.case_outcomes WHERE case_id = :c "
-        "ORDER BY run_id DESC LIMIT 1",
-        {"c": case_id},
-    )
-    return dict(rows[0]) if rows else None
-
-
 def details(db: Session, case_id: int) -> list[dict[str, Any]]:
     """Every field kept by the details reader, flattened: [{key, value}], newest run holding the decision."""
     return [
@@ -600,13 +593,14 @@ def government(db: Session, case_id: int) -> dict[str, Any]:
             return {"role": r["government_side"], "result": r["government_result"], "winner": r["winner_side"]}
     except Exception:  # noqa: BLE001 - the table is not created yet: use the fallback below
         pass
-    ruling = outcome(db, case_id)
-    if not ruling:
+    found = decision_results.one(db, case_id)
+    if not found:
         return {"role": None, "result": None, "winner": None}
     raw = next((d["value"] for d in details(db, case_id) if d["key"] == "government_side"), None)  # first stored value, as the SQL does
     side = outcome_sides.normalize_side(raw)
-    got = outcome_sides.decide(ruling["outcome"], side)
-    return {"role": got.government_side, "result": got.government_result, "winner": got.winner_side}
+    result = decision_results.government_result(found["kind"], found["result"], found["flagged"], side)
+    winner = outcome_sides.decide(found["result"], side).winner_side if result else None
+    return {"role": side or "none", "result": result, "winner": winner}
 
 
 JUDGE_KEYS = ("author", "panel_judge", "header_judge", "back_judge", "panel_member")  # who wrote the reasons comes before who sat
@@ -647,7 +641,8 @@ def author_line(db: Session, case_id: int) -> str | None:
 
 # SQL fragments for the search filters and result cards (alias c = public.cases). Scalar subqueries on indexed case ids.
 _MD = "(SELECT m.fields FROM ingest_v2.case_metadata_all m WHERE m.case_id = c.id AND m.run_id IN (SELECT run_id FROM ingest_v2.metadata_all_runs WHERE state = 'finished') ORDER BY m.run_id DESC LIMIT 1)"
-_OUT = "(SELECT o.outcome FROM ingest_v2.case_outcomes o WHERE o.case_id = c.id ORDER BY o.run_id DESC LIMIT 1)"
+
+
 def sql_side(raw: str) -> str:
     """SQL twin of outcome_sides.normalize_side: applicant | respondent | NULL from the stored government_side text."""
     b = f"(coalesce({raw}, '') ~* '(^|[^a-z-])(applicant|appellant|plaintiff)($|[^a-z-])')"
@@ -655,54 +650,39 @@ def sql_side(raw: str) -> str:
     return f"(CASE WHEN {b} AND NOT {r} THEN 'applicant' WHEN {r} AND NOT {b} THEN 'respondent' END)"
 
 
-_MD_SIDE = sql_side(f"{_MD} -> 'government_side' -> 0 ->> 'value'")
+SQL_SIDE = sql_side(f"{_MD} -> 'government_side' -> 0 ->> 'value'")
 SQL_JUDGE = (
     f"coalesce({_MD} -> 'author' -> 0 ->> 'value', {_MD} -> 'panel_judge' -> 0 ->> 'value', "
     f"{_MD} -> 'header_judge' -> 0 ->> 'value', {_MD} -> 'back_judge' -> 0 ->> 'value', {_MD} -> 'panel_member' -> 0 ->> 'value')"
 )
-# The old words: allowed / dismissed (granted in part reads "mixed").
-SQL_DECISION = f"(CASE {_OUT} WHEN 'granted' THEN 'allowed' WHEN 'dismissed' THEN 'dismissed' WHEN 'granted_in_part' THEN 'mixed' END)"
-# Government result from the ruling and the stored government side (same logic as ingest_v2/outcome_sides.py).
-SQL_GOVERNMENT = (
-    f"(CASE WHEN {_MD_SIDE} IS NULL THEN NULL "
-    f"WHEN {_OUT} = 'granted_in_part' THEN 'mixed' "
-    f"WHEN {_OUT} = 'dismissed' THEN CASE {_MD_SIDE} WHEN 'applicant' THEN 'lost' ELSE 'won' END "
-    f"WHEN {_OUT} = 'granted' THEN CASE {_MD_SIDE} WHEN 'applicant' THEN 'won' ELSE 'lost' END END)"
-)
-
-
 _LATEST_DETAILS = (
     "(SELECT DISTINCT ON (case_id) case_id, fields FROM ingest_v2.case_metadata_all WHERE run_id IN (SELECT run_id FROM ingest_v2.metadata_all_runs WHERE state = 'finished') ORDER BY case_id, run_id DESC)"
 )
-_LATEST_OUTCOMES = "(SELECT DISTINCT ON (case_id) case_id, outcome FROM ingest_v2.case_outcomes  ORDER BY case_id, run_id DESC)"
 
 
-def _government_results(among: str = "TRUE") -> str:
+def government_results(db: Session, among: str = "TRUE") -> str:
     """(case_id, result) for the decisions `among` keeps: won, lost, mixed, or NULL. Only the small government_side text goes
     through the per-decision sort (not the whole metadata document), and the side is worked out once per row."""
     return (
-        "(SELECT g.case_id, CASE WHEN sd.s IS NULL THEN NULL WHEN o.outcome = 'granted_in_part' THEN 'mixed' "
-        "WHEN o.outcome = 'dismissed' THEN CASE sd.s WHEN 'applicant' THEN 'lost' ELSE 'won' END "
-        "WHEN o.outcome = 'granted' THEN CASE sd.s WHEN 'applicant' THEN 'won' ELSE 'lost' END END AS result "
+        f"(SELECT g.case_id, {decision_results.sql_government_result('o', 'sd.s')} AS result "
         "FROM (SELECT DISTINCT ON (case_id) case_id, "
         "fields -> 'government_side' -> 0 ->> 'value' AS gside FROM ingest_v2.case_metadata_all "
         f"WHERE run_id IN (SELECT run_id FROM ingest_v2.metadata_all_runs WHERE state = 'finished') AND {among} "
         "ORDER BY case_id, run_id DESC) g "
-        f"JOIN (SELECT DISTINCT ON (case_id) case_id, outcome FROM ingest_v2.case_outcomes WHERE {among} ORDER BY case_id, run_id DESC) o "
-        "ON o.case_id = g.case_id "
+        f"JOIN {decision_results.results_table(db, among)} o ON o.case_id = g.case_id "
         f"JOIN LATERAL (SELECT {sql_side('g.gside')} AS s) sd ON true)"
     )
 
 
-def where_government(param: str = ":government_outcome") -> str:
+def where_government(db: Session, param: str = ":government_outcome") -> str:
     """Set-based filter on who won."""
-    return f"c.id IN (SELECT w.case_id FROM {_government_results()} w WHERE w.result = {param})"
+    return f"c.id IN (SELECT w.case_id FROM {government_results(db)} w WHERE w.result = {param})"
 
 
-def government_counts(ids_param: str) -> str:
+def government_counts(db: Session, ids_param: str) -> str:
     """How many of the listed decisions the government won and lost."""
     listed = f"case_id = ANY(CAST({ids_param} AS integer[]))"
-    return f"SELECT w.result AS label, count(*) AS n FROM {_government_results(listed)} w WHERE w.result IN ('won', 'lost') GROUP BY w.result"
+    return f"SELECT w.result AS label, count(*) AS n FROM {government_results(db, listed)} w WHERE w.result IN ('won', 'lost') GROUP BY w.result"
 
 
 def where_law(section: bool) -> str:
@@ -717,11 +697,9 @@ def where_law(section: bool) -> str:
     )
 
 
-def where_decision(param: str = ":decision_outcome") -> str:
-    return (
-        f"c.id IN (SELECT o.case_id FROM {_LATEST_OUTCOMES} o WHERE "
-        f"(CASE o.outcome WHEN 'granted' THEN 'allowed' WHEN 'dismissed' THEN 'dismissed' WHEN 'granted_in_part' THEN 'mixed' END) = {param})"
-    )
+def where_decision(db: Session, param: str = ":decision_outcome") -> str:
+    """Decisions the court allowed, dismissed, or allowed in part ("mixed")."""
+    return f"c.id IN (SELECT o.case_id FROM {decision_results.results_table(db)} o WHERE {decision_results.sql_filter_word('o')} = {param})"
 
 
 def where_docket(param: str = ":docket") -> str:

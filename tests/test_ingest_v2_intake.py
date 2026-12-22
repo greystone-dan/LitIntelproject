@@ -19,8 +19,10 @@ from backend.ingest_v2 import intake
 
 ROOT = Path(__file__).resolve().parents[1]
 SQL_DIR = ROOT / "backend" / "ingest_v2"
-SCHEMA_FILES = ("schema.sql", "metadata_all_schema.sql", "outcome_schema.sql", "citation_schema.sql", "citation_decisions_court_check_rpd_rad.sql",
+SCHEMA_FILES = ("schema.sql", "metadata_all_schema.sql", "outcome_schema.sql", "outcome_reading_schema.sql", "citation_schema.sql",
+                "citation_decisions_court_check_rpd_rad.sql",
                 "citation_resolve_schema.sql", "citation_pinpoint_schema.sql", "laws_schema.sql", "statute_schema.sql", "tag_schema.sql")
+WRITTEN = ["paragraphs", "details", "outcome_readings", "citations", "links", "pinpoints", "law_references", "tags"]  # for FC, FCA and SCC
 IRPA_XML = ROOT / "data" / "reference_library" / "IRPA DATA" / "IRPA.xml"
 
 HEAD = ("{title}\nDecision Content\nDate: {date}\nDocket: {docket}\nCitation: {citation}\nBETWEEN:\n{party}\nApplicant\nand\n"
@@ -92,7 +94,7 @@ def _load_irpa(conn, xml_root: Path):
 
 
 def _counts(conn) -> dict:
-    tables = ("case_versions", "case_current", "paragraphs", "case_metadata_all", "case_outcomes", "case_citations", "citation_decisions",
+    tables = ("case_versions", "case_current", "paragraphs", "case_metadata_all", "outcome_readings", "case_citations", "citation_decisions",
               "case_citation_resolutions", "case_citation_pinpoints", "statute_refs", "tag_hits", "tag_decisions", "tag_topics")
     out = {t: conn.exec_driver_sql(f"SELECT count(*) FROM ingest_v2.{t}").scalar_one() for t in tables}
     conn.rollback()
@@ -149,7 +151,7 @@ def test_dry_run_apply_rerun_and_undo(db, tmp_path):
     assert intake.manifest_sha256(again.manifest) == sha
     undo = intake.UndoRecord(tmp_path / "undo.json", "new", sha)
     actual = intake.apply_plan(conn, again, code_commit="test", note="t", undo=undo, say=lambda *_: None)
-    assert [r["layer"] for r in json.loads((tmp_path / "undo.json").read_text())["runs"]] == list(intake.LAYERS)
+    assert [r["layer"] for r in json.loads((tmp_path / "undo.json").read_text())["runs"]] == WRITTEN
     assert actual["citations"]["case_citations"] == L["citations"]["rows"]
     assert actual["links"]["case_citation_resolutions"] == L["links"]["parts"]
     assert actual["pinpoints"]["case_citation_pinpoints"] == L["pinpoints"]["rows"]
@@ -165,7 +167,7 @@ def test_dry_run_apply_rerun_and_undo(db, tmp_path):
     # a second plan of the same decision: paragraphs, details and outcome are "same", nothing new for them
     rerun = intake.build_plan(conn, intake.fetch_decisions(conn, [1]), law_store=law_store, code_commit="test", selection="again")
     assert rerun.manifest["layers"]["paragraphs"]["new_versions"] == 0
-    assert rerun.manifest["layers"]["details"]["case_metadata_all"] == 0 and rerun.manifest["layers"]["outcome"]["case_outcomes"] == 0
+    assert rerun.manifest["layers"]["details"]["case_metadata_all"] == 0 and rerun.manifest["layers"]["outcome_readings"]["outcome_readings"] == 0
 
     # undo: dry run counts, then removes exactly the intake's rows; B's rows stay
     record = json.loads((tmp_path / "undo.json").read_text())
@@ -227,7 +229,7 @@ def test_report_lines_many_decisions_with_one_held_out(monkeypatch):
     monkeypatch.setattr(intake, "problems_in", lambda m: [])
     layers = defaultdict(lambda: defaultdict(lambda: 0))
     layers["paragraphs"]["held_out_failed_checks"] = [7]
-    layers["details"]["status"] = layers["outcome"]["answers"] = {}
+    layers["details"]["status"] = layers["outcome"]["answers"] = layers["outcome_readings"]["answers"] = {}
     layers["links"]["by_rung"] = {}
     manifest = {"intake_version": "t", "code_commit": "c", "selection": "s", "decisions": list(range(80)), "by_court": {"FC": 80},
                 "readers": {}, "layers": layers}
@@ -275,11 +277,11 @@ def test_resume_writes_only_layers_six_to_eight(db, tmp_path):
                 laws.undo_run(conn, item["run_id"], item["rows"]["statute_refs"])
             elif item["layer"] == "pinpoints":
                 pins.undo_run(conn, item["run_id"], item["rows"]["case_citation_pinpoints"])
-    record["runs"] = [r for r in record["runs"] if r["layer"] in intake.LAYERS[:5]]
+    record["runs"] = [r for r in record["runs"] if r["layer"] in intake.LAYERS[:6]]
     undo_file.write_text(json.dumps(record, indent=2, sort_keys=True))
     conn.rollback()
     stopped = _counts(conn)
-    first_five = ("case_versions", "case_current", "paragraphs", "case_metadata_all", "case_outcomes", "case_citations", "citation_decisions",
+    first_five = ("case_versions", "case_current", "paragraphs", "case_metadata_all", "outcome_readings", "case_citations", "citation_decisions",
                   "case_citation_resolutions")
     assert all(stopped[k] == full[k] for k in first_five) and stopped["case_citation_pinpoints"] == 0 and stopped["tag_hits"] == 0
 
@@ -307,7 +309,7 @@ def test_resume_writes_only_layers_six_to_eight(db, tmp_path):
     done = _counts(conn)
     assert {k: v for k, v in done.items() if k != "tag_topics"} == {k: v for k, v in full.items() if k != "tag_topics"}
     after = json.loads(undo_file.read_text())
-    assert [r["layer"] for r in after["runs"]] == list(intake.LAYERS)
+    assert [r["layer"] for r in after["runs"]] == WRITTEN
     assert after["runs"][:5] == record["runs"]                             # the first five entries are untouched
     assert cli.main(args + ["--apply", "--expect-manifest", sha]) == 3     # nothing left to resume
     assert _counts(conn) == done

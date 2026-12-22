@@ -221,6 +221,7 @@ test checks that these paths continue to exist.
 | `backend/database.py` | SQLAlchemy engine, sessions, ORM schema, and database setup |
 | `backend/db_limits.py` | Opt-in engine limits, script engine helper, and precise safe timeout responses |
 | `backend/decision_dates.py` | The year of a decision when its stored date is plainly wrong |
+| `backend/decision_results.py` | How a decision ended, as the site shows it: what the court ruled on, the result, and whether the reading is certain |
 | `backend/degraded_mode.py` | Narrow database-connection outage classification, safe HTML/JSON 503 responses, and opt-in retryable panel script |
 | `backend/deidentify.py` | Reversible document de-identification |
 | `backend/deidentify_names.py` | Finds personal names for the de-identification tool |
@@ -257,6 +258,17 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/law_resolve.py` | Law references, resolve step (statute wave R1): names. Which law do the row's own Act words name? |
 | `backend/ingest_v2/law_sweep.py` | Law references, extract step (statute wave E2): a row for every law reference, none for things that are not laws |
 | `backend/ingest_v2/law_thread.py` | Section thread: a bare section number takes the law its own decision ties that number to (offline, no database) |
+| `backend/ingest_v2/lawref/__init__.py` | The law reference reader: finds every law reference of a decision, decides which law it means, and says why when it cannot be linked |
+| `backend/ingest_v2/lawref/cites.py` | Printed law citations: "R.S.C., 1985, c. F-14", "SC 2001, c 27", "SOR/2002-227", "C.R.C., c. 663", "R.S.O. 1990, c. H.8" |
+| `backend/ingest_v2/lawref/curated.py` | Hand-kept law names that no list gives: the Constitution, treaties, laws that were repealed or renamed, provincial codes, short names |
+| `backend/ingest_v2/lawref/explain.py` | Every reference ends in one of three states, and a reference that does not link says why in one plain sentence |
+| `backend/ingest_v2/lawref/names.py` | Find every law named in a decision: full titles, unknown titles, short names, generic words ("the Act"), citations and definitions |
+| `backend/ingest_v2/lawref/pins.py` | Find every cited section, rule, article or paragraph: "ss. 34, 35(1)(a) to (c) and 37 of", "Rule 369", "97(1)(b)(ii) of the IRPA" |
+| `backend/ingest_v2/lawref/priors.py` | How often each section number means each law, counted over the library's own printed references ("s. 97 of the IRPA") |
+| `backend/ingest_v2/lawref/reader.py` | Read every law reference of one decision and decide which law each one means (offline, deterministic, no model) |
+| `backend/ingest_v2/lawref/rows.py` | From a decision's text to its rows in ingest_v2.statute_refs: read (reader.py), then link each reference to the stored law text |
+| `backend/ingest_v2/lawref/shapes.py` | What each stored law holds: its addresses ("34(1)(f)") and a fingerprint of each provision's first words |
+| `backend/ingest_v2/lawref/text.py` | Text helpers of the law reference reader: one-to-one character cleaning (offsets never move) and name keys |
 | `backend/ingest_v2/laws.py` | Offline reader for the text of federal laws: Justice Laws XML in, headings and provisions out |
 | `backend/ingest_v2/laws_schema.sql` | Draft of five new empty tables in ingest_v2 for the text of laws (runs, versions, parts, headings, provisions). Not a migration: applied by hand once, only with Daniel's yes |
 | `backend/ingest_v2/laws_store.py` | Store the text of laws (laws.py output) in ingest_v2, one law at a time, and undo a run |
@@ -267,6 +279,30 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/metadata_store.py` | Write the metadata reader's first fields (docket, decision date, judge) into ingest_v2, and undo a run |
 | `backend/ingest_v2/outcome.py` | Outcome reader for ingest_v2: what the court ordered on the proceeding, with a safety flag for every doubt |
 | `backend/ingest_v2/outcome_ending.py` | Outcome reader 3.1.0 (the second reading and the cross-check; the first reading is outcome.py, 2.9.2): how the case ended (granted / dismissed / granted in part) with a true/false doubt flag |
+| `backend/ingest_v2/outcome_reading_schema.sql` | Two new empty tables for the outcome readings (runs, one row per decision). Not a migration: applied by hand |
+| `backend/ingest_v2/outcome_reading_store.py` | Store the outcome readings of FC, FCA and SCC decisions (reader 4, backend/ingest_v2/outcome_rules) and undo a run |
+| `backend/ingest_v2/outcome_rules/__init__.py` | Reads the outcome of a decision from its text, by rules alone (no model, no network) |
+| `backend/ingest_v2/outcome_rules/adjust.py` | Last step: an order that rules both ways, or a ruling on one part only, is not a plain win or loss |
+| `backend/ingest_v2/outcome_rules/both_ways.py` | Does the order also rule the other way, or only on a part? Words that go against a plain answer |
+| `backend/ingest_v2/outcome_rules/case_or_motion.py` | Is it the case that is decided, or only a motion in it? |
+| `backend/ingest_v2/outcome_rules/dissents.py` | Appeal decisions with a dissent: find the dissenting reasons and leave them out |
+| `backend/ingest_v2/outcome_rules/french.py` | What the official French versions say, kept in a small file: the database holds the English text only |
+| `backend/ingest_v2/outcome_rules/french_readings.jsonl.gz` | What the French versions of the library say about each outcome, one line per decision |
+| `backend/ingest_v2/outcome_rules/in_passing.py` | A ruling that no plain sentence states: "an order dismissing the motion will issue", "the certificate is reasonable"  |
+| `backend/ingest_v2/outcome_rules/model.py` | The data the outcome reader passes from step to step |
+| `backend/ingest_v2/outcome_rules/one_text.py` | Read one text (English or French): find the places that state the ruling and pick the one to rely on |
+| `backend/ingest_v2/outcome_rules/outcome.py` | The outcome of one decision: what was decided, the result, how sure it is, and the court's own words |
+| `backend/ingest_v2/outcome_rules/passage.py` | One answer from the rulings of one passage (an order, the conclusion of the reasons, the opening summary) |
+| `backend/ingest_v2/outcome_rules/plain.py` | Is there, in the order or the last words of the reasons, a plain sentence that rules on the whole matter? |
+| `backend/ingest_v2/outcome_rules/reasons.py` | Rulings the judge states in the reasons: the conclusion at the end and the summary at the start |
+| `backend/ingest_v2/outcome_rules/rulings.py` | Finds every ruling in a passage: the verb, what the court rules on, and the result |
+| `backend/ingest_v2/outcome_rules/special.py` | Orders that state a result without the words "granted" or "dismissed": a stay, a payment, a declaration  |
+| `backend/ingest_v2/outcome_rules/supreme_court.py` | Supreme Court: the one-line result printed after the reasons, the headnote's "Held", and the same two in French |
+| `backend/ingest_v2/outcome_rules/unstated.py` | No ruling word: read the result from what the court orders, or from what it finds about the decision under review |
+| `backend/ingest_v2/outcome_rules/vocabulary.py` | The words of a ruling: what the court rules on (matters) and how it rules (verbs), in English and French |
+| `backend/ingest_v2/outcome_rules/weigh.py` | Weigh every place that states the ruling, in both languages, and say how sure the answer is |
+| `backend/ingest_v2/outcome_rules/without_trial.py` | Federal Court: judgment without a trial. When the plaintiff gets it the action succeeds, when the defendant gets it the action is over |
+| `backend/ingest_v2/outcome_rules/zones.py` | Where a decision ends and where its order blocks stand (JUDGMENT, ORDER, THIS COURT ORDERS ...) |
 | `backend/ingest_v2/outcome_schema.sql` | TODO: describe this file |
 | `backend/ingest_v2/outcome_sides.py` | Draft, offline: which side the government is on and whether it won, from the stored ruling (not wired to any script or table yet) |
 | `backend/ingest_v2/outcome_sides_schema.sql` | Draft, not applied: new empty tables for which side the government is on and whether it won |

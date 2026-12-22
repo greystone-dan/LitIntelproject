@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 256
+Active scripts documented: 262
 
 ## Catalog
 
@@ -49,8 +49,12 @@ Active scripts documented: 256
 | `build_five_case_citation_gold_candidate.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_five_case_citation_gold_candidate.py --help` |
 | `build_label_habit.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_label_habit.py --help` |
 | `build_landmark_cases.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_landmark_cases.py --help` |
+| `build_law_names.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_law_names.py --help` |
+| `build_law_priors.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_law_priors.py --help` |
+| `build_law_shapes.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_law_shapes.py --help` |
 | `build_mason_argument_citation_fixture.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_mason_argument_citation_fixture.py --help` |
 | `build_mason_citation_review_ledger.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_mason_citation_review_ledger.py --help` |
+| `build_outcome_french_readings.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_outcome_french_readings.py --help` |
 | `build_paragraph_cited_by.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_paragraph_cited_by.py --help` |
 | `build_position_layers.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_position_layers.py --help` |
 | `build_position_preview.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_position_preview.py --help` |
@@ -66,6 +70,7 @@ Active scripts documented: 256
 | `chat_demo.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\chat_demo.py --help` |
 | `check_argument_lists.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_argument_lists.py --help` |
 | `check_generated_docs.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_generated_docs.py --help` |
+| `check_outcome_reader.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_outcome_reader.py --help` |
 | `check_saved_searches.py` | Saved-search alert check | bounded database reader; --apply writes unseen case alerts; dry-run is default | `.\venv\Scripts\python.exe scripts\check_saved_searches.py --help` |
 | `check_site_tour.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_site_tour.py --help` |
 | `check_tour_window.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_tour_window.py --help` |
@@ -169,6 +174,7 @@ Active scripts documented: 256
 | `ingest_v2_offline_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help` |
 | `ingest_v2_outcome_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_create_tables.py --help` |
 | `ingest_v2_outcome_dry_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_dry_run.py --help` |
+| `ingest_v2_outcome_readings.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_readings.py --help` |
 | `ingest_v2_outcome_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_undo.py --help` |
 | `ingest_v2_outcome_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_write.py --help` |
 | `ingest_v2_side_by_side.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help` |
@@ -813,6 +819,48 @@ Active scripts documented: 256
 .\venv\Scripts\python.exe scripts\build_landmark_cases.py --help
 ```
 
+## `scripts/build_law_names.py`
+
+**Purpose:** Build data/statute_index/law_names.json.gz: every law name the law reference reader knows (offline). Input: the pinned Justice XML root (eng/acts, eng/regulations), the French Act titles of data/statute_index/doj_laws_index.json.gz, the provincial and territorial Act lists of the public A2AJ canadian-laws dataset (titles and citations only, no law text), and names collected from decisions (--mined, see build notes in the output's meta). python scripts/build_law_names.py --xml-root XML --laws-parquet DIR --out data/statute_index/law_names.json.gz
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_law_names.py --help
+```
+
+## `scripts/build_law_priors.py`
+
+**Purpose:** Build data/statute_index/law_priors.json.gz from counts of printed references (offline; counts only, no decision text). Input: a pickle of Counter {(court group, label class, address, law id): decisions} collected by running the reader over decision texts and keeping only the references that print their law ("s. 97 of the IRPA"). Test decisions are left out of the counts. python scripts/build_law_priors.py counts.pkl
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_law_priors.py --help
+```
+
+## `scripts/build_law_shapes.py`
+
+**Purpose:** Build two files from the pinned Justice XML and the public A2AJ canadian-laws dataset (offline): data/statute_index/law_shapes.json.gz, the addresses of every stored federal law plus a hash of each provision's first words, and law_words.json.gz, the few most telling word stems of each section (which subject it is on). python scripts/build_law_shapes.py --xml-root XML --laws-parquet DIR [--workers 4] No law text is written: addresses, hashes, and unordered word stems. backend/ingest_v2/lawref/shapes.py reads the file.
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_law_shapes.py --help
+```
+
 ## `scripts/build_mason_argument_citation_fixture.py`
 
 **Purpose:** No module docstring; inspect this script before use.
@@ -839,6 +887,20 @@ Active scripts documented: 256
 
 ```powershell
 .\venv\Scripts\python.exe scripts\build_mason_citation_review_ledger.py --help
+```
+
+## `scripts/build_outcome_french_readings.py`
+
+**Purpose:** Build backend/ingest_v2/outcome_rules/french_readings.jsonl.gz: what the official French versions say about each outcome. The database holds the English text only (French for the few decisions published in French alone). The French version is a second, independent statement of the result, so the outcome reader weighs it too. This script reads the French texts of the public A2AJ case files (one folder per court, each with its train.parquet) and keeps only what the reader needs: no database, no network. Run it again after a change to the French rules, or to add the French versions of newer decisions, and commit the file. python scripts/build_outcome_french_readings.py --parquet-dir a2aj
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_outcome_french_readings.py --help
 ```
 
 ## `scripts/build_paragraph_cited_by.py`
@@ -1049,6 +1111,20 @@ Active scripts documented: 256
 
 ```powershell
 .\venv\Scripts\python.exe scripts\check_generated_docs.py --help
+```
+
+## `scripts/check_outcome_reader.py`
+
+**Purpose:** Check the outcome reader against the decisions a person or a careful read has graded (tests/fixtures/graded_outcomes.csv). Offline: the texts come from the public A2AJ case files, one folder per court with its train.parquet; no database, no network, no model. Run it after any change to backend/ingest_v2/outcome_rules, before the outcomes are read again. A wrong answer that the reader is certain of is a failure; one that it flags is only listed. About 170 of the 1,724 grades were corrected on 2026-12-22, after the decision was read again beside the reader's answer. So this shows whether a change makes the reader worse; it is not an independent measure of how often it is right. python scripts/check_outcome_reader.py --parquet-dir a2aj
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\check_outcome_reader.py --help
 ```
 
 ## `scripts/check_saved_searches.py`
@@ -2493,6 +2569,20 @@ Active scripts documented: 256
 .\venv\Scripts\python.exe scripts\ingest_v2_outcome_dry_run.py --help
 ```
 
+## `scripts/ingest_v2_outcome_readings.py`
+
+**Purpose:** Read and store how every FC, FCA and SCC decision ended (ingest_v2.outcome_readings), with outcome reader 4. Three commands, each a DRY RUN unless --apply is given. --apply needs Daniel's typed yes in the PC thread. create-tables creates the two empty tables of backend/ingest_v2/outcome_reading_schema.sql, in one transaction. --apply needs --expect-sha256, the hash of that file as named in the approval post. store reads every decision (SELECT on public.cases), compares it with the row in use, and prints what it would insert: counts per court and kind, how many are flagged for a person to check, the fingerprint of all the readings, the 20 largest, 20 fixed random decisions and the lowest and highest ids. --apply inserts them in ONE transaction, only if the count and the fingerprint equal --expect-rows and --expect-results-sha256, then counts the rows again. No existing row is changed. --compare FILE says how many readings equal an earlier report (matched by court and citation). undo counts the rows of the latest run. --apply --expect-rows N deletes that run's rows and its run row. python scripts/ingest_v2_outcome_readings.py create-tables --site-dir C:\ilit\app python scripts/ingest_v2_outcome_readings.py store --site-dir C:\ilit\app --code-commit SHA --output out.txt --report rows.csv python scripts/ingest_v2_outcome_readings.py undo --site-dir C:\ilit\app --run-id R
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_outcome_readings.py --help
+```
+
 ## `scripts/ingest_v2_outcome_undo.py`
 
 **Purpose:** Undo one run of the ingest_v2 outcome writer: delete that run's rows in ingest_v2.case_outcomes and its row in ingest_v2.outcome_runs. DRY RUN BY DEFAULT, read only: prints how many rows the run holds. --apply deletes them in one transaction; it needs Daniel's typed yes and --expect-rows N equal to the dry-run count. Only the latest run can be undone. Nothing outside those two tables is touched. Usage: python scripts/ingest_v2_outcome_undo.py --site-dir C:\ilit\app --run-id R [--apply --expect-rows N]
@@ -2593,7 +2683,7 @@ Active scripts documented: 256
 
 ## `scripts/ingest_v2_statute_export.py`
 
-**Purpose:** Read-only export of the law references (statute rows) the citation reader finds, in the file format of ingest_v2_statute_write.py. Why: the statute writer loads an export file of reader rows. The first export was made by hand (scripts/research/statute_scoreboard.py over psql CSVs). The citation writer runs the very same reader (backend/ingest_v2/citations.py) and drops the law rows ("statute_family_left_out"), so this script runs the reader again and keeps exactly those rows. It writes nothing to any database. python scripts/ingest_v2_statute_export.py --courts RPD,RAD --site-dir C:\ilit\app --out-prefix OUT\statute_refs_rpdrad --workers 4 python scripts/ingest_v2_statute_export.py --courts RPD,RAD --cases-csv cases.csv --out-prefix OUT\x # from a CSV (tests) Output: OUT_part0.jsonl.gz ... (one JSON row per law reference: decision_id, court, start, end, text, result, rule, status, flags, group_index, group_size, law_note, instrument_key, normalized, provision, provision_to, law_id, reader_version, date (the decision's date: statute_rows uses it for laws renumbered in 1988); "rule" is the law-resolution rule (result_rule, e.g. "context:3"), as statute_rows.build_row expects; "extraction_rule" is the extractor's rule) and a manifest line with the row count (it must equal the citation plan's "law-family rows left to statute_refs"), per-court counts and each part's SHA-256.
+**Purpose:** Read-only export of the law references of decisions, in the file format of ingest_v2_statute_write.py. The statute writer loads an export file of reader rows. This script runs the law reader (backend/ingest_v2/lawref, see docs/LAW_REFERENCES.md) over stored decision texts and writes its rows. It writes nothing to any database. python scripts/ingest_v2_statute_export.py --courts RPD,RAD --site-dir C:\ilit\app --out-prefix OUT\statute_refs_rpdrad --workers 4 python scripts/ingest_v2_statute_export.py --courts RPD,RAD --cases-csv cases.csv --out-prefix OUT\x # from a CSV (tests) Output: OUT_part0.jsonl.gz ... (one JSON row per law reference: decision_id, court, start, end, text, result, rule, status, flags, group_index, group_size, law_note, instrument_key, normalized, provision, provision_to, law_id, law_name, reason, score, reader_version, date (the decision's date: laws were renumbered in 1988); "rule" says how the law was found, e.g. "after:title" or "context") and a manifest line with the row count, per-court counts and each part's SHA-256.
 
 **Operational class:** Source acquisition or canonical import
 

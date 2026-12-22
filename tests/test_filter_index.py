@@ -18,8 +18,8 @@ CASES = [
 STORED = {"decisions": 4, "tags": 1, "laws": 1, "citations": 1, "details": 1, "outcomes": 1, "case_types": 3}
 ROWS = {
     script.CASES_SQL: CASES,
-    script.RESULTS_SQL: [(11, "won"), (12, "lost"), (13, "lost"), (99, "won")],
-    script.RULINGS_SQL: [(11, "dismissed"), (12, "allowed"), (13, "dismissed")],
+    "SELECT w.case_id, w.result": [(11, "won"), (12, "lost"), (13, "lost"), (99, "won")],
+    "SELECT o.case_id, (CASE": [(11, "dismissed"), (12, "allowed"), (13, "dismissed")],
     script.JUDGES_SQL: [(11, "Zinn J."), (12, "Go  J."), (13, "Stratas J.A."), (14, None)],
     script.TYPES_SQL: [(11, TYPE_ONE, TYPE_TWO), (12, TYPE_TWO, None)],
     script.CITES_SQL: [(11, 14), (12, 14), (12, 13), (13, 14), (11, 99)],
@@ -42,6 +42,9 @@ class Found(list):
     def one(self):
         return self[0]
 
+    def scalar(self):
+        return None
+
 
 class DB:
     """Answers each statement of the build with its rows; the site's own statements get none."""
@@ -54,7 +57,10 @@ class DB:
 
     def execute(self, statement, params=None):
         self.asked.append(str(statement))
-        return Found([self.stored] if statement is filter_index.STORED_SQL else self.rows.get(statement, []))
+        if str(statement).startswith(filter_index.STORED_SQL[:60]):
+            return Found([self.stored])
+        by_start = next((rows for start, rows in self.rows.items() if isinstance(start, str) and str(statement).startswith(start)), [])
+        return Found(self.rows.get(statement, by_start))
 
 
 def tags():

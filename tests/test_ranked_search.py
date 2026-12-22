@@ -64,6 +64,16 @@ def test_without_a_finished_index_or_for_other_courts_the_older_search_is_used(f
     assert ranked_search.search("officer evidence", ["fc"]) is None
 
 
+def test_the_files_are_read_at_the_start_and_a_ranking_is_shared(folder, monkeypatch):
+    ranked_search.warm()
+    assert ranked_search._loaded[str(folder)] is not None
+    first = ranked_search.search("officer  evidence", ["fc", "fca"])
+    monkeypatch.setattr(ranked_search, "rank", lambda *args: pytest.fail("the list, the counts and the next page share one ranking"))
+    assert ranked_search.search("officer evidence", ["fca", "fc"]) is first
+    monkeypatch.delenv("ILIT_SEARCH_INDEX_DIR")
+    ranked_search.warm()
+
+
 def test_the_excerpt_starts_near_the_typed_words():
     text = "Preliminary words about nothing. " * 20 + "The officer relied on extrinsic evidence here. " + "Closing words follow. " * 20
     cut = ranked_search.excerpt(text, "extrinsic evidence")
@@ -107,7 +117,7 @@ def test_a_case_name_is_not_ranked_by_its_text(ranked):
     db = ProbedDB()
     db.named = True
     assert analytics_service.fetch_analytics_search_cases(db, query="Vavilov")["matched_in"] is None
-    assert "para_ids" not in db.params
+    assert "para_ids" not in db.params and not ranked
 
 
 def test_a_filter_ranks_more_decisions(ranked):

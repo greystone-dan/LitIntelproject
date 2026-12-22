@@ -283,6 +283,15 @@ def current() -> Index | None:
         return _loaded[folder]
 
 
+def warm() -> None:
+    """Read the files once at the site's start, so that the first searches do not wait for the disk."""
+    index = current()
+    for file in sorted(index.folder.glob("*.npy")) if index else []:
+        with file.open("rb", buffering=0) as data:
+            while data.read(1 << 24):
+                pass
+
+
 def search(query: str, courts: Iterable[str] | None, max_cases: int = MAX_CASES) -> list[dict[str, Any]] | None:
     """Decisions of these courts for a plain-language search, best first. None when no index covers the courts (the caller then
     uses the older search)."""

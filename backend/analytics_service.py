@@ -1829,15 +1829,13 @@ def _fetch_analytics_search_cases(
 				params["query_french"] = french
 				query_fields += " OR c.citation = :query_french"
 		topic_fields = "" if names_only else _topic_tag_fields(query, params)
-		ranked_hits = None
-		if not names_only and content_words(query):
-			# With another filter set, more decisions are ranked, because the filter is applied to the ranked list.
-			narrowed = cohort_ids is not None or any((judge, minister, year, tags, cites, cites_case_id, case_type, government_outcome, decision_outcome))
-			ranked_hits = ranked_search.search(query, scope, ranked_search.MAX_FILTERED_CASES if narrowed else MAX_CASES)
-		if ranked_hits is not None:
-			paragraph_hits = ranked_hits if len(content_words(query)) >= SENTENCE_MIN_WORDS else None
-		else:
-			paragraph_hits = None if names_only else search_paragraph_cases(db, query, scope)
+		# With another filter set, more decisions are ranked, because the filter is applied to the ranked list.
+		narrowed = cohort_ids is not None or any((judge, minister, year, tags, cites, cites_case_id, case_type, government_outcome, decision_outcome))
+		most = ranked_search.MAX_FILTERED_CASES if narrowed else MAX_CASES
+		sentence = not names_only and len(content_words(query)) >= SENTENCE_MIN_WORDS
+		paragraph_hits = ranked_hits = ranked_search.search(query, scope, most) if sentence else None
+		if ranked_hits is None and sentence:
+			paragraph_hits = search_paragraph_cases(db, query, scope)
 		phrase_index_used = False
 		if not names_only and not params.get("match_citation"):
 			# Is anything named like this, or stored with it as a tag? If not it is a topic, and the decisions' text answers it.
@@ -1851,8 +1849,9 @@ def _fetch_analytics_search_cases(
 			if unnamed:
 				# No name holds the query, so the count and the page need not read every case name again.
 				query_fields = "FALSE"
-			if unnamed and ranked_hits and not paragraph_hits and not search_full_text:
-				paragraph_hits = ranked_hits
+			if unnamed and not sentence and content_words(query) and not search_full_text:
+				paragraph_hits = ranked_hits = ranked_search.search(query, scope, most)
+			if unnamed and not sentence and paragraph_hits:
 				short_topic = not tagged
 			elif unnamed and not tagged and not paragraph_hits and not search_full_text and len(normalized_tokens(query)) >= 3:
 				short_topic = True

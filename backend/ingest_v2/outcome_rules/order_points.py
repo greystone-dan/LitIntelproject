@@ -21,7 +21,7 @@ ORDERING_WORDS = re.compile(
 GOES_ON = re.compile(r"(?i)\b(?:further|also)\b")
 # a line that goes on in the next one: "this application for judicial review is", then "dismissed"
 LINE = re.compile(r"(?:[^\n;]|(?<=[a-z,])\s*\n\s*(?=[a-z]{2}))+(?:;|\n|$)")
-ABBREVIATION = re.compile(r"\b(Mrs?|Ms|Dr|Hon|Nos?|nos?|Inc|Ltd|Co|Corp|vs?|St|[A-Z])\.")
+ABBREVIATION = re.compile(r"\b(Mrs?|Ms|Dr|Jr|Sr|Hon|Nos?|nos?|Inc|Ltd|Co|Corp|vs?|St|[A-Z])\.")
 SENTENCE_ENDS = re.compile(r"(?<=[a-z)\]]\.)\s+(?=[A-Z\[])")
 IN_PART = r"(?:in\s+part|partially|partly|on\s+a\s+partial\s+basis)\b"
 

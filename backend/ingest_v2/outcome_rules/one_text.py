@@ -21,6 +21,7 @@ from .reasons import (
     own_rulings,
 )
 from .rulings import Ruling, find_rulings
+from .some_defendants import defendants_named
 from .special import MONEY_FOR_COSTS, soft_result, special_orders, what_the_order_does
 from .unstated import is_final, unstated_result
 from .zones import OrderBlock, end_of_decision, order_blocks
@@ -170,6 +171,7 @@ def read_text(text: str, court: str, lang: str = "en") -> Reading:
     reading.contrary, reading.divided = against_the_answer(text, reading, court)
     if court == "FC":
         reading.points = order_points(text, reading)
+        reading.defendants = defendants_named(text)
     if court != "SCC":
         reading.said_in_part = said_in_part(text, reading)
     if reading.start is not None:

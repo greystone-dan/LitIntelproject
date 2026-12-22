@@ -39,7 +39,7 @@ def texts(folder: Path, court: str, citations: list[str]) -> dict[str, tuple[str
 def check(case: tuple[str, str, str, str, str | None]) -> tuple[str, str, str, str, str | None]:
     """(court, how it went, citation, graded result, the reader's words)"""
     court, citation, graded, text, french = case
-    found = read_outcome(text, court, read_french(french, court) if french else None)
+    found = read_outcome(text, court, read_french(french, court) if french else None, citation)
     ruled = found.result if found.kind != "step" else None  # a step along the way decides nothing
     right = (ruled or "none") == graded
     how = ("right" if right else "WRONG") if not found.flagged else ("flagged, right" if right else "flagged, wrong")

@@ -14,6 +14,7 @@ from .model import Answer, Place, Reading, Vote, is_sure, stands_out
 from .point_by_point import point_by_point
 from .settled_by_the_order import settled_by_the_order
 from .side_matters import a_side_matter
+from .some_defendants import others_remain
 
 WEIGHT = {"order": 3, "conclusion": 2, "opening": 2}
 FIRM_LEVELS = ("main", "motion", "leave", "decision")
@@ -67,7 +68,11 @@ def weigh(english: Reading | None, french: Reading | None, court: str) -> Answer
             )
     if answer.kind in ("special", "side", "soft") and not answer.matter:
         ruled = [r for r in (english, french) if r and r.result and r.kind == answer.kind]
-        answer.matter = ruled[0].matter if ruled else None
+        matters = [r.matter for r in ruled]
+        # one language only shows an order, the other says what it is: a stay, a declaration
+        answer.matter = next(
+            (m for m in matters if m not in ("order", "contempt")), matters[0] if matters else None
+        )
     return _a_last_look(answer, english, court)
 
 
@@ -79,7 +84,8 @@ def _a_last_look(answer: Answer, english: Reading | None, court: str) -> Answer:
     if court != "FC":
         return answer
     answer = each_side_wins(answer, english)
-    return a_side_matter(named_by_the_order(answer, english), english)
+    answer = a_side_matter(named_by_the_order(answer, english), english)
+    return others_remain(answer, english)
 
 
 def _unstated(answer: Answer, english: Reading) -> Answer:

@@ -113,6 +113,7 @@ class Reading:
     contrary: list[Contrary] = field(default_factory=list)
     divided: str | None = None  # words that say success was divided
     points: list[Point] = field(default_factory=list)  # Federal Court: the points of the order
+    defendants: list[str] = field(default_factory=list)  # Federal Court: those sued in an action
     said_in_part: Point | None = None  # the judge's closing words: "allowed in part"
     sentence: str = ""  # the whole sentence around the ruling
     plain_answers: dict[str, set[str]] | None = None  # results of the plain sentences, by "main" and "motion"

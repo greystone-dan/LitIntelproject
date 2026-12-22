@@ -7,7 +7,7 @@ from dataclasses import replace
 
 from .both_ways import INFRINGED, NOT_INFRINGED, PAYMENT
 from .model import Answer, Point, Reading
-from .order_points import IN_PART
+from .order_points import ABBREVIATION, IN_PART
 
 IS = (
     r"(?:is|are|be|was|were|will\s+be|shall\s+be|must\s+be)\s+"
@@ -295,7 +295,8 @@ def _on_the_case(answer: Answer) -> bool:
 
 
 def ruling_sentence(english: Reading) -> Point | None:
-    return Point(english.sentence, english.start, english.end) if english.start is not None else None
+    words = ABBREVIATION.sub(r"\1", english.sentence)
+    return Point(words, english.start, english.end) if english.start is not None else None
 
 
 def _each_file(answer: Answer, english: Reading) -> Answer | None:

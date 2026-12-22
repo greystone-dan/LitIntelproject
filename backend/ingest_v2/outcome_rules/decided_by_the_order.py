@@ -39,7 +39,9 @@ ON_THE_CASE_ITSELF = re.compile(
     r"\b(?:dismissed|struck|granted|allowed)\b"
 )
 # --- papers, witnesses and other steps ---
-AFFIDAVITS_STRUCK = re.compile(rf"(?i)\baffidavits?\b[^.;]{{0,60}}\b{IS}struck\b")
+AFFIDAVITS_STRUCK = re.compile(
+    rf"(?i)\baffidavits?\b[^.;]{{0,60}}\b{IS}struck\b(?![^;]*\b(?:decision|judicial\s+review)\b)"
+)
 PLEADING_CUT = re.compile(
     rf"(?i)\b(?:paragraphs?|allegations|references|portions?|relief)\b[^;]{{0,300}}\b{IS}struck\b|\bmotions?\s+to\s+strike\b"
 )

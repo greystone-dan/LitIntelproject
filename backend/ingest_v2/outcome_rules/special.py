@@ -296,6 +296,11 @@ def _passage(special: Special, match: re.Match[str], level: str) -> Passage:
     )
 
 
+FULL_STOP = re.compile(
+    r"(?<!\bMr)(?<!\bMrs)(?<!\bMs)(?<!\bDr)(?<!\bM)(?<!\bMme)\.|[;\n]"
+)  # not that of "Mr. Lee"
+
+
 def special_orders(text: str, start: int, end: int, lang: str = "en") -> list[Passage]:
     found = []
     for special in SPECIAL[lang]:
@@ -304,7 +309,9 @@ def special_orders(text: str, start: int, end: int, lang: str = "en") -> list[Pa
             before = max(
                 0, start - 40
             )  # the order may begin in the middle of "THE COURT ORDERS AND DECLARES"
-            sentence = max(text.rfind(mark, before, match.start()) for mark in ".;\n") + 1
+            sentence = max(
+                (stop.end() for stop in FULL_STOP.finditer(text, before, match.start())), default=0
+            )
             if not_so and not_so.search(text, max(sentence, before), match.end()):
                 continue
             if special.name in ("award", "declared") and _is_for_costs(text, match.start(), end):

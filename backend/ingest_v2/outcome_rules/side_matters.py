@@ -23,6 +23,7 @@ RULED = r"(?:dismiss\w*|den(?:y|ied)|grant\w*|allow\w*)"
 ON_THE_WHOLE = re.compile(
     rf"(?i)\b{WHOLE_CASE}\b[^.;]{{0,120}}\b(?:{RULED}|struck)\b|\b{RULED}\b[^.;]{{0,40}}\b{WHOLE_CASE}\b|\bstruck\b|"
     r"\bdecision\b[^.;]{0,200}\b(?:set\s+aside|quashed)\b|\bset(?:s|ting)?\s+aside\b[^.;]{0,60}\bdecision\b|"
+    r"\bwithout\s+leave\b|\bmotion\b[^.;]{0,120}\band\s+(?:the|this)\s+application\b|"
     r"\b(?:sent|referred|remitted|returned)\s+(?:back|to)\b|\bjudge?ment\s+(?:for|against|in\s+favou?r)\b"
 )
 
@@ -82,6 +83,7 @@ AN_OBJECTION = re.compile(
 )
 OBJECTION_REFUSED = re.compile(r"(?i)\b(?:dismissed|overruled)\b")
 THE_CASE_RULED_ON = re.compile(rf"(?i)\b(?:applications?|appeals?|{WHOLE_CASE})\b[^.;]{{0,120}}\b{RULED}\b")
+THE_TEST_FOR_A_STAY = re.compile(r"(?i)\bToth\s+test\b|\birreparable\s+harm\b")
 A_PLEADING_STRUCK = re.compile(r"(?i)\bstr(?:uck|icken|ik\w+)\b")
 # --- only the costs are left ---
 ABOUT_COSTS = re.compile(
@@ -109,7 +111,7 @@ def a_side_matter(answer: Answer, english: Reading | None) -> Answer:
     if _only_costs_are_left(english, sentence):
         return replace(answer, kind="other_costs", result=None, matter=None)
     said = [point for point in (answer.shown_by, sentence, *english.points) if point]
-    if any(ends_the_case(point.words, True) or A_PLEADING_STRUCK.search(point.words) for point in said):
+    if any(ends_the_case(point.words, False) or A_PLEADING_STRUCK.search(point.words) for point in said):
         return answer
     named = _by_the_ruling(answer, english, sentence)
     if named:
@@ -138,6 +140,8 @@ def _by_the_ruling(answer: Answer, english: Reading, sentence: Point | None) -> 
         return None
     if AN_OBJECTION.search(sentence.words):
         return _named(answer, Request(AN_OBJECTION))
+    if answer.result == "D" and THE_TEST_FOR_A_STAY.search(sentence.words):
+        return _named(answer, Request(THE_TEST_FOR_A_STAY))
     if AMENDMENTS.search(sentence.words) and not english.points:
         return _named(answer, Request(AMENDMENTS))
     objection = next((point for point in english.points if AN_OBJECTION.search(point.words)), None)

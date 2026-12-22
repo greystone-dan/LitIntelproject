@@ -93,7 +93,7 @@ def build_row(case_id: int, court: str, citation: str | None, full_text: str | N
     if court not in SCOPE:
         raise ValueError(f"court {court!r} is outside FC, FCA and SCC")
     full_text = full_text or ""
-    found = outcome_rules.read_outcome(full_text, court, french)
+    found = outcome_rules.read_outcome(full_text, court, french, citation)
     row = {
         "case_id": int(case_id),
         "court": court,

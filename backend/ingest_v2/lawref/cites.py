@@ -46,6 +46,7 @@ REG = re.compile(
     r"(?<![A-Za-z.])(?:(?P<sor>S\.? ?O\.? ?R\.?|D\.? ?O\.? ?R\.? ?S\.?|SI|S\.I\.|TR)[ ./-]{0,3}(?P<y>\d{2,4}) ?- ?(?P<n>\d{1,4})\b"
     r"|(?P<crc>C\.? ?R\.? ?C\.?)[ ,.]*(?:\(?(?:Vol\. [IVX]+,? ?)?(?:19\d\d)?\)?)[ ,.]*(?:c|ch|chap)?\.? ?(?P<cn>\d{1,4})\b"
     r"|(?P<rrs>R\.? ?R\.? ?S\.?(?:,? 1978)?,? c\.? ?[\w.-]+,? Reg\.? ?\d+)"
+    r"|(?P<rrq>(?:R\.? ?R\.? ?Q\.?|R\.? ?Q\.?|C\.? ?Q\.? ?L\.? ?R\.?|R\.? ?L\.? ?R\.? ?Q\.?)[ ,]*(?:\(?(?:19|20)\d\d\)?)?[ ,]*(?:cc?|ch|chap)\b\.? ?[A-Z]{1,3}[-\u2011]\d+(?:\.\d+)*,? ?rr?\. ?\d+(?:\.\d+)?(?![\d(]))"
     r"|(?P<prov>(?:R\.? ?R\.? ?O\.?|O\.|Ont\.|Ontario|B\. ?C\.|Alta\.|Alberta|A\.|Man\.|M\.|Manitoba|N\. ?S\.|N\. ?B\.|N\.B\.|Sask\.|S\.|Nfld\.?|N\.L\.|P\.?E\.?I\.?|OC|O\. ?C\.|R\.? ?R\.? ?Q\.?|C\.?Q\.?L\.?R\.?|Yukon)"
     r"[ ,]*(?:1990|1980|1981|(?:19|20)\d\d)?[ ,]*Regs?\.?(?:ulation)?,? ?(?:No\.? ?)?\d+(?:[-/]\d+)?(?:/\d+)?))"
 )
@@ -119,6 +120,8 @@ def _reg(m: re.Match) -> Cite:
         return Cite(m.start(), m.end(), "CA", "reg", "1978", f"C.R.C.,_c._{int(m.group('cn'))}", True)
     if m.group("rrs"):
         return Cite(m.start(), m.end(), "SK", "reg", None, m.group("rrs"), False)
+    if m.group("rrq"):  # "R.R.Q. 1981, c. P-30, r. 15": regulation 15 under chapter P-30, not "rule 15"
+        return Cite(m.start(), m.end(), "QC", "reg", None, m.group("rrq"), False)
     head = re.match(r"[A-Za-z. ]+", m.group("prov")).group(0)
     w = re.sub(r"[^A-Z]", "", re.sub(r"\bRegs?\b.*", "", head).upper())
     return Cite(m.start(), m.end(), _PROV_WORD.get(w, "?"), "reg", None, m.group("prov"), False)

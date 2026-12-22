@@ -14,7 +14,7 @@ LABELS = {
     "section": r"(?:[Ss]ub-?[ ]?[Ss]ections?|SUB-?SECTIONS?|[Ss]ections?|SECTIONS?|[Ss]ubsecs?\.?|[Ss]ub-?ss?\.|[Ss]ub-?ss|[Ss]ecs?\.|[Ss]ec|(?<!')ss?\.|(?<!')ss?(?=[ \n]?\d)|S\.(?=[ ]?\d+(?:\.\d+)?[ ]?(?:[(,]|(?:is|of|was|provides?|reads|does|and|has|which|states|deals|applies|also|must|now|says|enacts|to)\b))|S[Ss]\.|§§?)",
     "paragraph": r"(?:[Ss]ub-?[ ]?[Pp]aragraphs?|[Pp]aragraphe?s?|PARAGRAPHE?S?|[Ss]ub-?[Pp]aras?\.?|[Pp]aras?\.?|[Ss]ub-?[Cc]lauses?|[Cc]lauses?|[Pp]ars?\.|sous-paragraphes?)",
     "alinea": r"(?:(?:sous-)?[Aa]lin[ée]as?|al\.)",
-    "rule": r"(?:[Rr]ules?|RULES?|(?<!L\. )(?<!L\.)(?<!\w\. )[Rr]r?\.|r(?=[ ]\d)|[Rr][èe]gles?)",
+    "rule": r"(?:[Rr]ules?|RULES?|(?<!L\. )(?<!L\.)(?<!\w\. )(?<!\d )(?<!S\. C )[Rr]r?\.|r(?=[ ]\d)|[Rr][èe]gles?)",
     "article": r"(?:[Aa]rticles?|ARTICLES?|[Aa]rts?\.|[Aa]rts?(?=[ ]\d))",
     "regulation": r"(?:[Rr]egulations?|[Rr]egs?\.?)",
 }
@@ -227,6 +227,8 @@ def find(t: str, busy: list[tuple[int, int]] = ()) -> list[Group]:
         if not a:
             continue
         label = m.lastgroup
+        if label == "rule" and "\n" in t[m.end():a.end()] and (t[m.start() - 1:m.start()] in ("\n", "") or re.match(r"\d+(?:\.\d+)*\.? (?:\(1\) )?[A-Z\u00c0-\u00dd]", t[a.end():a.end() + 16])):
+            continue  # "Règles\n36. (1) ...": a marginal note above a section of a quoted Act
         if m.group(0) in ("r.", "s.") and t[m.start() - 1:m.start()] in ("\n", "") and re.match(r"\d{1,2}(?:\.\d)?\) ", t[a.end():a.end() + 7]):
             continue  # "r.4) the service ...": the letter of a list item, not "rule 4"
         word = m.group(0)

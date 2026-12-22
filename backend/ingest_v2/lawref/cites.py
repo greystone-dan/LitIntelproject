@@ -54,7 +54,7 @@ BARE_REG = re.compile(r"(?<![\w.])(?:Regulation|Reg\.|REGULATION),? (?:No\. ?)?\
 US = re.compile(r"\b\d+ ?U\. ?S\. ?C\.?(?:A\.?)?(?: ?(?:§+|ss?\.?))? ?\d+[\w()]*|\b\d+ ?C\. ?F\. ?R\.? ?(?:§+)? ?\d+[\w.()]*")
 REGNAL = re.compile(
     r"\b\d{1,2}(?:(?: ?& ?|-| and )\d{1,2})? ?(?:Vict?\.?|Victoria|Geo\.?|George|Edw?\.?|Edward|Hen\.?|Henry|Car\.?|Charles|Eliz\.?|Elizabeth|Jac\.?|James|Jas\.?|W(?:ill?|m)?\.? ?(?:& ?(?:M(?:ar)?\.?|Mary))?|William(?: and Mary)?|Anne)"
-    r" ?(?:[IVX]+)?\.?[ ,]*(?:\((?:Imp|D|Can|Ont|Que|N\.S|N\.B|Dom|U\.K)\.?\)[ ,]*)?(?:st\. ?\d+,? ?)?(?:cc?|ch|cap|chap)\b\.? ?(\d+|[A-Z]\b)"
+    r" ?(?:[IVX]+|[1-8](?:st|nd|rd|th|d)?(?= ?[,.(]| c))?\.?[ ,]*(?:\((?:Imp|D|Can|Ont|Que|N\.S|N\.B|Dom|U\.K)\.?\)[ ,]*)?(?:st\. ?\d+,? ?)?(?:cc?|ch|cap|chap)\b\.? ?(\d+|[A-Z]\b)"
 )
 _PROV_WORD = {"O": "ON", "ONT": "ON", "ONTARIO": "ON", "RRO": "ON", "BC": "BC", "ALTA": "AB", "ALBERTA": "AB", "A": "AB", "MAN": "MB", "M": "MB", "MANITOBA": "MB",
               "NS": "NS", "NB": "NB", "SASK": "SK", "S": "SK", "NFLD": "NL", "NL": "NL", "PEI": "PE", "RRQ": "QC", "CQLR": "QC", "YUKON": "YT", "OC": "NL"}

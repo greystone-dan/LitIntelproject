@@ -70,6 +70,17 @@ _DOC_TITLE = re.compile(r"\b(?:Orders?|Agreements?|Declaration|Protocol|By-?[Ll]
 # "Re B.C. Motor Vehicle Act, [1985] 2 S.C.R. 486", "Reference re ss. 193 and 195.1(1)(c) of the Criminal Code (Man.), [1990] 1 S.C.R. 1123": a case named after a law
 _REFERENCE = re.compile(r"\b(?:(?:Reference|REFERENCE|Renvoi)(?: [Rr][Ee]\b:?| relatif \u00e0| sur)?|(?:In )?(?:Re|RE|re)\b:?) (?:(?:the|la|le) |[A-Z][\w.]*\.? ){0,4}(?:(?:ss?\.|[Ss]ections?|art\.) ?\d[^\n;]{0,60} (?:of|de) (?:the |la |le )?)?$")
 _REPORTED = re.compile(r"(?: ?\([^()\n]{1,60}\))*(?:, (?:19|20)\d\d)?(?:,? (?:ss?\.|[Ss]ections?|art\.) ?\d[^\n\[;]{0,40})?[,.]? ?(?:\[(?:18|19|20)\d\d\]|\((?:18|19|20)\d\d\),? \d+ [A-Z]|(?:19|20)\d\d [A-Z][A-Za-z]{1,5} \d+\b)")
+# "Reference re Securities Act", "Re Residential Tenancies Act, 1979", "Renvoi relatif \u00e0 la Loi ...": the case itself, with or without its citation
+_CASE_RE = re.compile(r"(?:\b(?:Reference|reference|REFERENCE) (?:[Rr][Ee]\b:?|respecting) (?:the )?|\b[Rr]envoi relatif (?:\u00e0 (?:la |l')?|aux? ))[\"']?$")
+_CASE_SHORT_RE = re.compile(r"(?<!\w )(?:In )?\b(?:Re|RE) [\"']?$|\b(?:In|IN) (?:re|Re|RE) [\"']?$")
+_COURT_CODE = r"(?:SCC|CSC|FCA?|CAF|CF|FCT|CFPI|TCC|CCI|ONCA|ONSC|BCCA|BCSC|ABCA|ABQB|ABKB|SKCA|SKQB|MBCA|MBQB|QCCA|QCCS|NBCA|NSCA|NSSC|NLCA|PECA|PESCAD|UKHL|UKSC|UKPC)"
+_CASE_CITED = re.compile(r"[\"')]{0,2},? ?(?:\[(?:18|19|20)\d\d\] ?(?:\d ?)?[A-Z]|(?:19|20)\d\d " + _COURT_CODE + r" \d)")
+# a regnal year before Confederation: no Act of Canada
+_OLD_REIGN = re.compile(r"\b(?:Hen|Car|Charles|Jac|James|Jas|Anne|Mary)|\bW(?:ill?|m|illiam)?\b|(?:Geo|George)\.? ?(?:I{1,3}|IV|[1-4](?!\d))\b|(?:Edw?|Edward)\.? ?(?:I{1,3}|IV|VI?|[1-6](?!\d))\b|\b[12]?\d ?(?:Vict?\b|Victoria)")
+_CASE_CITED_YEAR = re.compile(r"[\"')]{0,2} " + _COURT_CODE + r" \d")  # "Securities Act, 2011" + " SCC 66"
+# a protocol of an office, a project or the parties, unless its words are those of a treaty
+_TREATY_WORDS = re.compile(r"(?i)Convention|Treaty|Covenant|International|United Nations|Suppress|Smuggling|Traffick|Refugee|Economic Relations|Fiscal|Death Penalty|Poppy|Lake of the Woods|Government of|Nationality|Signature|States|Privileges|Agreement on|to the Agreement")
+_OWNED = re.compile(r"((?:[A-Z][\w.&-]* |and ){0,5}[A-Z][\w.&-]*)(?:'s|s') ((?:[A-Z(][\w'&.,()-]*|and|of|the|for|to|in|on|or|respecting)(?: .*)?)")
 _ELECTIONS = re.compile(r"(?:Band )?Elections? (?:Act|Code|Regulations?|Law)")
 _NATION = re.compile(r"\b(?:First Nations?|Indian Band|Band Council|Cree Nation|Band [Ee]lections?)\b")
 _BOOK = re.compile(r"(?:.*\b)?Annotated\b.*|(?:.* )?(?:Crankshaw|Tremeear|Taschereau|Martin|Snow|Watt|Gowling)(?:'s|s') .*")
@@ -124,6 +135,7 @@ class Gazetteer:
     def __init__(self, data: dict):
         self.laws: dict[str, Law] = {}
         self.names: dict[str, list[str]] = {}
+        self.years: dict[tuple[str, str], list[str]] | None = None
         self.aliases: dict[str, list[str]] | None = None  # law id -> its name keys, made when first asked
         self.annual: dict[str, list[str]] = data["annual"]
         self.chapters: dict[str, list[str]] = data["chapters"]
@@ -204,6 +216,18 @@ class Gazetteer:
             for w in k.split():
                 node = node.setdefault(w, {})
             node[""] = k
+
+    def dated(self, juris: str, key: str) -> list[str]:
+        """The law of a province whose title is this one with a year: ("ON", "limitations act") -> the Limitations Act, 2002. Nothing when there are two."""
+        if self.years is None:
+            self.years = {}
+            for k, ids in self.names.items():
+                m = re.fullmatch(r"(.+) (?:19|20)\d\d", k)
+                for x in ids if m else ():
+                    if x in self.laws and x not in self.years.setdefault((self.laws[x].juris, m.group(1)), []):
+                        self.years[(self.laws[x].juris, m.group(1))].append(x)
+        got = self.years.get((juris, key), [])
+        return got if len(got) == 1 else []
 
     def titled(self, words: str, law_id: str, strict: bool = False) -> bool:
         """Can the printed title be this law's? One chapter can hold several Acts, and a chapter number can be reused or misprinted.
@@ -725,7 +749,9 @@ class Scan:
     def _settle_titles(self) -> None:
         """Give each title its law: the citation after it, else the citation another mention of the same title carries, else the title itself."""
         g, by_title = self.g, {}
+        self.owned: set[int] = set()
         for n in self.names:
+            self._disown(n)
             if n.cite is None and not n.note.startswith("juris"):
                 continue
             if n.law is None and n.words in self.g.short:  # "ss. 750 and 751, Cr. Code"
@@ -748,8 +774,9 @@ class Scan:
                 n.law, n.how = law, "cite"  # "Trade Marks Act 1938 (U.K.)" says nothing about "the Trade-marks Act" elsewhere in the decision
                 continue
             if law:
-                by_title.setdefault(self._tkey(n), law)
                 n.law, n.how = law, "cite"
+                if (n.start not in self.owned or law in g.laws) and not self._is_case_name(n):
+                    by_title.setdefault(self._tkey(n), law)  # not from "Ontario's Dog Act", held nowhere, nor from the case "Reference re Young Offenders Act (P.E.I.)"
         self.by_title = by_title
         taken = {(n.start) for n in self.names}
         prev_end = -1
@@ -785,7 +812,7 @@ class Scan:
                 law, juris = self.law(n.law), n.law.split("/")[1]
                 title = re.sub(r",? (?:19|20)\d\d$", "", law.title)
                 n.law, n.options = self._new(f"prov/{juris}/{text.key(title).replace(' ', '-')}", title, juris, n.kind), ()
-            if n.law and n.cite is None and _REPORTED.match(self.t, n.end) and _REFERENCE.search(self.t[max(0, n.start - 110):n.start]):
+            if n.law and self._is_case_name(n):
                 n.law, n.how, n.options = "doc/case-name", "document", ()
         # titles inside the citation tail of an earlier one are the same mention
         out = []
@@ -795,6 +822,35 @@ class Scan:
             out.append(n)
             prev_end = max(prev_end, n.full_end)
         self.names = out
+
+    def _is_case_name(self, n: Name) -> bool:
+        lead = self.t[max(0, n.start - 110):n.start]
+        if n.how == "generic" or n.law.startswith("int/") or n.how == "cite" and n.cite is not None and n.cite.start == n.start:
+            return False
+        if _CASE_RE.search(lead):
+            return True
+        if n.cite is not None:
+            return False
+        if _CASE_SHORT_RE.search(lead) or _CASE_CITED.match(self.t, n.end) or n.year and n.words.endswith(n.year) and _CASE_CITED_YEAR.match(self.t, n.end):
+            return True
+        return bool(_REPORTED.match(self.t, n.end) and _REFERENCE.search(lead))
+
+    def _disown(self, n: Name) -> None:
+        """"Ontario's Limitations Act" is Ontario's law of that title; "the Applicants' Access to Information Act request" names the federal Act."""
+        m = _OWNED.fullmatch(n.words) if n.law is None and n.how in ("unknown", "title") else None
+        if not m or _BOOK.fullmatch(n.words) or not self.t.startswith(m.group(2), n.end - len(m.group(2))):
+            return
+        owner, rest = text.key(m.group(1)), m.group(2)
+        ids = tuple(self.g.names.get(text.key(re.sub(r",? ?\(?(?:1[789]|20)\d\d\)?$", "", rest))) or ())
+        if owner in PROVINCES:
+            n.note = "juris:" + PROVINCES[owner]
+            self.owned.add(n.end - len(rest))
+            ids = tuple(self.g.names.get(owner + " " + text.key(rest)) or [x for x in ids if self.g.laws[x].juris == PROVINCES[owner]] or self.g.dated(PROVINCES[owner], text.key(rest)) or ids)  # "Quebec's Civil Code" is "the Quebec Civil Code"
+        elif not any(self.g.laws[x].juris == "CA" for x in ids) or len(rest.split()) < 3 or re.search(r"\b(?:practitioner|annotated)$", owner) or owner in FOREIGN:
+            return
+        else:
+            n.law, n.how = ids[0], "title"
+        n.start, n.words, n.options = n.end - len(rest), rest, ids
 
     def _names_no_title(self, n: Name) -> bool:
         k = text.key(re.sub(r",? ?\(?(?:1[789]|20)\d\d\)?$", "", n.words)).split()
@@ -882,6 +938,14 @@ class Scan:
             if law and why == "number" and n.law and n.law.startswith("old/") and not g.titled(n.words, law):
                 return n.law
             if c.juris == "REGNAL":
+                between = self.t[n.end:c.start]
+                if n.law in g.laws and g.laws[n.law].juris == "CA" and not n.law.startswith("acts/CONST"):
+                    if re.search(r"\((?:U\.? ?K|Imp|Eng|G\. ?B)\w*\.?\)", between) or re.search(r"\b(?:British|English|Imperial) $", self.t[max(0, n.start - 9):n.start]):
+                        return self._new("foreign/uk-" + self._tkey(n).replace(" ", "-"), n.words + " (U.K.)", "UK", n.kind)
+                    if _OLD_REIGN.search(self.t[c.start:c.end]):  # "Marine Insurance Act, 19 Geo. 2, c. 37": older than Canada
+                        return self._new("unknown/" + text.key(f"{n.words} {self.t[c.start:c.end]}").replace(" ", "-"), f"{n.words}, {self.t[c.start:c.end]}", "?", n.kind)
+                if n.law and n.law.startswith("prov/") and n.options and _OLD_REIGN.search(self.t[c.start:c.end]):
+                    return self._of_province(n)  # "Public Schools Act, 47 Geo. 3, c. 6": the chapter does not say which province
                 return n.law or self._new("old/" + text.key(n.words).replace(" ", "-"), n.words, "CA", n.kind)
             if c.juris == "CA":
                 if n.law and n.law.startswith(("acts/", "regulations/")) and not n.options[1:]:
@@ -970,6 +1034,9 @@ class Scan:
     def _unknown(self, n: Name) -> str | None:
         w = n.words.strip()
         if n.kind == "treaty" and re.search(r"(?:Convention|Covenant|Protocol|Treaty) \w", w):
+            if re.match(r"(?:\w+ )?Protocol ", w) and not _TREATY_WORDS.search(w) or re.match(r"Treaty (?:to|for|(?:Land )?(?:Entitlement|Settlement)|Agreement)\b", w):
+                n.how = "document"  # "Protocol on Email Communications with Clients", "Treaty Land Entitlement Agreement"
+                return "doc/" + text.key(w)[:80].replace(" ", "-")
             k = text.key(re.sub(r"^(?:(?:19|18|20)\d\d )?(?:(?:United Nations|UN|International) )?", "", w))
             ids = self.g.names.get(k)
             return ids[0] if ids else self._new("int/" + k.replace(" ", "-"), w, "INT", "treaty")

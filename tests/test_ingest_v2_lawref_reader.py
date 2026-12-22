@@ -371,3 +371,52 @@ def test_other_countries_and_later_constitution_acts():
     text = "Trade Marks Act, 1938 (U.K.) was compared. Opposition was based on section 22 of the Trade-marks Act."
     assert refs(text)[-1] == ("22", "acts/T-13")
     assert sections("Section 91 of the British North America Act, 1867 (U.K.) and section 1 of the British North America Act, 1930 (U.K.), c. 26.") == [("91", "acts/CONST-1867"), ("1", "unknown/british-north-america-act-1930")]
+
+
+def test_a_reference_case_is_not_the_law_it_is_named_after():
+    text = (
+        "In Reference re Securities Act, 2011 SCC 66, the scheme failed. See Reference re: Patented Medicines (Notice of Compliance) Regulations, at para. 4, Re Residential Tenancies Act, 1979, supra, "
+        "and Canada (Adjudicator appointed under the Canada Labour Code), [1989] 2 F.C. 289. Section 5 of the Interest Act applies."
+    )
+    assert refs(text) == [("5", "acts/I-15")]
+
+
+def test_the_owner_of_a_law_is_not_part_of_its_title():
+    assert refs("It was produced in answer to the Applicants' Access to Information Act request.") == [(None, "acts/A-1")]
+    assert sections("Section 5 of Ontario's Limitations Act and art. 1457 of Quebec's Civil Code apply.") == [("5", "prov/ON/2002-24"), ("1457", "prov/QC/ccq")]
+
+
+def test_a_protocol_of_the_parties_is_not_a_treaty():
+    assert refs("Canada provided the draft Regulatory Phase Protocol to the NCC for comment. The Protocol on Email Communications with Clients applies.") == []
+    assert refs("The Protocol against the Smuggling of Migrants by Land, Sea and Air applies.")[0][1].startswith("int/protocol-against-the-smuggling")
+
+
+def test_a_regnal_year_with_an_arabic_number():
+    text = "Constitution Act, 1982, s. 35. Act to establish Public Schools in every District, 47 Geo. 3, c. 6, ss. 2, 4. Marine Insurance Act, 19 Geo. 2, c. 37, s. 1. Copyright Act, 1911 (U.K.), 1 & 2 Geo. 5, c. 46, s. 18."
+    got = sections(text, court="SCC", date="1987-06-25")
+    assert got[0] == ("35", "acts/CONST-1982") and [a for a, _ in got[1:]] == ["2", "4", "1", "18"]
+    assert not any(law.startswith(("acts/", "prov/")) for _, law in got[1:])
+
+
+def test_nobody_calls_the_charter_the_act():
+    assert ("26", "acts/CONST-1982") not in sections("The Charter was argued. Section 7 of the Charter is engaged. Section 26 of the Act allows the seizure.")
+
+
+def test_a_division_of_a_french_act_is_not_a_section():
+    assert sections("La Charte, article 7, s'applique. Il est en d\u00e9tention au titre de la section 9 de la partie 1 de la Loi.") == [("7", "acts/CONST-1982")]
+
+
+def test_paragraphs_of_decisions_and_papers():
+    text = "The Patent Act applies. See Free World Trust, 2000 SCC 66 at paras. 31(f), 68(4) and Smith, 2010 FC 119 at para 33(6), and the affidavit (Durant Affidavit, para. 5(k))."
+    assert refs(text) == [(None, "acts/P-4")]
+    assert sections("The IRPA at para 37(1)(b) says so. The test is set out at paragraph 37(1)(a).") == [("37(1)(b)", "acts/I-2.5"), ("37(1)(a)", "acts/I-2.5")]
+
+
+def test_a_settlement_agreement_s_own_sections():
+    text = "The Settlement Agreement is fair. " * 6 + "Changes need no approval (Sections 12.01-12.02)."
+    assert not any(law for a, law in refs(text) if a)
+
+
+def test_a_case_name_does_not_move_a_title_to_its_province():
+    text = "As held in Reference re Young Offenders Act (P.E.I.), [1991] 1 S.C.R. 252, judges are independent. Section 3 of the Young Offenders Act applies."
+    assert sections(text, court="SCC", date="1992-06-01") == [("3", "acts/Y-1")]

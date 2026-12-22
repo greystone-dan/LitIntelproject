@@ -19,6 +19,8 @@ ORDERING_WORDS = re.compile(
     r"(?!\s+(?:of|dated|in|staying|granting|allowing|was)\b)"
 )
 GOES_ON = re.compile(r"(?i)\b(?:further|also)\b")
+# a line that goes on in the next one: "this application for judicial review is", then "dismissed"
+LINE = re.compile(r"(?:[^\n;]|(?<=[a-z,])\s*\n\s*(?=[a-z]{2}))+(?:;|\n|$)")
 ABBREVIATION = re.compile(r"\b(Mrs?|Ms|Dr|Hon|Nos?|nos?|Inc|Ltd|Co|Corp|vs?|St|[A-Z])\.")
 SENTENCE_ENDS = re.compile(r"(?<=[a-z)\]]\.)\s+(?=[A-Z\[])")
 IN_PART = r"(?:in\s+part|partially|partly|on\s+a\s+partial\s+basis)\b"
@@ -90,7 +92,7 @@ def _order_starts(text: str, reasons_end: int, end: int) -> int:
 
 
 def _split(text: str, start: int, end: int) -> Iterator[Point]:
-    for line in re.compile(r"[^\n;]+(?:;|\n|$)").finditer(text, start, end):
+    for line in LINE.finditer(text, start, end):
         begin = line.start()
         dots = {match.end() for match in ABBREVIATION.finditer(text, line.start(), line.end())}
         ends = SENTENCE_ENDS.finditer(text, line.start(), line.end())

@@ -9,9 +9,11 @@ from dataclasses import replace
 from .adjust import adjust
 from .case_or_motion import case_or_motion
 from .decided_by_the_order import named_by_the_order
+from .each_side_wins import each_side_wins
 from .model import Answer, Place, Reading, Vote, is_sure, stands_out
 from .point_by_point import point_by_point
 from .settled_by_the_order import settled_by_the_order
+from .side_matters import a_side_matter
 
 WEIGHT = {"order": 3, "conclusion": 2, "opening": 2}
 FIRM_LEVELS = ("main", "motion", "leave", "decision")
@@ -54,7 +56,7 @@ def weigh(english: Reading | None, french: Reading | None, court: str) -> Answer
         result, kind = english.closing
         return Answer(result, kind, "likely", "one plain sentence at the end")
     if answer.level == "none" and english and english.unstated:
-        return _unstated(answer, english)
+        return _a_last_look(_unstated(answer, english), english, court)
     if english:
         answer = case_or_motion(answer, english, french, court)
     if answer.kind == "main" and answer.result == "A":
@@ -66,10 +68,18 @@ def weigh(english: Reading | None, french: Reading | None, court: str) -> Answer
     if answer.kind in ("special", "side", "soft") and not answer.matter:
         ruled = [r for r in (english, french) if r and r.result and r.kind == answer.kind]
         answer.matter = ruled[0].matter if ruled else None
+    return _a_last_look(answer, english, court)
+
+
+def _a_last_look(answer: Answer, english: Reading | None, court: str) -> Answer:
+    """The points of the order against the answer."""
     if court == "FC":
         answer = settled_by_the_order(answer, english)
     answer = point_by_point(answer, english, court)
-    return named_by_the_order(answer, english) if court == "FC" else answer
+    if court != "FC":
+        return answer
+    answer = each_side_wins(answer, english)
+    return a_side_matter(named_by_the_order(answer, english), english)
 
 
 def _unstated(answer: Answer, english: Reading) -> Answer:

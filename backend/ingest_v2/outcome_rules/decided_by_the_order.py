@@ -28,6 +28,11 @@ APPEAL_FROM_A_PROTHONOTARY = re.compile(
     r"(?i)\brule\s+51\s+appeal\b|"
     r"\b(?:appeals?|motion\s+to\s+set\s+aside)\b[^.;]{0,100}\b(?:prothonotary|associate\s+(?:chief\s+)?(?:judge|justice))\b"
 )
+AN_APPEAL_IS_RULED_ON = re.compile(rf"(?i)\bappeals?\b[^.;]{{0,120}}\b{IS}(?:dismissed|allowed|granted)\b")
+IN_AN_ACTION = re.compile(r"(?i)\bplaintiffs?\b")
+FROM_A_TRIBUNAL = re.compile(
+    r"(?i)\b(?:registrar|commissioner|board|tribunal|assessment|citizenship\s+judge|adjudicator|opposition|customs|border|seiz\w+|excise|section\s+(?:56|135))\b"
+)
 RULING = re.compile(rf"(?i)\b{IS}(?:dismissed|allowed|granted|denied)\b")
 ON_THE_CASE_ITSELF = re.compile(
     r"(?i)\b(?:applications?|judicial\s+reviews?|actions?|claims?|proceedings?)\b[^.;]{0,200}?\b(?:is|are|be)\b[^.;]{0,30}?"
@@ -55,7 +60,7 @@ A_QUESTION = re.compile(r"(?i)\bquestions?\b[^.;]{0,60}\bcertified\b|\bcertif\w+
 RULING_WORD = re.compile(r"(?i)\b(?:granted|allowed|dismissed|denied|struck|declare[sd]?|set\s+aside)\b")
 A_HEADING = re.compile(
     r"(?i)^\W*(?:(?:judge?ment|order)\s+in\b.*|(?:this|the)\s+court(?:['\u2019]s)?\W+(?:orders?|adjudges|judgment)\b.{0,40}|"
-    r"for\s+(?:the\s+)?reasons\b.{0,40}|\W*(?-i:[A-Z][\w.]*)(?:\s+(?-i:[A-Z][\w.]*)){1,3}\W*)$"
+    r"it\s+is\s+(?:hereby\s+|further\s+)*(?:ordered|adjudged)\b.{0,20}|for\s+(?:the\s+)?reasons\b.{0,40}|\W*(?-i:[A-Z][\w.]*)(?:\s+(?-i:[A-Z][\w.]*)){1,3}\W*)$"
 )
 
 
@@ -77,6 +82,9 @@ def named_by_the_order(answer: Answer, english: Reading | None) -> Answer:
     step = _an_appeal_from_a_prothonotary(points, sentence) or _a_motion_to_end_fails(answer, points)
     if step:
         return replace(_named(answer, "motion"), shown_by=step)
+    appeal = _an_appeal_in_an_action(english.points, english.opening)
+    if appeal:
+        return replace(_named(answer, "motion"), shown_by=appeal)
     if answer.result == "A" and sentence and AFFIDAVITS_STRUCK.search(sentence.words):
         return _named(answer, "motion")
     if answer.result == "M" and _first(points, PLEADING_CUT) and _first(points, A_PLEADING):
@@ -102,6 +110,17 @@ def _an_appeal_from_a_prothonotary(points: list[Point], sentence: Point | None) 
     ):
         return None
     return _first(ruled, APPEAL_FROM_A_PROTHONOTARY)
+
+
+def _an_appeal_in_an_action(points: list[Point], opening: str) -> Point | None:
+    """Plaintiffs and defendants, and only an appeal is ruled on: it is from a prothonotary or an associate judge."""
+    ruled = [point for point in points if RULING.search(point.words)]
+    if not ruled or not all(AN_APPEAL_IS_RULED_ON.search(point.words) for point in ruled):
+        return None
+    whole = " ".join(point.words for point in points)
+    if not IN_AN_ACTION.search(f"{opening} {whole}") or FROM_A_TRIBUNAL.search(f"{opening} {whole}"):
+        return None
+    return None if any(ON_THE_CASE_ITSELF.search(point.words) for point in points) else ruled[0]
 
 
 def _a_motion_to_end_fails(answer: Answer, points: list[Point]) -> Point | None:

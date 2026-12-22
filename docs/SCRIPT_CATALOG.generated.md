@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 256
+Active scripts documented: 257
 
 ## Catalog
 
@@ -37,6 +37,7 @@ Active scripts documented: 256
 | `browser_smoke.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\browser_smoke.py --help` |
 | `build_alert_digest.py` | Saved-search digest rendering | offline JSON input; filesystem output only; no database, network or sending | `.\venv\Scripts\python.exe scripts\build_alert_digest.py --help` |
 | `build_case_fingerprints.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_case_fingerprints.py --help` |
+| `build_case_reference_tables.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_case_reference_tables.py --help` |
 | `build_changelog.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_changelog.py --help` |
 | `build_citation_sample_candidate.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_citation_sample_candidate.py --help` |
 | `build_core_immigration_set.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_core_immigration_set.py --help` |
@@ -643,6 +644,20 @@ Active scripts documented: 256
 
 ```powershell
 .\venv\Scripts\python.exe scripts\build_case_fingerprints.py --help
+```
+
+## `scripts/build_case_reference_tables.py`
+
+**Purpose:** Learn, from the library's own decisions, which numbers and names belong to which library decision. Reads and writes local files only. Usage: python scripts/build_case_reference_tables.py CASES.csv [--out backend/ingest_v2/case_reader/data] [--workers 4] CASES.csv needs id, court, citation, secondary_citation, title, date, docket_number, full_text (FC, FCA and SCC). Four tables come out, and hold only names, numbers and counts, never the words of a decision: known_numbers.csv second report numbers printed beside a library number: "174 DLR4TH 193" is 1999 2 SCR 817 known_case_names.csv full names printed beside the numbers of one case in 95% of cases or more. The case can be one the library does not hold ("Rasaratnam v. Canada", 1991 CANLII 13517): the linker then says which court decided it second_names.csv a name two or more decisions print beside a library number although the library title is another one known_short_names.csv short names ("Dunsmuir") that two or more decisions define, nine in ten for the same case Reading the whole library takes about 15 minutes on four cores.
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_case_reference_tables.py --help
 ```
 
 ## `scripts/build_changelog.py`

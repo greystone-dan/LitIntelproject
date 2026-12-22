@@ -99,6 +99,7 @@ def _citation_rows(db: Session, rows: list[dict[str, Any]]) -> list[CaseReaderCi
 				target_pinpoint_capped=bool(r["pin_capped"]),
 				target_chunk_texts={str(n): texts[(target, n)] for n in pins if target and (target, n) in texts} or None,
 				resolution_status=r["unresolved_reason"],
+				case_group=r.get("case_group"),
 				landmark_slug=landmark["slug"] if landmark else None,
 				landmark_title=landmark["name"] if landmark else None,
 				provenance="v3",

@@ -152,6 +152,7 @@ def citations(db: Session, case_id: int) -> list[dict[str, Any]]:
             WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.citation_decisions WHERE source_case_id = :c AND read_status = 'read' AND run_id IN {FIN_CIT})
             SELECT cc.cite_id, cc.offset_start, cc.offset_end, cc.kind, cc.citation_text, cc.normalized, cc.pinpoint,
                    cc.case_name, cc.status AS extract_status, cc.paragraph_index, cc.identifiers,
+                   CASE WHEN cc.flags::text LIKE '%"how:%' THEN cc.group_index END AS case_group,
                    r.resolution, r.target_case_id, r.rung, r.reason AS unresolved_reason, r.resolution_id,
                    t.title AS target_title, t.citation AS target_citation,
                    pp.paragraphs AS pin_paragraphs, pp.label AS pin_label, pp.open_ended AS pin_open_ended,

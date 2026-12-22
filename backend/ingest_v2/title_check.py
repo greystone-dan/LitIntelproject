@@ -1,18 +1,10 @@
-"""Compare a case name the citation reader extracted with the library's own title for the same decision.
-
-Pure functions. The title is a check only: a matching name may stay "sure", a mismatch is held. It is never copied into a row.
-The lookup (citation -> title) comes from a read-only export that stays out of the repository.
-"""
+"""Compare a printed case name with the library's own title for the same decision (pure functions, used by citation_resolve.py)."""
 
 from __future__ import annotations
 
 import re
 import unicodedata
 
-_COURT = {"FCT": "FC", "CF": "FC", "FC": "FC", "FCA": "FCA", "CAF": "FCA", "SCC": "SCC", "CSC": "SCC"}
-_NEUTRAL_RE = re.compile(r"\b(\d{4})\s+(FCT|CF|FCA|CAF|FC|SCC|CSC)\s+(\d+)\b")
-_REPORT_RE = re.compile(r"\[(\d{4})\]\s*(\d+)\s*(S\.?C\.?R\.?|R\.?C\.?S\.?)\s*(\d+)\b", re.IGNORECASE)
-_REPORT_NOVOL_RE = re.compile(r"\[(\d{4})\]\s*(S\.?C\.?R\.?|R\.?C\.?S\.?)\s*(\d+)\b", re.IGNORECASE)
 _STOP = {"the", "of", "and", "et", "le", "la", "les", "de", "du", "des", "inc", "ltd", "ltee", "corp", "limited", "llp", "ulc", "lp", "al", "re", "ex", "rel", "in", "on", "for", "v"}
 # Words that carry no information about WHICH case it is (the Crown and its departments are in most titles in this library).
 _GENERIC = {
@@ -21,18 +13,6 @@ _GENERIC = {
     "citoyennete", "procureur", "ministry", "department", "refugee", "protection", "board", "her", "his", "majesty", "mcpi", "mps",
 }
 _ABBREV = {"co": "company", "assn": "association", "assoc": "association", "cie": "company", "bros": "brothers", "st": "saint", "ste": "sainte", "intl": "international"}
-
-
-def citation_keys(text: str) -> list[str]:
-    """Lookup keys found in a citation string: neutral ("2019 FC 1") and Supreme Court report ("1953-1-scr-31")."""
-    keys = []
-    for m in _NEUTRAL_RE.finditer(text or ""):
-        keys.append(f"{m.group(1)} {_COURT[m.group(2)]} {int(m.group(3))}")
-    for m in _REPORT_RE.finditer(text or ""):
-        keys.append(f"[{m.group(1)}] {int(m.group(2))} SCR {int(m.group(4))}")
-    for m in _REPORT_NOVOL_RE.finditer(text or ""):
-        keys.append(f"[{m.group(1)}] SCR {int(m.group(3))}")
-    return list(dict.fromkeys(keys))
 
 
 def _plain(s: str) -> str:
@@ -74,38 +54,3 @@ def compare_name(extracted: str, title: str, text_before: str = "") -> str:
     if e - t:
         return "differs"
     return "shorter"
-
-
-def names_match(extracted: str, title: str) -> bool:
-    return compare_name(extracted, title) == "match"
-
-
-def load_titles(csv_path) -> dict[str, list[str]]:
-    """Read the read-only export (columns citation, secondary_citation, title) into {citation key: [titles]}. The file stays out of git."""
-    import csv
-
-    csv.field_size_limit(10**9)
-    out: dict[str, list[str]] = {}
-    with open(csv_path, encoding="utf-8-sig", newline="") as fh:
-        for row in csv.DictReader(fh):
-            title = (row.get("title") or "").strip()
-            if not title:
-                continue
-            for field in ("citation", "secondary_citation"):
-                for key in citation_keys(row.get(field) or ""):
-                    if title not in out.setdefault(key, []):
-                        out[key].append(title)
-    return out
-
-
-def check_row(case_name: str, citations_text: str, titles, text_before: str = ""):
-    """None when the citation is not in the library (the other rules decide); otherwise 'match', 'shorter', 'cut' or 'differs'."""
-    for key in citation_keys(citations_text):
-        found = titles.get(key)
-        if found:
-            results = [compare_name(case_name, t, text_before) for t in found]
-            for best in ("match", "shorter"):
-                if best in results:
-                    return best
-            return results[0]
-    return None

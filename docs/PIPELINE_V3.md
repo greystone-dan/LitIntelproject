@@ -9,8 +9,8 @@ Pipeline v3 is the set of rule-based readers that turn a decision's text into th
 | 1 | Paragraphs, headings, parts | `chunker.py`, `checks.py` | `runs`, `case_versions`, `parts`, `headings`, `paragraphs`, `case_current` |
 | 2 | Details (docket, date, judge, parties...) | `metadata.py` | `metadata_all_runs`, `case_metadata_all` |
 | 3 | Outcome | `outcome.py` + `outcome_ending.py` | `outcome_runs`, `case_outcomes` |
-| 4 | Case citations | `citations.py` | `citation_runs`, `citation_decisions`, `case_citations`, `citation_gaps` |
-| 5 | Links to library decisions | `citation_resolve.py` | `citation_resolve_runs`, `case_citation_resolutions` |
+| 4 | Case citations | `citations.py`, `case_reader/` | `citation_runs`, `citation_decisions`, `case_citations`, `citation_gaps` |
+| 5 | Links to library decisions | `case_reader/links.py` (rows of reader 1.0.0), `citation_resolve.py` (older rows) | `citation_resolve_runs`, `case_citation_resolutions` |
 | 6 | Pinpoints | `citation_pinpoints.py` | `case_citation_pinpoints` |
 | 7 | Law references | law rows of the same reader pass as layer 4; `statute_rows.py`, `law_link.py`, `law_gap.py` | `statute_runs`, `statute_refs` |
 | 8 | Tags | `tags.py`, `tag_vocab.py` | `tag_runs`, `tag_topics`, `tag_spellings`, `tag_decisions`, `tag_hits` |

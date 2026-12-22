@@ -20,6 +20,8 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
 from backend.ingest_v2 import citation_resolve as cr
+from backend.ingest_v2.case_reader import links
+from backend.ingest_v2.case_reader.resolve import from_case_reader, resolve_rows
 from backend.ingest_v2.citation_store import PlanWriter, file_sha256, plan_fingerprint, read_plan  # noqa: F401 (re-exported)
 
 SCHEMA = "ingest_v2"
@@ -28,7 +30,7 @@ RESOLVE_KINDS = ("case", "case_short", "case_name", "neutral")
 
 LIB_SQL = text("SELECT id, court, citation, secondary_citation, title, date, docket_number FROM cases WHERE court IN ('FC','FCA','SCC') ORDER BY id")
 ROWS_SQL = text(
-    "SELECT cc.cite_id, cc.source_case_id, cc.row_seq, cc.kind, cc.citation_text, cc.normalized, cc.identifiers, cc.case_name, cc.offset_start, "
+    "SELECT cc.cite_id, cc.source_case_id, cc.row_seq, cc.kind, cc.citation_text, cc.normalized, cc.identifiers, cc.case_name, cc.pinpoint, cc.group_index, cc.offset_start, "
     "cc.offset_end, cc.confidence, cc.flags, "
     # 0.10.0: a window of the paragraph around a short form (250 characters each side) and where the short form sits in it
     "CASE WHEN cc.kind = 'case_short' THEN substr(p.text, greatest(1, cc.offset_start - p.start_offset + 1 - 250), 500) END AS context, "
@@ -44,12 +46,28 @@ PARA_MAX_SQL = text(f"SELECT cu.case_id, max(p.number) FROM {SCHEMA}.case_curren
                     "WHERE p.number IS NOT NULL GROUP BY cu.case_id")
 
 
+# The first page and the style of cause at the end of each decision: the names of all its parties (the title gives one of them).
+CAPTION_SQL = text("SELECT id, left(full_text, 5000) AS head, right(full_text, 2500) AS tail FROM cases WHERE court IN ('FC','FCA','SCC') ORDER BY id")
+
+
+def load_case_library(conn: Connection) -> links.Library:
+    """The library for rows of the case reader (1.0.0)."""
+    parties = {r.id: links.caption_words(r.head or "", links.style_of_cause(r.tail or "")) for r in conn.execute(CAPTION_SQL)}
+    rows = [dict(id=r.id, court=r.court, citation=r.citation, secondary_citation=r.secondary_citation, title=r.title, date=r.date,
+                 docket_number=r.docket_number, parties=parties.get(r.id)) for r in conn.execute(LIB_SQL)]
+    para_max = {r[0]: r[1] for r in conn.execute(PARA_MAX_SQL)}
+    conn.rollback()
+    return links.load_library(rows, para_max)
+
+
 def load_library(conn: Connection) -> dict:
     rows = [dict(id=r.id, court=r.court, citation=r.citation, secondary_citation=r.secondary_citation, title=r.title, date=r.date, docket_number=r.docket_number)
             for r in conn.execute(LIB_SQL)]
     para_max = {r[0]: r[1] for r in conn.execute(PARA_MAX_SQL)}
     conn.rollback()
-    return cr.build_library(rows, para_max)
+    lib = cr.build_library(rows, para_max)
+    lib["cases"] = load_case_library(conn)
+    return lib
 
 
 def extraction_run(conn: Connection, run_id: int) -> dict:
@@ -87,12 +105,16 @@ def plan_one(case_id: int, db_rows: Iterable, lib: dict) -> dict:
         cite_of[r.row_seq] = r.cite_id
         if r.kind in RESOLVE_KINDS:
             rows.append({"row_seq": r.row_seq, "kind": r.kind, "citation_text": r.citation_text, "normalized": r.normalized,
-                         "identifiers": list(r.identifiers or []), "case_name": r.case_name, "offset_start": r.offset_start,
+                         "identifiers": list(r.identifiers or []), "case_name": r.case_name, "pinpoint": getattr(r, "pinpoint", None),
+                         "group_index": getattr(r, "group_index", None), "offset_start": r.offset_start,
                          "offset_end": r.offset_end, "confidence": r.confidence, "flags": list(r.flags or []),
                          "context": getattr(r, "context", None), "context_pos": getattr(r, "context_pos", None)})
         else:
             other += 1
-    parts = cr.resolve_decision(rows, case_id, lib, (lib['info'].get(case_id) or {}).get('date'), (lib['info'].get(case_id) or {}).get('title'))
+    if from_case_reader(rows):      # 1.0.0; rows of the reader before it (citation runs 1 to 3) still go through resolve_decision
+        parts = resolve_rows(rows, case_id, lib["cases"], (lib["info"].get(case_id) or {}).get("date"))
+    else:
+        parts = cr.resolve_decision(rows, case_id, lib, (lib['info'].get(case_id) or {}).get('date'), (lib['info'].get(case_id) or {}).get('title'))
     out = []
     for p in parts:
         out.append({

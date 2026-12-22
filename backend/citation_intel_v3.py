@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from . import citation_map as cm
 from . import v3_read
 from .database import Case
+from .decision_dates import date_is_wrong, decision_year, shown_date
 from .ingest_v2 import outcome_sides
 
 _MENTIONS = text(
@@ -47,6 +48,9 @@ def _mentions(db: Session, case_id: int) -> list[dict[str, Any]]:
     rows = [dict(r) for r in db.execute(_MENTIONS, {"c": case_id}).mappings()]
     for r in rows:
         r["judge"] = r["judge_a"] or r["judge_b"]
+        r["year"], r["shown_date"] = decision_year(r["citation"], r["date"]), shown_date(r["citation"], r["date"])
+        if date_is_wrong(r["citation"], r["date"]):
+            r["date"] = None  # not used for the first and latest dates
         side = outcome_sides.normalize_side(r["gov_side"])
         r["gov_result"] = outcome_sides.decide(r["ruling"], side).government_result if r["ruling"] else None
     return rows
@@ -116,8 +120,8 @@ def overview(db: Session, case_id: int) -> dict[str, Any]:
 def timeline(db: Session, case_id: int) -> list[dict[str, Any]]:
     years: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for r in _mentions(db, case_id):
-        if r["date"]:
-            years[r["date"].year].append(r)
+        if r["year"]:
+            years[r["year"]].append(r)
     return [
         {"year": y, "citing_cases": len({m["source_case_id"] for m in v}), "occurrences": len(v)}
         for y, v in sorted(years.items())
@@ -216,7 +220,7 @@ def table(
     for r in rows:
         if len(per_case[r["source_case_id"]]) < min_mentions:
             continue
-        if year and not (r["date"] and r["date"].year == year):
+        if year and r["year"] != year:
             continue
         if court and court.lower() not in (r["court"] or "").lower():
             continue
@@ -232,7 +236,7 @@ def table(
         "rows": [
             {
                 "citation_id": r["cite_id"], "case_id": r["source_case_id"], "case_title": r["title"],
-                "case_citation": r["citation"], "court": r["court"], "date": str(r["date"]) if r["date"] else None,
+                "case_citation": r["citation"], "court": r["court"], "date": str(r["shown_date"]) if r["shown_date"] else None,
                 "judge": r["judge"], "gov_outcome": r["gov_result"], "mention_count": len(per_case[r["source_case_id"]]),
                 "chunk_id": None, "chunk_index": r["paragraph_index"], "citation_text": r["citation_text"], "chunk_text": None,
             }

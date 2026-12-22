@@ -1,6 +1,6 @@
 import os, sys, json
 os.environ["ILIT_READ_V3"] = "1"
-sys.path.insert(0, "/home/user/LitIntelproject")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from backend import v3_read, reader_v3, citation_intel_v3, analytics_service
@@ -42,4 +42,21 @@ with Session(e) as db:
         res = analytics_service.fetch_analytics_search_cases(db, **kw)
         print("search", kw, [(r.get("case_id", r.get("id")), r["judge"], r["decision_outcome"], r["government_outcome"]) for r in res["results"]])
     print("tags", analytics_service.fetch_tag_suggestions(db, "proc"))
+    db.rollback()
+    # a court file number finds the decision through the stored v3 details
+    found = analytics_service.fetch_analytics_search_cases(db, query="imm 1 2020")
+    assert [r["case_id"] for r in found["results"]] == [1] and found["matched_in"] == "file number", found
+    assert not analytics_service.fetch_analytics_search_cases(db, query="IMM-2-20")["results"]
+    # a newer citation run takes over only once its links are stored; until then the older run and its links stay
+    links = [(c["cite_id"], c["target_case_id"]) for c in v3_read.citations(db, 1)]
+    assert [target for _, target in links] == [2], links
+    db.execute(text("insert into ingest_v2.citation_runs(code_commit,reader_version,reader_sha256,chunker_version,source,scope,decisions_planned,citations_planned) values ('c','r2','s','1','src','sc',1,1)"))
+    new_run = db.execute(text("select max(run_id) from ingest_v2.citation_runs")).scalar()
+    db.execute(text("insert into ingest_v2.citation_decisions(run_id,source_case_id,case_version_id,court,source_sha256,source_length,reader_version,read_status,citations_found) values (:r,1,1,'FC','a',10,'r2','read',0)"), {"r": new_run})
+    db.execute(text("update ingest_v2.citation_runs set state='finished' where run_id = :r"), {"r": new_run})
+    assert [(c["cite_id"], c["target_case_id"]) for c in v3_read.citations(db, 1)] == links and v3_read.cited_by_count(db, 2) == 1
+    db.execute(text("insert into ingest_v2.citation_resolve_runs(code_commit,resolver_version,resolver_sha256,citation_run_id,source,scope,library_decisions,citations_planned,parts_planned) values ('c','r','s',:r,'src','sc',2,0,0)"), {"r": new_run})
+    db.execute(text("update ingest_v2.citation_resolve_runs set state='finished' where citation_run_id = :r"), {"r": new_run})
+    assert v3_read.citations(db, 1) == [] and v3_read.cited_by_count(db, 2) == 0
+    print("link guard and file number: ok")
     db.rollback()

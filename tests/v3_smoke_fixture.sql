@@ -1,4 +1,4 @@
-INSERT INTO cases VALUES (1,'A v. Minister','2020 FC 1','FC','2020-05-01','[1] Intro para with Baker v. Canada, 2 SCR 817 at para 5 and IRPA s 96 here.
+INSERT INTO cases(id,title,citation,court,date,full_text) VALUES (1,'A v. Minister','2020 FC 1','FC','2020-05-01','[1] Intro para with Baker v. Canada, 2 SCR 817 at para 5 and IRPA s 96 here.
 [2] Second paragraph.'),
  (2,'Baker v. Canada','[1999] 2 SCR 817','SCC','1999-07-09','[1] one\n[2] two\n[5] five text of Baker.');
 INSERT INTO ingest_v2.runs(mode,code_commit,chunker_version,selection,decisions_planned) VALUES ('full','c','1','s',2);

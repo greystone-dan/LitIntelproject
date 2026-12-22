@@ -332,8 +332,6 @@ span.v6-link.v6-link-off{display:none!important}
 .v6-tape{display:none!important}
 /* Links to pages the demo closes (Saved searches, Open Citation Map) are left out rather than shown greyed */
 a[data-demo-greyed]{display:none!important}
-/* Reader side panel: labels and captions at 14px in dark ink instead of 12 to 13px grey */
-.v6-sec>h4,.v6-ol,.v6-ctile span,.v6-ot,.v6-srcline{font-size:14px!important;color:#202522!important}
 /* The statute "i" button opens a placeholder page that only says Coming soon */
 .v6-ibtn[data-v6-i="stat"]{display:none!important}
 </style>

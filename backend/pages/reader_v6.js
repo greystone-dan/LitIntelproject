@@ -1,4 +1,4 @@
-/* Formatted reader, desktop layout: one left panel (About / Authorities / Intelligence), a title card,
+/* Formatted reader, desktop layout: one left panel (Overview / Authorities / Cited by), a title card,
    colour matched hover cards, click cards with a pin, a blue line on paragraphs cited by other cases,
    and "Search this decision". Deterministic only: every figure is stored data read through existing
    endpoints; nothing the user types is sent to a model. */
@@ -11,7 +11,7 @@
  const getJson=async url=>{const response=await fetch(url);if(!response.ok)throw new Error(`Request failed (${response.status})`);return response.json();};
  /* The server sheds load with 503 'busy'; ask again a few times before saying anything about the data. A 404 or an empty answer means nothing is stored. */
  const getJsonRetry=async(url,tries=4)=>{for(let attempt=1;;attempt++){let response=null;try{response=await fetch(url);}catch(error){if(attempt>=tries)throw error;}if(response){if(response.ok)return response.json();if(response.status===404)return null;if(response.status!==503&&response.status!==502&&response.status!==504)throw new Error(`Request failed (${response.status})`);if(attempt>=tries)throw new Error(`Request failed (${response.status})`);}await new Promise(resolve=>setTimeout(resolve,400*attempt));}};
- const v6={caseId:null,tab:'about',isub:'intel',open:null,outline:false,units:false,view:null,stack:[],filter:'',af:'all',cursor:{},cfind:{},intel:new Map(),judges:new Map(),cards:new Map()};
+ const v6={caseId:null,tab:'about',isub:'intel',open:null,units:false,view:null,stack:[],filter:'',af:'all',cursor:{},cfind:{},intel:new Map(),judges:new Map(),cards:new Map()};
  const fullCaseUrl=id=>`/data-explorer?case_id=${encodeURIComponent(id)}`;
  const openFull=id=>{if(id)window.open(fullCaseUrl(id),'_blank','noopener');};
  const SHOW_COMPARE=false; /* the Compare page is not pitch-ready; set true to bring the button back */
@@ -32,24 +32,34 @@
  }
 
  /* ---------- intelligence (stored citation figures) ---------- */
- function spark(rows,key){if(!rows||!rows.length)return '';const max=Math.max(...rows.map(row=>row[key]),1),w=300,h=52,bw=w/rows.length;return `<svg class="v6-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${rows.map((row,index)=>{const bh=Math.max(1,row[key]/max*(h-4));return `<rect x="${index*bw+1}" y="${h-bh}" width="${Math.max(1,bw-2)}" height="${bh}" fill="#176c68" opacity=".78"><title>${E(row.year)}: ${row[key]}</title></rect>`;}).join('')}</svg><div class="v6-years"><span>${E(rows[0].year)}</span><span>${E(rows[rows.length-1].year)}</span></div>`;}
- function outcomeBar(o){const total=o.total_cases||0;if(!total)return '';const segs=[['government_win','#315d8d','Government won'],['government_loss','#2f8a5a','Government lost'],['mixed','#c28e2d','Mixed'],['unknown','#b9b5a6','Unclassified']];return `<div class="v6-bar">${segs.map(([k,c])=>`<i style="width:${(o[k]||0)/total*100}%;background:${c}"></i>`).join('')}</div><div class="v6-legend">${segs.map(([k,c,l])=>`<span><b style="background:${c}"></b>${l} ${N(o[k])}</span>`).join('')}</div>`;}
+ /* One bar a year with no gaps: a year without a decision is an empty place, not a missing one. `from` is the decision's own year; nothing cites it earlier. */
+ function yearBars(rows,key,from,noun){const by=new Map((rows||[]).map(row=>[Number(row.year),Number(row[key])||0]).filter(([year])=>year&&(!from||year>=from)));if(!by.size)return '';
+  const first=from&&Math.min(...by.keys())-from<=3?from:Math.min(...by.keys()),last=Math.max(...by.keys()),years=[];for(let year=first;year<=last;year++)years.push(year);
+  const max=Math.max(...by.values(),1),step=Math.ceil(years.length/7),label=(year,i)=>i===years.length-1||(i%step===0&&years.length-1-i>=step);
+  return `<div class="v6-years" style="--n:${years.length}">${years.map((year,i)=>`<div title="${year}: ${N(by.get(year)||0)} ${noun}"><i style="height:${Math.max(by.get(year)?2:0,(by.get(year)||0)/max*100)}%"></i>${label(year,i)?`<span>${year}</span>`:''}</div>`).join('')}</div>`;}
+ function outcomeBar(o){const total=o.total_cases||0;if(!total)return '';const segs=[['government_win','#315d8d','Government won'],['government_loss','#2f8a5a','Government lost'],['mixed','#c28e2d','Mixed'],['unknown','#b9b5a6','No result found']];return `<div class="v6-bar">${segs.map(([k,c])=>`<i style="width:${(o[k]||0)/total*100}%;background:${c}"></i>`).join('')}</div><div class="v6-legend">${segs.map(([k,c,l])=>o[k]?`<span><b style="background:${c}"></b>${l} ${N(o[k])}</span>`:'').join('')}</div>`;}
  function loadIntel(caseId){if(!v6.intel.has(caseId)){const base=`/api/citation-intelligence/${caseId}`;let failed=false;v6.intel.set(caseId,Promise.all(['overview','outcomes','timeline','courts'].map(part=>getJsonRetry(`${base}/${part}`).catch(()=>{failed=true;return null;}))).then(([overview,outcomes,timeline,courts])=>{if(failed)v6.intel.delete(caseId);return {overview,outcomes,timeline,courts,failed};}));}return v6.intel.get(caseId);}
- function intelHtml(caseId,d){const o=d.overview;if(!o&&d.failed)return '<div class="v6-note">The server is busy and could not load citation intelligence just now. <button type="button" class="v6-lk" data-v6-retry-intel="'+caseId+'">Try again</button></div>';if(!o)return '<div class="v6-note">No citation intelligence is stored for this decision yet.</div>';
-  return `<div class="v6-tiles"><div class="v6-tile"><b>${N(o.unique_citing_cases)}</b><span>Citing cases</span></div><div class="v6-tile"><b>${N(o.total_occurrences)}</b><span>Mentions</span></div><div class="v6-tile"><b>${E(o.avg_mentions_per_case)}</b><span>Avg per case</span></div></div>
-  ${d.outcomes?`<div class="v6-sec"><h4>Outcome of citing cases</h4>${outcomeBar(d.outcomes)}</div>`:''}
-  ${d.timeline&&d.timeline.length?`<div class="v6-sec"><h4>Citing cases per year</h4>${spark(d.timeline,'citing_cases')}</div>`:''}
+ const citedByHead=n=>`<h3 class="v6-big">Cited by ${N(n)} ${n===1?'decision':'decisions'}</h3>`;
+ const NOBODY='<h3 class="v6-big">No decision in the library cites this one yet</h3>';
+ function intelHtml(caseId,d,ownYear){const o=d.overview;if(!o&&d.failed)return '<div class="v6-note">The server is busy and could not load who cites this decision. <button type="button" class="v6-lk" data-v6-retry-intel="'+caseId+'">Try again</button></div>';if(!o||!o.unique_citing_cases)return NOBODY;
+  const link=window.ILIT_DEMO_VIEW?'<span class="v6-link v6-link-off" aria-disabled="true" title="Not available in the demo">Open full citation intelligence</span>':`<a class="v6-link" href="/data-explorer?tab=citation-intelligence&group=research&case_id=${caseId}" target="_blank" rel="noopener">Open full citation intelligence ↗</a>`;
+  return `${citedByHead(o.unique_citing_cases)}<p class="v6-lead">${N(o.total_occurrences)} mention${o.total_occurrences===1?'':'s'} in all</p>
+  ${d.outcomes?`<div class="v6-sec"><h4>How those cases turned out</h4>${outcomeBar(d.outcomes)}</div>`:''}
+  ${d.timeline&&d.timeline.length?`<div class="v6-sec"><h4>Citing decisions per year</h4>${yearBars(d.timeline,'citing_cases',ownYear,'citing decisions')}</div>`:''}
   ${d.courts&&d.courts.length?`<div class="v6-sec"><h4>By court</h4>${d.courts.map(c=>`<div class="v6-hb"><b>${E(c.court)}</b><span class="t"><i style="width:${c.pct}%"></i></span><span>${N(c.case_count)}</span></div>`).join('')}</div>`:''}
-  ${window.ILIT_DEMO_VIEW?'<span class="v6-link v6-link-off" aria-disabled="true" title="Not available in the demo">Open full citation intelligence</span>':`<a class="v6-link" href="/data-explorer?tab=citation-intelligence&group=research&case_id=${caseId}" target="_blank" rel="noopener">Open full citation intelligence ↗</a>`}`;}
+  ${link}`;}
  function similarRows(rows,why){return rows.map(r=>`<button type="button" class="v6-row" data-v6-newtab="${r.case_id}"><span><strong>${E(r.title)}</strong><small>${E([r.citation,r.court,String(r.date||'').slice(0,4)].filter(Boolean).join(' · '))}${why&&r.shared&&r.shared.length?` · in common: ${E(r.shared.join(', '))}`:''}</small></span></button>`).join('');}
- function similarHtml(d){if(!d||!d.available||(!d.similar.length&&!d.shares_authorities.length))return '';return `${d.similar.length?`<div class="v6-sec"><h4>Similar cases</h4><div class="v6-note-sm">Decisions about the same subject, matched on legal tags and statute provisions.</div>${similarRows(d.similar,true)}</div>`:''}${d.shares_authorities.length?`<div class="v6-sec"><h4>Shares authorities</h4><div class="v6-note-sm">Decisions that cite many of the same cases.</div>${similarRows(d.shares_authorities,false)}</div>`:''}`;}
- async function fillIntel(box,caseId){box.innerHTML='<div class="v6-note">Loading citation intelligence…</div>';const data=await loadIntel(caseId);if(!box.isConnected)return;box.innerHTML=intelHtml(caseId,data);getJson(`/api/cases/${caseId}/similar-cases`).then(similar=>{const html=similarHtml(similar);if(html&&box.isConnected){const link=box.querySelector('.v6-link');if(link)link.insertAdjacentHTML('beforebegin',html);else box.insertAdjacentHTML('beforeend',html);}}).catch(()=>{});}
+ function similarHtml(d){if(!d||!d.available||(!d.similar.length&&!d.shares_authorities.length))return '';return `${d.similar.length?`<div class="v6-sec"><h4>Similar cases</h4><p class="v6-lead">Matched on topics and statute sections</p>${similarRows(d.similar,true)}</div>`:''}${d.shares_authorities.length?`<div class="v6-sec"><h4>Cases that share its authorities</h4><p class="v6-lead">They cite many of the same cases</p>${similarRows(d.shares_authorities,false)}</div>`:''}`;}
+ async function fillIntel(box,caseId){const known=box.dataset.v6Known===''||box.dataset.v6Known==null?null:Number(box.dataset.v6Known),ownYear=Number(box.dataset.v6Year)||null;
+  box.innerHTML=known===0?NOBODY:`${known?citedByHead(known):''}<p class="v6-lead">Loading who cites it…</p>`;
+  if(known!==0){const data=await loadIntel(caseId);if(!box.isConnected)return;box.innerHTML=intelHtml(caseId,data,ownYear);}
+  getJson(`/api/cases/${caseId}/similar-cases`).then(similar=>{const html=similarHtml(similar);if(html&&box.isConnected){const link=box.querySelector('.v6-link');if(link)link.insertAdjacentHTML('beforebegin',html);else box.insertAdjacentHTML('beforeend',html);}}).catch(()=>{});}
 
  /* ---------- judge profiles (stored profiles) ---------- */
  function judgeHtml(profile){const j=profile.profile||{},o=profile.outcomes||{},total=(o.government_wins||0)+(o.individual_wins||0),yearly=(profile.yearly_decisions||profile.yearly||[]).map(y=>({year:y.year,n:y.decisions})),recent=(profile.decisions||profile.recent||[]).slice(0,5);
   return `<div class="v6-tiles"><div class="v6-tile"><b>${N(o.all_linked)}</b><span>Decisions</span></div><div class="v6-tile"><b>${o.government_win_rate!=null?E(o.government_win_rate)+'%':'-'}</b><span>Government won</span></div><div class="v6-tile"><b>${N(o.individual_wins)}</b><span>Individual won</span></div></div>
   ${total?`<div class="v6-sec"><h4>Outcomes</h4><div class="v6-bar"><i style="width:${o.government_wins/total*100}%;background:#315d8d"></i><i style="width:${o.individual_wins/total*100}%;background:#2f8a5a"></i></div><div class="v6-legend"><span><b style="background:#315d8d"></b>Government ${N(o.government_wins)}</span><span><b style="background:#2f8a5a"></b>Individual ${N(o.individual_wins)}</span><span>Unclassified ${N(o.unclassified)}</span></div></div>`:''}
-  ${yearly.length?`<div class="v6-sec"><h4>Decisions per year</h4>${spark(yearly,'n')}</div>`:''}
+  ${yearly.length?`<div class="v6-sec"><h4>Decisions per year</h4>${yearBars(yearly,'n',null,'decisions')}</div>`:''}
   ${recent.length?`<div class="v6-sec"><h4>Recent decisions</h4>${recent.map(r=>`<div class="v6-line"><strong>${E(r.title)}</strong><small>${E([r.citation,r.date||r.decision_date].filter(Boolean).join(' · '))}</small></div>`).join('')}</div>`:''}
   ${j.slug?`<a class="v6-link" href="/judges/${encodeURIComponent(j.slug)}" target="_blank" rel="noopener">Open full judge profile ↗</a>`:''}`;}
  const plain=text=>String(text||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z\s'-]/g,' ').replace(/\s+/g,' ').trim();
@@ -76,7 +86,11 @@
  /* ---------- left panel ---------- */
  const subTabs=(items,current,attr)=>`<div class="v6-subtabs">${items.map(([key,label])=>`<button type="button" ${attr}="${key}" class="${current===key?'on':''}">${label}</button>`).join('')}</div>`;
  const SECTION_ORDER=['Background','Issues','Analysis','Disposition'];
- function outlineCount(rows){const tops=rows.filter(r=>r.section&&r.level===1);if(tops.length){const pts=rows.length-tops.length;return `${tops.length} section${tops.length===1?'':'s'}${pts?` · ${pts} sub-point${pts===1?'':'s'}`:''}`;}return rows.length&&rows.every(r=>r.printed)?`${rows.length} printed heading${rows.length===1?'':'s'}`:`${rows.length} section${rows.length===1?'':'s'}`;}
+ const isLive=()=>document.body.classList.contains('live-doc-open');
+ /* The decision's own caption is sometimes read as a citation; a case is never listed as its own authority. */
+ const caseGroups=d=>sideAuthorityGroups(d.citations).filter(g=>!g.caseId||Number(g.caseId)!==Number(d.item.id));
+ const lawCount=d=>sideActCount(sideActGroups(d.citations));
+ const outcomeText=o=>o?(o.cls==='is-ind'?'Government lost':o.text):'';
  function sectionLine(row){return row&&row.section_title?row.section_title+(row.section_point?' · '+row.section_point:''):'';}
  function sectionCounts(rows){const c=new Map();rows.forEach(r=>{if(r.section_title)c.set(r.section_title,(c.get(r.section_title)||0)+1);});return SECTION_ORDER.filter(t=>c.has(t)).map(t=>`${t} ×${c.get(t)}`).join(' · ');}
  /* The outline lists the headings the decision prints. Guessed sections (Background, Issues, Analysis, Disposition) are used only for a decision that prints fewer than three headings. */
@@ -84,27 +98,24 @@
  /* Each printed heading shows the paragraphs it covers (7–19): up to the paragraph before the next heading of the same or a higher level, or the last numbered paragraph. A sub-heading sits inside its section's range and ranges never cross. */
  function withParaEnds(rows,d){const nums=((d.readerData&&d.readerData.format_blocks)||[]).filter(b=>b.type==='para'&&b.num!=null).map(b=>b.num),lastNum=nums.length?Math.max(...nums):null;rows.forEach((row,i)=>{if(row.para==null)return;const next=rows.slice(i+1).find(r=>r.para!=null&&r.para>row.para&&(r.level||1)<=(row.level||1));const end=next?next.para-1:lastNum;if(end!=null&&end>row.para)row.para_end=end;});return rows;}
  /* A split decision (majority, concurring, dissenting) gets a divider in the outline before the first heading of each opinion, from the decision's own part headings. */
- function outlineDivider(rows,i,d){const ops=(d.readerData&&d.readerData.opinion_parts)||[],h=rows[i];if(!ops.length||h.para==null)return '';const p=ops.find(o=>h.para>=o.start&&h.para<=o.end);if(!p||rows.findIndex(r=>r.para!=null&&r.para>=p.start&&r.para<=p.end)!==i)return '';return `<div class="v6-odiv">${E(p.label)}<span>${E(p.end>p.start?'paras. '+p.start+'–'+p.end:'para. '+p.start)}</span></div>`;}
+ function outlineDivider(rows,i,d){const ops=(d.readerData&&d.readerData.opinion_parts)||[],h=rows[i];if(!ops.length||h.para==null)return '';const p=ops.find(o=>h.para>=o.start&&h.para<=o.end);if(!p||rows.findIndex(r=>r.para!=null&&r.para>=p.start&&r.para<=p.end)!==i)return '';return `<div class="v6-odiv">${E(p.label)}<span>${E(p.end>p.start?'paras '+p.start+'–'+p.end:'para '+p.start)}</span></div>`;}
  function outlineRows(d){const printed=printedOutline(d);if(printed)return printed;const sec=(d.readerData&&d.readerData.structure_outline)||[],heads=headings(d);if(!sec.length)return heads;if(sec[0].section)return sec.slice().sort((a,b)=>a.start-b.start||a.level-b.level);const have=new Set(sec.map(r=>r.start)),extra=heads.filter(h=>!have.has(h.start)).map(h=>({title:h.title,start:h.start,para:h.para,level:2}));return sec.concat(extra).sort((a,b)=>a.start-b.start);}
  function headings(d){const blocks=d.readerData.format_blocks||[],text=Array.from(d.item.full_text||''),out=[];blocks.forEach((b,i)=>{if(b.type!=='heading')return;const title=text.slice(b.start,b.end).join('').replace(/\s+/g,' ').trim();if(!title)return;const next=blocks.slice(i+1).find(x=>x.type==='para'&&x.num!=null);out.push({title,start:b.start,para:next?next.num:null,level:b.level||1});});return out;}
- const kv=rows=>{const list=rows.filter(row=>row&&row[1]!==''&&row[1]!=null);return list.length?`<div class="v6-kv">${list.map(([k,v])=>`<div><small>${E(k)}</small><b>${E(v)}</b></div>`).join('')}</div>`:'';};
  const LANG={en:'English',fr:'French',english:'English',french:'French'};
  const TAPE='<span class="v6-tape"><b>COMING SOON</b></span>';
  function fileNumbers(d){const md=(d.readerData&&d.readerData.extracted_metadata)||[],out=[],add=v=>{v=String(v||'').trim();if(v&&!out.includes(v))out.push(v);};['header_file_number','docket','back_docket'].forEach(k=>md.filter(r=>r&&r.key===k).forEach(r=>add(r.value)));return out.sort((a,b)=>(/^A-/i.test(b)?1:0)-(/^A-/i.test(a)?1:0));}
  function aboutHtml(d){
-  const cf=sideCaseFacts(d),outcome=sideOutcome(d.item),meta=d.meta,fileNos=fileNumbers(d),docket=(fileNos.find(n=>/^IMM-/i.test(n))||fileNos[0])||extractDocketFromPayload(d.item)||cf.docket,tags=Array.from(sideTagGroups(d.tags).flatMap(g=>g.values.map(v=>({...v,category:g.category}))).sort((a,b)=>(sideTagMinor(a)?1:0)-(sideTagMinor(b)?1:0)||b.count-a.count).reduce((seen,v)=>{const key=String(v.value||v.label||v.name||'').replace(/[_\s]+/g,' ').trim().toLowerCase();if(!seen.has(key))seen.set(key,v);return seen;},new Map()).values()).slice(0,10),heads=headings(d),outl=outlineRows(d);
-  /* The title card shows court, outcome, citation, decided date and decision maker; this panel holds the rest of the case details. */
-  const lang=String(d.item.language||meta.language||'').trim(),status=[d.item.source_name||d.item.source_type?`Text from ${d.item.source_name||d.item.source_type}`:''].filter(Boolean).join(', ');
-  const fsOK=docket&&isFed(cf.court)&&/^IMM-[0-9]{1,6}-[0-9]{2,4}$/i.test(docket),citedBy=d.metrics&&d.metrics.in_degree,nCase=sideAuthorityGroups(d.citations).length,nStat=sideActCount(sideActGroups(d.citations));
-  const facts=[['Decided',cf.decided],['Heard',cf.hearing],[fileNos.length>1?'File nos.':(/^IMM/i.test(docket||'')?'IMM docket':'File no.'),fileNos.length?fileNos.join(', '):docket],['Court',longCourt(cf.court)],['Panel',cf.panel],['Case type',caseTypeText(d)],['Minister or party',d.item.minister||meta.minister],['Language',LANG[lang.toLowerCase()]||lang],['Jurisdiction',d.item.jurisdiction]].filter(r=>r[1]);
-  const links=[d.item.source_url?`<a href="${E(d.item.source_url)}" target="_blank" rel="noopener noreferrer">Case source ↗</a>`:'',fsOK?`<a href="/data-explorer?tab=fc-history&imm=${encodeURIComponent(docket)}" target="_blank" rel="noopener">Full FC activity ↗</a>`:''].filter(Boolean).join('');
-  return `<div class="v6-ab-title"><h3>${E(cf.name||'This case')}</h3>${cf.citation?`<div class="v6-ab-cite">${E(cf.citation)}</div>`:''}<div class="v6-links"><button type="button" data-v6-copy>Copy citation</button>${links}</div></div>
-  <div class="v6-outrow"><span class="v6-ol">Outcome</span>${outcome?`<span class="v6-pill ${outcome.cls}">${E(outcome.text)}</span>`:'<span class="v6-pill none">Not recorded</span>'}</div>${outcome&&outcome.note?`<div class="v6-small v6-outnote">${E(outcome.note)}</div>`:''}
-  ${cf.judge?`<div class="v6-sec v6-compact"><h4>Decision maker</h4><div class="v6-maker">${cf.court==='RPD'?E(benchLabel(cf.judge)):`<button type="button" class="v6-lk" data-v6-go="judge">${E(benchLabel(cf.judge))}</button>`}</div></div>`:''}
-  <div class="v6-sec v6-compact"><h4>In the library</h4><div class="v6-ctiles"><button type="button" class="v6-ctile" data-v6-go="intel"><b>${citedBy==null?'-':N(citedBy)}</b><span>Cited by</span></button><button type="button" class="v6-ctile" data-v6-go="auth-case"><b>${N(nCase)}</b><span>Cites</span></button><button type="button" class="v6-ctile" data-v6-go="auth-stat"><b>${N(nStat)}</b><span>Statutes</span></button></div></div>
-  ${facts.length?`<div class="v6-sec v6-compact"><h4>Key facts</h4><dl class="v6-facts">${facts.map(([k,v])=>`<dt>${E(k)}</dt><dd>${E(v)}</dd>`).join('')}</dl></div>`:''}
-  ${tags.length?`<div class="v6-sec v6-compact"><h4>Topics in the text</h4><div class="v6-chips">${tags.map(t=>`<button type="button" class="v6-chip" data-v6-find="tag" data-v6-needles="${E(String(t.value).toLowerCase())}" data-v6-key="tag:${E(t.value)}"${sideTagMinor(t)?' data-v6-minor="1"':''}>${E(cap(t.value))}<b>${t.count}</b></button>`).join('')}</div></div>`:''}
-  ${outl.length?`<div class="v6-sec v6-compact"><button type="button" class="v6-outbtn${v6.outline?' open':''}" data-v6-outl-toggle aria-expanded="${v6.outline}"><span class="v6-ot">Outline<small>${outlineCount(outl)}</small></span>${TAPE}<span class="v6-chev">${v6.outline?'▾':'▸'}</span></button>${v6.outline?`<div class="v6-outline">${outl.map((h,i)=>`${outlineDivider(outl,i,d)}<button type="button" class="v6-orow${h.level>2?' v6-sub v6-sub3':h.level>1?' v6-sub':h.section?' v6-top':''}" data-v6-outline="${h.start}"><span>${E(h.title)}${h.printed===false?' <small class="v6-inf" title="The court did not print this heading; the outline placed it">inferred</small>':''}</span>${h.para?`<span class="v6-ct">${E(h.para_end&&h.para_end!==h.para?h.para+'–'+h.para_end:h.para)}</span>`:''}</button>`).join('')}</div>`:''}</div>`:''}${unitsSectionHtml(d)}${status?`<div class="v6-sec v6-compact"><h4>Source</h4><div class="v6-srcline">${E(status)}</div></div>`:''}`;}
+  const cf=sideCaseFacts(d),meta=d.meta,fileNos=fileNumbers(d),docket=(fileNos.find(n=>/^IMM-/i.test(n))||fileNos[0])||extractDocketFromPayload(d.item)||cf.docket,tags=Array.from(sideTagGroups(d.tags).flatMap(g=>g.values.map(v=>({...v,category:g.category}))).sort((a,b)=>(sideTagMinor(a)?1:0)-(sideTagMinor(b)?1:0)||b.count-a.count).reduce((seen,v)=>{const key=String(v.value||v.label||v.name||'').replace(/[_\s]+/g,' ').trim().toLowerCase();if(!seen.has(key))seen.set(key,v);return seen;},new Map()).values()).slice(0,10),outl=outlineRows(d);
+  /* The header shows the title, outcome, citation and judge; this panel never repeats them. */
+  const lang=String(d.item.language||meta.language||'').trim(),fsOK=docket&&isFed(cf.court)&&/^IMM-[0-9]{1,6}-[0-9]{2,4}$/i.test(docket);
+  const facts=[[fileNos.length>1?'Dockets':'Docket',fileNos.length?fileNos.join(', '):docket],['Heard',cf.hearing],['Decided',cf.decided],['Court',longCourt(cf.court)],['Panel',cf.panel],['Case type',caseTypeText(d)],['Minister or party',d.item.minister||meta.minister],['Language',LANG[lang.toLowerCase()]||lang],['Text from',d.item.source_name||d.item.source_type]].filter(r=>r[1]);
+  return `${outl.length?`<div class="v6-sec"><h4>Outline</h4>${outlineHtml(outl,d)}</div>`:''}
+  ${facts.length?`<div class="v6-sec"><h4>Key facts</h4><dl class="v6-facts">${facts.map(([k,v])=>`<dt>${E(k)}</dt><dd>${E(v)}</dd>`).join('')}</dl>${fsOK?`<a class="v6-tl" href="/data-explorer?tab=fc-history&imm=${encodeURIComponent(docket)}" target="_blank" rel="noopener">Full FC activity ↗</a>`:''}</div>`:''}
+  ${tags.length?`<div class="v6-sec"><h4>Topics</h4><div class="v6-chips">${tags.map(t=>`<button type="button" class="v6-chip" data-v6-find="tag" data-v6-needles="${E(String(t.value).toLowerCase())}" data-v6-key="tag:${E(t.value)}"${sideTagMinor(t)?' data-v6-minor="1"':''} title="Find it in the decision">${E(cap(t.value))}<b>${t.count}</b></button>`).join('')}</div></div>`:''}${unitsSectionHtml(d)}`;}
+ /* "II. The Decision" reads as "The Decision"; the numbering stays in the decision itself. */
+ const outlineTitle=title=>String(title||'').replace(/^(?:[IVXLC]{1,6}|[A-Z]|\d{1,2}|\([a-z0-9]{1,4}\))[.)]?\s+(?=\S{3})/,(m)=>/[.)]\s+$/.test(m)?'':m);
+ function outlineHtml(outl,d){let first=true;return `<div class="v6-outline${outl.length>14?' is-long':''}">${outl.map((h,i)=>{const range=h.para?String(h.para_end&&h.para_end!==h.para?h.para+'–'+h.para_end:h.para):'',lead=range&&first?(first=false,h.para_end&&h.para_end!==h.para?'paras ':'para '):'';
+  return `${outlineDivider(outl,i,d)}<button type="button" class="v6-orow${h.level>2?' v6-sub v6-sub3':h.level>1?' v6-sub':''}" data-v6-outline="${h.start}"><span>${E(outlineTitle(h.title))}${h.printed===false?' <small class="v6-inf" title="The court did not print this heading; the outline placed it">inferred</small>':''}</span>${range?`<span class="v6-ct">${lead}${E(range)}</span>`:''}</button>`;}).join('')}</div>`;}
 
 
  /* unit-rows:start */
@@ -137,14 +148,14 @@
   return `<div class="v6-sec v6-compact v6-exp"><button type="button" class="v6-outbtn${v6.units?' open':''}" data-v6-units-toggle aria-expanded="${v6.units}"><span class="v6-ot">Discussion units<small>${info.rows.length} unit${info.rows.length===1?'':'s'} · experimental</small></span><span class="v6-chev">${v6.units?'▾':'▸'}</span></button>${rows}</div>`;}
 
  function authorityRows(d){
-  const q=v6.filter.toLowerCase(),cases=v6.af==='stat'?[]:sideAuthorityGroups(d.citations).filter(g=>!q||(g.label+' '+g.citation).toLowerCase().includes(q)).map(g=>({k:'case',key:'c:'+g.key,g})),
+  const q=v6.filter.toLowerCase(),cases=v6.af==='stat'?[]:caseGroups(d).filter(g=>!q||(g.label+' '+g.citation).toLowerCase().includes(q)).map(g=>({k:'case',key:'c:'+g.key,g})),
    acts=v6.af==='case'?[]:sideActGroups(d.citations).filter(g=>!q||(g.title+' '+g.sections.map(s=>s.number).join(' ')).toLowerCase().includes(q)).map(g=>({k:'stat',key:'s:'+g.title,g}));
   return cases.concat(acts);}
  function caseBody(g,d){
   const rows=g.rows.filter(r=>r.target_case_id&&r.target_paragraph!=null),seen=new Set(),pins=[];rows.forEach(r=>{const k=String(r.target_paragraph);if(!seen.has(k)&&pins.length<3){seen.add(k);pins.push(r);}});
   const texts=pins.map(row=>{const r=hoverRow(row.id)||row,info=hoverCitationInfo(r);if(info.fetch&&!r._hoverFetched)hoverFetchText(r).then(ok=>{if(ok)renderPanel();});return info.text?citedTextHtml(info.text):`<div class="v6-note">${E(info.note||'')}</div>`;}).join('');
   const body=g.caseId?(texts||'<div class="v6-note">Cited without a paragraph number, so there is no pinpoint to show.</div>'):'<div class="v6-note">iLit has not matched this citation to a case in its library, so there is no paragraph to show.</div>';
-  return `<div class="v6-abody">${sectionCounts(g.rows)?`<div class="v6-wh">Cited in: ${E(sectionCounts(g.rows))}</div>`:''}<div class="v6-small">Paragraph text from the cited decision</div>${body}</div>`;}
+  return `<div class="v6-abody">${sectionCounts(g.rows)?`<p>Cited in: ${E(sectionCounts(g.rows))}</p>`:''}${body}${g.caseId?`<button type="button" class="v6-tl" data-v6-ent="${g.caseId}" data-v6-title="${E(g.label)}" data-v6-cite="${E(g.citation)}">Who cites ${E(g.label.length>40?'this case':g.label)}</button>`:''}</div>`;}
  function actBody(g){
   const secs=lawReaderData().law_sections,buckets=new Map(),blocks=[];
   g.sections.forEach(s=>{const first=s.rows[0],key=first&&first.section_key;if(key&&secs&&secs[key]){let b=buckets.get(key);if(!b){b={rows:[]};buckets.set(key,b);blocks.push(b);}s.rows.forEach(r=>b.rows.push(r));}else blocks.push({plain:s});});
@@ -153,44 +164,50 @@
     const cl=[...counts.entries()].filter(([a])=>a).map(([a,n])=>`${a}${n>1?` ×${n}`:''}`).join(' · ');
     return `<div class="v6-sect"><div class="v6-sect-h"><strong>${E(v.where||'Section')}</strong><span class="v6-ct">${b.rows.length}</span></div>${cl&&!v.whole?`<div class="v6-cw">Cited in this decision: ${E(cl)}</div>`:''}<div class="v6-lawscroll">${lawBodyHtml(v,E)}</div></div>`;}}
    const s=b.plain||{rows:b.rows,number:'',pinpoint:'',text:''};const name=s.number?`Section ${s.number}${s.pinpoint&&s.pinpoint!==s.number?` (${s.pinpoint})`:''}`:(s.pinpoint?`Pinpoint ${s.pinpoint}`:'Whole Act or general reference');return `<div class="v6-sect"><div class="v6-sect-h"><strong>${E(name)}</strong><span class="v6-ct">${s.rows.length}</span>${s.url?`<a href="${E(s.url)}" target="_blank" rel="noopener noreferrer">Read ↗</a>`:''}</div>${s.text?citedTextHtml(s.text,true):''}</div>`;}).join('')}</div>`;}
- const findGroup=(kind,needles,key)=>{const at=`data-v6-find="${kind}" data-v6-needles="${E(needles)}" data-v6-key="${E(key)}"`;return `<span class="v6-fg"><button type="button" class="v6-fn" ${at} data-v6-dir="-1" title="Previous place in the text" aria-label="Previous place in the text">↑</button><button type="button" class="v6-find" ${at} title="Next place in the text">${E(v6.cfind&&v6.cfind[key]||'Find')}</button><button type="button" class="v6-fn" ${at} data-v6-dir="1" title="Next place in the text" aria-label="Next place in the text">↓</button></span>`;};
+ /* Previous and next arrows, only for an authority cited more than once. */
+ const findGroup=(n,at,key)=>n>1?`<span class="v6-fg"><button type="button" ${at} data-v6-dir="-1" title="Previous place in the decision" aria-label="Previous place in the decision">↑</button><span data-v6-pos>${E(v6.cfind&&v6.cfind[key]||`${n} places`)}</span><button type="button" ${at} data-v6-dir="1" title="Next place in the decision" aria-label="Next place in the decision">↓</button></span>`:'';
  /* Rows the store already labels "not held" say so, instead of reading like a failed match. */
  const GAP_LABELS={gap_pre2001_fc_fca:'Not in the library (Federal Court or Federal Court of Appeal before 2001)',gap_other_court:'Not in the library (a court outside the Federal Courts and the Supreme Court)',gap_irb_tribunal:'Not in the library (tribunal decision)',gap_in_scope_not_held:'Not in the library (not held yet)'};
  function gapLabel(g){const row=(g.rows||[]).find(r=>GAP_LABELS[r.resolution_status]);return row?GAP_LABELS[row.resolution_status]:'Not matched to a case in the library';}
  function authoritiesHtml(d){
-  const all=authorityRows(d),nCase=sideAuthorityGroups(d.citations).length,nStat=sideActCount(sideActGroups(d.citations));
-  const chips=[['all','All',nCase+nStat],['case','Cases',nCase],['stat','Statutes',nStat]].map(([k,l,n])=>`<button type="button" class="v6-fchip${v6.af===k?' on':''}" data-v6-af="${k}">${l}<b>${N(n)}</b></button>`).join('');
-  const rows=all.map(r=>{const open=v6.open===r.key,g=r.g,toggle=label=>`<button type="button" class="v6-ab${open?' on':''}" data-v6-row="${E(r.key)}" aria-expanded="${open}" title="${open?'Hide':'Show'} the paragraph text">${label} ${open?'▾':'▸'}</button>`;
-   if(r.k==='case'){const n=g.rows.length,paras=[...g.paras].slice(0,4).join(', ');
-    return `<div class="v6-arow case${open?' open':''}"><div class="v6-ah"${g.caseId?` data-v6-case="${g.caseId}"`:''}><span class="v6-at"><strong title="${E(g.label)}">${E(g.label)}</strong></span><span class="v6-cnt" title="Times cited in this decision"><b>${n}</b>${n===1?'citation':'citations'}</span></div><div class="v6-l2"><small title="${E([g.citation,paras?'at '+paras:''].filter(Boolean).join(' · '))}">${E(g.caseId?[g.citation&&g.citation!==g.label?g.citation:'',paras?'at '+paras:''].filter(Boolean).join(' · '):gapLabel(g))}</small><div class="v6-aact">${findGroup('cite',[...g.jump].join('|'),r.key)}${g.caseId?`<button type="button" class="v6-ab v6-ic pri" data-v6-ent="${g.caseId}" data-v6-title="${E(g.label)}" data-v6-cite="${E(g.citation)}" title="Citation intelligence" aria-label="Citation intelligence">${INFO_I}</button><button type="button" class="v6-ab v6-ic" data-v6-newtab="${g.caseId}" title="Open the full case in a new tab" aria-label="Open the full case in a new tab">↗</button>${toggle('Text')}`:''}</div></div>${open?caseBody(g,d):''}</div>`;}
-   const needles=g.sections.flatMap(s=>[...s.jump]).join('|');
-   return `<div class="v6-arow stat${open?' open':''}"><div class="v6-ah"><span class="v6-at"><strong title="${E(g.title)}">${E(g.title)}</strong></span><span class="v6-cnt" title="Times cited in this decision"><b>${g.total}</b>${g.total===1?'citation':'citations'}</span></div><div class="v6-l2"><small>${E(g.sections.slice(0,3).map(s=>s.number?`s. ${s.number}`:(String((s.rows[0]&&(s.rows[0].citation_text||s.rows[0].normalized_citation))||'').replace(/\s+/g,' ').trim().slice(0,40)||'general')).join(' · '))}</small><div class="v6-aact">${findGroup('act',needles,r.key)}<button type="button" class="v6-ab v6-ic pri" data-v6-stat="${E(g.title)}" data-v6-sub="${E(g.sections.slice(0,3).map(s=>s.number?`s. ${s.number}`:'').filter(Boolean).join(' · '))}" title="Statute intelligence" aria-label="Statute intelligence">${INFO_I}</button>${g.url?`<a class="v6-ab v6-ic" href="${E(g.url)}" target="_blank" rel="noopener noreferrer" title="Read the Act" aria-label="Read the Act">↗</a>`:''}${toggle('Text')}</div></div>${open?actBody(g):''}</div>`;}).join('');
-  return `<div class="v6-legend2"><span><i class="c"></i>Case citations</span><span><i class="s"></i>Statutes and regulations</span></div><input class="v6-filter" type="search" data-v6-filter placeholder="Filter authorities" value="${E(v6.filter)}"><div class="v6-fchips">${chips}</div>${rows||'<div class="v6-note">Nothing matches.</div>'}`;}
+  const all=authorityRows(d),nCase=caseGroups(d).length,nStat=lawCount(d);
+  const chips=[['all','All',nCase+nStat],['case','Cases',nCase],['stat','Statutes',nStat]].map(([k,l,n])=>`<button type="button" class="${v6.af===k?'on':''}" aria-pressed="${v6.af===k}" data-v6-af="${k}">${l} ${N(n)}</button>`).join('');
+  /* "ss. 200(1)(b), 216(1)(b)" when every provision has a number, otherwise the decision's own words. */
+  const lawParts=g=>{const list=g.sections.slice(0,4),more=g.sections.length>4?` and ${g.sections.length-4} more`:'';if(list.length&&list.every(s=>s.number))return (list.length>1?'ss. ':'s. ')+list.map(s=>s.number).join(', ')+more;
+   return list.map(s=>s.number?`s. ${s.number}`:String((s.rows[0]&&(s.rows[0].citation_text||s.rows[0].normalized_citation))||'').replace(/\s+/g,' ').trim().replace(/[,;]$/,'').slice(0,40)).filter(words=>words&&!String(g.title||'').toLowerCase().includes(words.toLowerCase())).join(' · ')+more;};
+  /* "para. 11, para. 12" reads "paras 11, 12"; a page pinpoint stays as the decision writes it. */
+  const pins=g=>{const list=[...g.paras];if(!list.length)return '';const nums=list.map(x=>/^paras?\.?\s*(\d.*)$/i.exec(x)),all=nums.every(Boolean),shown=(all?[...new Set(nums.map(m=>m[1].trim()))]:list),more=shown.length>4?` and ${shown.length-4} more`:'';return (all?(shown.length>1||/[-–,]/.test(shown[0])?'paras ':'para '):'')+shown.slice(0,4).join(', ')+more;};
+  const rows=all.map(r=>{const g=r.g,isCase=r.k==='case',open=v6.open===r.key,name=isCase?g.label:g.title,n=isCase?g.rows.length:g.total,needles=isCase?[...g.jump].join('|'):g.sections.flatMap(s=>[...s.jump]).join('|'),at=`data-v6-find="${isCase?'cite':'act'}" data-v6-needles="${E(needles)}" data-v6-key="${E(r.key)}"`;
+   const sub=isCase?(g.caseId?[g.citation&&g.citation!==g.label?g.citation:'',pins(g)].filter(Boolean).join(' · '):gapLabel(g)):lawParts(g);
+   const link=isCase?(g.caseId?`<button type="button" class="v6-tl" data-v6-newtab="${g.caseId}" title="Open this decision in a new tab" aria-label="Open ${E(name)} in a new tab">Open</button>`:''):(g.url?`<a class="v6-tl" href="${E(g.url)}" target="_blank" rel="noopener noreferrer" title="Read it on the Justice Laws site" aria-label="Open ${E(name)} on the Justice Laws site">Open</a>`:'');
+   return `<div class="v6-arow${open?' open':''}"><div class="v6-ahead" data-v6-row="${E(r.key)}" ${at}><button type="button" class="v6-aname" aria-expanded="${open}" title="${open?'Close':'Find it in the decision'}">${E(name)}</button><div class="v6-l2"><span data-v6-sub>${E(sub)}</span><span class="v6-aside">${findGroup(n,at,r.key)}${link}</span></div></div>${open?(isCase?caseBody(g,d):actBody(g)):''}</div>`;}).join('');
+  return `<input class="v6-filter" type="search" data-v6-filter placeholder="Filter authorities" aria-label="Filter authorities" value="${E(v6.filter)}"><div class="v6-seg" role="group" aria-label="Show">${chips}</div>${rows||`<p class="v6-lead">${v6.filter?'Nothing matches.':'No authorities were found in this decision.'}</p>`}`;}
 
- const COLLAPSE='<button type="button" class="v6-collapse" data-v6-collapse title="Hide this panel" aria-label="Hide the case panel"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
- const ititle=(kind,name,sub,back,extra,tabbed)=>`<div class="v6-ititle">${tabbed?'':COLLAPSE}${back?`<button type="button" class="v6-bk" data-v6-back>← ${E(back)}</button>`:''}<div class="k">${E(kind)}</div><h3>${E(name)}</h3><div class="s">${E(sub)}</div>${extra||''}</div>`;
- function intelligenceHtml(entity,d){
-  const isThis=!entity,cf=sideCaseFacts(d),court=isThis?cf.court:entity.court||'',name=isThis?(cf.name||'This case'):entity.title,sub=isThis?[cf.citation,metricsLine(d)].filter(Boolean).join(' · '):[entity.cite].filter(Boolean).join(' · ');
-  const back=isThis?'':(v6.stack.length?v6.stack[v6.stack.length-1].label:'Authorities');
-  const extra=isThis?'':`<div class="v6-links"><button type="button" data-v6-newtab="${entity.id}">Open full case ↗</button></div>`;
-  const pane=v6.isub==='intel'?`<div data-v6-intel="${isThis?readerState.caseId:entity.id}"></div>`:`<div data-v6-judgebox data-v6-judge-name="${E(isThis?cf.judge:entity.judge||'')}" data-v6-court="${E(court)}" ${isThis?'':`data-v6-entity="${entity.id}"`}></div>`;
-  return ititle(isThis?'This case':'Cited case',name,sub,back,extra,isThis&&!v6.view)+subTabs([['intel','Citation intelligence'],['judge','Judge profile']],v6.isub,'data-v6-isub')+`<div class="v6-pane">${pane}</div>`;}
- function statuteHtml(view){const back=v6.stack.length?v6.stack[v6.stack.length-1].label:'Authorities';
-  return ititle('Statute',view.title,view.sub||'',back)+`<div class="v6-pane"><div class="v6-soon">${TAPE}<h4>Statute intelligence</h4><p>Coming soon.</p></div></div>`;}
- function metricsLine(d){const n=d.metrics&&d.metrics.in_degree;return n!=null?`cited by ${N(n)} cases`:'';}
+ const ititle=(name,sub,back,extra)=>`<div class="v6-ititle"><button type="button" class="v6-tl" data-v6-back>← ${E(back)}</button><h3 class="v6-big">${E(name)}</h3>${sub?`<p class="v6-lead">${E(sub)}</p>`:''}${extra||''}</div>`;
+ const backLabel=()=>v6.stack.length?v6.stack[v6.stack.length-1].label:'Overview';
+ const ownYear=item=>{const m=/\b((?:18|19|20)\d{2})\b/.exec(String(item.date||''))||/\b((?:18|19|20)\d{2})\b/.exec(String(item.citation||''));return m?m[1]:'';};
+ function citedByHtml(d){const n=d.metrics&&d.metrics.in_degree;return `<div class="v6-pane"><div data-v6-intel="${readerState.caseId}" data-v6-known="${n==null?'':Number(n)}" data-v6-year="${ownYear(d.item)}"></div></div>`;}
+ /* A cited case opened from a citation: who cites it, and its judge, without leaving the decision being read. */
+ function entityHtml(entity){
+  const pane=v6.isub==='intel'?`<div data-v6-intel="${entity.id}" data-v6-year="${ownYear({citation:entity.cite})}"></div>`:`<div data-v6-judgebox data-v6-judge-name="${E(entity.judge||'')}" data-v6-court="${E(entity.court||'')}" data-v6-entity="${entity.id}"></div>`;
+  return ititle(entity.title,entity.cite,backLabel(),`<button type="button" class="v6-tl" data-v6-newtab="${entity.id}">Open this decision ↗</button>`)+(window.ILIT_JUDGES_OFF?'':subTabs([['intel','Cited by'],['judge','Judge']],v6.isub,'data-v6-isub'))+`<div class="v6-pane">${pane}</div>`;}
+ function statuteHtml(view){return ititle(view.title,view.sub||'',backLabel())+`<div class="v6-pane"><div class="v6-soon">${TAPE}<h4>Statute intelligence</h4><p>Coming soon.</p></div></div>`;}
 
- const TABS=[['about','About'],['auth','Authorities'],['intel','Intelligence']];
+
+ const TABS=[['about','Overview'],['auth','Authorities'],['intel','Cited by']];
  function panelHtml(d){
-  if(v6.view&&v6.view.type==='judge')return `${ititle('Judge profile',v6.view.name,'',v6.stack.length?v6.stack[v6.stack.length-1].label:'Case')}<div class="v6-pane"><div data-v6-judgebox data-v6-judge-name="${E(v6.view.name)}" data-v6-court=""></div></div>`;
+  if(v6.view&&v6.view.type==='judge')return `${ititle(benchLabel(v6.view.name),'',backLabel())}<div class="v6-pane"><div data-v6-judgebox data-v6-judge-name="${E(v6.view.name)}" data-v6-court="${E(v6.view.court||'')}"></div></div>`;
   if(v6.view&&v6.view.type==='statute')return statuteHtml(v6.view);
-  if(v6.view&&v6.view.type==='case')return intelligenceHtml(v6.view.entity,d);
-  const tabs=`<nav class="v6-tabs" role="tablist">${TABS.map(([k,l])=>`<button type="button" role="tab" data-v6-tab="${k}" class="${v6.tab===k?'on':''}" aria-selected="${v6.tab===k}">${l}</button>`).join('')}${COLLAPSE}</nav>`;
-  const content=v6.tab==='about'?`<div class="v6-pane">${aboutHtml(d)}</div>`:v6.tab==='auth'?`<div class="v6-pane">${authoritiesHtml(d)}</div>`:intelligenceHtml(null,d);
+  if(v6.view&&v6.view.type==='case')return entityHtml(v6.view.entity);
+  /* An uploaded document is not in the library, so nothing can cite it. */
+  const count={auth:caseGroups(d).length+lawCount(d),intel:d.metrics&&d.metrics.in_degree},shown=TABS.filter(([k])=>!(k==='intel'&&isLive()));
+  const tabs=`<nav class="v6-tabs" role="tablist">${shown.map(([k,l])=>`<button type="button" role="tab" data-v6-tab="${k}" class="${v6.tab===k?'on':''}" aria-selected="${v6.tab===k}">${l}${count[k]==null?'':` <span>${N(count[k])}</span>`}</button>`).join('')}</nav>`;
+  const content=v6.tab==='about'?`<div class="v6-pane">${aboutHtml(d)}</div>`:v6.tab==='auth'?`<div class="v6-pane">${authoritiesHtml(d)}</div>`:citedByHtml(d);
   return tabs+content;}
  function renderPanel(){
   if(!readerState.payload)return;
   const d=sideData();
-  if(v6.caseId!==readerState.caseId){Object.assign(v6,{caseId:readerState.caseId,tab:'about',isub:'intel',open:null,outline:false,view:null,stack:[],filter:'',af:'all',cursor:{},cfind:{}});clearCards();}
+  if(v6.caseId!==readerState.caseId){Object.assign(v6,{caseId:readerState.caseId,tab:'about',isub:'intel',open:null,view:null,stack:[],filter:'',af:'all',cursor:{},cfind:{}});clearCards();}
   const keep=side.querySelector('[data-v6-filter]'),focused=keep&&document.activeElement===keep,pos=keep?keep.selectionStart:0,scroll=side.querySelector('.v6-pane');const top=scroll?scroll.scrollTop:0;
   side.innerHTML=panelHtml(d);
   const pane=side.querySelector('.v6-pane');if(pane&&top)pane.scrollTop=top;
@@ -201,6 +218,7 @@
    else fillJudge(jb,jb.dataset.v6JudgeName,jb.dataset.v6Court);}
   renderCard(d);
   syncChips();
+  markSection();
  }
  renderReaderSidebar=function(){try{renderPanel();syncChips();}catch(error){console.warn('Reader panel failed',error);}};
 
@@ -234,20 +252,31 @@
   const title=document.getElementById('decisionTitle');let kick=document.getElementById('v6Kicker'),card=document.getElementById('v6Card');
   if(!kick){kick=document.createElement('div');kick.id='v6Kicker';title.before(kick);}
   if(!card){card=document.createElement('div');card.id='v6Card';title.after(card);}
-  const cf=sideCaseFacts(d),item=d.item,outcome=sideOutcome(item),docket=extractDocketFromPayload(item)||cf.docket,compare=document.getElementById('readerCompareLink'),authorities=sideAuthorityGroups(d.citations).length,acts=sideActCount(sideActGroups(d.citations)),citedBy=d.metrics&&d.metrics.in_degree;
-  const dot='<span class="v6-dot" aria-hidden="true"></span>',bits=[cf.citation?`<b>${E(cf.citation)}</b>`:'',cf.decided?`Decided ${E(cf.decided)}`:'',cf.judge?(cf.court==='RPD'?E(benchLabel(cf.judge)):`<button type="button" class="v6-lk" data-v6-go="judge">${E(benchLabel(cf.judge))}</button>`):''].filter(Boolean);
-  kick.innerHTML=item.id?`<span class="v6-actions"><button type="button" data-v6-save="${E(item.id)}" id="v6SaveWb">Save to Workbench</button></span>`:'';
-  card.innerHTML=`<div class="v6-facts-strip"><span class="v6-court">${E(shortCourt(cf.court)||'Court')}</span>${outcome?`<span class="v6-pill ${outcome.cls}">${E(outcome.text)}</span>`:''}${bits.map(b=>dot+b).join('')}</div>`;
+  const cf=sideCaseFacts(d),item=d.item,outcome=sideOutcome(item);
+  const bits=[cf.citation?`<b>${E(cf.citation)}</b>`:'',E(longCourt(cf.court)),cf.decided?`Decided ${E(cf.decided)}`:'',cf.judge?(cf.court==='RPD'?E(benchLabel(cf.judge)):`<button type="button" class="v6-lk" data-v6-go="judge">${E(benchLabel(cf.judge))}</button>`):''].filter(Boolean);
+  kick.innerHTML=item.id?`<span class="v6-actions"><button type="button" data-v6-copy>Copy citation</button>${item.source_url?`<a href="${E(item.source_url)}" target="_blank" rel="noopener noreferrer">Source ↗</a>`:''}<button type="button" data-v6-save="${E(item.id)}" id="v6SaveWb">Save to Workbench</button></span>`:'';
+  card.innerHTML=`<div class="v6-facts-strip">${outcome?`<span class="v6-pill ${outcome.cls}"${outcome.note?` title="${E(outcome.note)}"`:''}>${E(outcomeText(outcome))}</span>`:''}${bits.map(b=>`<span>${b}</span>`).join('')}</div>`;
    syncSave(item&&item.id);
  }
 
  /* ---------- find in the text, jump to outline ---------- */
  function flash(el){document.querySelectorAll('.v6-flash').forEach(x=>x.classList.remove('v6-flash'));el.classList.add('v6-flash');setTimeout(()=>el.classList.remove('v6-flash'),1800);}
+ /* The court record is folded, and marks inside it cannot be scrolled to until it is open. */
+ function reveal(el){for(let box=el.closest('details');box;box=box.parentElement&&box.parentElement.closest('details'))box.open=true;return el;}
  function findMarks(button){return sideFindMarks(button.dataset.v6Find==='cite'?'cite':button.dataset.v6Find,button.dataset.v6Needles||'');}
- function runFind(button,dir){const marks=findMarks(button),key=button.dataset.v6Key,group=button.closest('.v6-fg'),label=group?group.querySelector('.v6-find'):button;if(!marks.length){const old=label.textContent;label.textContent='Not in text';setTimeout(()=>{label.textContent=old;},1500);return;}
-  const index=((v6.cursor[key]??(dir<0?0:-1))+(dir<0?-1:1)+marks.length)%marks.length;v6.cursor[key]=index;const target=marks[index];target.scrollIntoView({behavior:'smooth',block:'center'});flash(target);
-  if(label.classList.contains('v6-find')){label.textContent=`${index+1} of ${marks.length}`;(v6.cfind=v6.cfind||{})[key]=label.textContent;}}
- function jumpOutline(start){const el=document.getElementById('decision-source-'+start);if(el){el.scrollIntoView({behavior:'smooth',block:'start'});flash(el);}}
+ function runFind(button,dir){const marks=findMarks(button),key=button.dataset.v6Key,row=button.closest('.v6-arow'),pos=row&&row.querySelector('[data-v6-pos]');
+  if(!marks.length){const say=pos||(row?row.querySelector('[data-v6-sub]'):button),old=say.innerHTML;say.textContent='Not found in the text';setTimeout(()=>{say.innerHTML=old;},1800);return;}
+  body.querySelectorAll('.v6-found').forEach(m=>m.classList.remove('v6-found'));marks.forEach(m=>m.classList.add('v6-found')); /* what was asked for shows even while its highlight is switched off */
+  const index=((v6.cursor[key]??(dir<0?0:-1))+(dir<0?-1:1)+marks.length)%marks.length;v6.cursor[key]=index;const target=reveal(marks[index]);target.scrollIntoView({behavior:'smooth',block:'center'});flash(target);
+  if(pos){pos.textContent=`${index+1} of ${marks.length}`;v6.cfind[key]=pos.textContent;}}
+ function jumpOutline(start){const el=document.getElementById('decision-source-'+start);if(el){reveal(el).scrollIntoView({behavior:'smooth',block:'start'});flash(el);}}
+ /* The outline marks the section being read: the last heading above the upper third of the text. */
+ function markSection(){const rows=[...side.querySelectorAll('.v6-outline [data-v6-outline]')];if(!rows.length)return;const pane=body.closest('.reader-pane')||body,line=Math.max(pane.getBoundingClientRect().top,0)+Math.min(pane.clientHeight,window.innerHeight)/3;let on=null;
+  rows.forEach(row=>{const el=document.getElementById('decision-source-'+row.dataset.v6Outline);if(el&&el.offsetParent&&el.getBoundingClientRect().top<=line)on=row;});
+  rows.forEach(row=>{const is=row===on;if(row.classList.contains('on')!==is){row.classList.toggle('on',is);if(is)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');}});
+  const box=on&&on.closest('.is-long');if(box&&(on.offsetTop<box.scrollTop||on.offsetTop+on.offsetHeight>box.scrollTop+box.clientHeight))box.scrollTop=on.offsetTop-box.clientHeight/3;}
+ let marking=false;document.addEventListener('scroll',event=>{if(marking||side.contains(event.target))return;marking=true;requestAnimationFrame(()=>{marking=false;markSection();});},{capture:true,passive:true});
+
 
  /* Topic chips count only what the page highlights, so a chip never promises more than the text shows. */
  function syncChips(){const root=document.getElementById('decisionBody');if(!root||!root.querySelector('.fmt-decision'))return;document.querySelectorAll('.v6-chips').forEach(box=>{const counts=new Map();root.querySelectorAll('mark.tag-highlight[data-tag-name]').forEach(m=>{const k=String(m.dataset.tagName||'').toLowerCase();counts.set(k,(counts.get(k)||0)+1);});
@@ -255,35 +284,31 @@
   chips.forEach(c=>{const k=String(c.dataset.v6Key||'').slice(4).toLowerCase(),n=counts.get(k)||0,b=c.querySelector('b');if(!n){c.remove();return;}if(b)b.textContent=n;c.dataset.v6Count=n;});
   [...box.querySelectorAll('.v6-chip')].sort((a,b)=>(+(a.dataset.v6Minor||0))-(+(b.dataset.v6Minor||0))||(+b.dataset.v6Count||0)-(+a.dataset.v6Count||0)).forEach(c=>box.append(c));});}
  /* ---------- left panel clicks ---------- */
- function go(view){if(v6.view)v6.stack.push({view:v6.view,isub:v6.isub,label:v6.view.type==='judge'?'Judge':v6.view.type==='statute'?'Statute':(v6.view.entity.title||'Case').slice(0,28)});else v6.stack.push({view:null,isub:v6.isub,label:v6.tab==='auth'?'Authorities':'Case'});v6.view=view;v6.isub='intel';renderPanel();}
+ function go(view){if(v6.view)v6.stack.push({view:v6.view,isub:v6.isub,label:v6.view.type==='judge'?'Judge':v6.view.type==='statute'?'Statute':(v6.view.entity.title||'Case').slice(0,28)});else v6.stack.push({view:null,isub:v6.isub,label:v6.tab==='auth'?'Authorities':v6.tab==='intel'?'Cited by':'Overview'});v6.view=view;v6.isub='intel';renderPanel();}
  function back(){const prev=v6.stack.pop();if(prev){v6.view=prev.view;v6.isub=prev.isub;}else v6.view=null;renderPanel();}
- function goTab(tab,af){if(layout.classList.contains('is-target-collapsed'))document.getElementById('toggleCaseInformation')?.click();v6.view=null;v6.stack=[];v6.tab=tab;v6.isub='intel';if(af)v6.af=af;v6.open=null;v6.filter='';renderPanel();}
+ const openPanel=()=>{if(layout.classList.contains('is-target-collapsed'))document.getElementById('toggleCaseInformation')?.click();};
  side.addEventListener('click',event=>{const t=event.target;let m;
-  if(m=t.closest('[data-v6-copy]')){document.getElementById('readerCopyCite')?.click();const old=m.textContent;m.textContent='Copied';setTimeout(()=>{m.textContent=old;},1400);return;}
   if(m=t.closest('[data-v6-retry-intel]')){const box=m.closest('[data-v6-intel]');if(box)fillIntel(box,Number(m.dataset.v6RetryIntel));return;}
   if(t.closest('[data-v6-back]'))return back();
   if(m=t.closest('[data-v6-tab]')){v6.tab=m.dataset.v6Tab;v6.isub='intel';v6.filter='';return renderPanel();}
   if(m=t.closest('[data-v6-isub]')){v6.isub=m.dataset.v6Isub;return renderPanel();}
   if(m=t.closest('[data-v6-af]')){v6.af=m.dataset.v6Af;return renderPanel();}
-  if(t.closest('[data-v6-collapse]')){document.getElementById('toggleCaseInformation')?.click();return;}
-  if(m=t.closest('[data-v6-outl-toggle]')){v6.outline=!v6.outline;return renderPanel();}
   if(m=t.closest('[data-v6-units-toggle]')){v6.units=!v6.units;return renderPanel();}
-  if(m=t.closest('[data-v6-find]'))return runFind(m,Number(m.dataset.v6Dir||1));
+  if(m=t.closest('[data-v6-dir]'))return runFind(m,Number(m.dataset.v6Dir));
+  if(m=t.closest('.v6-aside [data-v6-newtab]'))return openFull(m.dataset.v6Newtab);
+  if(m=!t.closest('.v6-aside a')&&t.closest('[data-v6-row]')){const key=m.dataset.v6Row,opening=v6.open!==key;v6.open=opening?key:null;renderPanel();const row=side.querySelector('.v6-arow.open');if(row){row.scrollIntoView({block:'nearest'});runFind(row.querySelector('.v6-ahead'),1);}return;}
+  if(m=t.closest('[data-v6-find]'))return runFind(m,1);
   if(m=t.closest('[data-v6-stat]'))return go({type:'statute',title:m.dataset.v6Stat,sub:m.dataset.v6Sub||''});
   if(m=t.closest('[data-v6-outline]'))return jumpOutline(m.dataset.v6Outline);
-  if(m=t.closest('[data-v6-go]')){const g=m.dataset.v6Go;if(g==='judge'){v6.tab='intel';v6.isub='judge';v6.view=null;v6.stack=[];return renderPanel();}if(g==='auth-case')return goTab('auth','case');if(g==='auth-stat')return goTab('auth','stat');return goTab(g);}
   if(m=t.closest('[data-v6-judge]'))return go({type:'judge',name:m.dataset.v6Judge});
   if(m=t.closest('[data-v6-ent]')){const id=Number(m.dataset.v6Ent);return go({type:'case',entity:{id,title:m.dataset.v6Title||'Cited case',cite:m.dataset.v6Cite||'',judge:'',court:''}});}
   if(m=t.closest('[data-v6-newtab]'))return openFull(m.dataset.v6Newtab);
-  if(m=t.closest('[data-v6-row]')){const key=m.dataset.v6Row;v6.open=v6.open===key?null:key;renderPanel();const row=side.querySelector('.v6-arow.open');if(row)row.scrollIntoView({block:'nearest',behavior:'smooth'});}
  });
- side.addEventListener('dblclick',event=>{const m=event.target.closest('[data-v6-case]');if(m){window.getSelection().removeAllRanges();openFull(m.dataset.v6Case);}});
  side.addEventListener('input',event=>{if(event.target.matches('[data-v6-filter]')){v6.filter=event.target.value;renderPanel();}});
  head.addEventListener('click',event=>{const t=event.target;let m;
   if(t.closest('[data-v6-save]')){saveToWorkbench(t.closest('[data-v6-save]').dataset.v6Save);return;}
   if(t.closest('[data-v6-copy]')){document.getElementById('readerCopyCite')?.click();const b=t.closest('[data-v6-copy]'),old=b.textContent;b.textContent='Copied';setTimeout(()=>{b.textContent=old;},1400);return;}
-  if(m=t.closest('[data-v6-go]')){const g=m.dataset.v6Go;if(g==='judge'){v6.tab='intel';v6.isub='judge';v6.view=null;v6.stack=[];if(layout.classList.contains('is-target-collapsed'))document.getElementById('toggleCaseInformation')?.click();return renderPanel();}
-   if(g==='intel')return goTab('intel');if(g==='auth-case')return goTab('auth','case');if(g==='auth-stat')return goTab('auth','stat');}});
+  if(t.closest('[data-v6-go="judge"]')){const cf=sideCaseFacts(sideData());openPanel();v6.stack=[];v6.view=null;go({type:'judge',name:cf.judge,court:cf.court});}});
 
  /* ---------- hover cards: colour matched ---------- */
  const SEL='#decisionBody [data-authority]';
@@ -300,18 +325,18 @@
  function blockOf(el){return el.closest('.fmt-para, .fmt-quote, .fmt-heading, .fmt-meta, .fmt-footer-line, .chunk-body, .fmt-decision > *');}
  function citationCardHtml(el){
   const kind=kindOf(el);
-  if(kind==='tag'){const title=String(el.getAttribute('title')||''),parts=title.split(': ');return `<div class="v6-ck">Tag</div><div class="v6-ct2">${E(cap(el.dataset.authority||el.textContent))}</div>${parts.length>1?`<div class="v6-cl">${E(cap(parts[0]))}</div>`:''}`;}
+  if(kind==='tag'){const title=String(el.getAttribute('title')||''),parts=title.split(': ');return `<div class="v6-ck">Topic</div><div class="v6-ct2">${E(cap(el.dataset.authority||el.textContent))}</div>${parts.length>1?`<div class="v6-cl">${E(cap(parts[0]))}</div>`:''}`;}
   const row=el.dataset.citeId?hoverRow(el.dataset.citeId):null;
   if(!row)return `<div class="v6-ck">${kind==='stat'?'Statute or regulation':'Cited case'}</div><div class="v6-ct2">${E(el.textContent)}</div>`;
   const info=hoverCitationInfo(row);if(info.fetch&&!row._hoverFetched)hoverFetchText(row).then(ok=>{if(!ok)return;const card=v6.cards.get(cardKey(el));if(card&&card.isConnected){const btns=card.querySelector('.v6-cbtns');card.innerHTML=citationCardHtml(el);card.appendChild(btns);}});
   return `<div class="v6-ck">${E(info.kind)}</div><div class="v6-ct2">${E(info.title)}</div>${info.label?`<div class="v6-cl">${E(info.label)}</div>`:''}${sectionLine(row)?`<div class="v6-cw">Cited in the ${E(sectionLine(row))}</div>`:''}${info.section?`<div class="v6-cscroll">${lawBodyHtml(info.section,E)}</div>`:info.text?`<div class="v6-cscroll">${citedTextHtml(info.text,kind==='stat')}</div>`:`<div class="v6-cn">${E(info.note||'')}</div>`}${row.target_case_id?'<div class="v6-dh">Double-click the citation to open this case in a new tab</div>':''}`;}
- /* Card buttons: an "i" that opens the citation in the left panel's Intelligence view (a statute goes to its Coming soon page) and a pin. */
+ /* Card buttons: an "i" that opens who cites the case in the left panel (a statute goes to its Coming soon page) and a pin. */
  const INFO_I='<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="4.9" r="1" fill="currentColor"/><path d="M8 7.3v4.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
  function cardButtons(el){const kind=el?kindOf(el):'para',row=el&&el.dataset.citeId?hoverRow(el.dataset.citeId):null;
-  const info=kind==='case'?(row&&row.target_case_id?`<button type="button" class="v6-ibtn" data-v6-i="case" title="Open this citation in Intelligence" aria-label="Open this citation in Intelligence">${INFO_I}</button>`:`<button type="button" class="v6-ibtn" disabled title="iLit has not matched this citation to a case, so there is no intelligence to show" aria-label="No intelligence for this citation">${INFO_I}</button>`):kind==='stat'?`<button type="button" class="v6-ibtn" data-v6-i="stat" title="Statute intelligence" aria-label="Statute intelligence">${INFO_I}</button>`:'';
+  const info=kind==='case'?(row&&row.target_case_id?`<button type="button" class="v6-ibtn" data-v6-i="case" title="Who cites this case" aria-label="Who cites this case">${INFO_I}</button>`:`<button type="button" class="v6-ibtn" disabled title="iLit has not matched this citation to a case in its library" aria-label="Not matched to a case in the library">${INFO_I}</button>`):kind==='stat'?`<button type="button" class="v6-ibtn" data-v6-i="stat" title="Statute intelligence" aria-label="Statute intelligence">${INFO_I}</button>`:'';
   return `<span class="v6-cbtns">${info}<button type="button" class="v6-pinbtn" title="Pin this card so it stays" aria-label="Pin card">${PIN}</button></span>`;}
  function openIntel(card){const key=card.dataset.v6Key,el=[...document.querySelectorAll('#decisionBody [data-v6-card-key]')].find(x=>x.dataset.v6CardKey===key);if(!el)return;
-  if(layout.classList.contains('is-target-collapsed'))document.getElementById('toggleCaseInformation')?.click();
+  openPanel();
   if(kindOf(el)==='stat'){const row=el.dataset.citeId?hoverRow(el.dataset.citeId):null,info=row?hoverCitationInfo(row):null;go({type:'statute',title:(info&&info.title)||el.textContent,sub:(info&&info.label)||''});}
   else{const row=el.dataset.citeId?hoverRow(el.dataset.citeId):null;if(!row||!row.target_case_id)return;go({type:'case',entity:{id:row.target_case_id,title:row.target_title||row.target_citation||el.textContent,cite:row.target_citation||'',judge:'',court:''}});}
   side.scrollTop=0;}
@@ -345,11 +370,13 @@
 
  /* ---------- Search this decision ---------- */
  const bar=document.querySelector('.reader-evidence-bar');let hits=[],cursor=-1,input,counter,prev,next;
- if(bar){const wrap=document.createElement('div');wrap.className='v6-ft';wrap.innerHTML='<input id="v6Search" type="search" placeholder="Search this decision" autocomplete="off" aria-label="Search this decision"><span class="v6-ftc" id="v6SearchCount" aria-live="polite"></span><button type="button" id="v6SearchPrev" title="Previous hit (Shift+Enter)" aria-label="Previous hit" disabled>↑</button><button type="button" id="v6SearchNext" title="Next hit (Enter)" aria-label="Next hit" disabled>↓</button>';
+ if(bar){const wrap=document.createElement('div');wrap.className='v6-ft';wrap.innerHTML='<input id="v6Search" type="search" placeholder="Search this decision" autocomplete="off" aria-label="Search this decision"><span class="v6-ftc" id="v6SearchCount" aria-live="polite"></span><button type="button" id="v6SearchPrev" title="Previous (Shift+Enter)" disabled>Previous</button><button type="button" id="v6SearchNext" title="Next (Enter)" disabled>Next</button>';
   const clear=document.createElement('button');clear.type='button';clear.id='v6Clear';clear.className='v6-clear';clear.hidden=true;clear.addEventListener('click',clearCards);
-  bar.append(clear,wrap);input=wrap.querySelector('#v6Search');counter=wrap.querySelector('#v6SearchCount');prev=wrap.querySelector('#v6SearchPrev');next=wrap.querySelector('#v6SearchNext');}
+  const hide=document.createElement('button');hide.type='button';hide.className='v6-hide';const sayHide=()=>{const off=layout.classList.contains('is-target-collapsed');hide.textContent=off?'Show panel':'Hide panel';hide.setAttribute('aria-expanded',String(!off));};
+  hide.addEventListener('click',()=>document.getElementById('toggleCaseInformation')?.click());new MutationObserver(sayHide).observe(layout,{attributes:true,attributeFilter:['class']});sayHide();
+  bar.append(clear,wrap,hide);input=wrap.querySelector('#v6Search');counter=wrap.querySelector('#v6SearchCount');prev=wrap.querySelector('#v6SearchPrev');next=wrap.querySelector('#v6SearchNext');}
  function clearHits(){document.querySelectorAll('#decisionBody .v6-hit').forEach(span=>{const parent=span.parentNode;span.replaceWith(document.createTextNode(span.textContent));parent.normalize();});hits=[];cursor=-1;}
- function showHit(){hits.forEach((h,i)=>h.classList.toggle('cur',i===cursor));if(hits[cursor])hits[cursor].scrollIntoView({behavior:'smooth',block:'center'});counter.textContent=hits.length?`${cursor+1} of ${N(hits.length)}`:(input.value.trim().length>1?'No hits':'');prev.disabled=next.disabled=!hits.length;}
+ function showHit(){hits.forEach((h,i)=>h.classList.toggle('cur',i===cursor));if(hits[cursor])reveal(hits[cursor]).scrollIntoView({behavior:'smooth',block:'center'});counter.textContent=hits.length?`${cursor+1} of ${N(hits.length)}`:(input.value.trim().length>1?'Not found':'');prev.disabled=next.disabled=!hits.length;}
  function runSearch(){clearHits();const value=input.value.trim();if(value.length<2){showHit();return;}
   const re=new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),root=body.querySelector('.fmt-decision')||body,walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement&&n.parentElement.closest('.v6-card2, script, style')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}),nodes=[];
   while(walker.nextNode())nodes.push(walker.currentNode);
@@ -362,17 +389,27 @@
  /* A fresh render of the text drops the cards and the hits. */
  const previousSetReaderMode=setReaderMode;
  setReaderMode=function(mode){clearCards();if(input){hits=[];cursor=-1;if(counter){counter.textContent='';prev.disabled=next.disabled=true;}input.value='';}previousSetReaderMode(mode);syncChips();};
- /* Layer toggles in the order Citations, Statutes, Tags (the old bar says Acts). */
+ /* Highlights in the order Citations, Statutes, Topics (the old bar says Acts and Tags). Only citations are on at first; each person's choice is kept in their browser. */
  (function(){const legend=document.querySelector('.reader-layer-legend');if(!legend)return;const by=k=>legend.querySelector(`[data-layer="${k}"]`);
-  const names={cites:'Citations',laws:'Statutes',tags:'Tags'};
-  ['cites','laws','tags'].forEach(k=>{const b=by(k);if(!b)return;legend.append(b);const dot=b.querySelector('i,.dot,span');const label=[...b.childNodes].reverse().find(n=>n.nodeType===3&&n.nodeValue.trim());if(label)label.nodeValue=' '+names[k];else if(!dot)b.textContent=names[k];});})();
+  const names={cites:'Citations',laws:'Statutes',tags:'Topics'},KEY='ilit-reader-highlights';let on={cites:true,laws:false,tags:false};try{on={...on,...JSON.parse(localStorage.getItem(KEY)||'{}')};}catch(error){}
+  const title=document.createElement('span');title.className='v6-hl';title.textContent='Highlight';legend.prepend(title);
+  ['cites','laws','tags'].forEach(k=>{const b=by(k);if(!b)return;legend.append(b);const dot=b.querySelector('i,.dot,span');const label=[...b.childNodes].reverse().find(n=>n.nodeType===3&&n.nodeValue.trim());if(label)label.nodeValue=' '+names[k];else if(!dot)b.textContent=names[k];b.title=`Show or hide ${names[k].toLowerCase()} in the text`;b.setAttribute('aria-pressed',String(!!on[k]));body.classList.toggle('hide-'+k,!on[k]);});
+  legend.addEventListener('click',event=>{const b=event.target.closest('[data-layer]');if(!b)return;setTimeout(()=>{on[b.dataset.layer]=b.getAttribute('aria-pressed')==='true';try{localStorage.setItem(KEY,JSON.stringify(on));}catch(error){}});});})();
 
- /* The collapsed Counsel, appearances and record block also sits at the start of the decision, below the cover lines and above the first paragraph or heading. */
- (function(){let busy=false;const addTop=()=>{if(busy)return;const root=body.querySelector('.fmt-decision'),foot=body.querySelector('.fmt-footer:not(.fmt-footer-top):not(.fmt-source)');if(!root||!foot||root.querySelector('.fmt-footer-top'))return;busy=true;
-  const clone=foot.cloneNode(true);clone.classList.add('fmt-footer-top');clone.removeAttribute('open');clone.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
-  const kids=[...root.children],anchor=kids.find(c=>c!==foot&&(c.classList.contains('fmt-para')||c.classList.contains('fmt-heading')||c.classList.contains('fmt-quote')||c.classList.contains('fmt-listitem')));
-  if(anchor)root.insertBefore(clone,anchor);else root.append(clone);busy=false;};
-  new MutationObserver(addTop).observe(body,{childList:true});addTop();})();
+ /* Everything the court prints above the first paragraph (parties, counsel, court record, headnote) folds into one line, together with a
+    copy of the record from the end of the decision. Headings just above the first paragraph stay with the text. A decision whose first
+    numbered paragraph is not 1 keeps its text open: only its opening caption lines fold, so no reasons are ever hidden. */
+ const FRONT='.fmt-source,.fmt-courtline,.fmt-connector,.fmt-caption,.fmt-role,.fmt-doctitle,.fmt-meta';
+ function recordEnd(kids){const firstPara=kids.findIndex(k=>k.matches('.fmt-para'));let end;
+  if(firstPara>=0&&kids[firstPara].dataset.para==='1'){end=firstPara;while(end>0&&kids[end-1].matches('.fmt-heading'))end--;return end;}
+  end=kids.findIndex(k=>!k.matches(FRONT));return end<0?0:end;}
+ function foldRecord(){const root=body.querySelector('.fmt-decision');if(!root||root.querySelector('.v6-record'))return;
+  const kids=[...root.children],end=recordEnd(kids);
+  const front=kids.slice(0,end),foot=kids.slice(end).filter(k=>k.matches('.fmt-footer'));if(!front.length&&!foot.length)return;
+  const long=front.reduce((sum,k)=>sum+k.textContent.length,0)>4000,box=document.createElement('details');box.className='v6-record';box.innerHTML=`<summary>${long?'Parties, counsel, court record and headnote':'Parties, counsel and court record'}</summary>`;root.prepend(box);box.append(...front);
+  foot.forEach(k=>{const copy=k.cloneNode(true);copy.classList.add('fmt-footer-top');[copy,...copy.querySelectorAll('[id]')].forEach(n=>n.removeAttribute('id'));box.append(copy);});
+  box.querySelectorAll('details').forEach(k=>{k.open=true;});markSection();}
+ new MutationObserver(foldRecord).observe(body,{childList:true});foldRecord();
 
  new MutationObserver(()=>syncChips()).observe(body,{childList:true});
  if(readerState.payload)renderPanel();

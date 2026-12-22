@@ -215,3 +215,36 @@ console.log(JSON.stringify(sideActGroups(rows).map(g=>({title:g.title,total:g.to
 	assert [g["title"] for g in out].count("Convention Relating to the Status of Refugees") == 1
 	assert titles["Law not determined"]["total"] == 1  # only the bare "s. 98" of an unnamed Act
 	assert len(out) == 2
+
+
+@needs_node
+def test_tag_hover_card_shows_the_exact_words_of_the_highlight(tmp_path):
+	"""Daniel 12-22: hovering words must show those words, never a topic name ("Complaint to police" over "reported to the police")."""
+	page = _page_script()
+	start = page.index("(function(){let card=null,cur=null;")
+	hover = page[start : page.index("})();", start) + 5]
+	script = (
+		"""
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const listeners={};
+const made=[];
+const mk=(name,path,words,sib)=>({textContent:words,dataset:{tagName:name,tagPath:path,tagSib:sib},getBoundingClientRect:()=>({bottom:10,top:0,left:0}),closest:function(){return this}});
+const marks=[mk('Complaint to police','Legal issues > Complaint to police','reported to the police','2'),mk('Complaint to police','Legal issues > Complaint to police','reported to the police','2'),mk('Credibility','Legal issues > Credibility','Credibility','3')];
+const document={addEventListener:(t,f)=>{listeners[t]=f},querySelectorAll:()=>marks,createElement:()=>{const c={style:{},offsetHeight:10,offsetWidth:10};made.push(c);return c},body:{appendChild:()=>{}}};
+const window={innerHeight:800,innerWidth:1000,addEventListener:()=>{}};
+"""
+		+ hover
+		+ """
+const out=[];
+for(const m of marks.slice(0,3)){listeners.mouseover({target:m});out.push(made[0].innerHTML)}
+console.log(JSON.stringify(out));
+"""
+	)
+	path = tmp_path / "hover.js"
+	path.write_text(script, encoding="utf-8")
+	result = subprocess.run(["node", str(path)], capture_output=True, text=True, check=True)
+	first, _second, third = json.loads(result.stdout)
+	assert '<div class="thc-name">reported to the police</div>' in first
+	assert "Complaint to police" not in first and "other tag" not in first
+	assert "2 times in this decision" in first
+	assert '<div class="thc-name">Credibility</div>' in third and "3 other tags in Legal issues" in third

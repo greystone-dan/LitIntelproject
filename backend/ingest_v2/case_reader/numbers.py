@@ -302,7 +302,7 @@ def _report(m, text: str) -> Number | None:
         shown = (f"[{year}] " if square else f"({year}), " if year else "") + (f"{volume} " if volume is not None else "") + abb + (f" ({series.lower()})" if series else "") + f" {page}"
     if page == 0:      # "[1990] 2 S.C.R. 000": the page was not known yet
         keys = []
-    if key in ("FC", "FCR") and year and page:
+    if key in ("FC", "FCR") and year and page and (volume is not None or key == "FC" or int(year) < 2001):     # "[2012] FCR 473" lost its volume; it is not the decision 2012 FC 473
         other = "FCR" if key == "FC" else "FC"
         keys.append(f"{year} {volume} {other} {page}" if volume is not None else f"{year} {other} {page}")
     out = Number(start, m.end(), "report", shown, tuple(dict.fromkeys(keys)), int(year) if year else None, group or "other", report=key, weak=weak, volume=volume, page=page)

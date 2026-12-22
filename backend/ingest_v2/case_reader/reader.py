@@ -71,6 +71,9 @@ _PERSON_BEFORE = re.compile(r"(?:\b(?:Mr|Ms|Mrs|Mx|Dr|Mme|Mlle|Messrs|Miss|Madam
 _PERSON_AFTER = re.compile(r"(?:\s+(?:testified|submits|submitted|argues|argued|alleges|alleged|claims|claimed|filed|wrote|signed|applied\s+for|appealed|asserts|asserted|contends|contended|deposed|swore|stated\s+that\s+(?:he|she)|told|says|said|arrived|left|moved|came|was\s+(?:born|arrested|convicted|charged|employed|hired|dismissed|injured|a\s+citizen|married)|and\s+(?:his|her)\b|et\s+al\.?|a\s+soutenu|soutient|prétend|J\.|JJ\.|J\.A\.|C\.J\.|JA\b|J\b|CJ\b))|\s*(?:,\s*(?:J\.|JJ\.|J\.A\.|C\.J\.|JA\b|CJ\b|J\b|Q\.C\.|QC\b))|['’]s\s+(?:counsel|lawyer|evidence|testimony|claim|application|affidavit|wife|husband|family|name|employment|submissions?|argument|position|appeal|grievance|complaint|statement|father|mother|son|daughter|products?|patent|motion|conduct|refugee|credibility|file|letter|solicitors?)\b", re.I)
 _JOINED_BEFORE = re.compile(r"(?:[A-ZÀ-Þ][\w'’.&\-]*[ \u00a0]|[&/]\s?|[A-Za-z]-|\b(?:Mc|Mac|St\.|Ste\.|de|la|le|van|von)\s)$")
 _JOINED_AFTER = re.compile(r"(?:[ \u00a0](?!(?:The|In|At|This|That|It|He|She|They|We|I|A|An|As|But|And|If|Court|Justice|Lord|J|JA|CJ|SCC|FCA|FC|CA|FCTD|TD|FCT|CAF|CSC|CF|II|I|III|IV|No)\b)\(?[A-ZÀ-Þ][a-zà-ÿ'’\-]+|\s?&|-[A-Za-zÀ-ÿ]|/[A-Z]|\.[a-z])")
+_BRACKET_CITES = re.compile(r"\s\([A-ZÀ-Þ][^()]{1,60}(?:\([^()]{1,60}\)[^()]{0,20})?\s[vc]\.?\s")       # "even after Vavilov (Ntamag v Canada (...), 2020 FC 40)"
+_APPEALED_IN = re.compile(r"(?i)\b(?:appeal\s+from\b|reasons\s+in\s*$|(?:judgment|order|decision)\b[^()]{0,160}\bfederal\s+court\b)[^;]*$")       # the last page: "(APPEAL FROM A JUDGMENT OF JUSTICE X OF THE FEDERAL COURT (2008 FC 203))"
+_TRIAL_DECISION = re.compile(r"\bFederal\s+Court(?:['’]s)?\s+(?:decision|judgment|ruling|reasons)\s+(?:of|in)\s+$")
 _LEAD_IN = re.compile(r"(?:^|[.;:,(\"“\n]\s*|\s)(?:In|Referencing|Invoking|See|Also|The|And|But|Under|Following|Applying|Unlike|Both|Dans|Voir|As|While|Although|Since|When|Like|From|To|Per|If|Moreover|However|Finally|Cf\.?|Paragraph|Whether|After|Before|Until|Before|By|Court|SCC|Neither|Nor|Or|Citing|Quoting|Contra|Compare|Considering|Because|Where|With|Arrêt|Affaire|Post|Pre|Decision|Case|Id|Even|That|Thus|Here|One|Each|Another|These|Those|Such|Some|All|Two|Regarding|Concerning|Interpreting|Despite|Notwithstanding|Given|Between|Among|Against|About|Into|Through|Pursuant|Thus|Therefore|Again|Indeed|Accordingly|Though|Unless|Once|So|Yet|Nonetheless|Nevertheless|Furthermore|Similarly|Likewise|Recently|Later|Earlier|Subsequently|Only|Further|Conversely|Rather|Instead|Perhaps|Clearly|First|Second|Third|Discussing|Relying|Distinguishing|Test|Is|Did|Does|For|On|Of|At|L['’]arrêt|L['’]affaire|Selon|SCR|SCC,)\s$")
 _IBID = re.compile(r"(?<![\w.])(?:[Ii]bid(?:em)?|IBID|[Ii]dem|Id\.)(?=[\s.,;:)\]])\.?")
 _THAT_CASE = re.compile(r"\b(?:the\s+same\s+(?:case|decision)|that\s+(?:case|decision|judgment)|this\s+latter\s+(?:case|decision))\s*,?\s*(?:,\s*supra\s*,?\s*)?(?=(?:\(?at\s+)?(?:paras?\.?|paragraphs?|pp?\.|pages?)\s*\d)", re.I)
@@ -672,7 +675,7 @@ def read_cases(text: str, court: str | None = None, title: str | None = None, ow
                 skipped.append((title_at, chain.end, "article"))
                 floor = max(floor, chain.start)
                 continue
-        if any(a <= chain.start < b for a, b in header.quiet) and (first.kind in ("report", "docket") or name is None):
+        if any(a <= chain.start < b for a, b in header.quiet) and (first.kind in ("report", "docket") or name is None) and not (first.kind == "neutral" and _APPEALED_IN.search(text[max(0, chain.start - 220) : chain.start])):
             skipped.append((chain.start, chain.end, "book_list"))
             continue
         if name is not None and name.end <= header.end and own and name.style == "v" and own_party_names(name, own) and first.kind == "report" and first.group in ("fed", "scr"):
@@ -987,7 +990,7 @@ def _short_names(text, header, own, book: _Book, mentions, spans, taken, take, n
             continue        # "Baudouin, Deslauriers and Moore, vol. 1, at No. 1-192"
         joined_before = bool(_JOINED_BEFORE.search(before)) and not _LEAD_IN.search(before) and not (_POSSESSIVE.search(before) and x.plain_case_word) and not _SENTENCE_ENDS.search(before)
         judge_held = bool(re.search(r"\bin\s$", before, re.I)) and bool(_JUDGE_HELD.match(text, e))       # "In Johns-Manville Estey J. said"
-        joined_after = bool(_JOINED_AFTER.match(after)) and not judge_held and not x.case_word and not x.pinned and not ((x.held_in or re.search(r"\bin\s$", before, re.I)) and _CITES_NEXT.match(text, e))
+        joined_after = bool(_JOINED_AFTER.match(after)) and not judge_held and not x.case_word and not x.pinned and not _BRACKET_CITES.match(text, e) and not ((x.held_in or re.search(r"\bin\s$", before, re.I)) and _CITES_NEXT.match(text, e))
         x.slash = before.endswith("/") or after.startswith("/")
         if (joined_after or joined_before and not (x.pinned and supra and not _LONGER_NAME.search(before))) and not (x.slash and not (joined_before and not before.endswith("/"))):
             continue
@@ -1016,6 +1019,10 @@ def _short_names(text, header, own, book: _Book, mentions, spans, taken, take, n
             hit = [i for i in fits if named in book.items[i].courts] if named else []
             if len(hit) == 1 and all(book.items[i].courts for i in fits):
                 choice, fits, how = hit[0], (), "court_in_words"
+        if choice is not None and _TRIAL_DECISION.search(before) and book.items[choice].courts and "FC" not in book.items[choice].courts:
+            below = [a.index for a in book.items if "FC" in a.courts and (a.index == book.items[choice].history_of or a.history_of == choice)]
+            if len(below) == 1:
+                choice, fits, how = below[0], (), "court_in_words"
         found.append(Mention(x.start, x.tail, "case_short", choice, x.words, pins=x.pins, fits=fits, how=how, strong=strong))
 
     def well_known(x: _Seen) -> bool:

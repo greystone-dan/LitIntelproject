@@ -9,6 +9,7 @@ cited-by edges, pagerank) are left empty, as the map says.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any
@@ -108,6 +109,35 @@ def _citation_rows(db: Session, rows: list[dict[str, Any]]) -> list[CaseReaderCi
 	return out
 
 
+JUSTICE_LAWS = "https://laws-lois.justice.gc.ca/eng"
+_CHARTER_LAST_SECTION = 34  # the Charter is sections 1 to 34 of the Constitution Act, 1982
+
+
+def justice_laws_url(law_id: str | None, section: str | None, law_name: str | None = None) -> str | None:
+	"""The official text on Justice Laws: the section page when a section is known, the law's home page otherwise.
+
+	``law_id`` is the stored Justice id ("acts/I-2.5", "regulations/SOR-2002-227"). The Constitution Acts have no section
+	pages, so they open the consolidated Constitution. Anything else (a treaty, a provincial law) has no link."""
+	law_id = (law_id or "").strip().strip("/")
+	name = (law_name or "").strip()
+	if name.startswith(("Constitution Act", "Canadian Charter")) or law_id.lower().startswith("const"):
+		return f"{JUSTICE_LAWS}/const/FullText.html"
+	if not law_id.startswith(("acts/", "regulations/")):
+		return None
+	sec = (section or "").strip()
+	if sec and re.fullmatch(r"\d+(?:\.\d+)*[A-Za-z]?", sec):
+		return f"{JUSTICE_LAWS}/{law_id}/section-{sec}.html"
+	return f"{JUSTICE_LAWS}/{law_id}/"
+
+
+def _shown_law_name(name: str | None, section: str | None) -> str | None:
+	"""People cite Charter sections as the Charter, not as the Constitution Act, 1982 that holds it."""
+	if name and name.strip().startswith("Constitution Act, 1982") and section and re.fullmatch(r"\d+", section.strip()):
+		if 1 <= int(section) <= _CHARTER_LAST_SECTION:
+			return "Canadian Charter of Rights and Freedoms"
+	return name
+
+
 def law_reference_responses(
 	rows: list[dict[str, Any]],
 	sections: dict[str, dict[str, Any]] | None = None,
@@ -130,7 +160,8 @@ def law_reference_responses(
 		linked = r["link_status"] == "linked" and bool(text.strip())
 		# the card names the law the way people do ("Immigration and Refugee Protection Act"), not by its long title
 		# ("An Act respecting immigration to Canada and the granting of refugee protection ...")
-		law_name = (r.get("law_short_title") or "").strip() or r["law_title"]
+		law_name = _shown_law_name((r.get("law_short_title") or "").strip() or r["law_title"], r["provision_section"])
+		url = justice_laws_url(r.get("law_id"), r["provision_section"], law_name) if r["link_status"] == "linked" else None
 		out.append(
 			CaseReaderCitationResponse(
 				id=int(r["ref_id"]),
@@ -143,6 +174,8 @@ def law_reference_responses(
 				instrument_key=r["instrument_key"],
 				pinpoint=r["pinpoint"],
 				authority_document_title=law_name,
+				authority_document_url=justice_laws_url(r.get("law_id"), None, law_name) if url else None,
+				legislation_url=url,
 				authority_section_number=r["address"],
 				authority_section_text=text if linked else None,
 				source_title=law_name,

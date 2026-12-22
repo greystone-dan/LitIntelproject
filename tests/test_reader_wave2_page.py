@@ -248,3 +248,24 @@ console.log(JSON.stringify(out));
 	assert "Complaint to police" not in first and "other tag" not in first
 	assert "2 times in this decision" in first
 	assert '<div class="thc-name">Credibility</div>' in third and "3 other tags in Legal issues" in third
+
+
+@needs_node
+def test_an_unplaced_law_reference_is_grouped_by_its_own_words_not_the_old_guess(tmp_path):
+	"""2006 FC 1394: "1(F)(a)" of the Refugee Convention was guessed as IRPA s. 1(f)(a) and listed under IRPA (22 Dec 2026)."""
+	out = _run(
+		tmp_path,
+		"""
+const irpa={citation_kind:'statute',provenance:'v3',resolution_status:'linked',authority_document_title:'Immigration and Refugee Protection Act',authority_section_number:'97',citation_text:'section 97 of the IRPA',normalized_citation:'Immigration and Refugee Protection Act, S.C. 2001, c. 27 s. 97',instrument_key:'canada.irpa'};
+const guess={citation_kind:'statute',provenance:'v3',resolution_status:'could_not_determine',citation_text:'subparagraphs 1(F)(a) and 1(F)(c)',normalized_citation:'Immigration and Refugee Protection Act, S.C. 2001, c. 27 s. 1(f)(a)',instrument_key:null};
+const conv={citation_kind:'statute',provenance:'v3',resolution_status:'could_not_determine',citation_text:'section 1(F) of the Convention',normalized_citation:'Convention s. 1(f)',instrument_key:null};
+const cat={citation_kind:'statute',provenance:'v3',resolution_status:'could_not_determine',citation_text:'section 3 of the Convention Against Torture',normalized_citation:'art. 3 of Convention against Torture',instrument_key:null};
+const groups=sideActGroups([irpa,guess,conv,cat]);
+console.log(JSON.stringify(groups.map(g=>[g.title,g.total])));
+""",
+	)
+	titles = dict(out)
+	assert titles["Immigration and Refugee Protection Act"] == 1  # the guess is no longer counted under IRPA
+	assert titles["Law not determined"] == 2  # "1(F)(a)" and "of the Convention": no law named by the decision's own words
+	assert titles["Convention Against Torture"] == 1  # the decision names it, so it keeps its group
+	assert "Convention" not in titles

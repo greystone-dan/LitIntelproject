@@ -203,7 +203,7 @@ def law_references(db: Session, case_id: int) -> list[dict[str, Any]]:
             SELECT s.ref_id, s.offset_start, s.offset_end, s.reference_text, s.instrument_key, s.normalized_reference,
                    s.pinpoint, s.link_status, s.link_level, s.law_version_id, s.address, s.provision_index,
                    s.provision_section, s.provision_subsection, s.provision_paragraph, s.provision_is_range_or_list,
-                   lv.title AS law_title, lv.short_title AS law_short_title, lv.current_to AS law_current_to,
+                   lv.title AS law_title, lv.short_title AS law_short_title, lv.current_to AS law_current_to, lv.law_id,
                    lp.text AS provision_text, lp.label AS provision_label, lp.marginal_note
               FROM ingest_v2.statute_refs s JOIN cur ON cur.run_id = s.run_id
               LEFT JOIN ingest_v2.law_versions lv ON lv.version_id = s.law_version_id
@@ -249,7 +249,7 @@ def _section_rows(db: Session, version_id: int, root: int, cited: set[int]) -> d
     its depth, label, own words and marginal note. Rows holding a cited provision, and the rows above them, are always kept."""
     rows = _rows(
         db,
-        "SELECT provision_index, parent_index, zone, level, label, address, marginal_note, text, status FROM ingest_v2.law_provisions "
+        "SELECT provision_index, parent_index, zone, level, label, address, marginal_note, text, status, heading_index, notes FROM ingest_v2.law_provisions "
         "WHERE version_id = :v AND provision_index >= :r AND provision_index < :e ORDER BY provision_index",
         {"v": version_id, "r": root, "e": root + SECTION_ROW_CAP + 1},
     )
@@ -299,6 +299,7 @@ def _section_rows(db: Session, version_id: int, root: int, cited: set[int]) -> d
         else:
             truncated = True
     root_row = out[0] if out else {}
+    first = rows[0] if rows and int(rows[0]["provision_index"]) == root else {}
     return {
         "key": f"{version_id}:{root}",
         "root_ix": root,
@@ -307,7 +308,69 @@ def _section_rows(db: Session, version_id: int, root: int, cited: set[int]) -> d
         "note": root_row.get("note"),
         "rows": kept,
         "truncated": truncated,
+        "heading_index": first.get("heading_index"),
+        "history": amendment_history(first.get("notes")),
     }
+
+
+# Amendment notes of a section as Justice Laws prints them, run together where the source had line breaks:
+# "2001, c. 27, s. 112; 2010, c. 8, s. 15; 2015, c. 3, s. 114(E)2019, c. 29, s. 308". Each amending law starts with
+# its year: "2010, c. 8" (an Act) or "SOR/2012-154" / "SI/2005-1" (a regulation or order).
+_AMENDING_LAW = re.compile(r"(?:(?<![/-])((?:18|19|20)\d\d), c\. |(?<![A-Za-z])(?:SOR|SI)/((?:18|19|20)\d\d)-)")
+
+
+def amendment_history(notes: Any) -> list[dict[str, Any]]:
+    """[{"year": 2012, "lang": "E" | "F" | None}, ...] for each amending law listed in a section's notes, in order.
+
+    The first entry of an Act's own section ("2001, c. 27, s. 112") is the Act that made the section, not an amendment,
+    and is still returned: the reader compares years with the decision date, and the making year is never after it.
+    "lang" is set when the amendment changed only the English (E) or only the French (F) wording."""
+    if not notes:
+        return []
+    if isinstance(notes, str):
+        notes = [notes]
+    out: list[dict[str, Any]] = []
+    for note in notes:
+        note = str(note or "")
+        hits = list(_AMENDING_LAW.finditer(note))
+        for i, m in enumerate(hits):
+            piece = note[m.start() : hits[i + 1].start() if i + 1 < len(hits) else len(note)]
+            lang = re.search(r"\(([EF])\)\s*;?\s*$", piece.strip())
+            out.append({"year": int(m.group(1) or m.group(2)), "lang": lang.group(1) if lang else None})
+    return out
+
+
+def _heading_path(db: Session, version_id: int, heading_index: int | None) -> str:
+    """Where a section sits in its law: "Part 2 Refugee Protection > Division 3 Pre-removal Risk Assessment".
+
+    Numbered headings (Part, Division, Subdivision) are kept from the top down. A law with no numbered heading above
+    the section keeps the nearest plain heading instead ("Humanitarian and Compassionate Considerations")."""
+    if heading_index is None:
+        return ""
+    chain: list[dict[str, Any]] = []
+    cur: int | None = int(heading_index)
+    for _ in range(8):
+        if cur is None:
+            break
+        got = _rows(
+            db,
+            "SELECT heading_index, parent_index, label, text FROM ingest_v2.law_headings WHERE version_id = :v AND heading_index = :h",
+            {"v": version_id, "h": cur},
+        )
+        if not got:
+            break
+        chain.append(got[0])
+        cur = None if got[0]["parent_index"] is None else int(got[0]["parent_index"])
+    chain.reverse()
+
+    def words(h: dict[str, Any]) -> str:
+        label = re.sub(r"\s+", " ", str(h.get("label") or "")).strip()
+        label = " ".join(w.capitalize() if w.isupper() and len(w) > 1 and w.isalpha() else w for w in label.split())
+        return " ".join(x for x in (label, re.sub(r"\s+", " ", str(h.get("text") or "")).strip()) if x)
+
+    numbered = [h for h in chain if (h.get("label") or "").strip()]
+    keep = numbered or chain[-1:]
+    return " \u203a ".join(w for w in (words(h) for h in keep) if w)
 
 
 def law_sections(db: Session, refs: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[tuple[int, int], str]]:
@@ -330,6 +393,7 @@ def law_sections(db: Session, refs: list[dict[str, Any]]) -> tuple[dict[str, dic
             sec = _section_rows(db, version_id, root, cited)
             if not sec["rows"]:
                 continue
+            sec["path"] = _heading_path(db, version_id, sec.pop("heading_index", None))
             sections[sec["key"]] = sec
             shown = {r["ix"] for r in sec["rows"]}
             for ix in cited:

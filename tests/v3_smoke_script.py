@@ -64,6 +64,10 @@ with Session(e) as db:
     shown = landmark_cases.page(db, "cepeda-gutierrez-1998")
     assert [(r["case_id"], r["mentions"]) for r in shown["rows"]] == [(1, 1)] and (shown["rows"][0]["before"] or shown["rows"][0]["cited"]), shown
     assert [c.landmark_slug for c in reader_v3.build_case_reader_data_v3(1, db).citations if c.citation_text == "Cepeda"] == ["cepeda-gutierrez-1998"]
+    # a tribunal decision that cites it is not counted: the page lists the three courts only
+    landmark_cases._mentions_cache.clear(), landmark_cases._citing_cache.clear()
+    db.execute(text("update cases set court = 'RAD' where id = 1"))
+    assert landmark_cases.listing(db) == []
     landmark_cases._mentions_cache.clear(), landmark_cases._citing_cache.clear()
     db.rollback()
     # a newer citation run takes over only once its links are stored; until then the older run and its links stay

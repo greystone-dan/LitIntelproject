@@ -51,6 +51,7 @@ def _prepare() -> None:
                 filter_index.warm(db)
                 analytics_service.tag_vocabulary(db)
                 analytics_service.fetch_about_stats(db)
+                analytics_service.fetch_about_library(db)
     except Exception:
         logging.getLogger(__name__).warning("the first reads at the start failed; the first visitor waits for them", exc_info=True)
 

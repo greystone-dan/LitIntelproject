@@ -45,6 +45,7 @@ _MENTIONS = f"""
       FROM hits h
       JOIN ingest_v2.case_citations cc ON cc.cite_id = h.cite_id
       {v3_read.cit_current('cc', whole_table=True)}
+      JOIN public.cases c ON c.id = cc.source_case_id AND c.court IN ('FC', 'FCA', 'SCC')
 """
 _CITING = """
     SELECT c.id, c.title, c.citation, c.court, c.date,

@@ -22,6 +22,7 @@ from typing import Any
 import numpy as np
 from sqlalchemy import text
 
+from . import decision_results
 from .case_types.taxonomy import TAXONOMY_VERSION, TYPES_BY_KEY
 from .ingest_v2.constitution import CHARTER_LAW_ID
 from .instrument_resolver import resolve_instrument_key
@@ -40,19 +41,19 @@ NOT_SUGGESTED = ("place.", "org.", "actor.", "added", "law.")  # topics that can
 RECHECK_SECONDS = 300
 
 # What the files were made from. The same statement runs at the build and, now and then, on the site.
-STORED_SQL = text(
+STORED_SQL = (
     "SELECT (SELECT count(*) FROM public.cases WHERE court IN ('FC', 'FCA', 'SCC')) AS decisions, "
     "(SELECT max(run_id) FROM ingest_v2.tag_runs WHERE state = 'finished') AS tags, "
     "(SELECT max(run_id) FROM ingest_v2.statute_runs WHERE state = 'finished') AS laws, "
     "(SELECT max(resolve_run_id) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished') AS citations, "
     "(SELECT max(run_id) FROM ingest_v2.metadata_all_runs WHERE state = 'finished') AS details, "
-    "(SELECT max(run_id) FROM ingest_v2.outcome_runs) AS outcomes, "
+    "{outcomes} AS outcomes, "
     "(SELECT count(*) FROM public.case_type_labels WHERE taxonomy_version = :taxonomy) AS case_types"
 )
 
 
 def stored_now(db: Any) -> dict[str, int]:
-    row = db.execute(STORED_SQL, {"taxonomy": TAXONOMY_VERSION}).mappings().one()
+    row = db.execute(text(STORED_SQL.format(outcomes=decision_results.latest_run(db))), {"taxonomy": TAXONOMY_VERSION}).mappings().one()
     return {name: int(value or 0) for name, value in row.items()}
 
 

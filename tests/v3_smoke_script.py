@@ -83,3 +83,44 @@ with Session(e) as db:
     assert v3_read.citations(db, 1) == [] and v3_read.cited_by_count(db, 2) == 0
     print("link guard and file number: ok")
     db.rollback()
+    # outcomes come from the older table until a run of outcome readings is stored; then every part of the site shows the readings
+    from pathlib import Path
+    from backend import decision_results
+    schema = Path(v3_read.__file__).parent / "ingest_v2" / "outcome_reading_schema.sql"
+
+    def shown(case_id=1):
+        card = next(r for r in analytics_service.fetch_analytics_search_cases(db)["results"] if r["case_id"] == case_id)
+        panel = analytics_service._search_case_detail_v3(db, db.get(analytics_service.Case, case_id), "x")["case"]
+        field = next(m.value for m in reader_v3.build_case_reader_data_v3(case_id, db).extracted_metadata if m.key == "decision_outcome")
+        citing = next((r["gov_result"] for r in citation_intel_v3._mentions(db, 2)), None)
+        assert card["decision_outcome"] == panel["decision_outcome"] == field and card["government_outcome"] == panel["government_outcome"] == citing, (card, panel, field, citing)
+        found = {word: [r["case_id"] for r in analytics_service.fetch_analytics_search_cases(db, decision_outcome=word)["results"]] for word in ("allowed", "dismissed")}
+        won = [r["case_id"] for r in analytics_service.fetch_analytics_search_cases(db, government_outcome="won")["results"]]
+        return card["decision_outcome"], card["government_outcome"], panel["outcome_quote"], found["dismissed"], won
+
+    assert not decision_results.readings_stored(db) and shown() == ("dismissed", "won", None, [1], [1])
+    db.connection().exec_driver_sql(schema.read_text(encoding="utf-8").replace("%", "%%"))
+    decision_results._looked_at = 0.0
+    assert not decision_results.readings_stored(db)  # the tables alone change nothing
+    before = db.execute(text("select " + decision_results.latest_run(db))).scalar()
+    decision_results._looked_at = 0.0
+    for kind, result, flagged, quote, expected in (
+        ("case", "dismissed", False, "The application is dismissed.", ("dismissed", "won", "The application is dismissed.", [1], [1])),
+        ("case", "dismissed", True, None, ("dismissed (not certain)", None, None, [1], [])),
+        ("motion", "granted_in_part", False, None, ("motion granted in part", None, None, [], [])),
+        ("costs", None, False, None, ("decision on costs", None, None, [], [])),
+        ("unknown", None, True, None, ("result not found", None, None, [], [])),
+    ):
+        run = db.execute(text("insert into ingest_v2.outcome_reading_runs(code_commit,reader_version,reader_sha256,french_sha256,selection,decisions_planned,rows_written,decisions_same,results_sha256) values ('c','4','s','f','s',1,1,0,'h') returning run_id")).scalar()
+        db.execute(
+            text("insert into ingest_v2.outcome_readings(case_id,run_id,court,source_sha256,source_length,reader_version,french_used,kind,result,flagged,reason,quote) values (1,:run,'FC','a',10,'4',false,:kind,:result,:flagged,'x',:quote)"),
+            {"run": run, "kind": kind, "result": result, "flagged": flagged, "quote": quote},
+        )
+        assert shown() == expected, (kind, shown())
+        assert db.execute(text("select " + decision_results.latest_run(db))).scalar() > before
+    db.execute(text("update cases set court = 'RAD' where id = 2"))
+    db.execute(text("update ingest_v2.case_outcomes set court = 'RAD' where case_id = 2"))
+    older = db.execute(text(f"select result from {decision_results.results_table(db)} o where case_id = 2")).scalar()
+    assert decision_results.one(db, 2)["result"] == older == "granted"  # RPD and RAD stay with the older table
+    print("outcomes: ok")
+    db.rollback()

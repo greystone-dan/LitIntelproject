@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 257
+Active scripts documented: 260
 
 ## Catalog
 
@@ -52,6 +52,7 @@ Active scripts documented: 257
 | `build_landmark_cases.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_landmark_cases.py --help` |
 | `build_mason_argument_citation_fixture.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_mason_argument_citation_fixture.py --help` |
 | `build_mason_citation_review_ledger.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_mason_citation_review_ledger.py --help` |
+| `build_outcome_french_readings.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_outcome_french_readings.py --help` |
 | `build_paragraph_cited_by.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_paragraph_cited_by.py --help` |
 | `build_position_layers.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_position_layers.py --help` |
 | `build_position_preview.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_position_preview.py --help` |
@@ -67,6 +68,7 @@ Active scripts documented: 257
 | `chat_demo.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\chat_demo.py --help` |
 | `check_argument_lists.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_argument_lists.py --help` |
 | `check_generated_docs.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_generated_docs.py --help` |
+| `check_outcome_reader.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_outcome_reader.py --help` |
 | `check_saved_searches.py` | Saved-search alert check | bounded database reader; --apply writes unseen case alerts; dry-run is default | `.\venv\Scripts\python.exe scripts\check_saved_searches.py --help` |
 | `check_site_tour.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_site_tour.py --help` |
 | `check_tour_window.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_tour_window.py --help` |
@@ -170,6 +172,7 @@ Active scripts documented: 257
 | `ingest_v2_offline_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_offline_run.py --help` |
 | `ingest_v2_outcome_create_tables.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_create_tables.py --help` |
 | `ingest_v2_outcome_dry_run.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_dry_run.py --help` |
+| `ingest_v2_outcome_readings.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_readings.py --help` |
 | `ingest_v2_outcome_undo.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_undo.py --help` |
 | `ingest_v2_outcome_write.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_outcome_write.py --help` |
 | `ingest_v2_side_by_side.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\ingest_v2_side_by_side.py --help` |
@@ -856,6 +859,20 @@ Active scripts documented: 257
 .\venv\Scripts\python.exe scripts\build_mason_citation_review_ledger.py --help
 ```
 
+## `scripts/build_outcome_french_readings.py`
+
+**Purpose:** Build backend/ingest_v2/outcome_rules/french_readings.jsonl.gz: what the official French versions say about each outcome. The database holds the English text only (French for the few decisions published in French alone). The French version is a second, independent statement of the result, so the outcome reader weighs it too. This script reads the French texts of the public A2AJ case files (one folder per court, each with its train.parquet) and keeps only what the reader needs: no database, no network. Run it again after a change to the French rules, or to add the French versions of newer decisions, and commit the file. python scripts/build_outcome_french_readings.py --parquet-dir a2aj
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_outcome_french_readings.py --help
+```
+
 ## `scripts/build_paragraph_cited_by.py`
 
 **Purpose:** Build the paragraph-level "cited by" tables from stored citation occurrences. For every case that cites another library case by paragraph, store which paragraph it cites, how often, and the signal phrase written next to the citation ("see also", "followed in", "distinguished", ...). The reader's Markup view reads these rows. Safe by default: with no flags it only reports what it would do. Nothing is written without --apply. No AI. It is built so it cannot slow the live site down (lowest process priority, one database connection, short time limits, rests between small batches, optional site health check, stop file). python scripts/build_paragraph_cited_by.py # plan only python scripts/build_paragraph_cited_by.py --apply --max-minutes 30 --health-url http://127.0.0.1:8001/health/ready python scripts/build_paragraph_cited_by.py --report-cited 1292 # show what is stored for a case Resumable: a citing case counts as done once its status row is written, so stopping (Ctrl+C, the stop file, --max-minutes) and running the same command again carries on. To redo everything after changing the classifier, raise ALGO_VERSION in backend/paragraph_cited_by.py. Read docs/PARAGRAPH_CITED_BY.md before running.
@@ -1064,6 +1081,20 @@ Active scripts documented: 257
 
 ```powershell
 .\venv\Scripts\python.exe scripts\check_generated_docs.py --help
+```
+
+## `scripts/check_outcome_reader.py`
+
+**Purpose:** Check the outcome reader against the decisions a person or a careful read has graded (tests/fixtures/graded_outcomes.csv). Offline: the texts come from the public A2AJ case files, one folder per court with its train.parquet; no database, no network, no model. Run it after any change to backend/ingest_v2/outcome_rules, before the outcomes are read again. A wrong answer that the reader is certain of is a failure; one that it flags is only listed. About 170 of the 1,724 grades were corrected on 2026-12-22, after the decision was read again beside the reader's answer. So this shows whether a change makes the reader worse; it is not an independent measure of how often it is right. python scripts/check_outcome_reader.py --parquet-dir a2aj
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\check_outcome_reader.py --help
 ```
 
 ## `scripts/check_saved_searches.py`
@@ -2506,6 +2537,20 @@ Active scripts documented: 257
 
 ```powershell
 .\venv\Scripts\python.exe scripts\ingest_v2_outcome_dry_run.py --help
+```
+
+## `scripts/ingest_v2_outcome_readings.py`
+
+**Purpose:** Read and store how every FC, FCA and SCC decision ended (ingest_v2.outcome_readings), with outcome reader 4. Three commands, each a DRY RUN unless --apply is given. --apply needs Daniel's typed yes in the PC thread. create-tables creates the two empty tables of backend/ingest_v2/outcome_reading_schema.sql, in one transaction. --apply needs --expect-sha256, the hash of that file as named in the approval post. store reads every decision (SELECT on public.cases), compares it with the row in use, and prints what it would insert: counts per court and kind, how many are flagged for a person to check, the fingerprint of all the readings, the 20 largest, 20 fixed random decisions and the lowest and highest ids. --apply inserts them in ONE transaction, only if the count and the fingerprint equal --expect-rows and --expect-results-sha256, then counts the rows again. No existing row is changed. --compare FILE says how many readings equal an earlier report (matched by court and citation). undo counts the rows of the latest run. --apply --expect-rows N deletes that run's rows and its run row. python scripts/ingest_v2_outcome_readings.py create-tables --site-dir C:\ilit\app python scripts/ingest_v2_outcome_readings.py store --site-dir C:\ilit\app --code-commit SHA --output out.txt --report rows.csv python scripts/ingest_v2_outcome_readings.py undo --site-dir C:\ilit\app --run-id R
+
+**Operational class:** Source acquisition or canonical import
+
+**Write/network risk:** network and/or database writer
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\ingest_v2_outcome_readings.py --help
 ```
 
 ## `scripts/ingest_v2_outcome_undo.py`

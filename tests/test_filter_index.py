@@ -114,6 +114,23 @@ def test_the_country_is_the_first_one_someone_is_a_citizen_of(filters):
     assert listed(filters, country="Ghana") == [] and listed(filters, country="Atlantis") == []
 
 
+def test_the_country_named_most_unless_courts_name_it_for_its_law():
+    topics, of_tag = script.topic_tree()
+    tag = {topics[numbers[0]]["key"]: name for name, numbers in of_tag.items()}
+    hits = [(case, tag[key], n, False) for case, key in ((1, "place.west_africa.nigeria"), (2, "place.north_america.united_states")) for n in range(3)]
+    *_, names, country = script.topics_and_countries([*hits, (3, tag["place.west_africa.nigeria"], 0, False)], [], {1: 0, 2: 1, 3: 2})
+    assert [names[n] if n >= 0 else "" for n in country] == ["Nigeria", "", ""]
+    *_, names, country = script.topics_and_countries(hits, [(2, "United States")], {1: 0, 2: 1})
+    assert names[country[1]] == "United States"
+
+
+def test_two_decisions_in_one_case_are_told_apart(filters):
+    filters.names["title"][3] = "Canada (Citizenship and Immigration) v. Huruglica"
+    filters.value["cites"][:] = [3, 2, 3, 2]
+    rows = filter_index.offer(filters, "cites", filter_index.kept(filters, range(filters.size), {}))
+    assert [row["label"] for row in rows] in (["Huruglica", "Huruglica ([1993] 2 SCR 689)"], ["Huruglica", "Huruglica (2016 FCA 93)"])
+
+
 def test_a_count_is_what_picking_it_shows(filters):
     everything = range(filters.size)
     for chosen in ({}, {"government_outcome": "lost"}, {"courts": ["FC"]}, {"years": [("2016", "2021")]}):

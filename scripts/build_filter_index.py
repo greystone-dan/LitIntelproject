@@ -36,6 +36,8 @@ ABOUT_PARAGRAPHS = 2  # a decision deals with a topic that stands in this many p
 COUNTRY_PARAGRAPHS = 3  # without a "citizen of", a decision's country is the one named in most paragraphs, if in this many
 OWN_SHARE = 0.5  # a topic found mostly through the topics below it is a heading of the vocabulary, not a choice to offer
 NOT_COUNTRIES = ("place.canad", "place.north_america.canada")
+# Courts name these for their law and their judgments, so naming one says nothing about the person.
+NAMED_FOR_THEIR_LAW = {"United States", "United Kingdom", "France", "Australia", "New Zealand"}
 UNKNOWN_DAY = -(10**6)
 
 CASES_SQL = text("SELECT id, court, date, title, citation, SUBSTRING(title FROM 'Canada [(]([^)]*)[)]') AS minister FROM public.cases WHERE court = ANY(:courts) ORDER BY id")
@@ -122,7 +124,8 @@ def topics_and_countries(
     rows: Iterable[tuple[int, str, int | None, bool]], citizens: Iterable[tuple[int, str]], place: dict[int, int]
 ) -> tuple[list[dict[str, object]], np.ndarray, np.ndarray, list[str], np.ndarray]:
     """From the tag hits (decision, tag, paragraph, in a heading): the topics each decision deals with. And its country: the first
-    that the decision says someone is a citizen of ("a citizen of Sri Lanka"), else the one it names most."""
+    that the decision says someone is a citizen of ("a citizen of Sri Lanka"), else the one it names most, but for the
+    countries whose law the courts discuss."""
     topics, of_tag = topic_tree()
     countries = [n for n, t in enumerate(topics) if str(t["key"]).startswith("place.") and str(t["key"]).count(".") == 2 and not str(t["key"]).startswith(NOT_COUNTRIES)]
     chunks: list[np.ndarray] = []
@@ -152,7 +155,8 @@ def topics_and_countries(
         entry["broad"] = bool(entry["broad"] or direct[n] < OWN_SHARE * held[n])
     number = np.full(len(topics), -1)
     number[countries] = np.arange(len(countries))
-    named = np.flatnonzero((number[topic] >= 0) & (times >= COUNTRY_PARAGRAPHS)) if len(topic) else np.zeros(0, dtype=np.int64)
+    by_mention = np.array([n in countries and t["name"] not in NAMED_FOR_THEIR_LAW for n, t in enumerate(topics)])
+    named = np.flatnonzero(by_mention[topic] & (times >= COUNTRY_PARAGRAPHS)) if len(topic) else np.zeros(0, dtype=np.int64)
     country = np.full(len(place), -1, dtype=np.int16)
     order = named[np.lexsort((times[named], owner[named]))]  # the most named one of each decision is written last
     country[owner[order]] = number[topic[order]]

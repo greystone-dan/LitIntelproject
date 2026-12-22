@@ -316,6 +316,8 @@ def offer(filters: Filters, name: str, kept: np.ndarray, query: str = "") -> lis
             words = [word for word in slug(row["label"]).split("_") if len(word) > 2]
             if all(word[:5] in said for word in words) or any(row["label"] == other["label"] for other in rows):
                 continue  # what was searched for, or a topic listed under the same name
+        elif any(row["label"] == other["label"] for other in rows):
+            row["label"] += f" ({row['detail']})"  # two decisions in one case: Mason, and Mason (2021 FCA 156)
         rows.append(row)
         if len(rows) == SHOWN:
             break

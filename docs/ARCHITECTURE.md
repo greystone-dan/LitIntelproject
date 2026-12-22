@@ -219,6 +219,7 @@ test checks that these paths continue to exist.
 | `backend/contextual_intelligence.py` | Contextual tag, statute, and citation intelligence service |
 | `backend/database.py` | SQLAlchemy engine, sessions, ORM schema, and database setup |
 | `backend/db_limits.py` | Opt-in engine limits, script engine helper, and precise safe timeout responses |
+| `backend/decision_dates.py` | The year of a decision when its stored date is plainly wrong |
 | `backend/degraded_mode.py` | Narrow database-connection outage classification, safe HTML/JSON 503 responses, and opt-in retryable panel script |
 | `backend/deidentify.py` | Reversible document de-identification |
 | `backend/deidentify_names.py` | Finds personal names for the de-identification tool |

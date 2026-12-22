@@ -2,7 +2,7 @@
 
 This file is generated from `backend.main:app.openapi()` by `scripts/generate_api_reference.py`. Do not edit it manually.
 
-Generated: 2026-12-22T00:09:22.443263+00:00
+Generated: 2026-12-22T00:52:42.079242+00:00
 OpenAPI title: FastAPI
 OpenAPI version: 0.1.0
 OpenAPI operations: 142 across 139 paths
@@ -136,6 +136,7 @@ Search Analytics Cases
 - `cohort_id` (query, optional; string, default `""`)
 - `facets` (query, optional; boolean, default `true`)
 - `citation_stats` (query, optional; boolean, default `true`)
+- `suggest` (query, optional; boolean, default `false`)
 
 **Responses**
 
@@ -2656,7 +2657,6 @@ Handler: `backend.routes.case_reader_ui_page`
 **Handler parameters**
 
 - `case_id` (int; required)
-- `db` (Session; default `Depends(get_db)`)
 
 **Responses**
 

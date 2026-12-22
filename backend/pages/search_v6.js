@@ -162,7 +162,7 @@ $('applyFilters')?.addEventListener('click',event=>{event.preventDefault();$('ca
   const q=citesInput.value.trim(),gen=++citeGen;
   if(q.length<2){closeList(citesList);return}
   try{
-   const r=await fetch('/analytics/search/cases?'+new URLSearchParams({query:q,limit:'6',sort_by:'relevance',facets:'0',citation_stats:'0'}));
+   const r=await fetch('/analytics/search/cases?'+new URLSearchParams({query:q,limit:'6',sort_by:'relevance',facets:'0',citation_stats:'0',suggest:'1'}));
    if(!r.ok||gen!==citeGen)return;
    const rows=((await r.json()).results||[]).slice(0,6);
    citesList.innerHTML=rows.map(x=>'<button type="button" data-id="'+x.case_id+'"><b>'+esc(x.title)+'</b><span>'+esc([x.citation,x.court].filter(Boolean).join(' · '))+'</span></button>').join('')||'<div class="sp-pick-empty">No matching cases</div>';

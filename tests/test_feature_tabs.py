@@ -1321,7 +1321,7 @@ def test_unfinished_site_areas_are_hidden_until_show_experimental_is_on():
 
 def test_plain_search_echo_uses_plain_words():
     html = routes._data_explorer_page_html()
-    assert "in the name or citation." in html
+    assert "in the name, citation or tags." in html and "Showing decisions that mention" in html
     assert "Search interpreted as: ${data.query_echo}" in html
 
 

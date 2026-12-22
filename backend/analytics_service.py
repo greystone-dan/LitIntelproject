@@ -13,7 +13,7 @@ import os
 import re
 import time
 from types import SimpleNamespace
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from threading import RLock
 from typing import Any, Callable, Optional
 
@@ -61,20 +61,25 @@ from . import v3_read
 from .legal_tagger_v3 import ACTIVE_TAG_TAXONOMY_VERSION
 from .case_types.display import case_type_payload
 from .case_types.taxonomy import TAXONOMY_VERSION, TYPES_BY_KEY
-from .paragraph_search import MAX_CASES, ParagraphSearchTimeout, search_paragraph_cases, search_paragraph_phrase
+from .paragraph_search import MAX_CASES, ParagraphSearchTimeout, search_paragraph_cases, search_paragraph_phrase, search_short_query
 from .search_matching import (
 	FOLDED_TITLE_SQL,
 	READER_JSON,
+	content_words,
+	docket_query,
 	english_citation,
 	fold_accents,
 	identity_sql,
 	loose_title_pattern,
 	matched_on_sql,
+	nearest_name,
 	normalized_tokens,
 	sentence_hits_sql,
-	sentence_words,
 	split_year_hint,
+	stored_french_citation,
+	tidy_citation,
 )
+from .decision_dates import shown_date
 from .query_syntax import OUTCOME_ALLOWLIST, parse_query
 
 FC_ACTIVITY_DISPLAY_START_YEAR = 2003
@@ -341,6 +346,32 @@ def _judge_outcome_counts(cases: list[Case]) -> dict[str, int | float | None]:
 		round(counts["government_wins"] / classified * 100, 1) if classified else None
 	)
 	return counts
+
+
+def _topic_tag_fields(query: str, params: dict[str, Any]) -> str:
+	"""" OR ..." matching decisions stored with the query as an exact tag, or "" when it is not topic-like.
+
+	A short topic phrase ("reasonableness", "duty of fairness") is rarely in a case name. Uses the tag index, no body scan and no model."""
+	topic_values = _topic_tag_values(query)
+	if not topic_values:
+		return ""
+	params["topic_tag_version"] = ACTIVE_TAG_TAXONOMY_VERSION
+	names = []
+	for index, value in enumerate(topic_values):
+		params[f"topic_tag_{index}"] = value
+		names.append(f":topic_tag_{index}")
+	if v3_read.enabled():
+		return (
+			" OR c.id IN (SELECT x.source_case_id FROM (SELECT DISTINCT h.run_id, h.source_case_id "
+			"FROM ingest_v2.tag_hits h JOIN ingest_v2.tag_topics tt ON tt.run_id = h.run_id AND tt.topic_key = h.topic_key "
+			f"WHERE h.run_id IN {v3_read.FIN_TAG} "
+			f"AND lower(replace(tt.name, ' ', '_')) IN ({', '.join(names)})) x "
+			f"{v3_read.tag_current('x', 'ct')})"
+		)
+	return (
+		" OR c.id IN (SELECT tq.case_id FROM case_tags tq WHERE tq.taxonomy_version = :topic_tag_version "
+		f"AND tq.value IN ({', '.join(names)}))"
+	)
 
 
 def _analytics_case_order_sql(
@@ -1255,9 +1286,10 @@ def _query_uses_operators(parsed_query: dict[str, Any]) -> bool:
 def _is_plain_sentence(query: str, parsed_query: dict[str, Any]) -> bool:
 	"""A plain-language sentence whose lowercase "and" / "or" are ordinary words, not search operators.
 
-	Operators must be written in capitals (AND, OR, NOT) or as field filters, quotes, brackets or a leading minus.
+	Operators must be written in capitals (AND, OR, NOT) or as field filters, quotes, brackets or a leading minus, so
+	"humanitarian and compassionate" is a phrase and not two terms to combine.
 	"""
-	if not sentence_words(query) or any(parsed_query["filters"].values()):
+	if any(parsed_query["filters"].values()):
 		return False
 	if re.search(r"[\"()]|(?<!\w)-\w|\b(?:AND|OR|NOT)\b", query):
 		return False
@@ -1570,6 +1602,42 @@ def _split_tag_values(raw: str) -> list[str]:
 	return seen[:5]
 
 
+# Search covers the three courts the site is about; tribunal decisions stay stored but are not offered as results.
+SEARCH_COURTS = ("FC", "FCA", "SCC")
+SEARCH_COURTS_SQL = "c.court IN ('FC', 'FCA', 'SCC')"
+_CASE_NAME_CACHE: dict[str, Any] = {"at": 0.0, "words": {}}
+_CASE_NAME_TTL_SECONDS = 6 * 3600
+
+
+def _case_name_words(db: Session) -> dict[str, int]:
+	"""Accent-folded words of the library's case names with how many names hold each (kept for six hours)."""
+	if not _CASE_NAME_CACHE["words"] or time.monotonic() - _CASE_NAME_CACHE["at"] > _CASE_NAME_TTL_SECONDS:
+		counts: Counter[str] = Counter()
+		for row in db.execute(sql_text(f"SELECT c.title FROM public.cases c WHERE {SEARCH_COURTS_SQL}"), {}).all():
+			counts.update(set(re.findall(r"[^\W_]+", fold_accents(row[0]))))
+		_CASE_NAME_CACHE.update(at=time.monotonic(), words=dict(counts))
+	return _CASE_NAME_CACHE["words"]
+
+
+def _corrected_name(db: Session, query: str, text_hits: int) -> str:
+	"""The case name probably meant by a query that is in no case name ("vavlov"), or "".
+
+	A query that the decisions' text does hold is a typo only when the near name is far better known: cited at least 20
+	times as often as the typed words are found. "kafala" (in dozens of decisions) is left alone; "vavlov" (in one) is not."""
+	names = _case_name_words(db)
+	near = nearest_name(query, names) if names else ""
+	if not near:
+		return ""
+	rows = db.execute(
+		sql_text(
+			"SELECT count(*) AS n, COALESCE(max(cm.in_degree), 0) AS cited FROM public.cases c "
+			f"LEFT JOIN citation_metrics cm ON cm.case_id = c.id WHERE {SEARCH_COURTS_SQL} AND {FOLDED_TITLE_SQL} ILIKE :near_name"
+		),
+		{"near_name": loose_title_pattern(near) or f"%{near}%"},
+	).mappings().all()
+	return near if rows and rows[0]["n"] and rows[0]["cited"] >= 20 * text_hits else ""
+
+
 _TAG_VOCABULARY_CACHE: dict[str, Any] = {"at": 0.0, "rows": []}
 _TAG_VOCABULARY_TTL_SECONDS = 3600
 
@@ -1651,16 +1719,24 @@ def _fetch_analytics_search_cases(
 	include_facets: bool = True,
 	facets_only: bool = False,
 	include_citation_stats: bool = True,
+	names_only: bool = False,
+	corrected_from: str = "",
 ) -> dict[str, Any]:
+	"""One page of search results. `names_only` (the suggestions under the search box) never reads the decisions' text."""
+	arguments = dict(locals())
+	unnamed = False  # no case is named or cited like the query, so there is no name or citation tier to rank by
 	limit = max(1, min(limit, 100))
 	offset = max(0, offset)
 	notices: list[str] = []
-	filters = ["TRUE"]
+	filters = ["TRUE", SEARCH_COURTS_SQL]
 	params: dict[str, Any] = {"limit": limit, "offset": offset}
 	if cohort_ids is not None:
 		filters.append("c.id IN :cohort_ids")
 		params["cohort_ids"] = cohort_ids
-	query = english_citation(" ".join(query.split()))
+	if corrected_from:
+		notices.append(f"No case is named \u201c{corrected_from}\u201d, so these are the results for \u201c{query}\u201d.")
+	query = english_citation(tidy_citation(" ".join(query.split())))
+	docket = docket_query(query)
 	if query and not year:
 		# "Baker v Canada 1999": the trailing year narrows by decision year instead of being matched against titles.
 		query, year_hint = split_year_hint(query)
@@ -1692,25 +1768,61 @@ def _fetch_analytics_search_cases(
 		)
 		if expression_sql:
 			filters.append(expression_sql)
+	elif docket:
+		params["docket"] = f"%{docket}%"
+		filters.append(v3_read.where_docket() if v3_read.enabled() else "c.docket_number ILIKE :docket")
 	elif query:
 		params["query"] = f"%{query}%"
 		# Title and citation only: plain ILIKE can use the trigram indexes. The regex party matcher is no
 		# longer part of the filter (it forced a per-row regex scan); the citation matcher is added only
 		# when the query actually looks like a citation.
 		query_fields = "c.title ILIKE :query OR c.citation ILIKE :query"
+		if not names_only and re.fullmatch(r"[^\W_]{2,4}", query):
+			# "IFA" is not a part of "Halifax": a very short word must stand alone in a case name.
+			params["query_word"] = rf"\m{query}\M"
+			query_fields = "c.title ~* :query_word OR c.citation ILIKE :query"
 		loose_pattern = loose_title_pattern(query)
 		if loose_pattern:
 			# Words in order, so "Baker v Canada" finds the caption "Baker v. Canada (Minister ...)".
 			params["query_loose"] = loose_pattern
 			query_fields += " OR c.title ILIKE :query_loose"
-		if query.isascii():
+		if "query_word" in params:
+			query_fields += f" OR {FOLDED_TITLE_SQL} ~ :query_folded_word"
+			params["query_folded_word"] = rf"\m{fold_accents(query)}\M"
+		elif query.isascii():
 			# "Dore" finds "Doré": compare against the accent-folded title (indexed, see migration 0050).
 			params["query_folded"] = f"%{fold_accents(query)}%"
 			query_fields += f" OR {FOLDED_TITLE_SQL} ILIKE :query_folded"
 		if params.get("match_citation"):
 			query_fields += f" OR {citation_match}"
-		paragraph_hits = search_paragraph_cases(db, query)
+			french = stored_french_citation(query)
+			if french:
+				params["query_french"] = french
+				query_fields += " OR c.citation = :query_french"
+		topic_fields = "" if names_only else _topic_tag_fields(query, params)
+		scope = [value.lower() for value in SEARCH_COURTS]
+		paragraph_hits = None if names_only else search_paragraph_cases(db, query, scope)
 		phrase_index_used = False
+		if not names_only and not params.get("match_citation"):
+			# Is anything named like this, or stored with it as a tag? If not it is a topic, and the decisions' text answers it.
+			tagged_sql = f"EXISTS (SELECT 1 FROM public.cases c WHERE {SEARCH_COURTS_SQL} AND (FALSE{topic_fields}))" if topic_fields else "FALSE"
+			probe = db.execute(
+				sql_text(f"SELECT EXISTS (SELECT 1 FROM public.cases c WHERE {SEARCH_COURTS_SQL} AND ({query_fields})) AS named, {tagged_sql} AS tagged"),
+				params,
+			).mappings().all()
+			unnamed = bool(probe) and not probe[0]["named"]
+			if unnamed and not probe[0]["tagged"] and not paragraph_hits and not search_full_text and len(normalized_tokens(query)) >= 3:
+				try:
+					paragraph_hits = search_short_query(db, query, SEARCH_SCAN_TIMEOUT_MS, scope)
+				except ParagraphSearchTimeout as error:
+					raise HTTPException(
+						status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+						detail="That search was too broad to finish in time. Add more specific words.",
+					) from error
+				near = "" if corrected_from else _corrected_name(db, query, len(paragraph_hits or []))
+				if near:
+					again = {name: value for name, value in arguments.items() if name not in {"db", "query", "corrected_from"}}
+					return _fetch_analytics_search_cases(db, query=near, corrected_from=query, **again)
 		if not paragraph_hits and search_full_text:
 			# Short query with the full-text option: look in the paragraph index, not in every decision's full text.
 			try:
@@ -1745,28 +1857,7 @@ def _fetch_analytics_search_cases(
 				# A sentence rarely appears verbatim; also accept cases containing most of its content words.
 				query_fields += f" OR {sentence_filter}"
 				params.update(sentence_params)
-		topic_values = _topic_tag_values(query)
-		if topic_values:
-			# A short topic phrase ("reasonableness", "duty of fairness") is rarely in a case name. Also accept cases
-			# stored with that exact tag; uses the tag index, no body scan and no model.
-			params["topic_tag_version"] = ACTIVE_TAG_TAXONOMY_VERSION
-			names = []
-			for index, value in enumerate(topic_values):
-				params[f"topic_tag_{index}"] = value
-				names.append(f":topic_tag_{index}")
-			if v3_read.enabled():
-				query_fields += (
-					" OR c.id IN (SELECT x.source_case_id FROM (SELECT DISTINCT h.run_id, h.source_case_id "
-					"FROM ingest_v2.tag_hits h JOIN ingest_v2.tag_topics tt ON tt.run_id = h.run_id AND tt.topic_key = h.topic_key "
-					f"WHERE h.run_id IN {v3_read.FIN_TAG} "
-					f"AND lower(replace(tt.name, ' ', '_')) IN ({', '.join(names)})) x "
-					f"{v3_read.tag_current('x', 'ct')})"
-				)
-			else:
-				query_fields += (
-					" OR c.id IN (SELECT tq.case_id FROM case_tags tq WHERE tq.taxonomy_version = :topic_tag_version "
-					f"AND tq.value IN ({', '.join(names)}))"
-				)
+		query_fields += topic_fields
 		filters.append(f"({query_fields})")
 	if cites:
 		params["cites"] = f"%{cites}%"
@@ -1893,7 +1984,14 @@ def _fetch_analytics_search_cases(
 			"JOIN (SELECT * FROM unnest(CAST(:cited_by_ids AS integer[]), CAST(:cited_by_counts AS integer[])) "
 			"AS t(target_case_id, n)) cited_by ON cited_by.target_case_id = c.id"
 		)
-	if query and not query_uses_operators and sort_by == "relevance":
+	if unnamed and sort_by == "relevance":
+		# Best text match first, then the decision other cases cite most. The caption fields of some decisions run into their
+		# opening paragraphs, so the party-name tier would put a stray mention of a topic above the decisions about it.
+		cited_by_join = "LEFT JOIN citation_metrics cm ON cm.case_id = c.id"
+		sort_order = "COALESCE(cm.in_degree, 0) DESC, c.date DESC NULLS LAST, c.id DESC"
+		if paragraph_case_ids:
+			sort_order = "array_position(CAST(:para_ids AS integer[]), c.id) ASC NULLS LAST, " + sort_order
+	elif query and not query_uses_operators and sort_by == "relevance":
 		# Read the extracted-metadata JSON once per row (see identity_sql); only the ranked statement joins it.
 		reader_join = ""
 		if len(normalized_tokens(query)) >= 3:
@@ -1990,7 +2088,7 @@ def _fetch_analytics_search_cases(
 		else {}
 	)
 	rows = [by_id[case_id] for case_id in page_ids if case_id in by_id]
-	paragraph_snippets = _paragraph_snippets(db, rows, paragraph_best_chunk) if paragraph_best_chunk else {}
+	paragraph_snippets = _paragraph_snippets(db, rows, paragraph_best_chunk, query) if paragraph_best_chunk else {}
 	citation_counts = _page_citation_counts(db, [int(row["id"]) for row in rows]) if include_citation_stats else {}
 	case_types = _page_case_types(db, [int(row["id"]) for row in rows])
 	return {
@@ -2001,7 +2099,7 @@ def _fetch_analytics_search_cases(
 				"title": row["title"],
 				"citation": row["citation"],
 				"court": row["court"],
-				"date": row["date"],
+				"date": shown_date(row["citation"], row["date"]),
 				"judge": row["judge"],
 				"minister": row["minister"],
 				"decision_outcome": row["decision_outcome"],
@@ -2021,20 +2119,26 @@ def _fetch_analytics_search_cases(
 		],
 		"limit": limit,
 		"offset": offset,
-		"query_echo": parsed_query["echo"],
+		# Plain words are searched as typed; only a query that uses operators is explained term by term.
+		"query_echo": parsed_query["echo"] if query_uses_operators or not query or parsed_query["issues"] else f"search: {query}",
+		"matched_in": "text" if paragraph_case_ids else "file number" if docket and not query_uses_operators else None,
 		"notice": " ".join(notices) or None,
 	}
 
 
-def _paragraph_snippets(db: Session, rows: list[Any], best_chunk: dict[int, int]) -> dict[int, str]:
-	"""Opening of each page result's best-matching paragraph, so a sentence search shows why a case matched."""
+def _paragraph_snippets(db: Session, rows: list[Any], best_chunk: dict[int, int], query: str = "") -> dict[int, str]:
+	"""Each page result's best-matching paragraph, cut around the typed words when they stand there as typed (else its
+	opening), so a search of the text shows why a case matched."""
 	chunk_ids = [best_chunk[int(row["id"])] for row in rows if int(row["id"]) in best_chunk]
 	if not chunk_ids:
 		return {}
 	try:
 		found = db.execute(
-			sql_text("SELECT id, SUBSTRING(text FROM 1 FOR 320) AS excerpt FROM case_chunks WHERE id = ANY(CAST(:ids AS integer[]))"),
-			{"ids": chunk_ids},
+			sql_text(
+				"SELECT id, SUBSTRING(text FROM GREATEST(POSITION(:typed IN LOWER(text)) - 120, 1) FOR 320) AS excerpt "
+				"FROM case_chunks WHERE id = ANY(CAST(:ids AS integer[]))"
+			),
+			{"ids": chunk_ids, "typed": query.lower() or " "},
 		).mappings().all()
 	except Exception:
 		return {}
@@ -2136,7 +2240,7 @@ def _search_case_detail_v3(db: Session, case: Case, full_text: str) -> dict[str,
 			"title": case.title,
 			"citation": case.citation,
 			"court": case.court,
-			"date": case.date,
+			"date": shown_date(case.citation, case.date),
 			"judge": v3_read.panel_judge(db, case.id),
 			"decision_outcome": ruling["outcome"] if ruling else None,
 			"government_outcome": gov["result"],

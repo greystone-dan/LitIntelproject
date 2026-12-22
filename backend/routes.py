@@ -226,7 +226,6 @@ from .position_tags import case_positions
 from .case_frame_store import case_frame as _case_frame
 from .reader_layers import case_issue_map as _case_issue_map, case_paragraph_notes as _case_paragraph_notes, case_note_links as _case_note_links
 from .case_reader_ui import (
-	case_reader_with_statutes_html,
 	statute_viewer_page_html,
 )
 from .discussion_units_sandbox import (
@@ -1805,22 +1804,10 @@ def statute_viewer_page_route() -> HTMLResponse:
 	return HTMLResponse(content=statute_viewer_page_html(), status_code=status.HTTP_200_OK)
 
 
-@router.get("/case-reader-ui/{case_id}", response_class=HTMLResponse, include_in_schema=False)
-def case_reader_ui_page(case_id: int, db: Session = Depends(get_db)) -> HTMLResponse:
-	"""Display case reader with statute reference integration."""
-	case = db.query(Case).filter(Case.id == case_id).first()
-	if not case:
-		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
-
-	html_content = case_reader_with_statutes_html(
-		case_id=case.id,
-		case_title=case.title or "",
-		case_citation=case.citation or "",
-		case_date=case.date.isoformat() if case.date else "",
-		case_court=case.court or "",
-		case_summary=case.summary or case.full_text[:500] if case.full_text else "",
-	)
-	return HTMLResponse(content=html_content, status_code=status.HTTP_200_OK)
+@router.get("/case-reader-ui/{case_id}", response_class=RedirectResponse, include_in_schema=False)
+def case_reader_ui_page(case_id: int) -> RedirectResponse:
+	"""The first case reader page is retired; its address opens the same decision in the current reader."""
+	return RedirectResponse(url=f"/data-explorer?tab=search&case_id={case_id}", status_code=status.HTTP_307_TEMPORARY_REDIRECT)
 
 
 @router.get("/api/statutes/{statute_code}")
@@ -2372,13 +2359,14 @@ def search_analytics_cases(
 	cohort_id: str = "",
 	facets: bool = True,
 	citation_stats: bool = True,
+	suggest: bool = False,
 	db: Session = Depends(get_db),
 ) -> dict[str, Any]:
 	_reject_invalid_search_values(year=year, sort_by=sort_by, limit=limit, offset=offset)
 	return _run_analytics_case_search(
 		db, query=query, cites=cites, government_outcome=government_outcome, decision_outcome=decision_outcome,
 		minister=minister, judge=judge, court=court, year=year, cites_case_id=cites_case_id, tags=tags, case_type=case_type, search_full_text=search_full_text,
-		sort_by=sort_by, limit=limit, offset=offset, cohort_id=cohort_id, include_facets=facets, include_citation_stats=citation_stats,
+		sort_by=sort_by, limit=limit, offset=offset, cohort_id=cohort_id, include_facets=facets, include_citation_stats=citation_stats, names_only=suggest,
 	)
 
 

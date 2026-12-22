@@ -29,7 +29,12 @@ CHUNK_ID_BASE = 100_000  # a paragraph's reader id = version_id * CHUNK_ID_BASE 
 # "Current" rows: a decision's newest finished run, whatever other runs hold other decisions (a run over some courts
 # adds to the data instead of hiding the rest). Citation runs are read per decision from citation_decisions; a
 # citation run's resolutions come from its newest finished resolve run; statute runs are read per decision.
-FIN_CIT = "(SELECT run_id FROM ingest_v2.citation_runs WHERE state = 'finished')"
+# A citation run counts only once its links are stored too: a new reading of every decision would otherwise show no links
+# until the resolve run that follows it is finished.
+FIN_CIT = (
+    "(SELECT run_id FROM ingest_v2.citation_runs WHERE state = 'finished' "
+    "AND run_id IN (SELECT citation_run_id FROM ingest_v2.citation_resolve_runs WHERE state = 'finished'))"
+)
 CUR_CIT = (
     "(SELECT DISTINCT ON (d.source_case_id) d.source_case_id, d.run_id FROM ingest_v2.citation_decisions d "
     f"WHERE d.read_status = 'read' AND d.run_id IN {FIN_CIT} ORDER BY d.source_case_id, d.run_id DESC)"
@@ -141,8 +146,8 @@ def citations(db: Session, case_id: int) -> list[dict[str, Any]]:
         dict(r)
         for r in _rows(
             db,
-            """
-            WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.citation_decisions WHERE source_case_id = :c AND read_status = 'read' AND run_id IN (SELECT run_id FROM ingest_v2.citation_runs WHERE state = 'finished'))
+            f"""
+            WITH cur AS (SELECT max(run_id) AS run_id FROM ingest_v2.citation_decisions WHERE source_case_id = :c AND read_status = 'read' AND run_id IN {FIN_CIT})
             SELECT cc.cite_id, cc.offset_start, cc.offset_end, cc.kind, cc.citation_text, cc.normalized, cc.pinpoint,
                    cc.case_name, cc.status AS extract_status, cc.paragraph_index,
                    r.resolution, r.target_case_id, r.rung, r.reason AS unresolved_reason, r.resolution_id,
@@ -605,6 +610,14 @@ def where_decision(param: str = ":decision_outcome") -> str:
     return (
         f"c.id IN (SELECT o.case_id FROM {_LATEST_OUTCOMES} o WHERE "
         f"(CASE o.outcome WHEN 'granted' THEN 'allowed' WHEN 'dismissed' THEN 'dismissed' WHEN 'granted_in_part' THEN 'mixed' END) = {param})"
+    )
+
+
+def where_docket(param: str = ":docket") -> str:
+    """Decisions with this court file number. A joined decision lists several, so every stored one is read."""
+    return (
+        f"(c.docket_number ILIKE {param} OR c.id IN (SELECT m.case_id FROM {_LATEST_DETAILS} m "
+        f"WHERE (m.fields -> 'docket')::text ILIKE {param}))"
     )
 
 

@@ -174,6 +174,89 @@ def english_citation(query: str) -> str:
 	return f"{match.group('year')}{volume} {_FRENCH_REPORTER[match.group('court').lower()]} {match.group('num')}"
 
 
+_LOOSE_CITATION_RE = re.compile(
+	r"^\s*[\[(]?(?P<year>[12][0-9]{3})[\])]?[\s,]*(?:(?P<vol>[0-9]{1,2})\s*)?"
+	r"(?P<court>S\.?\s?C\.?\s?C|S\.?\s?C\.?\s?R|F\.?\s?C\.?\s?A|F\.?\s?C\.?\s?T|F\.?\s?C|C\.?\s?S\.?\s?C|C\.?\s?A\.?\s?F|C\.?\s?F)\.?\s*(?P<num>[0-9]{1,4})\s*$",
+	re.IGNORECASE,
+)
+
+
+def tidy_citation(query: str) -> str:
+	"""A citation typed loosely ("2019scc65", "2019 S.C.C. 65", "1999 2scr817") with the usual spacing ("2019 SCC 65",
+	"[1999] 2 SCR 817"). Anything that is not only a citation is returned unchanged."""
+	match = _LOOSE_CITATION_RE.match(str(query or ""))
+	if not match:
+		return query
+	court = re.sub(r"[^A-Za-z]", "", match["court"]).upper()
+	if court == "SCR":
+		return f"[{match['year']}] {match['vol']} SCR {match['num']}" if match["vol"] else f"[{match['year']}] SCR {match['num']}"
+	return query if match["vol"] else f"{match['year']} {court} {match['num']}"
+
+
+_NEUTRAL_RE = re.compile(r"^(?P<year>[12][0-9]{3}) (?P<court>FC|FCA|FCT|SCC) (?P<num>[0-9]+)$")
+_FRENCH_NEUTRAL = {"FC": "CF", "FCA": "CAF", "FCT": "CFPI", "SCC": "CSC"}
+
+
+def stored_french_citation(query: str) -> str:
+	"""The French form ("2022 CF 1326") of an English neutral citation, or "": a few hundred decisions are stored under it."""
+	match = _NEUTRAL_RE.match(str(query or ""))
+	return f"{match['year']} {_FRENCH_NEUTRAL[match['court']]} {match['num']}" if match else ""
+
+
+_DOCKET_RE = re.compile(r"^\s*(?:(?:court\s+)?file\s+(?:no\.?|number)?\s*|docket\s+)?(?P<kind>IMM|DES|ITA|T|A)\s*[-\u2010-\u2015 ]?\s*(?P<num>[0-9]{1,5})\s*[-\u2010-\u2015/ ]\s*(?:19|20)?(?P<year>[0-9]{2})\s*$", re.IGNORECASE)
+
+
+def docket_query(query: str) -> str:
+	"""A Federal Court or Court of Appeal file number as the decisions print it ("IMM-3433-17"), or ""."""
+	match = _DOCKET_RE.match(str(query or ""))
+	return f"{match['kind'].upper()}-{int(match['num'])}-{match['year']}" if match else ""
+
+
+def content_words(query: str) -> list[str]:
+	"""Distinct words of three or more letters that are not filler, in the order typed."""
+	words = [word for word in re.findall(r"[^\W_]+", str(query or "").lower()) if len(word) >= 3 and word not in SENTENCE_STOPWORDS]
+	return list(dict.fromkeys(words))
+
+
+_LETTERS = "abcdefghijklmnopqrstuvwxyz"
+
+
+def _one_slip(word: str) -> set[str]:
+	"""Every spelling one typing slip away: a letter missing, extra, wrong, or two neighbours swapped."""
+	cuts = [(word[:index], word[index:]) for index in range(len(word) + 1)]
+	return (
+		{left + right[1:] for left, right in cuts if right}
+		| {left + right[1] + right[0] + right[2:] for left, right in cuts if len(right) > 1}
+		| {left + letter + right[1:] for left, right in cuts if right for letter in _LETTERS}
+		| {left + letter + right for left, right in cuts for letter in _LETTERS}
+	) - {word}
+
+
+def nearest_name(query: str, names: dict[str, int]) -> str:
+	"""The query with each word that is in no case name replaced by the case-name word one slip away, or "".
+
+	`names` maps the accent-folded words of the library's case names to how many names hold them. Words of eight or more
+	letters may be two slips away. "" when nothing needs correcting or any word has no close name, so ordinary words are
+	never swapped one by one into a different search."""
+	words = [fold_accents(word) for word in re.findall(r"[^\W_]+", str(query or ""))]
+	if not words or len(words) > 6:
+		return ""
+	fixed, changed = [], False
+	for word in words:
+		if word in names or len(word) < 4 or not word.isalpha() or word in SENTENCE_STOPWORDS:
+			fixed.append(word)
+			continue
+		slips = _one_slip(word)
+		close = [other for other in slips if other in names]
+		if not close and len(word) >= 8:
+			close = [other for slip in slips for other in _one_slip(slip) if other in names]
+		if not close:
+			return ""
+		fixed.append(max(set(close), key=lambda other: (names[other], other)))
+		changed = True
+	return " ".join(fixed) if changed else ""
+
+
 def fold_accents(value: str) -> str:
 	return str(value or "").lower().translate(str.maketrans(ACCENTED, UNACCENTED))
 
@@ -201,13 +284,10 @@ SENTENCE_MIN_WORDS = 3
 SENTENCE_MAX_WORDS = 6
 
 
-def sentence_words(query: str) -> list[str]:
+def sentence_words(query: str, min_words: int = SENTENCE_MIN_WORDS) -> list[str]:
 	"""Distinct content words of a plain-language query, longest first; [] unless it reads like a sentence."""
-	seen: list[str] = []
-	for word in re.findall(r"[^\W_]+", str(query or "").lower()):
-		if len(word) >= 3 and word not in SENTENCE_STOPWORDS and word not in seen:
-			seen.append(word)
-	if len(seen) < SENTENCE_MIN_WORDS:
+	seen = content_words(query)
+	if len(seen) < min_words:
 		return []
 	return sorted(seen, key=lambda value: (-len(value), seen.index(value)))[:SENTENCE_MAX_WORDS]
 

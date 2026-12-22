@@ -629,6 +629,7 @@ def test_every_search_runs_under_a_statement_timeout_and_answers_too_broad():
 			if "FROM cases" in str(statement):
 				raise OperationalError("SELECT", {}, Exception("canceling statement due to statement timeout"))
 			self.sql += str(statement)
+			self.page_stats = True
 			return self
 
 		def rollback(self):
@@ -690,3 +691,44 @@ def test_unaccented_title_ranks_as_high_as_the_accented_one():
 	assert "translate(lower(c.title)" in order and params["query_folded_like"] == "%dore%"
 	order, params = analytics_service._analytics_case_order_sql("Doré", "relevance")
 	assert "query_folded_like" not in order and "query_folded_like" not in params
+
+
+@pytest.mark.parametrize(("typed", "tidy"), [
+	("2019scc65", "2019 SCC 65"), ("2019 S.C.C. 65", "2019 SCC 65"), ("2022fc1326", "2022 FC 1326"), ("[1999] 2 S.C.R. 817", "[1999] 2 SCR 817"),
+	("1999 2scr817", "[1999] 2 SCR 817"), ("2024csc25", "2024 CSC 25"), ("duty of fairness", "duty of fairness"), ("2019 65", "2019 65"),
+	("1999 2 fc 817", "1999 2 fc 817"), ("Baker 1999 SCC", "Baker 1999 SCC"),
+])
+def test_loosely_typed_citations_get_their_usual_form(typed, tidy):
+	from backend.search_matching import tidy_citation
+	assert tidy_citation(typed) == tidy
+
+
+def test_an_english_neutral_citation_also_finds_a_decision_stored_in_french():
+	from backend.search_matching import stored_french_citation
+	assert stored_french_citation("2022 FC 1326") == "2022 CF 1326" and stored_french_citation("[1999] 2 SCR 817") == ""
+	db = AnalyticsDB()
+	analytics_service.fetch_analytics_search_cases(db, query="2022fc1326")
+	assert db.params["query_french"] == "2022 CF 1326" and db.params["query"] == "%2022 FC 1326%"
+
+
+@pytest.mark.parametrize(("typed", "docket"), [
+	("IMM-3433-17", "IMM-3433-17"), ("imm 3433 17", "IMM-3433-17"), ("IMM3433-2017", "IMM-3433-17"), ("File no. A-123-19", "A-123-19"),
+	("T-1609", ""), ("section 7 11", ""), ("Immigration 3433", ""),
+])
+def test_court_file_numbers_are_recognised(typed, docket):
+	from backend.search_matching import docket_query
+	assert docket_query(typed) == docket
+	if docket:
+		db = AnalyticsDB()
+		result = analytics_service.fetch_analytics_search_cases(db, query=typed)
+		assert db.params["docket"] == f"%{docket}%" and "docket_number ILIKE :docket" in db.sql and result["matched_in"] == "file number"
+
+
+def test_nearest_name_fixes_one_slip_and_leaves_known_or_unknowable_words():
+	from backend.search_matching import nearest_name
+	names = {"vavilov": 3, "agraira": 2, "canada": 900, "thirunavukkarasu": 1, "baker": 5, "bakker": 1}
+	assert nearest_name("Vavlov", names) == "vavilov" and nearest_name("agraria", names) == "agraira"
+	assert nearest_name("Canada v Vavlov", names) == "canada v vavilov"
+	assert nearest_name("thirunavukarsu", names) == "thirunavukkarasu"  # long words may be two slips away
+	assert nearest_name("bakeer", names) == "baker"  # the commoner of two close names
+	assert nearest_name("Baker", names) == "" and nearest_name("zzzz vavlov", names) == "" and nearest_name("the of", names) == ""

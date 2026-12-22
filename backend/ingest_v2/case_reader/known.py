@@ -35,6 +35,7 @@ def _rows(name: str):
         yield from csv.DictReader(fh)
 
 
+@lru_cache(maxsize=1)
 def known_numbers() -> dict[str, tuple[str, int]]:
     """Second numbers of library decisions ("174 DLR4TH 193") -> (the library's own number, decisions that print the two together)."""
     return {r["number"]: (r["key"], int(r["decisions"])) for r in _rows("known_numbers.csv")}

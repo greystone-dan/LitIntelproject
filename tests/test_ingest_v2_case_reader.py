@@ -543,3 +543,24 @@ def test_a_page_inside_a_decision_or_a_slip(cite, target):
     rows = [dict(id=61, court="SCC", citation="[1974] SCR 850", secondary_citation=None, title="Minister of Manpower and Immigration v. Brooks", date="1973-02-28"),
             dict(id=62, court="SCC", citation="[1974] SCR 875", secondary_citation=None, title="Boulis v. Minister of Manpower and Immigration", date="1972-03-30")]
     assert linked(f"[1] See {cite}.\n", Library(rows), date="2005-01-02")[0][1] == target
+
+
+@pytest.mark.parametrize("alias, target", [("Galindo Camayo", "2022 FCA 50"), ("Camayo", "2020 FC 213")])
+def test_the_short_name_after_an_appeal(alias, target):
+    text = f"[1] See Camayo v Canada (Citizenship and Immigration), 2020 FC 213 at para 17, aff'd 2022 FCA 50 [{alias}] at paras 39-43.\n\n[2] The test is set out in {alias} at para 84.\n"
+    r = read_cases(text, "FC", "Najeeb v. Canada (Citizenship and Immigration)", "2024 FC 461")
+    last = [m for m in r.mentions if m.start > text.index("[2]")]
+    assert [target in " ".join(n.text for n in r.authorities[m.authority].numbers) for m in last] == [True]
+
+
+def test_a_union_branch_keeps_its_name():
+    text = "[1] See Alberta Union of Provincial Employees, Branch 63 v. Board of Governors of Olds College, [1982] 1 S.C.R. 923, at p. 935.\n\n[2] Labour arbitrators: see Olds College, supra, at pp. 926-27.\n"
+    r = read_cases(text, "SCC", "Voice Construction Ltd. v. Construction & General Workers' Union, Local 92", "2004 SCC 23")
+    assert [m.authority for m in r.mentions] == [0, 0] and r.authorities[0].name.startswith("Alberta Union")
+
+
+def test_a_tie_between_two_rare_words_is_not_left_to_chance():
+    rows = [dict(id=71, court="FC", citation="2004 FC 209", secondary_citation=None, title="Quigley v. Harbourfront Corp.", date="2004-02-10"),
+            dict(id=72, court="FC", citation="2004 FC 210", secondary_citation=None, title="Exerleisure v. Canada (Attorney General)", date="2004-02-11"),
+            dict(id=73, court="FC", citation="2004 FC 211", secondary_citation=None, title="Outletmark v. Canada (Attorney General)", date="2004-02-11")]
+    assert Library(rows).same_name("Quigley Exerleisure Outletmark v. Harbourfront Corp.", {2004}, {"FC"}) == [71]

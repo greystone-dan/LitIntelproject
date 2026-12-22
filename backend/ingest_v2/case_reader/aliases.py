@@ -250,6 +250,9 @@ def party_aliases(authority) -> list[tuple[str, str]]:
                 add(sides[0], "strong" if printed in known_short_names() else "medium")
         for side in sides:
             _side_aliases(side, add, single=len(sides) == 1)
+            school = re.match(r"(?:The\s+)?(?:Board\s+of\s+)?Governors\s+of\s+(?:the\s+)?([A-ZÀ-Þ].+)$", side)
+            if school and party_words(school.group(1)):
+                add(school.group(1), "strong")      # "Board of Governors of Olds College"
             trade = _TRADE_NAME.search(side)
             if trade and party_words(side[: trade.start()]) and party_words(trade.group("n")) and not _NOT_TRADE.search(trade.group("n")):
                 add(trade.group("n"), "strong")     # "Canadian Copyright Licensing Agency (Access Copyright)"

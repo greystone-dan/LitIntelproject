@@ -238,7 +238,8 @@ class Library:
         if not lists:
             return []
         years = set(years)
-        pool = min(lists, key=len)
+        rarest = min(map(len, lists))
+        pool = sorted({i for known in lists if len(known) == rarest for i in known})     # the rarest word of the name; two equally rare words both count, so the answer never depends on chance
         out = []
         for i in pool:
             c = self.info[i]

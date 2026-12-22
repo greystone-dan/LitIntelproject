@@ -624,6 +624,12 @@ def _compatible(a: Authority, chain: _Chain) -> bool:
     return any(n.year for n in chain.numbers) and bool(a.years) or not a.years
 
 
+def _fuller_surname(alias: str, name: str) -> bool:
+    """"Galindo Camayo" is not how "Camayo v. Canada" prints the name; "Allard motion" and "Janssen-Ortho (C.A.)" are."""
+    m = re.fullmatch(r"([A-ZÀ-Þ][a-zà-ÿ'’\-]{2,}) ([A-ZÀ-Þ][a-zà-ÿ'’\-]{2,})", alias)
+    return bool(m) and fold(m.group(1)) not in fold(name) and re.match(rf"{re.escape(m.group(2))}\s+[vc]\b", name) is not None
+
+
 def read_cases(text: str, court: str | None = None, title: str | None = None, own_citation: str | None = None) -> CaseResult:
     header = read_header(text, title, own_citation, court)
     own = title_parties(header.title)
@@ -759,8 +765,8 @@ def read_cases(text: str, court: str | None = None, title: str | None = None, ow
                 base = last_chain[1]        # "Love v. Canada, 2014 FC 643, aff'd 2015 FCA 198 [Love]": the short name is the first judgment's
                 while base.history_of is not None:
                     base = book.items[base.history_of]
-                if party_words(chain.alias) & party_words(base.name or "") and not base.aliases:
-                    named = base
+                if party_words(chain.alias) & party_words(base.name or "") and not base.aliases and not _fuller_surname(chain.alias, base.name or ""):
+                    named = base        # but in "Camayo v. Canada, 2020 FC 213, aff'd 2022 FCA 50 [Galindo Camayo]" it is the appeal's
             level = _LEVEL.search(chain.alias or "")
             if level and chain.history and last_chain is not None and a.courts and _COURT_HINT[re.sub(r"\W", "", level.group("c"))] not in a.courts and _COURT_HINT[re.sub(r"\W", "", level.group("c"))] in last_chain[1].courts:
                 named = last_chain[1]       # "2011 FCA 228, rev'g 2010 FC 602 [Weatherford FCA]"

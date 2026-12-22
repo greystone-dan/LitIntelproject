@@ -18,7 +18,7 @@ LAWS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
     "acts/CONST-1982": ("Constitution Act, 1982", "CA", "act", ("Constitution Act, 1982", "Constitution Act 1982", "Loi constitutionnelle de 1982")),
     "acts/CONST-1867": ("Constitution Act, 1867", "CA", "act", (
         "Constitution Act, 1867", "Constitutional Act, 1867", "Constitution Act 1867", "British North America Act, 1867", "British North America Act", "British North America Acts", "B.N.A. Act, 1867", "B.N.A. Act",
-        "BNA Act, 1867", "BNA Act", "B. N. A. Act", "Loi constitutionnelle de 1867", "Acte de l'Amérique du Nord britannique")),
+        "BNA Act, 1867", "BNA Act", "B. N. A. Act", "Confederation Act", "Confederation Act, 1867", "Loi constitutionnelle de 1867", "Acte de l'Amérique du Nord britannique")),
     "acts/CANADA-1982": ("Canada Act 1982", "CA", "act", ("Canada Act 1982", "Canada Act, 1982", "Loi de 1982 sur le Canada")),
     # ---- stored federal laws under another name
     "acts/F-7": ("Federal Courts Act", "CA", "act", ("Federal Court Act", "Federal Courts Act", "Loi sur la Cour fédérale", "Loi sur les Cours fédérales")),
@@ -78,7 +78,15 @@ LAWS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
     "old/penitentiary-act": ("Penitentiary Act", "CA", "act", ("Penitentiary Act",)),
     "old/penitentiary-service-regulations": ("Penitentiary Service Regulations", "CA", "reg", ("Penitentiary Service Regulations",)),
     "old/parole-act": ("Parole Act", "CA", "act", ("Parole Act",)),
+    "old/insolvent-act": ("Insolvent Act (1864 to 1880)", "CA", "act", ("Insolvent Act", "Insolvent Acts", "Insolvent Act of 1864", "Insolvent Act of 1865", "Insolvent Act of 1869", "Insolvent Act of 1875")),
+    "old/transport-act": ("Transport Act, 1938", "CA", "act", ("Transport Act", "Transport Act, 1938")),
     "old/air-regulations": ("Air Regulations", "CA", "reg", ("Air Regulations",)),
+    # ---- constitutional Acts iLit does not hold (not repealed)
+    "unknown/manitoba-act-1870": ("Manitoba Act, 1870", "CA", "act", ("Manitoba Act, 1870", "Manitoba Act 1870")),
+    "unknown/alberta-act-1905": ("Alberta Act, 1905", "CA", "act", ("Alberta Act, 1905",)),
+    "unknown/saskatchewan-act-1905": ("Saskatchewan Act, 1905", "CA", "act", ("Saskatchewan Act, 1905",)),
+    "unknown/quebec-act-1774": ("Quebec Act, 1774", "UK", "act", ("Quebec Act, 1774", "Quebec Act of 1774")),
+    "unknown/constitutional-act-1791": ("Constitutional Act, 1791", "UK", "act", ("Constitutional Act, 1791", "Constitutional Act of 1791")),
     # ---- treaties and other international instruments
     "int/refugee-convention": ("Convention Relating to the Status of Refugees", "INT", "treaty", (
         "Convention Relating to the Status of Refugees", "United Nations Convention Relating to the Status of Refugees", "Convention Relating to the Status of the Refugees", "United Nations Convention Relating to the Status of the Refugees", "United Nations Convention Relating to the Status of Refugee", "UN Convention Relating to the Status of Refugees", "United Nations Convention on the Status of Refugees",
@@ -92,6 +100,9 @@ LAWS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
     "int/icescr": ("International Covenant on Economic, Social and Cultural Rights", "INT", "treaty", ("International Covenant on Economic, Social and Cultural Rights",)),
     "int/crc": ("Convention on the Rights of the Child", "INT", "treaty", ("Convention on the Rights of the Child", "United Nations Convention on the Rights of the Child", "UN Convention on the Rights of the Child", "Convention relative aux droits de l'enfant")),
     "int/hague-child-abduction": ("Hague Convention on the Civil Aspects of International Child Abduction", "INT", "treaty", ("Hague Convention on the Civil Aspects of International Child Abduction", "Convention on the Civil Aspects of International Child Abduction", "Hague Convention")),
+    "int/hague-adoption": ("Convention on Protection of Children and Co-operation in Respect of Intercountry Adoption", "INT", "treaty", (
+        "Convention on Protection of Children and Co-operation in Respect of Intercountry Adoption", "Convention on Protection of Children and Cooperation in Respect of Intercountry Adoption",
+        "Convention on the Protection of Children and Co-operation in Respect of Intercountry Adoption", "Hague Adoption Convention", "Hague Intercountry Adoption Convention", "Convention on Intercountry Adoption")),
     "int/hague-service": ("Hague Service Convention", "INT", "treaty", ("Hague Service Convention", "Convention on the Service Abroad of Judicial and Extrajudicial Documents in Civil or Commercial Matters")),
     "int/udhr": ("Universal Declaration of Human Rights", "INT", "treaty", ("Universal Declaration of Human Rights", "Déclaration universelle des droits de l'homme")),
     "int/echr": ("European Convention on Human Rights", "INT", "treaty", ("European Convention on Human Rights", "European Convention for the Protection of Human Rights and Fundamental Freedoms", "Convention for the Protection of Human Rights and Fundamental Freedoms")),
@@ -119,8 +130,8 @@ LAWS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
     "int/hamburg-rules": ("Hamburg Rules", "INT", "treaty", ("Hamburg Rules",)),
     "int/harmonized-system-rules": ("General Rules for the Interpretation of the Harmonized System", "INT", "treaty", ("General Rules for the Interpretation of the Harmonized System",)),
     "int/colregs": ("Collision Regulations (International)", "INT", "treaty", ("International Regulations for Preventing Collisions at Sea",)),
-    "int/warsaw-convention": ("Warsaw Convention", "INT", "treaty", ("Warsaw Convention",)),
-    "int/montreal-convention": ("Montreal Convention", "INT", "treaty", ("Montreal Convention",)),
+    "int/warsaw-convention": ("Warsaw Convention", "INT", "treaty", ("Warsaw Convention", "Convention for the Unification of Certain Rules Relating to International Carriage by Air")),
+    "int/montreal-convention": ("Montreal Convention", "INT", "treaty", ("Montreal Convention", "Convention for the Unification of Certain Rules for International Carriage by Air")),
     "int/safe-third-country": ("Safe Third Country Agreement", "INT", "treaty", ("Safe Third Country Agreement",)),
     "int/uncitral-model-law": ("UNCITRAL Model Law on International Commercial Arbitration", "INT", "treaty", ("UNCITRAL Model Law on International Commercial Arbitration", "UNCITRAL Model Law", "Model Law on International Commercial Arbitration")),
     "int/new-york-convention": ("New York Convention", "INT", "treaty", ("Convention on the Recognition and Enforcement of Foreign Arbitral Awards", "New York Convention")),
@@ -161,8 +172,9 @@ OLD_NUMBERS = {"C.R.C.,_c._663": "old/federal-court-rules", "SOR-78-172": "old/i
 
 # Short names that mean one law everywhere in these three courts' decisions (a decision's own definition always wins over this list).
 SHORT: dict[str, str] = {
+    "Cr. Code": "acts/C-46", "Crim. Code": "acts/C-46", "Cr. C. Code": "acts/C-46",
     "FC Rules": "regulations/SOR-98-106", "FC Act": "acts/F-7",
-    "C.C.Q.": "prov/QC/ccq", "CCQ": "prov/QC/ccq", "C.c.Q.": "prov/QC/ccq", "C.C.L.C.": "prov/QC/cclc", "C.C.P.": "prov/QC/ccp", "C.p.c.": "prov/QC/ccp", "C.P.C.": "prov/QC/ccp", "C.C.": "prov/QC/cclc",
+    "C.C.Q.": "prov/QC/ccq", "CCQ": "prov/QC/ccq", "C.c.Q.": "prov/QC/ccq", "CcQ": "prov/QC/ccq", "C.C.Q": "prov/QC/ccq", "C.C.L.C.": "prov/QC/cclc", "C.C.P.": "prov/QC/ccp", "C.p.c.": "prov/QC/ccp", "C.P.C.": "prov/QC/ccp", "C.C.": "prov/QC/cclc",
     "IRPA": "acts/I-2.5", "LIPR": "acts/I-2.5", "IRPR": "regulations/SOR-2002-227", "RIPR": "regulations/SOR-2002-227", "IRP Regulations": "regulations/SOR-2002-227", "IRPA Regulations": "regulations/SOR-2002-227",
     "IRP Act": "acts/I-2.5", "ITA": "acts/I-3.3", "ETA": "acts/E-15", "CHRA": "acts/H-6", "LCDP": "acts/H-6", "ATIA": "acts/A-1", "PIPEDA": "acts/P-8.6", "CCRA": "acts/C-44.6",
     "CDSA": "acts/C-38.8", "EI Act": "acts/E-5.6", "EI Regulations": "regulations/SOR-96-332", "UI Act": "old/unemployment-insurance-act", "PSLRA": "acts/P-33.3", "FPSLRA": "acts/P-33.3", "PSEA": "acts/P-33.01", "PSSRA": "acts/P-35", "FAA": "acts/F-11", "CEAA": "acts/C-15.2",

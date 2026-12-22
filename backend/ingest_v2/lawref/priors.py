@@ -56,6 +56,11 @@ class Priors:
         c, n = self._all_courts(label, address.split("(")[0], law)
         return c >= 2 and c / n >= 0.4
 
+    def usual_part(self, label: str, address: str, law: str) -> bool:
+        """The same for the whole address: "19(1)(f)(iii)" is the former Immigration Act, though "19" alone could be many laws."""
+        c, n = self._all_courts(label, address, law)
+        return c >= 2 and c / n >= 0.4 if n else self.usual(label, address, law)
+
     def settled(self, label: str, address: str, law: str) -> bool:
         """The number means this law nearly everywhere in the library, so it can stand alone in a decision that never names the law."""
         c, n = self._all_courts(label, address, law)

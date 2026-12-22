@@ -33,7 +33,7 @@ _PROV_NAME = {"CANADA": "CA", "ONTARIO": "ON", "UPPERCANADA": "ON", "BRITISHCOLU
 _WORDS_OF = r"(?P<rev>Revised |Consolidated )?(?:Statutes?|Ordinances) of (?P<of>Canada|Ontario|Upper Canada|British Columbia|Alberta|Manitoba|Saskatchewan|New Brunswick|Nova Scotia|Newfoundland|Prince Edward Island|Qu[eé]bec)"
 STATUTE = re.compile(
     r"(?<![A-Za-z.])(?P<code>" + _LAW_CODES + r"|R\. ?S\. ?Nfld\.?|S\. ?Nfld\.?|R\.S\.P\.E\.I\.?|C\. ?S\. ?C\.|C\. ?S\. ?L\. ?C\.|C\. ?S\. ?U\. ?C\.|" + _WORDS_OF + r")[ .,;]*"
-    r"(?:\(?(?P<year>" + _YEAR + r")\)?)?[ .,;]*(?:\((?P<sup0>\d\w* ?Supp?\.?|U\. ?K\.|[^()\n]{1,18})\)[ .,;]*)?"
+    r"(?:\(?(?P<year>" + _YEAR + r")\)?)?[ .,;]*(?:(?<=[,\d])\n[ ]?(?=c\.? ?[A-Z\d]))?(?:\((?P<sup0>\d\w* ?Supp?\.?|U\. ?K\.|[^()\n]{1,18})\)[ .,;]*)?"
     r"(?:cc?|ch|cap|chaps?|chapters?|chapitre)\b\.?,? ?(?P<ch>C\.C\.S\.M|[A-Z]{1,3} ?[-. ]{0,2} ?\d+(?:[.,]\d+)*(?!\d)|\d+(?:\.\d+)*|[A-Z]{3}-\d+)"
     r"(?:,? ?\(?(?P<sup>(?:\d\w*|\d(?:st|nd|rd|th|er|e)) ?(?:Supp?|suppl)\.?)\)?)?(?P<r>,? r\.? ?\d+(?:\.\d+)?(?![\d(]))?"
 )
@@ -50,6 +50,7 @@ REG = re.compile(
     r"|(?P<prov>(?:R\.? ?R\.? ?O\.?|O\.|Ont\.|Ontario|B\. ?C\.|Alta\.|Alberta|A\.|Man\.|M\.|Manitoba|N\. ?S\.|N\. ?B\.|N\.B\.|Sask\.|S\.|Nfld\.?|N\.L\.|P\.?E\.?I\.?|OC|O\. ?C\.|R\.? ?R\.? ?Q\.?|C\.?Q\.?L\.?R\.?|Yukon)"
     r"[ ,]*(?:1990|1980|1981|(?:19|20)\d\d)?[ ,]*Regs?\.?(?:ulation)?,? ?(?:No\.? ?)?\d+(?:[-/]\d+)?(?:/\d+)?))"
 )
+BARE_REG = re.compile(r"(?<![\w.])(?:Regulation|Reg\.|REGULATION),? (?:No\. ?)?\d{1,4}/\d{2}(?:\d\d)?\b(?!/)")  # "Regulation 175/83": the province is not printed
 US = re.compile(r"\b\d+ ?U\. ?S\. ?C\.?(?:A\.?)?(?: ?(?:§+|ss?\.?))? ?\d+[\w()]*|\b\d+ ?C\. ?F\. ?R\.? ?(?:§+)? ?\d+[\w.()]*")
 REGNAL = re.compile(
     r"\b\d{1,2}(?:(?: ?& ?|-| and )\d{1,2})? ?(?:Vict?\.?|Victoria|Geo\.?|George|Edw?\.?|Edward|Hen\.?|Henry|Car\.?|Charles|Eliz\.?|Elizabeth|Jac\.?|James|Jas\.?|W(?:ill?|m)?\.? ?(?:& ?(?:M(?:ar)?\.?|Mary))?|William(?: and Mary)?|Anne)"
@@ -145,11 +146,16 @@ def match(text: str, pos: int) -> Cite | None:
     return _reg(m) if m else None
 
 
+def _bare(m: re.Match) -> Cite:
+    return Cite(m.start(), m.end(), "?", "reg", None, m.group(0), False)
+
+
 def find_all(text: str) -> list[Cite]:
     out = [_statute(m) for m in STATUTE.finditer(text)]
     out += [_backward(m) for m in BACKWARD.finditer(text)]
     out += [_reg(m) for m in REG.finditer(text)]
     out += [_regnal(m) for m in REGNAL.finditer(text)]
+    out += [_bare(m) for m in BARE_REG.finditer(text)]
     out.sort(key=lambda c: (c.start, -c.end))
     keep: list[Cite] = []
     for c in out:

@@ -16,6 +16,7 @@ Every row that does not link has a reason code, and `explain.py` has one plain s
 
 1. `text.py` makes a copy of the decision with odd spaces, dashes and quotes made plain. It has the same length, so every offset still points at the stored text.
 2. `names.py` finds every law named: about 9,500 federal titles (English and French), provincial Acts, treaties, former laws, short names a decision defines ("(the Act)", "[IRPA]") and printed citations (`cites.py`). A chapter number alone does not settle the law, because one chapter can hold several Acts ("S.O. 1997, c. 25"): the printed title has to agree with it. A book about a law ("Martin's Annual Criminal Code") is not the law, and neither is a case named after one ("Re B.C. Motor Vehicle Act, [1985] 2 S.C.R. 486"). A First Nation's own election Act is not the province's.
+   A title is taken whole ("Provincial Court Judges Act", never "Judges Act"), and an Act that only amends another is not that other Act. "Ontario Act", "Special Act" or "International Treaty" are descriptions, not titles, so they give no row of their own. The later British North America Acts, the Acts that founded provinces and the Hague conventions each keep their own name.
 3. `pins.py` finds every section, rule or article number, with its lists and ranges, and leaves out paragraph numbers of decisions, law reports, addresses and dates.
 4. `reader.py` ties a number to the law printed beside it. Numbers of a contract, policy, affidavit or judgment are dropped.
 5. A number with no law beside it is weighed against each law the decision names: does that law have the section, which law is named nearest, what the rest of the decision uses the number for, what the library usually means by it (`priors.py`), and whether the words around it are about that section's subject (`shapes.py`). The best law is taken only when its chance is at least 0.8 (0.9 in Supreme Court decisions). Otherwise the row says that two laws fit, or that none is clear.
@@ -46,16 +47,17 @@ No decision text, no provincial law text and no treaty text is stored in them. Q
 
 ## Measured on 2026-12-22 (offline, nothing written to the database)
 
-Whole library, 54,607 decisions of the three courts. "Before" is the stored run of 2026-12-19, "After" is reader 1.0.1.
+Whole library, 54,607 decisions of the three courts. "Before" is the stored run of 2026-12-19, "After" is reader 1.0.2. The "After" counts are close, not exact: after the last rule changes only the decisions those changes can touch were read again (about 14,000). The dry run gives the exact numbers.
 
 | | Before | After |
 |---|---|---|
-| References | 1,243,551 | 1,345,082 |
-| Linked | 726,004 (58.4%) | 935,869 (69.6%) |
-| Law known, text not held, reason given | 55,202 (4.4%) | 325,530 (24.2%) |
-| Law not determined | 462,345 (37.2%) | 83,683 (6.2%) |
+| References | 1,243,551 | 1,342,984 |
+| Linked | 726,004 (58.4%) | 936,499 (69.7%) |
+| Law known, text not held, reason given | 55,202 (4.4%) | 324,348 (24.2%) |
+| Law not determined | 462,345 (37.2%) | 82,137 (6.1%) |
 
 - The hand reading below was done on reader 1.0.0. Reader 1.0.1 changed about 15,900 references of the whole library: the rules above on titles, case names and dates, and a tie that fell differently from run to run.
+- The Reviewer's blind read of reader 1.0.1 found the wrong law in 7 of 100 rows of "law known, text not held" and 2 of 60 newly linked rows. Reader 1.0.2 fixes the patterns behind them, mostly titles cut short. It has not been read by hand yet.
 - On 3,000 decisions kept out of building and tuning, after a first look at that set and five general fixes: 37,637 links are the same as before; hand reading of 130 of the new or changed links found about 93% of "was not linked", 97% of "was not found" and 83% of "other law than before" right. Together with the unchanged links, about 98 to 99 of 100 links are right. The samples are small.
 - With the printed law hidden (7,311 references), the reader names a law for 87.6% of them and is right for 97.5% of those.
 - Of 1,885 decisions with no law reference at all, 3 had one that was missed.

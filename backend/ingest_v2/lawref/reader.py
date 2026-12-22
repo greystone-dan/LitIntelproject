@@ -17,16 +17,16 @@ from backend.ingest_v2.lawref import names as N
 from backend.ingest_v2.lawref import pins as P
 from backend.ingest_v2.lawref import priors, shapes, text
 
-READER_VERSION = "1.0.1"
+READER_VERSION = "1.0.2"
 
 DOC = "document"
 
 # words that may stand between a section and the law it belongs to
 _PART = r"(?:(?:Part|Division|Schedule|Appendix|Annex|Chapter|Title|the (?:First |Second )?Schedule|Column|Table|Form)(?: [IVXLC\dA-Z.]+)?(?: |, ))"
 _AFTER = re.compile(
-    r"(?:\)(?= (?:of|du|de)\b))?[ \n]*(?P<br>\((?:[^()\n]{1,110})\) ?)?,? ?(?:(?:both|each|all|respectively|inclusive|et seq\.?|ff\.?|and following|thereof)[ ,]*)?"
+    r"(?:\)(?= (?:of|du|de)\b))?[ \n]*(?:\[(?=(?:of|under|in) ))?(?P<br>\((?:[^()\n]{1,110})\) ?)?,? ?(?:(?:both|each|all|respectively|inclusive|et seq\.?|ff\.?|and following|thereof)[ ,]*)?"
     r"(?P<of>(?:of|to|under|in|from|within|pursuant to|found in|set out in|contained in|as set out in|provided (?:for )?(?:in|by)|enacted by|made under|du|de la|de l'|des|de|d'|dans|OF|UNDER|TO|IN)[ \n]+)?"
-    r"(?:(?:both|each|all|the schedule|schedule [\dIVX]+|" + _PART + r"(?:of |to |in |de |du )?)[ ]?)*(?:(?:[Tt]he|THE|la|le|les|l'|both the|said)[ \n]?)?(?:(?:federal|former|old|new|current|said|same|Canadian|amended|present|then|provincial|applicable|relevant|1976|1985)[ \n])*(?P<q>[\"'(\[]?)"
+    r"(?:(?:both|each|all|the schedule|schedule [\dIVX]+|" + _PART + r"(?:of |to |in |de |du )?)[ ]?)*(?:(?:[Tt]he|THE|la|le|les|l'|both the|said)[ \n]?)?(?:(?:federal|former|old|new|current|said|same|Canadian|amended|present|then|provincial|applicable|relevant|1976|1985|[A-Z][a-z]+(?: [A-Z][a-z]+)?'s)[ \n])*(?P<q>[\"'(\[]?)"
 )
 _OF_ONLY = re.compile(r"[ \n]*,? ?(?:of|under|in|to|from)[ \n]+")
 _BEFORE = re.compile(
@@ -49,12 +49,18 @@ _DOC_NOUN = re.compile(
 _BILL = re.compile(r"[ \n]*(?:of|to|in|du|de)[ \n]+(?:the |le )?(?:Bill|projet de loi) ([CSc][- ]?\d{1,3})\b")
 _FR_DOC = re.compile(r"[ \n]*(?:du|de la|de l'|des|de cette|de ce|de son|de sa)[ \n]*(?:[\w'-]+ ){0,2}?(guide|politique|convention collective|contrat|entente|manuel|directive|lignes directrices|déclaration|affidavit|décision|jugement|rapport|bail|mémoire|avis|lettre|formulaire|statuts)\b", re.I)
 _SOME_LAW = re.compile(r"[ \n]*(?:of|under|in)[ \n]+(?:the )?((?:[A-Z][\w'-]+ ){1,4}Law)\b(?! (?:Society|Reform|Reports?|Clerk|Commission))")
+_POWERS = re.compile(r"(?i)\bprovinc|\blegislative (?:power|authority|competence|jurisdiction)|\bproperty and civil rights|\bparliament\b|\bintra vires|\bultra vires|\bdivision of powers")
+_CIVIL_CODES = ("prov/QC/cclc", "prov/QC/ccq", "prov/QC/ccp")
+_FRENCH_CHARTER = ("prov/QC/C-11", "prov/QC/charter-french-language")
+_LAW_OF_COUNTRY = re.compile(r" of (?:the )?(?:People's Republic of |Islamic Republic of |Republic of |Kingdom of )?([A-Z][a-z]+(?: [A-Z][a-z]+)?)")
 _NAMED_RULE = re.compile(r"(?<![\w.])((?:[A-Z][\w'-]+ ){0,4}[A-Z][\w'-]+) $")
 _LAND = re.compile(r"[ ]?,? ?(?:township|tp\.?|twp|block|range|rge|west of|lot|concession|in the (?:county|township))\b", re.I)
 _DOCS_PROPER = re.compile(r"(?:(?:the |this |that |its |their )?\[?)(?:IP|OP|ENF|PP|CP|IR|IL)[ -]?\d+\b|(?:the )?(?:IP|OP|ENF) Manual|(?:(?:the |this |that |its |their )?\[?)(?:[A-Z][\w'&-]+ |and |of |for |on ){0,6}(?:Agreement|Policy|Manual|Guidelines?|Guide|Plan|Lease|Contract|Handbook|Standards?|Directive|Program|Patent|Port|Constitution of the Band|Collective Agreement|Bylaws|By-laws|Code of Conduct|Terms of Reference)\b(?! (?:Act|Regulations?|Rules|Code))|the Tariff\b(?! [A-Z\dB])")
 
-_SOURCE_NOTE = re.compile(r"(?:^|\n|[;\[(,] ?|(?<=[a-z\n])\. )(?:(?:1[89]|20)\d\d(?:-\d\d(?:\d\d)?)*|(?:L\.R|R\.S|S\.R)\.?(?:, ?1985|\(1985\))?),? ?(?:c|ch)\.? ?[\w.-]+(?: \(\d\w* (?:Supp|suppl)\.?\))?,? ?$")
+_SOURCE_NOTE = re.compile(r"(?:^|\n|[;\[\](,] ?|\b(?:ss?|art)\. ?\d[\d(),.-]{0,20} |(?<=[a-z\n])\. )(?:(?:1[89]|20)\d\d(?:-\d\d(?:\d\d)?)*|(?:L\.R|R\.S|S\.R)\.?(?:, ?1985|\(1985\))?),? ?(?:c|ch)\.? ?[\w.-]+(?: \(\d\w* (?:Supp|suppl)\.?\))?,? ?$")
 _MANUAL_BEFORE = re.compile(r"\b(?:IP|OP|ENF|PP|CP|IR|IL)[ -]?\d+[a-z]?[ ,:(-]{1,4}(?:at )?$|\bManual[ ,:(-]{1,3}(?:at )?$|\b(?:Policy|Guidelines?|Guide|Agreement|Contract|Lease)[ ,(]{1,2}(?:at )?$")
+# "Policy on Access to Information, sections 3.1, 6.2.1": a government paper's own numbers
+_PAPER_BEFORE = re.compile(r"\b(?:Policy|Directive|Guidelines?|Manual|Framework|Standard|Handbook) (?:on|for|respecting|regarding) (?:the )?[A-Z](?:[\w'&-]* ){0,9}[\w'&-]+(?: \([^()\n]{1,40}\))?, (?:at )?$")
 _IN_FORCE = re.compile(r"\b(?:comes?|came) into force\b|\bdeemed to have come into force\b|\bentren?t? en vigueur\b|réputée?s? être entrée?s? en vigueur")
 _BOOK_BEFORE = re.compile(r"(?:\((?:[Rr]evised|\d+\w\w|[Ss]econd|[Tt]hird|[Ff]ourth) [Ee]d(?:ition|\.)?[^()\n]{0,30}\)|\bpage \d+|\bat p(?:p|age)?\.? ?\d+|\b\d(?:st|nd|rd|th) ed\.?)[ ,]{1,3}$")
 # "the body section 12 of the plug", "Prior Art 31", "2 Sand, R. 147"
@@ -121,6 +127,7 @@ class _G:
     inner_start: int | None = None
     near: tuple | None = None
     passage: dict | None = None
+    vague: bool = False  # tied to words that name no law ("the Special Act"): the reader does not guess
 
 
 def _number(address: str) -> float | None:
@@ -135,16 +142,17 @@ GENERIC_KIND = {"act": ("act", "code", "statute"), "reg": ("reg",), "rules": ("r
 class Reader:
     def __init__(self, full_text: str, court: str = "", date: str | None = None, gaz: N.Gazetteer | None = None, sh: shapes.Shapes | None = None, prior: "priors.Priors | None" = None,
                  subj: "shapes.Subjects | None" = None):
-        self.t = text.clean(full_text)
+        self.g = gaz or N.gazetteer()
+        joined, self.cuts = N.rejoin(full_text or "", self.g)
+        self.t = text.clean(joined)
         self.court = (court or "").upper()
         self.date = (date or "")[:10]
-        self.g = gaz or N.gazetteer()
         self.sh = sh or shapes.shapes()
         self.subj = subj if subj is not None else shapes.subjects()
         self.prior = prior if prior is not None else priors.priors()
         t = self.t
         self.lines = [0] + [m.end() for m in re.finditer("\n", t)]
-        self.scan = N.Scan(t, self.g, self.date)
+        self.scan = N.Scan(t, self.g, self.date, tuple(m.end() - 1 for m in re.finditer("\u2014|--", joined)))
         self.names = self.scan.names
         self.nstart = [n.start for n in self.names]
         self._fix_generic_names()
@@ -157,10 +165,10 @@ class Reader:
                 g.subs_only = g.weak = True  # "subsection 2" is subsection (2) of the section under discussion
                 for p in g.pins:
                     p.address = f"({p.address})"
-            elif g.label == "paragraph" and all(re.fullmatch(r"\d{1,2}", p.address) for p in g.pins) and re.match(r" (?:of|de l'|to|du) ?(?:the said |said |the )?[Aa]rticle \d", t[g.end:g.end + 26]):
-                g.subs_only = True  # "paragraph 1 of Article 6"
+            elif g.label == "paragraph" and all(re.fullmatch(r"\d{1,2}(?:\([a-z]+\))*", p.address) for p in g.pins) and re.match(r" (?:of|de l'|to|du) ?(?:the said |said |the )?[Aa]rticle \d", t[g.end:g.end + 26]):
+                g.subs_only = True  # "paragraph 1 of Article 6", "paragraph 1(a) of Article 2"
                 for p in g.pins:
-                    p.address = f"({p.address})"
+                    p.address = re.sub(r"^\d+", lambda m: f"({m.group(0)})", p.address)
         gs = [g for g in gs if not (g.label == "section" and self._french_heading(g))]
         self.groups = [_G(g, self.line_of(g.start)) for g in gs]
         self._compose()
@@ -211,6 +219,9 @@ class Reader:
             if noun in ("act", "loi", "statute", "legislation", "code", "rules", "regles", "regulations", "regulation", "regs", "reglement", "charter", "charte", "convention", "order", "constitution", "tariff", "agreement", "protocol", "treaty", "covenant", "by law", "ordinance") and "former" not in n.note and "old" not in n.note.split() and "previous" not in n.note:
                 noun2 = {"regs": "regulations", "regulation": "regulations"}.get(noun, noun)
                 law = self.scan.defined(noun, n.start) or self.scan.defined(noun2, n.start)
+                L = self.law(law)
+                if L and ("federal" in n.note and L.juris != "CA" or "provincial" in n.note and L.juris not in N.PROVINCE_NAMES):
+                    continue  # "the federal Act" next to "Corporations Tax Act, S.O. 1972, c. 143 (the Act)"
                 if law and not (n.note.startswith(("this", "ce")) and n.words[:1].islower()):
                     n.law, n.how = law, "defined"
                     continue
@@ -280,6 +291,11 @@ class Reader:
             lm = _SOME_LAW.match(t, e)
             if lm:  # "s. 59 of the Zaire Law"
                 w = lm.group(1)
+                of = _LAW_OF_COUNTRY.match(t, lm.end())
+                if of and text.key(of.group(1)) not in N.PROVINCES and of.group(1) != "Canada":  # "Article 310 of the Criminal Law of the People's Republic of China"
+                    w = t[lm.start(1):of.end()]
+                    x.after = N.Name(lm.start(1), of.end(), self.scan._new("foreign/" + text.key(w).replace(" ", "-"), w, "FOREIGN", "act"), "unknown", w, "act", full_end=of.end())
+                    return
                 k = text.key(w)
                 pre = "foreign/" if any(k.startswith(f + " ") for f in N.FOREIGN) else "unknown/"
                 x.after = N.Name(lm.start(1), lm.end(1), self.scan._new(pre + k.replace(" ", "-"), w, "FOREIGN" if pre == "foreign/" else "?", "act"), "unknown", w, "act", full_end=lm.end(1))
@@ -308,8 +324,13 @@ class Reader:
                     x.doc = "document"
         elif x.after.how == "generic" and x.after.kind in ("agreement", "bylaw", "order") or (x.after.how == "generic" and x.after.words.islower() and x.after.kind in ("code", "constitution", "charter")):
             x.doc, x.after = x.after.words.lower(), None
+        elif x.after.how == "generic" and x.after.kind == "code" and re.match(r" (?:of|on) (?:[Pp]rofessional )?(?:[Cc]onduct|[Ee]thics|[Dd]iscipline|[Pp]ractice)\b", t[x.after.end:x.after.end + 34]):
+            x.doc, x.after = "code of conduct", None
         elif x.after.how == "document" or (x.after.law or "").startswith("doc/"):
             x.doc, x.after = x.after.words, None
+        elif x.after.how == "vague":  # "s. 6 of the Special Act"
+            x.vague, x.after = True, None
+            return
         if x.after is None and x.before is None and self._in_force_list(x):
             x.doc = "in_force_list"  # a quoted amending Act listing its own sections
         if _LAND.match(t, e):
@@ -318,7 +339,7 @@ class Reader:
         titled = nb >= 0 and self.names[nb].cite is not None and self.names[nb].end < self.names[nb].cite.start and g.start - self.names[nb].cite.end in range(0, 4)
         if not titled and _SOURCE_NOTE.search(t[max(0, g.start - 40):g.start]):
             x.doc = "source_note"  # "[Repealed, 2001, c. 10, s. 2]": the printer's note of an amending law, not a reference
-        elif x.after is None and (_MANUAL_BEFORE.search(t[max(0, g.start - 30):g.start]) or _BOOK_BEFORE.search(t[max(0, g.start - 60):g.start]) or _THING_BEFORE.search(t[max(0, g.start - 30):g.start]) or g.label_text.startswith("§") and re.search(r"\bat $", t[max(0, g.start - 4):g.start])):
+        elif x.after is None and (_MANUAL_BEFORE.search(t[max(0, g.start - 30):g.start]) or _BOOK_BEFORE.search(t[max(0, g.start - 60):g.start]) or _THING_BEFORE.search(t[max(0, g.start - 30):g.start]) or self._paper(g.start) or g.label_text.startswith("§") and re.search(r"\bat $", t[max(0, g.start - 4):g.start])):
             x.doc = "manual"
         elif x.after is None and (_STREET.match(t, e) or re.match(r"[\"']?\.(?:[a-z]\.|[A-Z]\b)", t[e:e + 4])):
             x.doc = "document"  # "Section 99 Bank Street", "Section 1.e." of a report
@@ -327,7 +348,10 @@ class Reader:
         if j >= 0:
             p = self.names[j]
             s = max(p.full_end, p.end)
-            if p.how == "document" or (p.law or "").startswith("doc/"):
+            if p.how == "vague":
+                if s <= g.start and _BEFORE.fullmatch(t[s:g.start]) and g.start - s <= 4 and x.after is None and not x.doc:
+                    x.vague = True
+            elif p.how == "document" or (p.law or "").startswith("doc/"):
                 if s <= g.start and g.start - s <= 4 and x.after is None and not x.doc:
                     x.doc = p.words
             elif s <= g.start and g.start - s <= 60:
@@ -361,6 +385,13 @@ class Reader:
             else:
                 x.after = None
         self._last_after = x.after
+
+    def _paper(self, pos: int) -> bool:
+        m = _PAPER_BEFORE.search(self.t, max(0, pos - 130), pos)
+        if not m or "\n" in m.group(0):
+            return False
+        i = bisect.bisect_left(self.nstart, m.start())
+        return not any(n.how != "generic" and n.law for n in self.names[i:bisect.bisect_left(self.nstart, pos)])
 
     def _has_rules(self, law_id: str | None) -> bool:
         """Can "Rule 5" be a part of this law? Not of an Act, a Charter or a convention, unless its title says so."""
@@ -543,6 +574,9 @@ class Reader:
                     continue
             if x.doc:
                 x.drop = x.doc if x.doc in ("land", "source_note") else "document"
+                continue
+            if x.vague and x.before is None:
+                x.reason = "no_clear_law"
                 continue
             nm = x.after or x.before
             if nm is not None and nm.how not in ("generic",) and nm.law:
@@ -844,7 +878,7 @@ class Reader:
         return pool
 
     def _score(self, x: _G, hide: bool = False) -> dict[str, float]:
-        out = {}
+        out, gone, held = {}, [], False
         for law in self.pool(x):
             if not hide and not self._kind_fits(x, law):
                 continue
@@ -855,14 +889,21 @@ class Reader:
                 continue
             f = self.features(x, law, hide)
             if f.get("absent", 0) == 1.0 and not hide and x.name is None:
-                continue
+                if f.get("thread_top", 0) < 0.5:
+                    continue
+                gone.append(law)  # a section since repealed, which the decision itself cites with this law's name
+            elif f.get("thread_top"):
+                held = True
             out[law] = sum(WEIGHTS.get(k, 0.0) * v for k, v in f.items())
+        if held:
+            for law in gone:
+                del out[law]
         return out
 
     def decide(self) -> None:
         """Pick a law for every group that names none, together for groups that must mean the same law."""
         self.prepare()
-        open_ = [x for x in self.groups if x.law is None and x.drop is None and not x.g.subs_only and not (x.g.weak and x.name is None)]
+        open_ = [x for x in self.groups if x.law is None and x.drop is None and not x.reason and not x.g.subs_only and not (x.g.weak and x.name is None)]
         scores = {id(x): self._score(x) for x in open_}
         clusters: dict[tuple, list[_G]] = defaultdict(list)
         for x in open_:
@@ -895,10 +936,27 @@ class Reader:
         if x.name is None and x.g.label != "rule" and self.mention.get(law, 0) == 0 and not self.prior.settled(x.g.label, x.g.pins[0].address, law):
             x.reason = "no_law_named"
             return
+        if x.name is None and not self.tied.get(law) and not self.sh.has_law(law) and (self.block.get(x.line) or ("",))[0] != law and not self.prior.usual_part(x.g.label, x.g.pins[0].address, law) and not (x.g.label == "article" and law in _CIVIL_CODES and re.match(r"\d{2,4}(?:\.\d{1,2})?(?![\d.])", x.g.pins[0].address)):
+            x.reason = "no_clear_law"  # a law whose text is not held and which the decision never cites by section: too weak to name it
+            return
         if p >= TAKE.get(self.court, 0.8):
             x.law, x.rule = law, "context" + (":the_" + x.name.kind if x.name is not None else "")
         else:
             x.reason = "two_laws_fit" if len(ranked) > 1 and ranked[1][1] >= 0.15 and ranked[0][1] + ranked[1][1] > 0.8 else "no_clear_law"
+
+    def _no_such_charter_section(self, x: _G) -> None:
+        """The Constitution Act, 1982 ends at section 61: "92(5)" or "s. 91(24)" of "the Constitution" is the Act of 1867."""
+        if x.law != "acts/CONST-1982":
+            return
+        v = [_number(p.address) for p in x.g.pins]
+        if not v or any(n is None or n <= 61 for n in v):
+            return
+        if all(91 <= n <= 147 for n in v) and (self.mention.get("acts/CONST-1867") or _POWERS.search(self._around(x))):
+            x.law, x.rule = "acts/CONST-1867", "context:constitution"
+        elif any(self.mention.get(k) for k in _FRENCH_CHARTER) and not (x.name is not None and "1982" in x.name.words):
+            x.law, x.rule = max(_FRENCH_CHARTER, key=lambda k: self.mention.get(k, 0)), "context:the_charter"
+        elif not (x.name is not None and "1982" in x.name.words):
+            x.law, x.reason, x.rule, x.options = None, "no_clear_law", "", []
 
     # ---- result
     def refs(self) -> list[Ref]:
@@ -910,6 +968,8 @@ class Reader:
             if x.law and not x.g.weak:
                 for p in x.g.pins:
                     strong[p.address][x.law] += 1
+        for x in self.groups:
+            self._no_such_charter_section(x)
         gid = 0
         last: _G | None = None
         for x in self.groups:
@@ -922,6 +982,7 @@ class Reader:
             if x.g.weak and x.law is None:
                 if x.g.label == "bare" and "(" in x.g.pins[0].address and len(strong.get(x.g.pins[0].address, ())) == 1 and x.name is None:
                     x.law, x.rule, x.score = next(iter(strong[x.g.pins[0].address])), "same_label", 0.95
+                    self._no_such_charter_section(x)
                 elif x.g.subs_only and last is not None and last.law and x.name is None and x.line == last.line and x.g.start - last.g.end < 700 and self.sh.has_law(last.law):
                     base = last.g.pins[-1].address.split("(")[0]
                     ad = base + x.g.pins[0].address
@@ -949,7 +1010,7 @@ class Reader:
                 e = p.end if n > 1 else x.g.end
                 out.append(Ref(s, e, p.address, p.to, x.law, x.rule, round(x.score, 3), x.options if x.law is None else [], x.g.label, gid, i, n, p.part_of_range, None, x.reason, last_base if x.relative else None))
         for nm in self.names:
-            if nm.start in used or nm.how in ("generic", "document") or not nm.law or nm.law.startswith("doc/") or nm.how in ("short", "defined") and not _SHORT_TITLE.fullmatch(nm.words):
+            if nm.start in used or nm.how in ("generic", "document", "place") or not nm.law or nm.law.startswith("doc/") or nm.how in ("short", "defined") and not _SHORT_TITLE.fullmatch(nm.words):
                 continue
             if nm.law.startswith("unknown/") and nm.cite is None and not _LAW_TITLE.fullmatch(nm.words):
                 continue
@@ -958,6 +1019,9 @@ class Reader:
             e += self.t[e:e + 1] == ")" and self.t[nm.start:e].count("(") > self.t[nm.start:e].count(")")
             out.append(Ref(nm.start, e, None, None, nm.law, "name:" + nm.how, 1.0, [], "law", gid))
         out.sort(key=lambda r: (r.start, r.end))
+        if self.cuts:
+            for r in out:
+                r.start, r.end = N.unshift(self.cuts, r.start), N.unshift(self.cuts, r.end, True)
         return out
 
 

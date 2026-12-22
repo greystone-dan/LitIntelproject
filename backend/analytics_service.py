@@ -15,6 +15,7 @@ import threading
 import time
 from types import SimpleNamespace
 from collections import Counter, OrderedDict
+from functools import partial
 from threading import RLock
 from typing import Any, Callable, Optional
 
@@ -59,7 +60,7 @@ from .judge_issue_record import (
 	fetch_judge_profile_issues,
 	flagged_not_immigration_ids,
 )
-from . import filter_index, ranked_search, v3_read
+from . import decision_results, filter_index, ranked_search, v3_read
 from .legal_tagger_v3 import ACTIVE_TAG_TAXONOMY_VERSION
 from .case_types.display import case_type_payload
 from .case_types.taxonomy import TAXONOMY_VERSION, TYPES_BY_KEY
@@ -1303,8 +1304,10 @@ def _query_expression_sql(
 	params: dict[str, Any],
 	*,
 	search_full_text: bool,
+	outcome_sql: Callable[[str], str] | None = None,
 ) -> str:
-	"""Compile the parser's fixed-shape Boolean AST into SQL and bound values."""
+	"""Compile the parser's fixed-shape Boolean AST into SQL and bound values. `outcome_sql` gives the condition for
+	"outcome:" from a bound value's name; without it the old extracted metadata is read."""
 	parameter_index = 0
 	node_count = 0
 
@@ -1361,6 +1364,8 @@ def _query_expression_sql(
 		if field_name == "outcome":
 			if value.lower() not in OUTCOME_ALLOWLIST:
 				return "FALSE"
+			if outcome_sql:
+				return outcome_sql(bind(value.lower()))
 			return (
 				"LOWER(COALESCE(c.metadata_json->'reader_extracted'->>'decision outcome', '')) "
 				f"= LOWER({bind(value)})"
@@ -1447,7 +1452,7 @@ def _search_facets(db, shared_clause, own_filters, params, cohort_ids, count_out
 	if count_outcomes and v3_read.enabled():
 		facets["government_outcome"] = [
 			{"value": str(row["label"]), "count": int(row["n"])}
-			for row in db.execute(sql_text(v3_read.government_counts(":facet_match_ids")), of_outcomes).mappings().all()
+			for row in db.execute(sql_text(v3_read.government_counts(db, ":facet_match_ids")), of_outcomes).mappings().all()
 		] if of_outcomes["facet_match_ids"] else []
 	# Real number of matching decisions, so a page capped at 50 can still say how many there are.
 	facets["total"] = len(listed["facet_match_ids"])
@@ -1896,6 +1901,7 @@ def _fetch_analytics_search_cases(
 			parsed_query["expression"],
 			params,
 			search_full_text=search_full_text,
+			outcome_sql=partial(v3_read.where_decision, db) if v3_read.enabled() else None,
 		)
 		if expression_sql:
 			filters.append(expression_sql)
@@ -2050,10 +2056,10 @@ def _fetch_analytics_search_cases(
 	own_filters: dict[str, str] = {}  # the filters whose choices show counts
 	if government_outcome in {"won", "lost"}:
 		params["government_outcome"] = government_outcome
-		own_filters["government_outcome"] = (v3_read.where_government() if v3_read.enabled() else f"{OLD_GOV_SQL} = :government_outcome")
+		own_filters["government_outcome"] = (v3_read.where_government(db) if v3_read.enabled() else f"{OLD_GOV_SQL} = :government_outcome")
 	if decision_outcome in {"dismissed", "allowed", "granted"}:
 		params["decision_outcome"] = decision_outcome
-		filters.append(v3_read.where_decision() if v3_read.enabled() else f"{OLD_DECISION_SQL} = :decision_outcome")
+		filters.append(v3_read.where_decision(db) if v3_read.enabled() else f"{OLD_DECISION_SQL} = :decision_outcome")
 	if minister:
 		params["minister"] = f"%{minister}%"
 		filters.append(f"{minister_expression} ILIKE :minister")
@@ -2249,18 +2255,23 @@ def _fetch_analytics_search_cases(
 		if not in_order:
 			listed = held.sorted_by(listed, sort_by)
 		held_page = held.case_id[listed[offset : offset + limit]].tolist()
+	outcome_columns, outcome_join = f"{OLD_DECISION_SQL} AS decision_outcome, {OLD_GOV_SQL} AS government_outcome", ""
+	if v3_read.enabled():
+		government = decision_results.sql_government_result("o", v3_read.SQL_SIDE)
+		outcome_columns = f"o.kind AS outcome_kind, o.result AS outcome_result, o.flagged AS outcome_flagged, {government} AS government_outcome"
+		outcome_join = f"LEFT JOIN LATERAL {decision_results.results_table(db, 'case_id = c.id')} o ON true"
 	statement = sql_text(
 		f"""
 		SELECT
 			c.id, c.title, c.citation, c.court, c.date,
 			{v3_read.SQL_JUDGE if v3_read.enabled() else OLD_JUDGE_SQL} AS judge,
-			{v3_read.SQL_DECISION if v3_read.enabled() else OLD_DECISION_SQL} AS decision_outcome,
-			{v3_read.SQL_GOVERNMENT if v3_read.enabled() else OLD_GOV_SQL} AS government_outcome,
+			{outcome_columns},
 			{minister_expression} AS minister,
 			{citation_count} AS matching_citations
 			,{match_label} AS matched_on
 			,{snippet_sql} AS snippet
 		FROM cases c
+		{outcome_join}
 		WHERE c.id IN :page_ids
 		"""
 	).bindparams(bindparam("page_ids", expanding=True))
@@ -2308,7 +2319,7 @@ def _fetch_analytics_search_cases(
 				"date": shown_date(row["citation"], row["date"]),
 				"judge": row["judge"],
 				"minister": row["minister"],
-				"decision_outcome": row["decision_outcome"],
+				"decision_outcome": row["decision_outcome"] if "decision_outcome" in row else decision_results.words(row["outcome_kind"], row["outcome_result"], row["outcome_flagged"]),
 				"government_outcome": row["government_outcome"],
 				"matching_citations": int(row["matching_citations"] or 0),
 				"citation_mentions": citation_counts.get(int(row["id"]), {}).get("citation_mentions", 0),
@@ -2454,7 +2465,7 @@ def _search_case_detail_v3(db: Session, case: Case, full_text: str) -> dict[str,
 		if r["offset_start"] is not None and r["offset_end"] is not None and r["offset_end"] > r["offset_start"]
 	]
 	unique = {(r["normalized"] or r["citation_text"] or "").strip() for r in rows} - {""}
-	ruling = v3_read.outcome(db, case.id)
+	found = decision_results.one(db, case.id) or {}
 	gov = v3_read.government(db, case.id)
 	return {
 		"case": {
@@ -2464,7 +2475,8 @@ def _search_case_detail_v3(db: Session, case: Case, full_text: str) -> dict[str,
 			"court": case.court,
 			"date": shown_date(case.citation, case.date),
 			"judge": v3_read.panel_judge(db, case.id),
-			"decision_outcome": ruling["outcome"] if ruling else None,
+			"decision_outcome": decision_results.words(found.get("kind"), found.get("result"), found.get("flagged")),
+			"outcome_quote": found.get("quote"),
 			"government_outcome": gov["result"],
 			"government_role": gov["role"],
 			"full_text": full_text,

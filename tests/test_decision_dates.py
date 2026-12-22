@@ -18,7 +18,7 @@ def test_every_other_date_is_left_alone():
 
 
 def test_the_timeline_and_table_use_the_citation_year(monkeypatch):
-	base = dict(judge_a=None, judge_b=None, gov_side=None, ruling=None, court="FC", title="T", cite_id=1, paragraph_index=0, citation_text="x")
+	base = dict(judge_a=None, judge_b=None, gov_side=None, kind=None, result=None, flagged=None, court="FC", title="T", cite_id=1, paragraph_index=0, citation_text="x")
 
 	class DB:
 		def execute(self, *args):

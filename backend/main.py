@@ -1,6 +1,7 @@
 import base64
 import binascii
 import hmac
+import logging
 import os
 import threading
 import time
@@ -15,9 +16,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match, Mount
 from starlette.staticfiles import StaticFiles
 
-from . import load_shedding, ranked_search
+from . import analytics_service, load_shedding, ranked_search, v3_read
 from .audit import RequestAuditMiddleware
-from .database import init_db
+from .database import SessionLocal, init_db
 from .db_limits import register_timeout_handlers
 from .degraded_mode import register_degraded_mode
 from .judge_feature import is_hidden_judge_path, is_judge_grouping_request, judge_profiles_enabled
@@ -41,10 +42,21 @@ from .security_headers import SecurityHeadersMiddleware
 from .tour_cache import TourCacheMiddleware
 
 
+def _prepare() -> None:
+    """The slow first reads, done once at the start instead of by the first visitor. The site answers meanwhile."""
+    try:
+        ranked_search.warm()
+        if v3_read.enabled():
+            with SessionLocal() as db:
+                analytics_service.tag_vocabulary(db)
+    except Exception:
+        logging.getLogger(__name__).warning("the first reads at the start failed; the first visitor waits for them", exc_info=True)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    threading.Thread(target=ranked_search.warm, daemon=True).start()
+    threading.Thread(target=_prepare, daemon=True).start()
     yield
 
 

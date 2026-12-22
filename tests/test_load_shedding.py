@@ -253,3 +253,10 @@ def test_unlisted_and_light_routes_remain_unlimited():
     assert classify_route("/search", "POST") == (True, None)
     assert classify_route("/prototype/cases", "GET") == (True, None)
     assert classify_route("/precedent-finder", "POST") == (True, "bulk_search")
+
+
+def test_a_request_waits_for_its_turn_unless_told_otherwise(monkeypatch):
+    _disable_limits(monkeypatch)
+    assert LoadSheddingState().queue_seconds == 10
+    monkeypatch.setenv("HEAVY_ENDPOINT_QUEUE_SECONDS", "0")
+    assert LoadSheddingState().queue_seconds == 0

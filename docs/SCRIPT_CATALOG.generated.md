@@ -2886,7 +2886,7 @@ Active scripts documented: 255
 
 ## `scripts/load_test_site.py`
 
-**Purpose:** Act as several people using the site at once, and time every request. Reads pages only (GET); no sign-in, nothing is stored. python scripts/load_test_site.py http://127.0.0.1:8001 --people 12 --seconds 60 Each person opens the search page, searches in plain words, opens one of the first decisions with everything the reader asks for, looks at who cites it, then searches for a case name; between steps they pause for 2 to 6 seconds, as a reader does. No two people search for the same thing at the same time. `--people 1` gives the numbers to compare with. A person who meets an error goes on with the next step. A run is stopped early when more than a tenth of the requests fail, so that a struggling site is left alone.
+**Purpose:** Act as several people using the site at once, and time every request. Reads pages only (GET); no sign-in, nothing is stored. python scripts/load_test_site.py http://127.0.0.1:8001 --people 12 --seconds 60 Each person opens the search page, searches in plain words, opens one of the first decisions with everything the reader asks for, looks at who cites it, then searches for a case name; between steps they pause for 2 to 6 seconds, as a reader does. No two people search for the same thing at the same time. `--people 1` gives the numbers to compare with. A person who meets an error goes on with the next step. A run is stopped early when more than a tenth of the requests fail, so that a struggling site is left alone (a page the site does not have, 404, is shown but not counted for that).
 
 **Operational class:** Utility
 

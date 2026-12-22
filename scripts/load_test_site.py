@@ -5,7 +5,8 @@
 Each person opens the search page, searches in plain words, opens one of the first decisions with everything the reader asks for,
 looks at who cites it, then searches for a case name; between steps they pause for 2 to 6 seconds, as a reader does. No two people
 search for the same thing at the same time. `--people 1` gives the numbers to compare with. A person who meets an error goes on
-with the next step. A run is stopped early when more than a tenth of the requests fail, so that a struggling site is left alone.
+with the next step. A run is stopped early when more than a tenth of the requests fail, so that a struggling site is left alone (a
+page the site does not have, 404, is shown but not counted for that).
 """
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ class Test:
         if problem:
             self.failed.setdefault(name, []).append(problem)
             asked = sum(map(len, self.took.values()))
-            if asked > 50 and sum(map(len, self.failed.values())) > asked / 10:
+            if asked > 50 and sum(p != "404" for found in self.failed.values() for p in found) > asked / 10:
                 self.stopped = True
             return None
         return answer

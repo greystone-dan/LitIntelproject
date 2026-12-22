@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 from types import SimpleNamespace
 from collections import Counter, OrderedDict
@@ -1653,14 +1654,20 @@ def _corrected_name(db: Session, query: str, text_hits: int) -> str:
 	return near if rows and rows[0]["n"] and rows[0]["cited"] >= 20 * text_hits else ""
 
 
-_TAG_VOCABULARY_CACHE: dict[str, Any] = {"at": 0.0, "rows": []}
-_TAG_VOCABULARY_TTL_SECONDS = 3600
+_TAG_VOCABULARY_CACHE: dict[str, Any] = {"version": None, "rows": []}
+_TAG_VOCABULARY_LOCK = threading.Lock()
 
 
-def fetch_tag_suggestions(db, query: str, limit: int = 12) -> list[dict[str, Any]]:
-	"""Stored tag values matching what was typed, with the number of decisions carrying each (cached for an hour)."""
-	now = time.monotonic()
-	if not _TAG_VOCABULARY_CACHE["rows"] or now - _TAG_VOCABULARY_CACHE["at"] > _TAG_VOCABULARY_TTL_SECONDS:
+def tag_vocabulary(db) -> list[dict[str, Any]]:
+	"""Every stored tag with its number of decisions. Counting takes many seconds on the full library, so it is done once at the
+	site's start and again only when a newer tag run is finished, by one request at a time; the others get the list there is."""
+	if v3_read.enabled():
+		version = db.execute(sql_text("SELECT max(run_id) AS newest FROM ingest_v2.tag_runs WHERE state = 'finished'"), {}).scalar()
+	else:
+		version = int(time.monotonic() // 3600)
+	if _TAG_VOCABULARY_CACHE["version"] == version or not _TAG_VOCABULARY_LOCK.acquire(blocking=False):
+		return _TAG_VOCABULARY_CACHE["rows"]
+	try:
 		if v3_read.enabled():
 			# Each decision counts once, from its newest finished run, and only in the courts a search covers, so the number
 			# beside a tag is the number of decisions picking it finds. A tag of one exact wording has no category to show.
@@ -1682,14 +1689,21 @@ def fetch_tag_suggestions(db, query: str, limit: int = 12) -> list[dict[str, Any
 				"FROM case_tags WHERE taxonomy_version = :version GROUP BY 1 ORDER BY n DESC"
 			)
 		rows = db.execute(sql_text(vocabulary_sql), {"version": ACTIVE_TAG_TAXONOMY_VERSION}).mappings().all()
-		_TAG_VOCABULARY_CACHE["rows"] = [
-			{"value": str(r["value"]), "category": str(r["category"] or ""), "count": int(r["n"] or 0)} for r in rows
-		]
-		_TAG_VOCABULARY_CACHE["at"] = now
+		_TAG_VOCABULARY_CACHE.update({
+			"version": version,
+			"rows": [{"value": str(r["value"]), "category": str(r["category"] or ""), "count": int(r["n"] or 0)} for r in rows],
+		})
+		return _TAG_VOCABULARY_CACHE["rows"]
+	finally:
+		_TAG_VOCABULARY_LOCK.release()
+
+
+def fetch_tag_suggestions(db, query: str, limit: int = 12) -> list[dict[str, Any]]:
+	"""Stored tag values matching what was typed, with the number of decisions carrying each."""
 	needle = " ".join((query or "").lower().replace("_", " ").split())
 	matches = [
 		{**row, "label": row["value"].replace("_", " ")}
-		for row in _TAG_VOCABULARY_CACHE["rows"]
+		for row in tag_vocabulary(db)
 		if not needle or needle in row["value"].replace("_", " ").lower()
 	]
 	matches.sort(key=lambda row: (not row["label"].startswith(needle), -row["count"]))

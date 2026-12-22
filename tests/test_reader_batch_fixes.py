@@ -28,6 +28,12 @@ def test_a_party_name_in_the_body_is_not_a_topic_but_a_real_topic_word_is():
     assert not v3_read.hidden_tag_hit({"surface": "Immigration", "name": "Immigration"}, parties)
     # a place stays a topic even when it is part of a party's name
     assert not v3_read.hidden_tag_hit({"surface": "Quebec", "name": "Quebec", "tree_name": "Places"}, v3_read.party_words("Anderson v. IMTT-Québec Inc."))
+    # the same three with tags of one exact wording, which all sit in one tree
+    exact = {"tree_name": "Exact words"}
+    school = v3_read.party_words("A.G. (Que.) v. Quebec Protestant School Boards")
+    assert "quebec" in school and not v3_read.hidden_tag_hit({**exact, "surface": "Quebec", "name": "Quebec", "topic_key": "term.quebec"}, school)
+    assert v3_read.hidden_tag_hit({**exact, "surface": "v. Canada", "name": "v. Canada", "topic_key": "term.v_canada"})
+    assert v3_read.hidden_tag_hit({**exact, "surface": "Ezokola", "name": "Ezokola", "topic_key": "term.ezokola"}, v3_read.party_words("Ezokola v. Canada"))
     # without parties (or any context flag) the old rules still apply
     assert not v3_read.hidden_tag_hit({"surface": "Ezokola", "name": "x"})
     assert v3_read.hidden_tag_hit({"surface": "x", "name": "x", "context": "case_name"})

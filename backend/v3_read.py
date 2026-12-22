@@ -383,20 +383,25 @@ def tags(db: Session, case_id: int, limit: int = 20000) -> list[dict[str, Any]]:
 
 
 _MINOR_TOPIC = re.compile(r"place\.|actor\.[a-z_.]*court")
+_CANADA_AS_PARTY = "place.canada_as_party_in_case_names"
 
 
 @lru_cache(maxsize=1)
-def _minor_wordings() -> frozenset[str]:
-    """Tags of one exact wording ("term.toronto") whose earlier topic was a place or a court, from the vocabulary's own list."""
+def _earlier_topics() -> dict[str, str]:
+    """The topic each tag of one exact wording ("term.toronto") came from ("place.toronto"), from the vocabulary's own list."""
     with (Path(__file__).parent / "ingest_v2" / "tag_vocab" / "tag_groups.tsv").open(encoding="utf-8") as rows:
         columns = (line.rstrip("\n").split("\t") for line in rows)
-        return frozenset(c[0] for c in columns if len(c) > 2 and _MINOR_TOPIC.match(c[2]))
+        return {c[0]: c[2] for c in columns if len(c) > 2 and c[0].startswith("term.")}
+
+
+def _topic_of(topic_key: str | None) -> str:
+    key = topic_key or ""
+    return _earlier_topics().get(key, key) if key.startswith("term.") else key
 
 
 def minor_tag(topic_key: str | None) -> bool:
     """A place or a court: true of most decisions, so it is listed after the topics that tell decisions apart."""
-    key = topic_key or ""
-    return bool(_MINOR_TOPIC.match(key)) or key in _minor_wordings()
+    return bool(_MINOR_TOPIC.match(_topic_of(topic_key)))
 
 
 HIDDEN_TAG_CONTEXTS = {"case_name", "citation", "law_title", "org_name"}
@@ -433,7 +438,7 @@ def party_name_hit(row: dict[str, Any], parties: frozenset[str]) -> bool:
     """True when the words a tag matched are only a party's name written with capital letters: "Ezokola" in the body of
     Ezokola v. Canada is the party, not the topic the tag names (Daniel, 18 Dec 2026). A lowercase word is never a party name."""
     surface = (row.get("surface") or "").strip()
-    if not parties or not surface or row.get("tree_name") == "Places":
+    if not parties or not surface or row.get("tree_name") == "Places" or _topic_of(row.get("topic_key")).startswith("place."):
         return False  # a place stays a topic: "Quebec" in A.G. (Que.) v. Quebec Protestant School Boards is still the province
     words = re.findall(r"[^\W\d_][\w'’-]*", surface)
     if not words or not all(w[0].isupper() for w in words):
@@ -445,7 +450,7 @@ def hidden_tag_hit(row: dict[str, Any], parties: frozenset[str] | None = None) -
     """A tag hit the reader leaves out: words inside a case name, a report citation, the title of a law or the name of a
     body are not the decision's own words (Daniel, 17 Dec 2026), and nor is a party's own name. The hit stays stored; "Canada
     as party in case names" is by definition case-name words, so it is left out whatever its context flag says."""
-    if (row.get("context") in HIDDEN_TAG_CONTEXTS) or row.get("name") == "Canada as party in case names":
+    if (row.get("context") in HIDDEN_TAG_CONTEXTS) or row.get("name") == "Canada as party in case names" or _topic_of(row.get("topic_key")) == _CANADA_AS_PARTY:
         return True
     return bool(parties) and party_name_hit(row, parties or frozenset())
 

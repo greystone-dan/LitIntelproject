@@ -167,6 +167,23 @@ console.log(JSON.stringify({cover:sideCaseFacts(d),single:sideCaseFacts(one),min
 	assert out["minor"] == [True, True, False, False, True]
 
 
+@needs_node
+def test_a_tag_steps_only_through_its_own_words(tmp_path):
+	page = _page_script()
+	start = page.index("function sideFindMarks(")
+	out = _run(
+		tmp_path,
+		page[start : page.index("\nfunction ", start)]
+		+ """
+const mark=(name,words)=>({textContent:words,dataset:{tagName:name,tagTitle:'Exact words: '+name,authority:'Tag: '+name},getAttribute:()=>null});
+const marks=[mark('child','child'),mark("child's best interests","child's best interests"),mark('Child protection','child protection'),mark('child','Child')];
+document.querySelectorAll=()=>marks;
+console.log(JSON.stringify([sideFindMarks('tag','child').length,sideFindMarks('tag','child protection').length,sideFindMarks('tag','words').length]));
+""",
+	)
+	assert out == [2, 1, 0]
+
+
 def test_place_and_court_chips_are_listed_after_legal_topics():
 	assert "sideTagMinor(a)?1:0" in READER_JS and "data-v6-minor" in READER_JS and "v6Minor" in READER_JS
 

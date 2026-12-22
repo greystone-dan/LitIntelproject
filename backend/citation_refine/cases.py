@@ -200,6 +200,9 @@ _ABBREVIATIONS = {"ltd", "inc", "co", "corp", "st", "ste", "mr", "mrs", "ms", "d
 _SEPARATOR_RE = re.compile(r"\s(?P<sep>v\.?|vs\.?|c\.)\s")
 
 
+_COURT_LABEL_RE = re.compile(r"\((?:F\.?C\.?T\.?D|F\.?C\.?A|F\.?C|T\.?D|C\.?A|S\.?C\.?C|Q\.?L)\.?\)")
+
+
 def _left_party(prefix: str) -> str | None:
 	tokens: list[str] = []
 	pos = len(prefix)
@@ -213,6 +216,8 @@ def _left_party(prefix: str) -> str | None:
 			opening = prefix.rfind("(", 0, end - 1)
 			if opening < 0 or end - opening > 80:
 				break
+			if tokens and _COURT_LABEL_RE.fullmatch(prefix[opening:end]):
+				break  # "... 2003 FCT 12 (F.C.T.D.) and Mitra v. Canada": the court label closes the citation before
 			tokens.append(prefix[opening:end])
 			pos = opening
 			continue
@@ -613,6 +618,11 @@ def _is_malformed(row: RefinedCitation, cores: list[_Core]) -> bool:
 	)
 
 
+# Words before a case name that end in "in": who said it, or whose decision it is. "In right of" stays in the name (the Crown), and
+# so does a prefix that ends in another word.
+_SPEAKER_LEAD_RE = re.compile(r"\b(?:in|dans)\s+$|" + _COURT_LABEL_RE.pattern + r",?\s+(?:and\s+|et\s+)?$")
+
+
 def _starts_with_narrative(row: RefinedCitation, entry: RefinedCitation) -> bool:
 	"""Pass one's name begins with narrative words ("Also Ahousaht Indian Band v. ...") that our name does not."""
 	if not (row.offset_start < entry.offset_start < row.offset_end <= entry.offset_end):
@@ -624,8 +634,21 @@ def _starts_with_narrative(row: RefinedCitation, entry: RefinedCitation) -> bool
 		prefix = prefix[boundary[-1].end() :]
 		if not prefix.strip():
 			return True
+	if _SPEAKER_LEAD_RE.search(prefix) and entry.case_name and not re.match(r"(?i)right\b", entry.case_name) and not re.search(r"\s(?:v\.?|c\.)\s", prefix):
+		# "Justice Near in Garcia v. Canada, 2012 FC 412": pass one took the judge or the court for the first party
+		return True
 	words = re.findall(r"[A-Za-zÀ-ÿ’']+", prefix)
 	return bool(words) and all(word.casefold() in _NARRATIVE or word.casefold() in {"on", "upon", "to", "by"} for word in words)
+
+
+def _without_speaker(row: RefinedCitation) -> RefinedCitation:
+	"""A name printed without a citation starts at the case, not at who said it ("Lord Parmoor in Bourne v. Keane")."""
+	if row.kind != "case_name" or not row.normalized_citation:
+		return row
+	start = row.citation_text.find(row.normalized_citation.split(" ")[0])
+	if start <= 0 or not _SPEAKER_LEAD_RE.search(row.citation_text[:start]) or re.match(r"(?i)right\b", row.citation_text[start:]):
+		return row
+	return replace(row, citation_text=row.citation_text[start:], offset_start=row.offset_start + start)
 
 
 def _reconcile(entries: list[RefinedCitation], pass_one: list[RefinedCitation], cores: list[_Core] | None = None) -> list[RefinedCitation]:
@@ -1390,7 +1413,7 @@ def refine_case_citations(
 		if "C1_gap_scan" not in enabled:
 			# Parallel joining only: improve rows pass one already found.
 			entries = [entry for entry in entries if any(_overlap(entry, row) for row in pass_one)]
-		rows = _reconcile(entries, list(pass_one), cores)
+		rows = [_without_speaker(row) for row in _reconcile(entries, list(pass_one), cores)]
 	if include_dockets and "C1_gap_scan" in enabled:
 		# Passing ``source_dockets`` (even empty) opts in to own-docket skipping; without it every docket is a row.
 		own_dockets = _own_docket_matches(content, source_dockets) if source_dockets is not None else set()

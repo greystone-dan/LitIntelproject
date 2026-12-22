@@ -78,6 +78,9 @@ def plan_decisions(conn: Connection, run_id: int, ids: list[int], lib: dict, bat
             yield plan_one(cid, by_case.get(cid, []), lib)
 
 
+EVIDENCE_RULES = ("declared_alias", "parallel_form", "keys_by_name", "scr_year_slip", "number_slip")
+
+
 def plan_one(case_id: int, db_rows: Iterable, lib: dict) -> dict:
     rows, cite_of, other = [], {}, 0
     for r in db_rows:
@@ -103,13 +106,20 @@ def plan_one(case_id: int, db_rows: Iterable, lib: dict) -> dict:
         if p.get("vavilov_date_refused"):        # 0.10.0: counted in the dry run, never inserted
             out[-1]["vavilov_date_refused"] = True
         # 0.10.0 Vavilov and 0.11.0 chain rules: keep the sentence for the dry-run read (plan file only, never inserted)
-        if p["name_check"] in ("vavilov_scc", "chain_pin", "chain_follow"):
+        if p["name_check"] in ("vavilov_scc", "chain_pin", "chain_follow") or _evidence_rule(p):
             row = next(r for r in rows if r["row_seq"] == p["row_seq"])
             out[-1]["shown"] = row["citation_text"]
             out[-1]["sentence"] = cr._sentence_around(row.get("context"), row.get("context_pos"))
             out[-1]["was_reason"] = p.get("was_reason")
             out[-1]["no_window"] = not row.get("context")
     return {"case_id": case_id, "parts": out, "rows_not_resolved_kind": other}
+
+
+def _evidence_rule(p: dict) -> str | None:
+    """The 0.12.0 rule behind a part, for the dry-run read: the links it adds, and the party names it no longer links."""
+    if p["name_check"] in EVIDENCE_RULES and p["target_case_id"]:
+        return p["name_check"]
+    return "party_word" if p["reason"] == "party_word" and p["candidate_case_id"] else None
 
 
 class Tally:
@@ -130,6 +140,8 @@ class Tally:
         self.flip_no_window = 0
         self.vavilov_date_refused = 0
         self.chain: list[tuple[str, dict]] = []      # 0.11.0 chain-rule links, for the dry-run read
+        self.evidence: dict[str, list[tuple[str, dict]]] = defaultdict(list)      # 0.12.0, one list for each rule
+        self.evidence_counts: Counter = Counter()
 
     def add(self, rec: dict) -> None:
         self.decisions += 1
@@ -158,6 +170,12 @@ class Tally:
                 self.chain.append((key, {**p, "case_id": rec["case_id"]}))
                 if len(self.chain) > 5000:
                     self.chain = sorted(self.chain, key=lambda t: t[0])[:500]
+            rule = _evidence_rule(p)
+            if rule:
+                self.evidence_counts[rule] += 1
+                self.evidence[rule].append((key, {**p, "case_id": rec["case_id"]}))
+                if len(self.evidence[rule]) > 2000:
+                    self.evidence[rule] = sorted(self.evidence[rule], key=lambda t: t[0])[:50]
             self.samples.append((key, {**p, "case_id": rec["case_id"]}))
             if len(self.samples) > 2000:
                 self.samples = sorted(self.samples, key=lambda t: t[0])[:20]
@@ -187,6 +205,10 @@ class Tally:
     def chain_links(self, total: int = 100) -> list[dict]:
         """Rows the 0.11.0 chain rules link: a fixed spread (md5 order) of up to 100."""
         return [t[1] for t in sorted(self.chain, key=lambda t: t[0])[:total]]
+
+    def evidence_links(self, rule: str, total: int = 20) -> list[dict]:
+        """Rows one 0.12.0 rule decides: a fixed spread (md5 order)."""
+        return [t[1] for t in sorted(self.evidence[rule], key=lambda t: t[0])[:total]]
 
     def vavilov_counts(self) -> dict:
         return dict(sorted(self.flip_counts.items()))

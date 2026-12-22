@@ -1,5 +1,6 @@
 """Citation resolver: pure functions on made-up decisions (no database)."""
 
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -360,7 +361,8 @@ def test_v060_parallel_list_links_a_reporter_number_only_row_when_the_name_fits(
 
 def test_v060_forms_file_loads():
     forms = cr.load_forms()
-    assert len(forms) > 1000 and all(k[:2] in ("19", "20") for k in forms)
+    assert len(forms) > 15000 and forms["2004 2 FCR 459"][0] == forms["2003 FCJ 1925"][0]      # both are Merck v. Apotex, 2003 FCA 488
+    assert not [k for k in forms if re.fullmatch(r"\d+ (?:FC|FCR|SCR|WWR|AC|DLR|CNLR) \d+", k)]     # a yearly volume without its year
 
 
 def _lib_with_second_hunter():

@@ -70,6 +70,10 @@ def report(tally: rs.Tally, lib: dict, plan_path: str, plan_sha: str, fingerprin
         say("up to 100 of them (decision | cite | printed words | -> decision (was candidate) | rule | sentence):")
         for p in tally.chain_links():
             say(f"  {p['case_id']} | {p['cite_id']} | {p.get('shown')} | -> {p['target_case_id']} (was {p['candidate_case_id']}) | {p['name_check']} | {(p.get('sentence') or '').strip()[:300]!r}")
+    for rule, n in sorted(tally.evidence_counts.items()):
+        say(f"\nPREDICTED rows decided by {rule} (resolver 0.12.0): {n}; 20 of them (decision | cite | printed words | -> decision (candidate) | sentence):")
+        for p in tally.evidence_links(rule):
+            say(f"  {p['case_id']} | {p['cite_id']} | {(p.get('shown') or '')[:160]!r} | -> {p['target_case_id']} ({p['candidate_case_id']}) | {(p.get('sentence') or '').strip()[:300]!r}")
     say("\n20 most-cited library decisions (id: times):")
     say("  " + ", ".join(f"{i}: {n}" for i, n in tally.most_cited()))
 

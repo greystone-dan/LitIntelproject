@@ -152,7 +152,7 @@ const blocks=[H(0,1),P(1,1),P(2,2),H(3,1),P(4,3),H(5,2),P(6,4),P(7,5),H(8,2),P(9
 const rows=outlineRows(mk(blocks));
 console.log(JSON.stringify(rows.map(r=>[r.para,r.para_end||null])));
 """
-    script = "\n".join(grab(n) for n in ("printedOutline", "withParaEnds", "outlineRows", "headings")) + "\n" + body
+    script = "\n".join(grab(n) for n in ("printedOutline", "withParaEnds", "outlineRows", "headings", "outlineCount")) + "\n" + body
     path = tmp_path / "ranges.js"
     path.write_text(script, encoding="utf-8")
     rows = json.loads(subprocess.run(["node", str(path)], capture_output=True, text=True, check=True).stdout)

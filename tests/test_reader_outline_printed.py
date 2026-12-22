@@ -17,7 +17,7 @@ def _run(tmp_path, body: str):
 		i = READER_JS.index(f" function {name}(")
 		return READER_JS[i : READER_JS.index("\n", i)]
 
-	script = "\n".join(grab(n) for n in ("printedOutline", "withParaEnds", "outlineRows", "headings")) + "\n" + body
+	script = "\n".join(grab(n) for n in ("printedOutline", "withParaEnds", "outlineRows", "headings", "outlineCount")) + "\n" + body
 	path = tmp_path / "outline.js"
 	path.write_text(script, encoding="utf-8")
 	return json.loads(subprocess.run(["node", str(path)], capture_output=True, text=True, check=True).stdout)
@@ -41,9 +41,10 @@ const mk=(b,st)=>({item:{full_text:text},readerData:{format_blocks:b,structure_o
 
 @needs_node
 def test_outline_lists_the_printed_headings_and_drops_the_guessed_sections(tmp_path):
-	out = _run(tmp_path, BODY + "const rows=outlineRows(mk(blocks,guessed));console.log(JSON.stringify({t:rows.map(r=>r.title),p:rows.map(r=>r.para)}));")
+	out = _run(tmp_path, BODY + "const rows=outlineRows(mk(blocks,guessed));console.log(JSON.stringify({t:rows.map(r=>r.title),c:outlineCount(rows),p:rows.map(r=>r.para)}));")
 	assert out["t"] == ["I. Background", "II. Analysis", "A. Standard"]
 	assert out["p"] == [1, 2, 3]
+	assert out["c"] == "3 printed headings"
 
 
 @needs_node
@@ -73,10 +74,10 @@ console.log(JSON.stringify(outlineDivider(rows,0,{readerData:{}})));
 	path.write_text(script, encoding="utf-8")
 	lines = subprocess.run(["node", str(path)], capture_output=True, text=True, check=True).stdout.splitlines()
 	out = json.loads(lines[0])
-	assert "Reasons for Judgment" in out[0] and "paras 1–68" in out[0]
+	assert "Reasons for Judgment" in out[0] and "paras. 1–68" in out[0]
 	assert out[1] == ""  # inside the majority part, no second divider
 	assert "Reasons Concurring in the Result" in out[2]
-	assert "Dissenting Reasons" in out[3] and "paras 139–161" in out[3]
+	assert "Dissenting Reasons" in out[3] and "paras. 139–161" in out[3]
 	assert out[4] == ""
 	assert json.loads(lines[1]) == ""  # a single opinion has no dividers
 

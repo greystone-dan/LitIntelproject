@@ -343,6 +343,7 @@ class CaseReaderTagResponse(BaseModel):
 	topic_key: str | None = None
 	path: str | None = None  # "Criminal conduct at issue > Tax and customs offences > Strict liability offence"
 	sibling_count: int | None = None  # other tags directly under the same parent
+	minor: bool = False  # a place or a court: listed after the other topics
 
 
 class CaseReaderMetadataFieldResponse(BaseModel):

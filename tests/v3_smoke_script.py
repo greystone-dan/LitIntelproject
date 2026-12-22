@@ -47,6 +47,15 @@ with Session(e) as db:
     found = analytics_service.fetch_analytics_search_cases(db, query="imm 1 2020")
     assert [r["case_id"] for r in found["results"]] == [1] and found["matched_in"] == "file number", found
     assert not analytics_service.fetch_analytics_search_cases(db, query="IMM-2-20")["results"]
+    # a decision tagged again by a newer run counts once beside its tag, and a tag of one exact wording shows no category
+    for table, change in (
+        ("tag_runs", "{}"), ("tag_topics", '{"tree": "flat", "tree_name": "Exact words"}'), ("tag_spellings", "{}"), ("tag_decisions", "{}"), ("tag_hits", '{"hit_id": 900}'),
+    ):
+        db.execute(text(f"insert into ingest_v2.{table} select (jsonb_populate_record(x, CAST(:change AS jsonb) || '{{\"run_id\": 99}}')).* from ingest_v2.{table} x"), {"change": change})
+    analytics_service._TAG_VOCABULARY_CACHE.update({"at": 0.0, "rows": []})
+    assert [(t["count"], t["category"]) for t in analytics_service.fetch_tag_suggestions(db, "proc")] == [(1, "")]
+    analytics_service._TAG_VOCABULARY_CACHE.update({"at": 0.0, "rows": []})
+    db.rollback()
     # an often-cited case the library does not hold: its page counts the decision that cites it and shows the paragraph
     from backend import landmark_cases
     assert landmark_cases.listing(db) == []

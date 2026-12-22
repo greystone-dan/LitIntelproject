@@ -158,13 +158,13 @@ const rows=[['judge',"Binnie, Rothstein, Deschamps and Fish"],['panel_judge','Mc
 const meta={},lists={};rows.forEach(([k,v])=>{if(!(k in meta))meta[k]=v;(lists[k]=lists[k]||[]).push(v);});
 const d={item:{title:'Khosa',judge:'Binnie',court:'SCC'},meta,lists};
 const one={item:{title:'X',judge:'Sharlow',court:'FC'},meta:{},lists:{}};
-console.log(JSON.stringify({cover:sideCaseFacts(d),single:sideCaseFacts(one),minor:[sideTagMinor({key:'place.north_america.canada_domestic'}),sideTagMinor({key:'actor.federal_courts.federal_court'}),sideTagMinor({key:'topic.admin_law.judicial_review'}),sideTagMinor({path:'actor.parties.minister'})]}));
+console.log(JSON.stringify({cover:sideCaseFacts(d),single:sideCaseFacts(one),minor:[sideTagMinor({key:'place.north_america.canada_domestic'}),sideTagMinor({key:'actor.federal_courts.federal_court'}),sideTagMinor({key:'topic.admin_law.judicial_review'}),sideTagMinor({path:'actor.parties.minister'}),sideTagMinor(sideTagGroups([{value:'Canada',topic_key:'term.canada',minor:true}])[0].values[0])]}));
 """,
 	)
 	assert out["cover"]["judge"] == "Binnie, Rothstein, Deschamps and Fish"
 	assert out["cover"]["panel"] == "McLachlin, Binnie, Fish"
 	assert out["single"]["judge"] == "Sharlow" and out["single"]["panel"] == ""
-	assert out["minor"] == [True, True, False, False]
+	assert out["minor"] == [True, True, False, False, True]
 
 
 def test_place_and_court_chips_are_listed_after_legal_topics():

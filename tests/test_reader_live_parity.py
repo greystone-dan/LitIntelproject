@@ -208,7 +208,7 @@ def test_both_readers_use_the_same_hover_and_side_panel_assets():
         assert behavior in case_html and behavior in live_html
     for behavior in (
         "v6-cited",
-        "['about','Overview'],['auth','Authorities'],['intel','Cited by']",
+        "['about','About'],['auth','Authorities'],['intel','Intelligence']",
         "data-v6-tab", "data-v6-find",
     ):
         assert behavior in js

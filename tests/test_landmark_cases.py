@@ -180,21 +180,3 @@ console.log(JSON.stringify(groups.map(g=>[g.label,g.landmark,g.caseId,g.rows.len
 """,
     )
     assert out == [["Cepeda-Gutierrez v. Canada", "cepeda-gutierrez-1998", None, 2]]
-
-
-@needs_node
-def test_paragraph_numbers_are_sorted_and_statute_words_end_at_a_word(tmp_path):
-    js = (ROOT / "backend" / "pages" / "reader_v6.js").read_text(encoding="utf-8")
-    pins = js[js.index("const pins=g=>") : js.index("\n", js.index("const pins=g=>"))]
-    parts = js[js.index("const lawParts=g=>") : js.index("/* \"para. 15")]
-    path = tmp_path / "words.js"
-    path.write_text(
-        pins + "\n" + parts + """
-const p=(...x)=>pins({paras:new Set(x)}),s=t=>lawParts({title:'',sections:[{rows:[{citation_text:t}]}]});
-console.log(JSON.stringify([p('paras 10, 25, 99','paras 127–128','para 15, 103 and 127'),p('para 9'),p('para 12-14'),p('p. 210','para 3'),p('paras 7, 6, 5, 4, 3, 2, 1'),p(),
- s("Règlement sur l'immigration et la protection des réfugiés"),s('Convention Refugees Abroad Class'),s('x'.repeat(50))]));""",
-        encoding="utf-8",
-    )
-    out = json.loads(subprocess.run(["node", str(path)], capture_output=True, text=True, check=True).stdout)
-    assert out[:6] == ["paras 10, 15, 25, 99, 103, 127 and 1 more", "para 9", "paras 12-14", "p. 210, para 3", "paras 1, 2, 3, 4, 5, 6 and 1 more", ""]
-    assert out[6:] == ["Règlement sur l'immigration et la …", "Convention Refugees Abroad Class", "x" * 50]

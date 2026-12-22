@@ -607,7 +607,7 @@ html body .search-form input:focus-visible,html body .search-form select:focus-v
 <section id="caseReaderPanel" class="panel-card inline-case-reader" hidden>
 <div class="reader-shell">
 <div class="reader-head">
-<button class="return-to-results" type="button" onclick="closeDecisionReader()">&larr; Back to results</button>
+<button class="return-to-results" type="button" onclick="closeDecisionReader()">&larr; Back to case results</button>
 <div class="rh-eyebrow" id="decisionEyebrow"></div>
 <h2 id="decisionTitle">Decision</h2>
 <div id="readerPrintCitation" class="reader-print-citation" aria-label="Case citation"></div>
@@ -1528,7 +1528,7 @@ const backLabelOpenDecision=openDecision;
 openDecision=async function(caseId){
   await backLabelOpenDecision(caseId);
   const back=document.querySelector?.('.return-to-results');
-  if(back&&/^\u2190 (Back to results|Search cases)$/.test(back.textContent.trim()))back.textContent=document.getElementById?.('searchResults')?.children?.length?'\u2190 Back to results':'\u2190 Search cases';
+  if(back&&/^\u2190 (Back to case results|Search cases)$/.test(back.textContent.trim()))back.textContent=document.getElementById?.('searchResults')?.children?.length?'\u2190 Back to case results':'\u2190 Search cases';
 };
 let paragraphSimilarityRequest=0;
 const paragraphSimilarityOpenDecision=openDecision;

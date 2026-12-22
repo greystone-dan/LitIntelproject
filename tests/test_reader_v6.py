@@ -16,7 +16,7 @@ def test_reader_v6_assets_are_injected_before_phone_layout():
 
 def test_reader_v6_panel_has_three_tabs_and_search():
     js = (PAGES / "reader_v6.js").read_text(encoding="utf-8")
-    assert "['about','Overview'],['auth','Authorities'],['intel','Cited by']" in js
+    assert "[['about','About'],['auth','Authorities'],['intel','Intelligence']]" in js
     assert "Search this decision" in js
     assert "Double-click" in js
 
@@ -43,14 +43,14 @@ def test_reader_v6_layer_toggles_beat_the_reader_highlight_rules():
 
 def test_reader_v6_side_panel_changes():
     js = (PAGES / "reader_v6.js").read_text(encoding="utf-8")
-    assert "[['intel','Cited by'],['judge','Judge']]" in js
+    assert "['intel','Citation intelligence']" in js
     assert "Judges who cite it most" not in js and "judges?limit" not in js
     assert "Open full citation intelligence" in js and 'target="_blank"' in js
-    # The outline is the first thing in Overview and is always open.
-    assert "data-v6-outl-toggle" not in js and js.index(">Outline<") < js.index(">Key facts<")
-    # Each authority shows its places in the text, with previous and next arrows, and an Open link.
+    # Outline is a button that expands the list and carries the Coming soon tape.
+    assert "data-v6-outl-toggle" in js and "COMING SOON" in js
+    # Each authority shows its actions up front, with previous and next arrows on Find.
     assert 'data-v6-dir="-1"' in js and 'data-v6-dir="1"' in js
-    assert "in a new tab\">Open</button>" in js
+    assert 'aria-label="Citation intelligence"' in js and "Open the full case in a new tab" in js
     # Full FC activity opens in a new window.
     assert "Full FC activity ↗" in js and 'target="_blank" rel="noopener">Full FC activity' in js
 
@@ -135,12 +135,12 @@ def test_reader_v6_units_use_the_servers_printed_numbers_when_present():
 def test_reader_v6_theme_a_header_about_and_citation_card():
     js = (PAGES / "reader_v6.js").read_text(encoding="utf-8")
     css = (PAGES / "reader_v6.css").read_text(encoding="utf-8")
-    # The header card keeps the ids the site tour points at, and Copy citation / Source sit beside the title.
+    # The header card keeps the ids the site tour points at, and Copy citation / Case source moved into About.
     assert 'id="v6SaveWb"' in js and "v6-facts-strip" in js and 'data-v6-go="judge"' in js
-    assert "data-v6-copy>Copy citation" in js and "Source ↗" in js
-    # The outcome row no longer has a Go to Disposition button; the counts of cases and statutes sit on the tabs.
+    assert "data-v6-copy>Copy citation" in js and "Case source ↗" in js
+    # The outcome row no longer has a Go to Disposition button; the About tab has the new sections.
     assert "Go to ${" not in js and "Go to Disposition" not in js
-    assert "Key facts" in js and "Topics" in js and "In the library" not in js
+    assert "Key facts" in js and "In the library" in js and "Decision maker" in js
     # Citation cards are as wide as the text and show six lines before scrolling.
     assert ".v6-card2{margin:2px 0 16px 0;max-width:none" in css
     # Six lines exactly: 16px type at 1.55 line height, box height 6 x 1.55em, no vertical padding on the scroll box.

@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from backend import analytics_service, routes, search_service
 from backend.models import CaseSearchRequest
-from backend.search_matching import _longest_token, citation_query, identity_sql, identity_tier, match_details, matched_on
+from backend.search_matching import _longest_token, citation_query, identity_sql, identity_tier, match_details, matched_on, split_law
 from backend.query_syntax import parse_query
 
 
@@ -420,7 +420,7 @@ def test_sentence_query_with_operators_is_left_to_the_operator_compiler():
 
 def test_case_type_filter_reads_stored_labels_with_bound_params():
 	db = AnalyticsDB()
-	analytics_service.fetch_analytics_search_cases(db, query="Baker", case_type="refugee_claim")
+	analytics_service.fetch_analytics_search_cases(db, query="Baker", case_type="refugee_claim", include_facets=False)
 	assert "case_type_labels" in db.sql and "ctl.second_type IN (:case_type_0)" in db.sql
 	assert db.params["case_type_0"] == "refugee_claim"
 	assert db.params["case_type_version"]
@@ -732,3 +732,13 @@ def test_nearest_name_fixes_one_slip_and_leaves_known_or_unknowable_words():
 	assert nearest_name("thirunavukarsu", names) == "thirunavukkarasu"  # long words may be two slips away
 	assert nearest_name("bakeer", names) == "baker"  # the commoner of two close names
 	assert nearest_name("Baker", names) == "" and nearest_name("zzzz vavlov", names) == "" and nearest_name("the of", names) == ""
+
+
+@pytest.mark.parametrize(("typed", "law"), [
+    ("IRPA s. 25", ("IRPA", "25")), ("s. 25(1) of the IRPA", ("IRPA", "25(1)")), ("irpa 25 (1)", ("irpa", "25(1)")), ("Charter s.7", ("Charter", "7")),
+    ("section 97 of the Immigration and Refugee Protection Act", ("Immigration and Refugee Protection Act", "97")),
+    ("Constitution Act, 1982 s. 35", ("Constitution Act, 1982", "35")), ("Constitution Act, 1982", ("Constitution Act, 1982", "")),
+    ("Federal Courts Act, s 18.1", ("Federal Courts Act", "18.1")), ("s. 34", ("", "34")), ("Citizenship Act", ("Citizenship Act", "")), ("", ("", "")),
+])
+def test_a_law_and_its_section(typed, law):
+    assert split_law(typed) == law

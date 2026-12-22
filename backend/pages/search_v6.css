@@ -29,6 +29,9 @@ html body section#searchPanel.panel-card.search-layout{background:none!important
 #searchPanel .qf-chip{border:1px solid var(--border,#d8d5ca);background:#fff;border-radius:6px;padding:3px 10px;font:600 13px "IBM Plex Sans",Arial,sans-serif;color:var(--text,#202522)}
 #searchPanel .qf-chip:hover{border-color:#3b7bd1;background:#eef4fc}
 #searchPanel .qf-chip.is-active{background:var(--text,#202522);border-color:var(--text,#202522);color:#fff}
+#searchPanel .qf-chip em{font-style:normal;font-weight:500;margin-left:3px}
+#searchPanel .sp-years{display:flex;gap:8px}#searchPanel .sp-years input{min-width:0;flex:1}
+#searchPanel .sp-ct-group summary em{font-style:normal;font-weight:500}
 #searchPanel .sp-l{display:block;font-size:14px;color:var(--text,#202522);margin:12px 0 3px;font-weight:500;letter-spacing:0;text-transform:none}
 #searchPanel .sp-rail input[type=text],#searchPanel .sp-rail input:not([type]),#searchPanel .sp-rail select{width:100%;height:36px;border:1px solid var(--border,#d8d5ca);border-radius:6px;background:#fff;padding:0 9px;font:14px "IBM Plex Sans",Arial,sans-serif}
 #searchPanel .sp-ck{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:14px}

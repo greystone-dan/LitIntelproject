@@ -2,7 +2,7 @@
 
 This file is generated from `backend.main:app.openapi()` by `scripts/generate_api_reference.py`. Do not edit it manually.
 
-Generated: 2026-12-22T02:57:29.011486+00:00
+Generated: 2026-12-22T14:18:22.035679+00:00
 OpenAPI title: FastAPI
 OpenAPI version: 0.1.0
 OpenAPI operations: 143 across 140 paths
@@ -126,6 +126,9 @@ Search Analytics Cases
 - `judge` (query, optional; string, default `""`)
 - `court` (query, optional; string, default `""`)
 - `year` (query, optional; string, default `""`)
+- `year_from` (query, optional; string, default `""`)
+- `year_to` (query, optional; string, default `""`)
+- `law` (query, optional; string, default `""`)
 - `cites_case_id` (query, optional; integer | null)
 - `tags` (query, optional; string, default `""`)
 - `case_type` (query, optional; string, default `""`)
@@ -219,6 +222,9 @@ Court, year and case-type counts for the current filters, loaded after the resul
 - `judge` (query, optional; string, default `""`)
 - `court` (query, optional; string, default `""`)
 - `year` (query, optional; string, default `""`)
+- `year_from` (query, optional; string, default `""`)
+- `year_to` (query, optional; string, default `""`)
+- `law` (query, optional; string, default `""`)
 - `cites_case_id` (query, optional; integer | null)
 - `tags` (query, optional; string, default `""`)
 - `case_type` (query, optional; string, default `""`)
@@ -2022,6 +2028,9 @@ Export Search Analytics Cases
 - `judge` (query, optional; string, default `""`)
 - `court` (query, optional; string, default `""`)
 - `year` (query, optional; string, default `""`)
+- `year_from` (query, optional; string, default `""`)
+- `year_to` (query, optional; string, default `""`)
+- `law` (query, optional; string, default `""`)
 - `cites_case_id` (query, optional; integer | null)
 - `tags` (query, optional; string, default `""`)
 - `case_type` (query, optional; string, default `""`)
@@ -2050,6 +2059,9 @@ Export up to 200 cases using the Data Explorer search filters.
 - `judge` (query, optional; string, default `""`)
 - `court` (query, optional; string, default `""`)
 - `year` (query, optional; string, default `""`)
+- `year_from` (query, optional; string, default `""`)
+- `year_to` (query, optional; string, default `""`)
+- `law` (query, optional; string, default `""`)
 - `cites_case_id` (query, optional; integer | null)
 - `tags` (query, optional; string, default `""`)
 - `search_full_text` (query, optional; boolean, default `false`)

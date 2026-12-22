@@ -4,11 +4,15 @@ The files are built by scripts/build_search_index.py from the stored paragraphs 
 folder per build. Without that setting, or without a finished build, `search` returns None and the caller keeps the older
 paragraph search. The ranking is the one measured in the December 2026 search study:
 
-1. Each paragraph is scored with BM25, which weighs a rare word ("extrinsic") above a common one ("officer"). Synonyms and the
-   other wordings of a tag named in the search count for less than the typed words.
+1. Each paragraph is scored with BM25, which weighs a rare word ("extrinsic") above a common one ("officer"). Synonyms, the
+   judges' words for an everyday word (search_words.tsv) and the wordings of the issue the search is about (the tag tree) count
+   for less than the typed words.
 2. A paragraph holding more of the typed words, and holding them side by side, counts for more.
 3. A decision is judged by its five best paragraphs, by how many of the typed words it holds at all, by whether it relies on the
    same authorities as the best results, and a little by how often later decisions cite it.
+4. What later judges cite a decision for: the sentences that cite it are searched too, and each citing decision gives it at most
+   one vote. That score is added to the decision's own, in full only when several citing decisions agree.
+5. The paragraph shown is the one that answers best in the judge's own reasons, rather than in a party's argument or the facts.
 """
 
 from __future__ import annotations
@@ -26,24 +30,35 @@ import numpy as np
 from .search_matching import ACCENTED, SENTENCE_STOPWORDS, UNACCENTED
 from .search_thesaurus import synonyms_for
 
-INDEX_VERSION = "1"
+INDEX_VERSION = "2"
+READABLE_VERSIONS = ("1", INDEX_VERSION)  # version 1 has no citing passages and no paragraph weights: parts 4 and 5 are left out
 K1, B = 1.2, 0.75
+SAID_B = 0.5  # B for the passages that cite a decision
+PARAGRAPH_WEIGHT_UNIT = 200  # a paragraph's weight of 1 as stored
 WORD_BYTES = 24
 TOP_PARAGRAPHS = 3000  # paragraphs whose word order is read
 ROLLED_UP = 30_000  # paragraphs a decision's score is made from
 BEST_PARAGRAPHS = 5
 CANDIDATES = 400  # decisions compared by the authorities they cite
-MAX_CASES = 300
-MAX_FILTERED_CASES = 3000  # ranked when a judge, year or other filter narrows the list afterwards
+MAX_CASES = 300  # always listed, however weak the match
+MAX_STRONG_CASES = 3000  # listed at most: past MAX_CASES only decisions with a paragraph holding most of the typed words
+STRONG_SHARE = 0.75
 MAX_WORDS = 24
 SYNONYM_WEIGHT = 0.3
 CITED_WEIGHT = 0.05
 SHARED_AUTHORITY_WEIGHT = 0.2
 OTHER_LAW_FACTOR = 0.85  # decisions stored as not about immigration
+LEADERS = 60  # decisions brought in by what later judges cite them for, though their own words may match poorly
+LEAST_COVERED = 0.3  # share of the search a citing passage must hold to vote
+ISSUES = 3  # issues of the tag tree read into one search
+ISSUE_FIT = 0.62  # how well a tag wording must fit the search (0 to 1)
+ISSUE_BRANCHES = ("issue.", "proceeding.", "enforcement.", "review.", "evidence.", "fact.", "doctrine.", "standard.", "law.")
+UNKNOWN_RARITY = 8.0
 FILLER = frozenset("a an the of to in is was were are be been being for on and or by with as at from it its that this these those not no".split())
 TOKEN = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
 _FOLD = str.maketrans(ACCENTED + "\u2019", UNACCENTED + "'")
 _TAG_FILE = Path(__file__).parent / "ingest_v2" / "tag_vocab" / "tag_groups.tsv"
+_WORD_FILE = Path(__file__).parent / "search_words.tsv"
 
 
 def words_of(text: str) -> list[str]:
@@ -51,10 +66,10 @@ def words_of(text: str) -> list[str]:
     return [w[:WORD_BYTES] for w in TOKEN.findall(text.lower().translate(_FOLD)) if w not in FILLER]
 
 
-def strength(times: np.ndarray, length: np.ndarray, mean_length: float) -> np.ndarray:
+def strength(times: np.ndarray, length: np.ndarray, mean_length: float, length_weight: float = B) -> np.ndarray:
     """BM25's part for one word in one paragraph, as 0 to 255: more mentions count for more, less so each time, and a long
     paragraph needs more of them."""
-    return np.rint(255 * times / (times + K1 * (1 - B + B * length / mean_length))).astype(np.uint8)
+    return np.rint(255 * times / (times + K1 * (1 - length_weight + length_weight * length / mean_length))).astype(np.uint8)
 
 
 class Index:
@@ -63,14 +78,18 @@ class Index:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
         self.meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
-        if self.meta.get("index_version") != INDEX_VERSION:
-            raise ValueError(f"index version {self.meta.get('index_version')} is not {INDEX_VERSION}")
-        for name in ("words", "word_term", "term_start", "post_para", "post_strength", "para_case", "para_version", "para_index",
+        if self.meta.get("index_version") not in READABLE_VERSIONS:
+            raise ValueError(f"index version {self.meta.get('index_version')} is not one of {READABLE_VERSIONS}")
+        self.holds_citing_passages = self.meta["index_version"] != "1"
+        citing = ("para_weight", "say_term_start", "say_passage", "say_strength", "say_case", "say_cite_start", "say_cites", "case_cited_by") if self.holds_citing_passages else ()
+        for name in (*citing, "words", "word_term", "term_start", "post_para", "post_strength", "para_case", "para_version", "para_index",
                      "token_start", "tokens", "case_id", "case_court", "case_other_law", "case_cited", "cite_start", "cite_case", "cite_weight"):
             setattr(self, name, np.load(folder / f"{name}.npy", mmap_mode="r"))
         self.paragraphs, self.cases = len(self.para_case), len(self.case_id)
         self.para_case = np.asarray(self.para_case)
         self.case_cited, self.case_other_law, self.case_court = np.asarray(self.case_cited), np.asarray(self.case_other_law), np.asarray(self.case_court)
+        self._plain: dict[int, dict[int, float]] | None = None
+        self._issues: _Issues | None = None
 
     def term(self, word: str) -> int | None:
         """The number of a word's stem, or None when no stored paragraph holds the word."""
@@ -86,6 +105,86 @@ class Index:
         """The paragraphs holding a term, and how strongly each does (0 to 255: see `strength`)."""
         start, end = int(self.term_start[term]), int(self.term_start[term + 1])
         return np.asarray(self.post_para[start:end]), np.asarray(self.post_strength[start:end])
+
+    def citing_postings(self, term: int) -> tuple[np.ndarray, np.ndarray]:
+        """The passages citing a decision that hold a term, and how strongly each does."""
+        start, end = int(self.say_term_start[term]), int(self.say_term_start[term + 1])
+        return np.asarray(self.say_passage[start:end]), np.asarray(self.say_strength[start:end])
+
+    def citing_rarity(self, term: int) -> float:
+        """How rare a term is in the passages that cite a decision; 0 when none holds it."""
+        held = int(self.say_term_start[term + 1] - self.say_term_start[term])
+        return float(np.log(1 + (len(self.say_case) - held + 0.5) / (held + 0.5))) if held else 0.0
+
+    def plain_words(self) -> dict[int, dict[int, float]]:
+        """An everyday word's term to the terms judges use for it, each with how close it is (search_words.tsv)."""
+        if self._plain is None:
+            plain: dict[int, dict[int, float]] = {}
+            with _WORD_FILE.open(encoding="utf-8") as rows:
+                next(rows, None)
+                for line in rows:
+                    word, others = line.rstrip("\n").split("\t")
+                    term = self.term(word)
+                    pairs = [(self.term(other), float(close)) for other, _, close in (pair.partition(":") for pair in others.split())]
+                    if term is not None:
+                        plain.setdefault(term, {}).update((other, close) for other, close in pairs if other is not None and other != term)
+            self._plain = plain
+        return self._plain
+
+    def issues(self) -> _Issues:
+        if self._issues is None:
+            self._issues = _Issues(self)
+        return self._issues
+
+
+class _Issues:
+    """Which issues of the tag tree a search is about, from the shares of words that a tag wording and the search have in common."""
+
+    def __init__(self, index: Index) -> None:
+        columns: dict[int | str, int] = {}  # a term's number, or the word itself when no paragraph holds it
+        self.wordings: dict[str, list[list[int]]] = {}  # topic to its wordings' terms, shortest first
+        self.topic: list[str] = []
+        held: list[tuple[int, int]] = []
+
+        def add(words: tuple[str, ...], topic: str) -> list[int | str]:
+            terms = list(dict.fromkeys(term if (term := index.term(word)) is not None else word for word in words if word not in SENTENCE_STOPWORDS))
+            if terms:
+                held.extend((columns.setdefault(term, len(columns)), len(self.topic)) for term in terms)
+                self.topic.append(topic)
+            return terms
+
+        for topic, wordings in _tag_wordings()[1].items():
+            if topic.startswith(ISSUE_BRANCHES):
+                known = {tuple(terms): None for words in wordings if (terms := add(words, topic))}
+                self.wordings[topic] = [[t for t in terms if isinstance(t, int)] for terms in sorted(known, key=len)[:12]]
+                add(tuple(words_of(topic.split(".")[-1].replace("_", " "))), topic)
+        self.columns = columns
+        self.rarity = np.array([min(UNKNOWN_RARITY, index.citing_rarity(t) or UNKNOWN_RARITY) if isinstance(t, int) else UNKNOWN_RARITY for t in columns])
+        rows = np.array(sorted(held), dtype=np.int64).reshape(-1, 2)
+        self.start, self.rows = np.searchsorted(rows[:, 0], np.arange(len(columns) + 1)), rows[:, 1]
+        self.whole = np.bincount(rows[:, 1], weights=self.rarity[rows[:, 0]], minlength=len(self.topic))
+
+    def named_in(self, ideas: list[tuple[dict[int, float], float]]) -> list[tuple[str, float]]:
+        """The issues that fit the search best, each with its fit (0 to 1)."""
+        found, covered = np.zeros(len(self.topic)), np.zeros(len(self.topic))
+        for idea, rarity in ideas:
+            best = np.zeros(len(self.topic))
+            for term, weight in idea.items():
+                column = self.columns.get(term)
+                if column is not None:
+                    rows = self.rows[self.start[column] : self.start[column + 1]]
+                    found[rows] += self.rarity[column] * weight
+                    best[rows] = np.maximum(best[rows], weight)
+            covered += best * rarity
+        of_wording = np.minimum(found / self.whole, 1)
+        of_search = covered / max(1e-9, sum(rarity for _, rarity in ideas))
+        fit = 1.6 * of_wording * of_search / (0.6 * of_wording + of_search + 1e-9)
+        issues: dict[str, float] = {}
+        for at in np.argsort(-fit, kind="stable")[:200]:
+            if fit[at] < ISSUE_FIT or len(issues) == ISSUES:
+                break
+            issues.setdefault(self.topic[at], float(fit[at]))
+        return list(issues.items())
 
 
 @lru_cache(maxsize=1)
@@ -131,6 +230,73 @@ def _related(words: list[str]) -> tuple[dict[str, float], list[tuple[str, ...]]]
             for part in wording:
                 extra[part] = max(extra.get(part, 0.0), SYNONYM_WEIGHT / len(wording) ** 0.5)
     return extra, list(phrases)[:30]
+
+
+def _ideas(index: Index, typed: list[str]) -> tuple[list[tuple[dict[int, float], float]], dict[int, float]]:
+    """The search as judges would put it: each typed word with the words that can stand for it (1 = the word itself) and its
+    rarity, and further words of the issues it names, each with its weight."""
+    ideas: dict[int, tuple[dict[int, float], float]] = {}
+    for word in typed:
+        term = index.term(word)
+        if term is None or term in ideas:
+            continue
+        idea = {term: 1.0}
+        for synonym in synonyms_for(word):
+            parts = [part for part in words_of(synonym) if part not in SENTENCE_STOPWORDS]
+            other = index.term(parts[0]) if len(parts) == 1 else None
+            if other is not None:
+                idea.setdefault(other, 0.7)
+        for other, close in index.plain_words().get(term, {}).items():
+            idea.setdefault(other, 0.6 * close)
+        # an odd everyday word weighs what the judges' word for it weighs
+        rarities = [rarity for other, weight in idea.items() if weight >= 0.4 and (rarity := index.citing_rarity(other))]
+        ideas[term] = idea, min([index.citing_rarity(term) or UNKNOWN_RARITY, UNKNOWN_RARITY, *([max(rarities)] if rarities else [])])
+    extra: dict[int, float] = {}
+    for idea, _ in ideas.values():
+        for other, weight in list(idea.items())[1:]:
+            extra[other] = max(extra.get(other, 0.0), 0.4 * weight)
+    for topic, fit in index.issues().named_in(list(ideas.values())):
+        for wording in index.issues().wordings[topic]:
+            for term in wording:
+                extra[term] = max(extra.get(term, 0.0), 0.35 * fit / len(wording) ** 0.5)
+    return list(ideas.values()), {term: weight for term, weight in extra.items() if term not in ideas}
+
+
+def _cited_for(index: Index, ideas: list[tuple[dict[int, float], float]], extra: dict[int, float]) -> np.ndarray:
+    """For each decision, how far later judges cite it for what is searched (0 to 1)."""
+    passages = len(index.say_case)
+    scores, covered = np.zeros(passages, dtype=np.float32), np.zeros(passages, dtype=np.float32)
+    for idea, rarity in ideas:
+        best, holds = np.zeros(passages, dtype=np.float32), np.zeros(passages, dtype=np.float32)
+        for term, weight in idea.items():
+            rows, strengths = index.citing_postings(term)
+            best[rows] = np.maximum(best[rows], strengths * np.float32(weight / 255))
+            holds[rows] = np.maximum(holds[rows], np.float32(weight))
+        scores += best * np.float32(rarity)
+        covered += holds * np.float32(rarity)
+    for term, weight in extra.items():
+        rows, strengths = index.citing_postings(term)
+        scores[rows] += strengths * np.float32(index.citing_rarity(term) * weight / 255)
+    covered /= max(1e-9, sum(rarity for _, rarity in ideas))
+    voting = np.flatnonzero((covered >= LEAST_COVERED) & (scores > 0))
+    if not len(voting):
+        return np.zeros(index.cases, dtype=np.float32)
+    voice = scores[voting] * covered[voting] ** 2
+    voice /= voice.max()
+    # every decision cited in those passages, with one vote for each decision that cites it: its best passage
+    starts, ends = np.asarray(index.say_cite_start[voting]), np.asarray(index.say_cite_start[voting + 1])
+    sizes = ends - starts
+    first = np.cumsum(sizes) - sizes
+    cited = np.asarray(index.say_cites[np.arange(int(sizes.sum())) - np.repeat(first - starts, sizes)]).astype(np.int64)
+    said, by = np.repeat(voice, sizes), np.repeat(np.asarray(index.say_case[voting]), sizes)
+    order = np.lexsort((-said, cited * index.cases + by))
+    cited, said, by = cited[order], said[order], by[order]
+    vote = np.r_[True, (np.diff(cited) != 0) | (np.diff(by) != 0)]
+    votes = np.bincount(cited[vote], weights=said[vote] ** 2, minlength=index.cases)
+    agreeing = np.bincount(cited[vote], weights=said[vote] > 0.5, minlength=index.cases)
+    # a decision cited for everything is discounted; one that a single decision cites for this is not yet a leading case
+    votes /= (index.case_cited_by + 5) ** 0.35
+    return (votes / max(1e-9, float(votes.max())) * agreeing / (agreeing + 1)).astype(np.float32)
 
 
 def _side_by_side(index: Index, rows: np.ndarray, pairs: list[tuple[int, int]], phrases: list[list[int]]) -> tuple[np.ndarray, np.ndarray]:
@@ -181,7 +347,7 @@ def _cited_rows(index: Index, cases: np.ndarray) -> tuple[np.ndarray, np.ndarray
     return np.repeat(np.arange(len(cases)), sizes), np.asarray(index.cite_case[at]), np.asarray(index.cite_weight[at])
 
 
-def rank(index: Index, query: str, courts: Iterable[str] | None = None, max_cases: int = MAX_CASES) -> list[dict[str, Any]]:
+def rank(index: Index, query: str, courts: Iterable[str] | None = None, max_cases: int = MAX_STRONG_CASES) -> list[dict[str, Any]]:
     typed = [w for w in dict.fromkeys(words_of(query)) if w not in SENTENCE_STOPWORDS][:MAX_WORDS]
     terms = list(dict.fromkeys(t for t in map(index.term, typed) if t is not None))
     if not terms:
@@ -192,6 +358,10 @@ def rank(index: Index, query: str, courts: Iterable[str] | None = None, max_case
         term = index.term(word)
         if term is not None and term not in terms:
             weights[term] = max(weights.get(term, 0.0), weight)
+    ideas, issue_words = _ideas(index, typed) if index.holds_citing_passages else ([], {})
+    for term, weight in issue_words.items():
+        if term not in terms:
+            weights[term] = max(weights.get(term, 0.0), 0.8 * weight)
 
     allowed = None
     if courts is not None:
@@ -242,24 +412,47 @@ def rank(index: Index, query: str, courts: Iterable[str] | None = None, max_case
     shared = np.bincount(at, weights=weight * authority[cited], minlength=len(listed))
     if shared.max() > 0:
         final = final + SHARED_AUTHORITY_WEIGHT * shared / shared.max()
-    order = np.argsort(-final, kind="stable")[:max_cases]
+
+    strong = np.zeros(index.cases, dtype=bool)
+    strong[index.para_case[touched[share >= STRONG_SHARE]]] = True
+    if index.holds_citing_passages:
+        cited_for = _cited_for(index, ideas, issue_words)
+        if allowed is not None:
+            cited_for[~allowed] = 0
+        lead = np.argsort(-cited_for, kind="stable")[:LEADERS]
+        lead = lead[cited_for[lead] > 0]
+        strong[lead] = True
+        brought_in = np.setdiff1d(lead, listed)
+        final = np.r_[final / max(1e-9, float(final.max())), np.zeros(len(brought_in))]
+        listed = np.r_[listed, brought_in]
+        final = final + cited_for[listed]
+    order = np.argsort(-final, kind="stable")
+    order = order[(np.arange(len(order)) < MAX_CASES) | strong[listed[order]]][:max_cases]
 
     place = np.full(index.cases, -1, dtype=np.int64)
     place[listed[order]] = np.arange(len(order))
     mine = place[index.para_case[touched]]
     kept = np.flatnonzero(mine >= 0)
-    best = kept[np.lexsort((-found[kept], mine[kept]))]
+    speaks = found if not index.holds_citing_passages else found * index.para_weight[touched]
+    best = kept[np.lexsort((-speaks[kept], mine[kept]))]
     first = np.r_[True, np.diff(mine[best]) > 0]
-    strong = np.bincount(mine[kept][share[kept] >= 0.6], minlength=len(order))
-    return [
-        {
-            "case_id": int(index.case_id[listed[order[n]]]),
+    shown = dict(zip(mine[best[first]].tolist(), touched[best[first]].tolist()))
+    matching = np.bincount(mine[kept][share[kept] >= 0.6], minlength=len(order))
+    hits = []
+    for n, case in enumerate(listed[order]):
+        row = shown.get(n)
+        if row is None:
+            # brought in by what later judges cite it for, without a typed word in the paragraphs read: go by the issue's words
+            start, end = np.searchsorted(index.para_case, [case, case + 1])
+            said = scores[start:end] * index.para_weight[start:end]
+            row = int(start + said.argmax()) if len(said) and said.max() > 0 else None
+        hits.append({
+            "case_id": int(index.case_id[case]),
             "score": float(final[order[n]]),
-            "paragraphs": int(strong[n]),
-            "best_paragraph": (int(index.para_version[touched[row]]), int(index.para_index[touched[row]])),
-        }
-        for n, row in enumerate(best[first])
-    ]
+            "paragraphs": int(matching[n]),
+            "best_paragraph": None if row is None else (int(index.para_version[row]), int(index.para_index[row])),
+        })
+    return hits
 
 
 _lock = threading.Lock()
@@ -290,9 +483,12 @@ def warm() -> None:
         with file.open("rb", buffering=0) as data:
             while data.read(1 << 24):
                 pass
+    if index and index.holds_citing_passages:
+        index.plain_words()
+        index.issues()
 
 
-def search(query: str, courts: Iterable[str] | None, max_cases: int = MAX_CASES) -> list[dict[str, Any]] | None:
+def search(query: str, courts: Iterable[str] | None, max_cases: int = MAX_STRONG_CASES) -> list[dict[str, Any]] | None:
     """Decisions of these courts for a plain-language search, best first. None when no index covers the courts (the caller then
     uses the older search)."""
     index = current()
@@ -307,16 +503,32 @@ def _ranked(index: Index, query: str, courts: tuple[str, ...], max_cases: int) -
     return rank(index, query, courts, max_cases)
 
 
-def excerpt(paragraph: str, query: str, size: int = 320) -> str:
-    """The part of a paragraph holding most of the typed words, from the start of a word."""
+PARAGRAPH_NUMBER = re.compile(r"\[\d+\](?= )")
+SENTENCE_START = re.compile(r"(?<=[.;:?!\u201d])\s+(?=[A-Z\u201c\"\[(])")
+
+
+def excerpt(paragraph: str, query: str, size: int = 320, seen: int = 230) -> str:
+    """The part of a paragraph holding most of the typed words: from the start of a sentence when the words stand near it (a result
+    shows about `seen` characters), else from the start of a word. A cut paragraph keeps its number: "[31] \u2026 However"."""
     text = " ".join(paragraph.split())
-    if len(text) <= size:
+    if len(text) <= seen:
         return text
     stems = {word[: max(4, len(word) - 3)] for word in words_of(query) if word not in SENTENCE_STOPWORDS}
     places = [(m.start(), stem) for m in re.finditer(r"[^\W_]+", text) for stem in stems if m[0].lower().translate(_FOLD).startswith(stem)]
     if not places:
         return text[:size]
-    first = max(places, key=lambda at: (len({stem for start, stem in places if at[0] <= start < at[0] + size - 60}), -at[0]))[0]
-    start = max(0, min(first - 60, len(text) - size))
-    start = text.find(" ", start) + 1 if start else 0
-    return text[start : start + size]
+
+    def holds(start: int) -> int:
+        return len({stem for at, stem in places if start <= at < start + seen})
+
+    first = max(places, key=lambda at: (holds(at[0]), -at[0]))[0]
+    sentence = max((0, *(m.end() for m in SENTENCE_START.finditer(text))), key=lambda start: (holds(start), start))
+    if holds(sentence) * 3 >= holds(first) * 2:
+        start = sentence
+    else:
+        start = max(0, min(first - 60, len(text) - size))
+        start = text.find(" ", start) + 1 if start else 0
+    number = PARAGRAPH_NUMBER.match(text)
+    if number and start <= number.end() + 1:
+        start = 0
+    return (f"{number[0]} \u2026 " if number and start else "") + text[start : start + size]

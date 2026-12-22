@@ -85,3 +85,11 @@ def test_year_filter_uses_case_date_like_the_facets():
 	assert "reader_extracted'->>'date'" not in db.sql
 	assert "c.date >= CAST(:year_start AS date)" in db.sql
 	assert db.params["year_start"] == "2019-01-01" and db.params["year_end"] == "2020-01-01"
+
+
+def test_places_and_courts_stay_last_when_a_tag_is_one_exact_wording():
+	from backend import v3_read
+
+	assert v3_read.minor_tag("place.north_america.canada_domestic") and v3_read.minor_tag("actor.federal_courts.federal_court")
+	assert v3_read.minor_tag("term.canada") and v3_read.minor_tag("term.toronto_ontario") and v3_read.minor_tag("term.federal_court")
+	assert not any(v3_read.minor_tag(key) for key in ("term.credibility", "term.judicial_review", "issue.refugee_protection", "", None))

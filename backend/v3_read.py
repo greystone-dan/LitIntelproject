@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import os
 import re
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
@@ -378,6 +380,23 @@ def tags(db: Session, case_id: int, limit: int = 20000) -> list[dict[str, Any]]:
             {"c": case_id, "lim": limit},
         )
     ]
+
+
+_MINOR_TOPIC = re.compile(r"place\.|actor\.[a-z_.]*court")
+
+
+@lru_cache(maxsize=1)
+def _minor_wordings() -> frozenset[str]:
+    """Tags of one exact wording ("term.toronto") whose earlier topic was a place or a court, from the vocabulary's own list."""
+    with (Path(__file__).parent / "ingest_v2" / "tag_vocab" / "tag_groups.tsv").open(encoding="utf-8") as rows:
+        columns = (line.rstrip("\n").split("\t") for line in rows)
+        return frozenset(c[0] for c in columns if len(c) > 2 and _MINOR_TOPIC.match(c[2]))
+
+
+def minor_tag(topic_key: str | None) -> bool:
+    """A place or a court: true of most decisions, so it is listed after the topics that tell decisions apart."""
+    key = topic_key or ""
+    return bool(_MINOR_TOPIC.match(key)) or key in _minor_wordings()
 
 
 HIDDEN_TAG_CONTEXTS = {"case_name", "citation", "law_title", "org_name"}

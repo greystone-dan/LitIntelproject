@@ -227,6 +227,7 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 			topic_key=r["topic_key"],
 			path=r["path"],
 			sibling_count=r["sibling_count"],
+			minor=v3_read.minor_tag(r["topic_key"]),
 		)
 		for r in v3_read.tags(db, case_id)
 		if not v3_read.hidden_tag_hit(r, parties)

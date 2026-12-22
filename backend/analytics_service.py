@@ -1661,12 +1661,19 @@ def fetch_tag_suggestions(db, query: str, limit: int = 12) -> list[dict[str, Any
 	now = time.monotonic()
 	if not _TAG_VOCABULARY_CACHE["rows"] or now - _TAG_VOCABULARY_CACHE["at"] > _TAG_VOCABULARY_TTL_SECONDS:
 		if v3_read.enabled():
+			# Each decision counts once, from its newest finished run, and only in the courts a search covers, so the number
+			# beside a tag is the number of decisions picking it finds. A tag of one exact wording has no category to show.
+			# "IS TRUE" keeps the check a lookup beside the index scan; as a plain join the 15 million hits get sorted first.
 			vocabulary_sql = (
-				"SELECT REPLACE(LOWER(t.name), ' ', '_') AS value, MIN(t.tree_name) AS category, SUM(c.n) AS n "
-				"FROM (SELECT run_id, topic_key, COUNT(DISTINCT source_case_id) AS n FROM ingest_v2.tag_hits "
-				f"WHERE run_id IN {v3_read.FIN_TAG} GROUP BY run_id, topic_key) c "
-				"JOIN ingest_v2.tag_topics t ON t.run_id = c.run_id "
-				"AND t.topic_key = c.topic_key AND :version = :version GROUP BY 1 ORDER BY n DESC"
+				"WITH cur AS MATERIALIZED (SELECT d.source_case_id, max(d.run_id) AS run_id FROM ingest_v2.tag_decisions d "
+				f"JOIN public.cases c ON c.id = d.source_case_id AND {SEARCH_COURTS_SQL} "
+				f"WHERE d.read_status = 'read' AND d.run_id IN {v3_read.FIN_TAG} GROUP BY d.source_case_id) "
+				"SELECT REPLACE(LOWER(t.name), ' ', '_') AS value, MIN(CASE WHEN t.tree <> 'flat' THEN t.tree_name END) AS category, SUM(k.n) AS n "
+				"FROM (SELECT h.run_id, h.topic_key, COUNT(DISTINCT h.source_case_id) AS n FROM ingest_v2.tag_hits h "
+				"WHERE h.run_id = ANY(ARRAY(SELECT DISTINCT run_id FROM cur)) "
+				"AND ((h.source_case_id, h.run_id) IN (SELECT source_case_id, run_id FROM cur)) IS TRUE GROUP BY h.run_id, h.topic_key) k "
+				"JOIN ingest_v2.tag_topics t ON t.run_id = k.run_id AND t.topic_key = k.topic_key AND :version = :version "
+				"GROUP BY 1 ORDER BY n DESC"
 			)
 		else:
 			vocabulary_sql = (

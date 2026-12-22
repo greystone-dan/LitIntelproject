@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 255
+Active scripts documented: 256
 
 ## Catalog
 
@@ -45,6 +45,7 @@ Active scripts documented: 255
 | `build_fc_citation_gold_template.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_fc_citation_gold_template.py --help` |
 | `build_fc_citation_seed.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_fc_citation_seed.py --help` |
 | `build_fc_metadata_gold_set.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_fc_metadata_gold_set.py --help` |
+| `build_filter_index.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_filter_index.py --help` |
 | `build_five_case_citation_gold_candidate.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_five_case_citation_gold_candidate.py --help` |
 | `build_label_habit.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_label_habit.py --help` |
 | `build_landmark_cases.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_landmark_cases.py --help` |
@@ -754,6 +755,20 @@ Active scripts documented: 255
 
 ```powershell
 .\venv\Scripts\python.exe scripts\build_fc_metadata_gold_set.py --help
+```
+
+## `scripts/build_filter_index.py`
+
+**Purpose:** Write the files behind the search filters (backend/filter_index.py): what every FC, FCA and SCC decision can be filtered by. Reads the site database only (a read-only transaction) and writes one new folder of about 20 MB, filters-<date>, beside the ranking files. No model and no network. Run it after new decisions are added or a new run of the citations, laws, tags, outcomes or details is stored, then restart the site; until then the site answers with its slower database filters. python scripts/build_filter_index.py --site-dir C:\ilit\app --out D:\ilit_search_index
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_filter_index.py --help
 ```
 
 ## `scripts/build_five_case_citation_gold_candidate.py`

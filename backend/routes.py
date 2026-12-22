@@ -2353,6 +2353,7 @@ def search_analytics_cases(
 	year_from: str = "",
 	year_to: str = "",
 	law: str = "",
+	country: str = "",
 	cites_case_id: int | None = None,
 	tags: str = "",
 	case_type: str = "",
@@ -2369,7 +2370,7 @@ def search_analytics_cases(
 	_reject_invalid_search_values(year=year, year_from=year_from, year_to=year_to, sort_by=sort_by, limit=limit, offset=offset)
 	return _run_analytics_case_search(
 		db, query=query, cites=cites, government_outcome=government_outcome, decision_outcome=decision_outcome,
-		minister=minister, judge=judge, court=court, year=year, year_from=year_from, year_to=year_to, law=law, cites_case_id=cites_case_id, tags=tags, case_type=case_type, search_full_text=search_full_text,
+		minister=minister, judge=judge, court=court, year=year, year_from=year_from, year_to=year_to, law=law, country=country, cites_case_id=cites_case_id, tags=tags, case_type=case_type, search_full_text=search_full_text,
 		sort_by=sort_by, limit=limit, offset=offset, cohort_id=cohort_id, include_facets=facets, include_citation_stats=citation_stats, names_only=suggest,
 	)
 
@@ -2400,6 +2401,7 @@ def search_analytics_facets(
 	year_from: str = "",
 	year_to: str = "",
 	law: str = "",
+	country: str = "",
 	cites_case_id: int | None = None,
 	tags: str = "",
 	case_type: str = "",
@@ -2411,8 +2413,42 @@ def search_analytics_facets(
 	_reject_invalid_search_values(year=year, year_from=year_from, year_to=year_to)
 	return _run_analytics_case_search(
 		db, query=query, cites=cites, government_outcome=government_outcome, decision_outcome=decision_outcome,
-		minister=minister, judge=judge, court=court, year=year, year_from=year_from, year_to=year_to, law=law, cites_case_id=cites_case_id, tags=tags, case_type=case_type, search_full_text=search_full_text,
+		minister=minister, judge=judge, court=court, year=year, year_from=year_from, year_to=year_to, law=law, country=country, cites_case_id=cites_case_id, tags=tags, case_type=case_type, search_full_text=search_full_text,
 		cohort_id=cohort_id, facets_only=True,
+	)
+
+
+_CHOICE_GROUPS = ("topic", "law", "cites", "country", "judge")
+
+
+@router.get("/analytics/search/choices", response_model=dict[str, Any])
+def search_analytics_choices(
+	group: str,
+	q: str = "",
+	query: str = "",
+	cites: str = "",
+	government_outcome: str = "",
+	decision_outcome: str = "",
+	minister: str = "",
+	judge: str = "",
+	court: str = "",
+	year_from: str = "",
+	year_to: str = "",
+	law: str = "",
+	country: str = "",
+	cites_case_id: int | None = None,
+	tags: str = "",
+	case_type: str = "",
+	db: Session = Depends(get_db),
+) -> dict[str, Any]:
+	"""The choices of one filter that hold the typed text, with how many of the decisions now listed each would leave."""
+	_reject_invalid_search_values(year_from=year_from, year_to=year_to)
+	if group not in _CHOICE_GROUPS:
+		raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="group must be one of " + ", ".join(_CHOICE_GROUPS))
+	return _run_analytics_case_search(
+		db, query=query, cites=cites, government_outcome=government_outcome, decision_outcome=decision_outcome, minister=minister, judge=judge, court=court,
+		year_from=year_from, year_to=year_to, law=law, country=country, cites_case_id=cites_case_id, tags=tags, case_type=case_type,
+		choices_of=group, choices_like=" ".join(q.split())[:100],
 	)
 
 
@@ -2453,6 +2489,7 @@ def export_search_analytics_cases(
 	year_from: str = "",
 	year_to: str = "",
 	law: str = "",
+	country: str = "",
 	cites_case_id: int | None = None,
 	tags: str = "",
 	case_type: str = "",
@@ -2482,6 +2519,7 @@ def export_search_analytics_cases(
 			year_from=year_from,
 			year_to=year_to,
 			law=law,
+			country=country,
 			cites_case_id=cites_case_id,
 			tags=tags,
 			case_type=case_type,
@@ -4227,8 +4265,10 @@ def export_search_docx(
 	year_from: str = "",
 	year_to: str = "",
 	law: str = "",
+	country: str = "",
 	cites_case_id: int | None = None,
 	tags: str = "",
+	case_type: str = "",
 	search_full_text: bool = False,
 	sort_by: str = "relevance",
 	limit: int = Query(default=50, ge=1, le=100),
@@ -4246,8 +4286,10 @@ def export_search_docx(
 		"year_from": year_from,
 		"year_to": year_to,
 		"law": law,
+		"country": country,
 		"cites_case_id": cites_case_id or "",
 		"tags": tags,
+		"case_type": case_type,
 		"search_full_text": search_full_text,
 		"sort_by": sort_by,
 		"limit": limit,
@@ -4267,8 +4309,10 @@ def export_search_docx(
 			year_from=year_from,
 			year_to=year_to,
 			law=law,
+			country=country,
 			cites_case_id=cites_case_id,
 			tags=tags,
+			case_type=case_type,
 			search_full_text=search_full_text,
 			sort_by=sort_by,
 			limit=100,

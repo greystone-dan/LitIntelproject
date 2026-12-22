@@ -110,10 +110,8 @@ html body #searchPanel .case-result.sp-row:hover{background:#f6f9fd;box-shadow:n
 #searchPanel .sp-pick-list button{display:block;width:100%;text-align:left;border:0;background:#fff;padding:7px 10px;cursor:pointer;font:400 14px "IBM Plex Sans",Arial,sans-serif;color:var(--text,#202522)}
 #searchPanel .sp-pick-list button:hover{background:#f3f1ea}
 #searchPanel .sp-pick-list button b{display:block;font-weight:600}
-#searchPanel .sp-pick-list button span{display:block;font-size:12px;color:#6b6f6b}
-#searchPanel .sp-pick-empty{padding:8px 10px;font-size:13px;color:#6b6f6b}
-#searchPanel .sp-pick-note{margin-top:6px;font-size:13px;color:#2f4a3a}
-#searchPanel .sp-x{border:0;background:none;cursor:pointer;font-size:16px;line-height:1;color:#6b6f6b}
+#searchPanel .sp-pick-list button span{display:block;font-size:13px;color:var(--text,#202522)}
+#searchPanel .sp-pick-empty{padding:8px 10px;font-size:14px;color:var(--text,#202522)}
 #searchPanel .sp-tag-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 #searchPanel .sp-tag{display:inline-flex;align-items:center;gap:4px;background:#eef3ee;border:1px solid #cfdccf;border-radius:999px;padding:2px 4px 2px 10px;font-size:13px}
 
@@ -142,3 +140,26 @@ html body #searchPanel .case-result.sp-row:hover{background:#f6f9fd;box-shadow:n
 #searchPanel .sp-ct-name{flex:1;min-width:0}
 #landmarkMatch{margin:12px 0;padding:12px 16px;border:1px solid #176c68;border-radius:5px;background:#eef4f2;font-size:16px;line-height:1.5}
 #landmarkMatch p{margin:0}#landmarkMatch p+p{margin-top:6px}#landmarkMatch a{color:#176c68;font-weight:600}
+
+/* Advanced: the choices offered under each box, the decisions by year, and the filters in use above the results. */
+#searchPanel .sp-offer{margin-top:6px}
+#searchPanel .sp-offer:empty{display:none}
+#searchPanel .sp-offer .qf-chip{max-width:100%;display:inline-flex;gap:4px;font-weight:500;text-align:left}
+#searchPanel .sp-offer .qf-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#searchPanel .sp-yearbars{display:flex;align-items:flex-end;height:58px;margin-bottom:6px;border-bottom:1px solid var(--text,#202522);touch-action:none;user-select:none}
+#searchPanel .sp-yearbars[hidden]{display:none}
+#searchPanel .sp-yearbars button{flex:1;min-width:0;height:100%;padding:0 1px;border:0;border-radius:0;background:none;display:flex;align-items:flex-end;cursor:pointer}
+#searchPanel .sp-yearbars i{display:block;width:100%;background:#3b7bd1;border-radius:2px 2px 0 0}
+#searchPanel .sp-yearbars button:hover{background:#eef4fc}
+#searchPanel .sp-yearbars .out i{background:#cfd6da}
+#searchPanel #yearNote{font-size:14px;color:var(--text,#202522)}
+#searchPanel .sp-head:has(#spPicked:not([hidden])){flex-wrap:wrap}
+#searchPanel #spPicked{display:flex;flex-wrap:wrap;gap:6px;flex:0 0 100%;margin-top:2px}
+#searchPanel .sp-tag button{border:0;background:none;padding:0 6px;font-size:16px;line-height:1.2;color:inherit;cursor:pointer}
+#searchPanel #spPicked[hidden]{display:none}
+#searchPanel #spPicked button{border:1px solid #3b7bd1;background:#eef4fc;border-radius:6px;padding:4px 10px;font:600 14px "IBM Plex Sans",Arial,sans-serif;color:var(--text,#202522);cursor:pointer}
+#searchPanel .facet-chip.active{display:none}
+/* the list on screen stays while the next one is fetched */
+#searchPanel #searchResults{transition:opacity .15s}
+#searchPanel.sp-loading #searchResults{opacity:.5;pointer-events:none;transition-delay:.15s}
+@media(max-width:760px){#searchPanel .sp-years{display:flex;gap:8px}#searchPanel .sp-years input{flex:1;min-width:0}#searchPanel .sp-rail input:not([type=checkbox]):not([type=hidden]){width:100%;box-sizing:border-box}#searchPanel .sp-chips{display:flex;flex-wrap:wrap;gap:6px}#searchPanel .sp-l{display:block;margin:14px 0 4px}#searchPanel #spPicked button,#searchPanel .sp-offer .qf-chip{min-height:44px;align-items:center}#searchPanel .sp-yearbars{height:72px}}

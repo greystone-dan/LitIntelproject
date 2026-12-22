@@ -230,6 +230,7 @@ test checks that these paths continue to exist.
 | `backend/embedding_providers.py` | Shared `EmbeddingProvider` interface; disabled, lazy OpenAI, and process-cached SentenceTransformer implementations |
 | `backend/fc_activity.py` | Normalizes Federal Court activity source records |
 | `backend/fc_activity_insights.py` | Aggregates Federal Court activity summaries for display |
+| `backend/filter_index.py` | What every decision can be filtered by, held in memory: court, date, who won, case type, judge, country, topics, laws |
 | `backend/health.py` | Bounded liveness and dependency-readiness probes |
 | `backend/ingest_v2/__init__.py` | Second-generation ingestion (plan: chunking-v2, 2026-11-21). Scope is FC, FCA and SCC; the code and the first chunking |
 | `backend/ingest_v2/checks.py` | Automatic checks run on every chunked decision (chunking-v2 plan, section 2.7) |
@@ -469,6 +470,7 @@ test checks that these paths continue to exist.
 | `backend/request_context.py` | Request ID generation, validation, and optional slow-request logging for observability |
 | `backend/resource_limits.py` | Upload and parsed-document size limits and validation |
 | `backend/routes.py` | API contracts, request orchestration, and page integration |
+| `backend/search_everyday.tsv` | TODO: describe this file |
 | `backend/search_matching.py` | Whole-token identity matching shared by search queries |
 | `backend/search_service.py` | Case and passage search/retrieval |
 | `backend/search_thesaurus.py` | Curated immigration-law synonym list used to widen plain-language searches |

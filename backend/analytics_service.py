@@ -19,6 +19,7 @@ from threading import RLock
 from typing import Any, Callable, Optional
 
 import httpx
+import numpy as np
 from fastapi import HTTPException, status
 from sqlalchemy import bindparam, case, func, or_, select, text as sql_text
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
@@ -58,7 +59,7 @@ from .judge_issue_record import (
 	fetch_judge_profile_issues,
 	flagged_not_immigration_ids,
 )
-from . import ranked_search, v3_read
+from . import filter_index, ranked_search, v3_read
 from .legal_tagger_v3 import ACTIVE_TAG_TAXONOMY_VERSION
 from .case_types.display import case_type_payload
 from .case_types.taxonomy import TAXONOMY_VERSION, TYPES_BY_KEY
@@ -1491,6 +1492,22 @@ def _case_type_group_facet(db, where_clause, facet_params):
 	return [{"value": str(row["label"]), "count": int(row["n"])} for row in rows if row.get("label") is not None]
 
 
+_REMEMBERED: dict[tuple[int, str], tuple[float, Any]] = {}
+
+
+def _remembered(held, key: str, read: Callable[[], Any]) -> Any:
+	"""What a search found before any filter, kept for ten minutes while the filters are held in memory: changing a filter then
+	does not search again."""
+	if not held:
+		return read()
+	entry = _REMEMBERED.get((id(held), key))
+	if entry is None or time.monotonic() - entry[0] > _FACET_CACHE_TTL_SECONDS:
+		if len(_REMEMBERED) >= _FACET_CACHE_MAX_ENTRIES:
+			_REMEMBERED.clear()
+		entry = _REMEMBERED[(id(held), key)] = (time.monotonic(), read())
+	return entry[1]
+
+
 _FACET_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 # Longest a whole-text scan (no paragraph index hits) may run before the search answers 'too broad'.
 SEARCH_SCAN_TIMEOUT_MS = int(os.getenv("ILIT_SEARCH_SCAN_TIMEOUT_MS", "20000") or 20000)
@@ -1795,6 +1812,7 @@ def _fetch_analytics_search_cases(
 	year_from: str = "",
 	year_to: str = "",
 	law: str = "",
+	country: str = "",
 	cites_case_id: int | None = None,
 	tags: str = "",
 	case_type: str = "",
@@ -1807,9 +1825,12 @@ def _fetch_analytics_search_cases(
 	facets_only: bool = False,
 	include_citation_stats: bool = True,
 	names_only: bool = False,
+	choices_of: str = "",
+	choices_like: str = "",
 	corrected_from: str = "",
 ) -> dict[str, Any]:
-	"""One page of search results. `names_only` (the suggestions under the search box) never reads the decisions' text."""
+	"""One page of search results. `names_only` (the suggestions under the search box) never reads the decisions' text.
+	`choices_of` (topic, law, cites, country or judge) answers with that filter's choices holding `choices_like` instead."""
 	arguments = dict(locals())
 	unnamed = False  # no case is named or cited like the query, so there is no name or citation tier to rank by
 	limit = max(1, min(limit, 100))
@@ -1843,6 +1864,24 @@ def _fetch_analytics_search_cases(
 	# afterwards like every other filter: the count beside a court is then the number that picking it shows.
 	beyond = [value for value in court_values if value.upper() not in SEARCH_COURTS]
 	scope, scope_sql = _search_courts(court_values if beyond else [])
+	# One judge's results are not counted: the site does not show a judge's record of rulings.
+	count_outcomes = not judge and not parsed_query["filters"]["judge"]
+	held = None  # the filters held in memory, when they can answer: the three courts, and data unchanged since they were built
+	about_topic = None
+	picks: dict[str, Any] = {}
+	if not (names_only or search_full_text or beyond or cohort_ids is not None or len(year) in (1, 2, 3)) and v3_read.enabled():
+		held = filter_index.current(db)
+		if held and cites_case_id and (held.names["citing_elsewhere"] or not len(held.places([cites_case_id]))):
+			held = None
+	if held:
+		picks = filter_index.picked(
+			held, notices, government_outcome=government_outcome, decision_outcome=decision_outcome, minister=minister, judge=judge, courts=court_values,
+			years=[(year, year), (year_from, year_to)], law=law, country=country, cites_case_id=cites_case_id, tags=tags, case_type=case_type,
+		)
+		government_outcome = decision_outcome = minister = judge = year = year_from = year_to = law = country = tags = case_type = ""
+		cites_case_id, court_values = None, []
+	if country:
+		notices.append("The country filter is left out: its files are being built again.")
 	if not court_values and not parsed_query["filters"]["court"] and not cites_case_id and cohort_ids is None:
 		# The decisions citing a case, and a saved set of cases, are listed in full so they match the counts shown for them.
 		filters.append(SEARCH_COURTS_SQL)
@@ -1896,7 +1935,9 @@ def _fetch_analytics_search_cases(
 			if french:
 				params["query_french"] = french
 				query_fields += " OR c.citation = :query_french"
-		topic_fields = "" if names_only else _topic_tag_fields(query, params)
+		topic_fields = "" if names_only or held else _topic_tag_fields(query, params)
+		if held and _topic_tag_values(query):
+			about_topic = held.topic_named(query)
 		sentence = not names_only and len(content_words(query)) >= SENTENCE_MIN_WORDS
 		paragraph_hits = ranked_hits = ranked_search.search(query, scope) if sentence else None
 		if ranked_hits is None and sentence:
@@ -1907,12 +1948,10 @@ def _fetch_analytics_search_cases(
 			tagged_sql = f"EXISTS (SELECT 1 FROM public.cases c WHERE {scope_sql} AND (FALSE{topic_fields}))" if topic_fields else "FALSE"
 			# Counted, not EXISTS: expecting an early first match, the database then reads every case name in turn instead of using
 			# the name indexes (0.5 s against 5 ms when no name holds the query).
-			probe = db.execute(
-				sql_text(f"SELECT (SELECT count(*) FROM public.cases c WHERE {scope_sql} AND ({query_fields})) > 0 AS named, {tagged_sql} AS tagged"),
-				params,
-			).mappings().all()
+			probe_sql = f"SELECT (SELECT count(*) FROM public.cases c WHERE {scope_sql} AND ({query_fields})) > 0 AS named, {tagged_sql} AS tagged"
+			probe = _remembered(held, f"{probe_sql}|{query}", lambda: db.execute(sql_text(probe_sql), params).mappings().all())
 			unnamed = bool(probe) and not probe[0]["named"]
-			tagged = bool(probe) and bool(probe[0]["tagged"])
+			tagged = bool(probe) and bool(probe[0]["tagged"]) or about_topic is not None
 			if probe and cohort_ids is None and not cites_case_id:
 				# What the check did not find is left out of the count and the page, which would look for it again. (A saved set
 				# and the decisions citing a case can hold other courts than the check read, so they keep every condition.)
@@ -2083,9 +2122,9 @@ def _fetch_analytics_search_cases(
 		filters.append(_law_filter(law, params, notices))
 	shared_clause = " AND ".join(filters)
 	where_clause = " AND ".join([shared_clause, *own_filters.values()])
-	# One judge's results are not counted: the site does not show a judge's record of rulings.
-	count_outcomes = not judge and not parsed_query["filters"]["judge"]
-	if facets_only:
+	if choices_of and not held:
+		return {"choices": fetch_tag_suggestions(db, choices_like, 10) if choices_of == "topic" else []}
+	if facets_only and not held:
 		if search_full_text:
 			return {"facets": {}}
 		cache_key = _facet_cache_key(params, where_clause)
@@ -2189,6 +2228,32 @@ def _fetch_analytics_search_cases(
 		LIMIT :limit OFFSET :offset
 		"""
 	)
+	if held:
+		only_ranked = bool(paragraph_case_ids) and unnamed and not cites
+		in_order = sort_by == "relevance" and bool(cites or (query and not query_uses_operators))
+		if not in_order:
+			sort_order, cited_by_join = "c.id", ""
+		if only_ranked:
+			ordered = held.places(paragraph_case_ids)
+		elif not query and not cites:
+			ordered = np.arange(held.size)
+		else:
+			found_sql = f"SELECT c.id{', ' + citation_count + ' AS matching_citations' if cites else ''} FROM cases c {cited_by_join} WHERE {where_clause} ORDER BY {sort_order}"
+			ordered = _remembered(held, _facet_cache_key(params, found_sql), lambda: held.places(int(row[0]) for row in db.execute(sql_text(found_sql), params).all()))
+		if about_topic is not None:
+			# then the other decisions that deal with a topic of that name, those cited most first
+			also = np.setdiff1d(np.flatnonzero(about_topic), ordered)
+			ordered = np.r_[ordered, held.sorted_by(also, "most_cited")]
+		if choices_of:
+			choices = filter_index.matching(held, choices_of, choices_like, filter_index.kept(held, ordered, picks, choices_of))
+			return {"choices": choices if count_outcomes else [{key: value for key, value in row.items() if key != "count"} for row in choices]}
+		facets = filter_index.facets(held, ordered, picks, query, count_outcomes)
+		if facets_only:
+			return {"facets": facets}
+		listed = ordered[filter_index.kept(held, ordered, picks)[ordered]]
+		if not in_order:
+			listed = held.sorted_by(listed, sort_by)
+		held_page = held.case_id[listed[offset : offset + limit]].tolist()
 	statement = sql_text(
 		f"""
 		SELECT
@@ -2204,7 +2269,7 @@ def _fetch_analytics_search_cases(
 		WHERE c.id IN :page_ids
 		"""
 	).bindparams(bindparam("page_ids", expanding=True))
-	facets = (
+	facets = facets if held else (
 		_search_facets(db, shared_clause, own_filters, params, cohort_ids, count_outcomes)
 		if include_facets and offset == 0 and not search_full_text
 		else {}
@@ -2216,7 +2281,7 @@ def _fetch_analytics_search_cases(
 		if slow_text_scan:
 			# No paragraph index hits: the whole-text scan is bounded so a demo never hangs.
 			db.execute(sql_text(f"SET LOCAL statement_timeout = {int(SEARCH_SCAN_TIMEOUT_MS)}"), {})
-		page_ids = [int(row["id"]) for row in db.execute(id_statement, params).mappings().all()]
+		page_ids = held_page if held else [int(row["id"]) for row in db.execute(id_statement, params).mappings().all()]
 	except OperationalError as error:
 		if "statement timeout" not in str(error).lower() and "canceling statement" not in str(error).lower():
 			raise
@@ -2233,6 +2298,9 @@ def _fetch_analytics_search_cases(
 	rows = [by_id[case_id] for case_id in page_ids if case_id in by_id]
 	paragraph_snippets = _paragraph_snippets(db, rows, paragraph_best_chunk, query) if paragraph_best_chunk else _ranked_snippets(db, rows, best_paragraph, query) if best_paragraph else {}
 	citation_counts = _page_citation_counts(db, [int(row["id"]) for row in rows]) if include_citation_stats else {}
+	if held and not include_citation_stats:
+		# cheap to give at once, so that the page does not have to ask for them
+		citation_counts = {case_id: {"cited_by_cases": int(held.cited_by[at])} for case_id, at in zip(page_ids, held.places(page_ids))}
 	case_types = _page_case_types(db, [int(row["id"]) for row in rows])
 	return {
 		"facets": facets,
@@ -2659,7 +2727,8 @@ def fetch_about_stats(db: Session) -> tuple[dict[str, int], bool]:
 	if was_hit:
 		return cached_value, True
 
-	result = _fetch_about_stats_impl(db)
+	# An hour-old copy is served at once while the next one is counted, so no visitor waits for the count (5 s).
+	result = cached_slow_result("about_stats", _fetch_about_stats_impl, db)
 	cache.set("about_stats", result)
 	return result, False
 

@@ -22,7 +22,7 @@ NOTICES: dict[str, str] = {
     "treaty": "{law} is an international instrument. iLit stores Canadian federal law only.",
     "foreign_law": "{law} is a law of another country. iLit stores Canadian federal law only.",
     "early_statute": "{law} is an early statute cited by the year of a king's or queen's reign. iLit holds federal laws as they read today.",
-    "earlier_version": "This decision cites an earlier version of {law}, whose sections were numbered differently. iLit only has today's text.",
+    "earlier_version": "This decision cites an earlier version of {law}, whose sections may have had other numbers. iLit only has today's text.",
     "section_not_in_current_text": "{law} has no section {section} in the version iLit holds (today's text). The section was probably repealed or renumbered after this decision.",
     "part_not_in_current_text": "{law} holds section {section}, but not the exact part cited, in the version iLit holds (today's text).",
     "only_in_schedule": "This part of {law} is in a schedule, which iLit cannot link to yet.",

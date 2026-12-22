@@ -227,3 +227,21 @@ def test_former_rule_does_not_take_the_other_rules_with_it():
 def test_court_rules_written_small():
     assert refs("The motion was brought under rule 66 of the Exchequer Court rules, which allowed it.", date="1965-01-09")[0] == ("66", "old/exchequer-court-rules")
     assert refs("The motion was brought under rule 66 of the Federal Courts rules, which allowed it.", date="2010-01-09")[0] == ("66", "regulations/SOR-98-106")
+
+
+def test_a_case_named_after_a_law_is_not_a_reference_to_it():
+    assert refs('It avoids the "adjudication of policy matters": Re B.C. Motor Vehicle Act, [1985] 2 S.C.R. 486, at p. 503.') == []
+    assert refs("See Reference re ss. 193 and 195.1(1)(c) of the Criminal Code (Man.), [1990] 1 S.C.R. 1123.") == []
+    assert refs("See Reference re Firearms Act (Can.), 2000 SCC 31.") == []
+    assert refs("This is about section 5 of the Firearms Act, 1995, c. 39.") != []
+    assert refs("The Minister acted re section 91 of the Criminal Code.") == [("91", "acts/C-46")]
+
+
+def test_a_first_nations_own_election_act_is_not_the_provinces():
+    text = "The Pelican Lake First Nation is in Saskatchewan. The First Nation held a vote. The First Nation relied on section 12(2) of the Election Act. An Ontario lawyer acted."
+    assert refs(text)[0] == ("12(2)", "unknown/first-nation-election-act")
+
+
+def test_a_province_law_made_after_the_decision_keeps_only_its_title():
+    text = "This British Columbia action was started late under section 3 of the Limitation Act of British Columbia."
+    assert refs(text, date="1985-05-05")[0] == ("3", "prov/BC/limitation-act")

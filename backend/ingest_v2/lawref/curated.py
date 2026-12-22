@@ -35,6 +35,8 @@ LAWS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
         "Immigration Refugee Protection Regulations", "Règlement sur l'immigration et la protection des réfugiés")),
     "acts/C-1.8": ("Canada Corporations Act", "CA", "act", ("Canada Corporations Act",)),
     "acts/C-16.8": ("Veterans Well-being Act", "CA", "act", ("Canadian Forces Members and Veterans Re-establishment and Compensation Act",)),
+    "acts/W-11": ("Winding-up and Restructuring Act", "CA", "act", ("Winding-up Act", "Dominion Winding-up Act")),
+    "acts/L-12.4": ("Lobbying Act", "CA", "act", ("Lobbyists Registration Act",)),
     "acts/S-6.6": ("shíshálh Nation Self-Government Act", "CA", "act", ("Sechelt Indian Band Self-Government Act",)),
     "acts/C-15.21": ("Canadian Environmental Assessment Act, 2012", "CA", "act", ("CEAA, 2012", "CEAA 2012")),
     "regulations/SOR-93-45": ("Convention Refugee Determination Division Rules", "CA", "reg", ("CRDD Rules",)),

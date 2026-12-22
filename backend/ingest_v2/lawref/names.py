@@ -62,6 +62,11 @@ _LEAD = {
 }
 _OWNERS = {"Applicant", "Applicants", "Respondent", "Plaintiff", "Defendant", "Court", "Board", "Tribunal", "Minister", "Prothonotary", "Judge", "Appellant", "Commission", "Officer", "Today", "Canada", "Parliament"}
 _DOC_TITLE = re.compile(r"\b(?:Orders?|Agreements?|Declaration|Protocol|By-?[Ll]aws?|Constitution|Tariff|Proclamation)$")
+# "Re B.C. Motor Vehicle Act, [1985] 2 S.C.R. 486", "Reference re ss. 193 and 195.1(1)(c) of the Criminal Code (Man.), [1990] 1 S.C.R. 1123": a case named after a law
+_REFERENCE = re.compile(r"\b(?:(?:Reference|REFERENCE|Renvoi)(?: [Rr][Ee]\b:?| relatif \u00e0| sur)?|(?:In )?(?:Re|RE|re)\b:?) (?:(?:the|la|le) |[A-Z][\w.]*\.? ){0,4}(?:(?:ss?\.|[Ss]ections?|art\.) ?\d[^\n;]{0,60} (?:of|de) (?:the |la |le )?)?$")
+_REPORTED = re.compile(r"(?: ?\([^()\n]{1,60}\))*(?:, (?:19|20)\d\d)?(?:,? (?:ss?\.|[Ss]ections?|art\.) ?\d[^\n\[;]{0,40})?[,.]? ?(?:\[(?:18|19|20)\d\d\]|\((?:18|19|20)\d\d\),? \d+ [A-Z]|(?:19|20)\d\d [A-Z][A-Za-z]{1,5} \d+\b)")
+_ELECTIONS = re.compile(r"(?:Band )?Elections? (?:Act|Code|Regulations?|Law)")
+_NATION = re.compile(r"\b(?:First Nations?|Indian Band|Band Council|Cree Nation|Band [Ee]lections?)\b")
 _BOOK = re.compile(r"(?:.*\b)?Annotated\b.*|(?:.* )?(?:Crankshaw|Tremeear|Taschereau|Martin|Snow|Watt|Gowling)(?:'s|s') .*")
 _DOC_CODE = re.compile(r"(?:.* )?(?:National Occupation(?:al)?(?: Classification)?|NOC|N\.O\.C\.|Job|CSA|Rail|Postal|Area|Zip|Bar|Source|Dress|Product|Position|Occupation(?:al)?) Code")
 _NOT_OUR_COURT = re.compile(r"\b(?:UK|U\.K\.|United Kingdom|British|Home Secretary|New Zealand|Australian)\b[^\n]{0,80}\bImmigration Rules\b")
@@ -252,6 +257,12 @@ class Gazetteer:
 
 _AMENDED_NOTE = re.compile(r"\s+amended (?:19|20)\d\d\b.*$")  # a list's own note after the title
 _SMALL = {"of", "and", "the", "for", "to", "in", "on", "a", "an", "or", "de", "la", "du", "des", "sur", "et", "les", "le", "l", "d", "canada", "canadian"}
+
+
+def _made_in(law_id: str) -> str:
+    """The year in a provincial law's own number ("prov/BC/2012-13", "prov/ON/RRO-1990-Reg-194"), or ""."""
+    m = re.match(r"prov/[A-Z]+/(?:RRO-|RRNWT-|RRNB-)?((?:19|20)\d\d)-", law_id)
+    return m.group(1) if m else ""
 
 
 def loose_key(k: str) -> str:
@@ -661,6 +672,14 @@ class Scan:
                         n.law, n.how, n.options = self._new("foreign/" + text.key(n.words).replace(" ", "-"), n.words, "FOREIGN", n.kind), "unknown", ()
                 else:
                     n.law = self._unknown(n)
+        printed = {self.g.by_cite(c)[0] for c in self.cites}
+        for n in self.names:  # "the Limitation Act" of a British Columbia case of 1985 is not the Act of 2012: same title and province, no number
+            if n.law and n.law.startswith("prov/") and self.date and _made_in(n.law) > self.date[:4] and n.law not in printed:
+                law, juris = self.law(n.law), n.law.split("/")[1]
+                title = re.sub(r",? (?:19|20)\d\d$", "", law.title)
+                n.law, n.options = self._new(f"prov/{juris}/{text.key(title).replace(' ', '-')}", title, juris, n.kind), ()
+            if n.law and n.cite is None and _REPORTED.match(self.t, n.end) and _REFERENCE.search(self.t[max(0, n.start - 110):n.start]):
+                n.law, n.how, n.options = "doc/case-name", "document", ()
         # titles inside the citation tail of an earlier one are the same mention
         out = []
         for n in self.names:
@@ -785,6 +804,9 @@ class Scan:
         g = self.g
         if g.laws[n.options[0]].juris not in PROVINCE_NAMES or n.options[0].startswith("prov/QC/cc") or re.search("|".join(PROVINCE_NAMES.values()), g.laws[n.options[0]].title):
             return n.options[0]
+        if _ELECTIONS.fullmatch(n.words) and len(_NATION.findall(self.t)) > 2:  # a First Nation's own election law, not the province's
+            n.how = "unknown"
+            return self._new("unknown/first-nation-" + text.key(n.words).replace(" ", "-"), n.words, "?", n.kind)
         named = self._provinces()
         best = max(n.options, key=lambda x: named[g.laws[x].juris])
         top = max(named.values(), default=0)

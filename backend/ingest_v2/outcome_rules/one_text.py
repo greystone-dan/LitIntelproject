@@ -11,6 +11,7 @@ from .dissents import without_dissents
 from .model import ANSWERS, CASE_MATTERS, Case, Passage, Place, Reading
 from .passage import REVIEW_RESULT, resolve
 from .plain import closing_sentence, plain_answers
+from .order_points import order_points, said_in_part
 from .reasons import (
     closing_far_from_end,
     conclusion,
@@ -20,6 +21,7 @@ from .reasons import (
     own_rulings,
 )
 from .rulings import Ruling, find_rulings
+from .some_defendants import defendants_named
 from .special import MONEY_FOR_COSTS, soft_result, special_orders, what_the_order_does
 from .unstated import is_final, unstated_result
 from .zones import OrderBlock, end_of_decision, order_blocks
@@ -167,6 +169,11 @@ def read_text(text: str, court: str, lang: str = "en") -> Reading:
         reading.opens_the_case = _opens_with_the_case(text)
         reading.opening = _first_two_sentences(text)
     reading.contrary, reading.divided = against_the_answer(text, reading, court)
+    if court == "FC":
+        reading.points = order_points(text, reading)
+        reading.defendants = defendants_named(text)
+    if court != "SCC":
+        reading.said_in_part = said_in_part(text, reading)
     if reading.start is not None:
         reading.sentence = _sentence_around(text, reading.start, reading.end)
     if reading.result is None:

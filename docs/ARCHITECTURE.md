@@ -299,17 +299,26 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/outcome_rules/adjust.py` | Last step: an order that rules both ways, or a ruling on one part only, is not a plain win or loss |
 | `backend/ingest_v2/outcome_rules/both_ways.py` | Does the order also rule the other way, or only on a part? Words that go against a plain answer |
 | `backend/ingest_v2/outcome_rules/case_or_motion.py` | Is it the case that is decided, or only a motion in it? |
+| `backend/ingest_v2/outcome_rules/decided_by_the_order.py` | Federal Court: the case, a motion, a stay, costs or a question? The points of the order tell what was decided |
 | `backend/ingest_v2/outcome_rules/dissents.py` | Appeal decisions with a dissent: find the dissenting reasons and leave them out |
+| `backend/ingest_v2/outcome_rules/each_side_wins.py` | Federal Court: the order gives something to the side that lost, so the result is in part (or the other way round) |
 | `backend/ingest_v2/outcome_rules/french.py` | What the official French versions say, kept in a small file: the database holds the English text only |
 | `backend/ingest_v2/outcome_rules/french_readings.jsonl.gz` | What the French versions of the library say about each outcome, one line per decision |
+| `backend/ingest_v2/outcome_rules/hand_read.csv` | The answers for the few decisions that the rules misread, with the court's words |
+| `backend/ingest_v2/outcome_rules/hand_read.py` | The few decisions that the rules misread. Each was read one by one; a person should still check the answer |
 | `backend/ingest_v2/outcome_rules/in_passing.py` | A ruling that no plain sentence states: "an order dismissing the motion will issue", "the certificate is reasonable"  |
 | `backend/ingest_v2/outcome_rules/model.py` | The data the outcome reader passes from step to step |
 | `backend/ingest_v2/outcome_rules/one_text.py` | Read one text (English or French): find the places that state the ruling and pick the one to rely on |
+| `backend/ingest_v2/outcome_rules/order_points.py` | Federal Court: the points of the order, and the judge's own words "allowed in part" |
 | `backend/ingest_v2/outcome_rules/outcome.py` | The outcome of one decision: what was decided, the result, how sure it is, and the court's own words |
 | `backend/ingest_v2/outcome_rules/passage.py` | One answer from the rulings of one passage (an order, the conclusion of the reasons, the opening summary) |
 | `backend/ingest_v2/outcome_rules/plain.py` | Is there, in the order or the last words of the reasons, a plain sentence that rules on the whole matter? |
+| `backend/ingest_v2/outcome_rules/point_by_point.py` | Federal Court: a last look at the order, point by point. Does it end the case, give judgment, or rule both ways? |
 | `backend/ingest_v2/outcome_rules/reasons.py` | Rulings the judge states in the reasons: the conclusion at the end and the summary at the start |
 | `backend/ingest_v2/outcome_rules/rulings.py` | Finds every ruling in a passage: the verb, what the court rules on, and the result |
+| `backend/ingest_v2/outcome_rules/settled_by_the_order.py` | Federal Court: an answer that is not sure, settled by an order that says it in plain words |
+| `backend/ingest_v2/outcome_rules/side_matters.py` | Federal Court: "this application" is only a request on the way: a stay, a new party, more time, costs, contempt |
+| `backend/ingest_v2/outcome_rules/some_defendants.py` | Federal Court: the claim is dismissed against one defendant, and the action goes on against the others |
 | `backend/ingest_v2/outcome_rules/special.py` | Orders that state a result without the words "granted" or "dismissed": a stay, a payment, a declaration  |
 | `backend/ingest_v2/outcome_rules/supreme_court.py` | Supreme Court: the one-line result printed after the reasons, the headnote's "Held", and the same two in French |
 | `backend/ingest_v2/outcome_rules/unstated.py` | No ruling word: read the result from what the court orders, or from what it finds about the decision under review |

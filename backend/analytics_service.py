@@ -629,14 +629,9 @@ def _fetch_about_library_impl(db: Session) -> dict[str, Any]:
 
 
 def fetch_about_library(db: Session) -> tuple[dict[str, Any], bool]:
-	"""Fetch the per-court library breakdown with TTL caching. Returns (result, was_hit)."""
-	cache = get_analytics_cache()
-	cached_value, was_hit = cache.get("about_library")
-	if was_hit:
-		return cached_value, True
-	result = _fetch_about_library_impl(db)
-	cache.set("about_library", result)
-	return result, False
+	"""The per-court library breakdown, counted once an hour. Returns (result, was_hit)."""
+	was_hit = "about_library" in _SLOW_RESULTS
+	return cached_slow_result("about_library", _fetch_about_library_impl, db), was_hit
 
 
 def fetch_fc_history_imm(db: Session, imm: str) -> dict[str, Any]:

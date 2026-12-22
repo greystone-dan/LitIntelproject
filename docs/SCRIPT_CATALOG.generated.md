@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 256
+Active scripts documented: 259
 
 ## Catalog
 
@@ -49,6 +49,9 @@ Active scripts documented: 256
 | `build_five_case_citation_gold_candidate.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_five_case_citation_gold_candidate.py --help` |
 | `build_label_habit.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_label_habit.py --help` |
 | `build_landmark_cases.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_landmark_cases.py --help` |
+| `build_law_names.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_law_names.py --help` |
+| `build_law_priors.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_law_priors.py --help` |
+| `build_law_shapes.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_law_shapes.py --help` |
 | `build_mason_argument_citation_fixture.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_mason_argument_citation_fixture.py --help` |
 | `build_mason_citation_review_ledger.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_mason_citation_review_ledger.py --help` |
 | `build_paragraph_cited_by.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_paragraph_cited_by.py --help` |
@@ -811,6 +814,48 @@ Active scripts documented: 256
 
 ```powershell
 .\venv\Scripts\python.exe scripts\build_landmark_cases.py --help
+```
+
+## `scripts/build_law_names.py`
+
+**Purpose:** Build data/statute_index/law_names.json.gz: every law name the law reference reader knows (offline). Input: the pinned Justice XML root (eng/acts, eng/regulations), the French Act titles of data/statute_index/doj_laws_index.json.gz, the provincial and territorial Act lists of the public A2AJ canadian-laws dataset (titles and citations only, no law text), and names collected from decisions (--mined, see build notes in the output's meta). python scripts/build_law_names.py --xml-root XML --laws-parquet DIR --out data/statute_index/law_names.json.gz
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_law_names.py --help
+```
+
+## `scripts/build_law_priors.py`
+
+**Purpose:** Build data/statute_index/law_priors.json.gz from counts of printed references (offline; counts only, no decision text). Input: a pickle of Counter {(court group, label class, address, law id): decisions} collected by running the reader over decision texts and keeping only the references that print their law ("s. 97 of the IRPA"). Test decisions are left out of the counts. python scripts/build_law_priors.py counts.pkl
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_law_priors.py --help
+```
+
+## `scripts/build_law_shapes.py`
+
+**Purpose:** Build two files from the pinned Justice XML and the public A2AJ canadian-laws dataset (offline): data/statute_index/law_shapes.json.gz, the addresses of every stored federal law plus a hash of each provision's first words, and law_words.json.gz, the few most telling word stems of each section (which subject it is on). python scripts/build_law_shapes.py --xml-root XML --laws-parquet DIR [--workers 4] No law text is written: addresses, hashes, and unordered word stems. backend/ingest_v2/lawref/shapes.py reads the file.
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_law_shapes.py --help
 ```
 
 ## `scripts/build_mason_argument_citation_fixture.py`

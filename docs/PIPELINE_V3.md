@@ -12,7 +12,7 @@ Pipeline v3 is the set of rule-based readers that turn a decision's text into th
 | 4 | Case citations | `citations.py` | `citation_runs`, `citation_decisions`, `case_citations`, `citation_gaps` |
 | 5 | Links to library decisions | `citation_resolve.py` | `citation_resolve_runs`, `case_citation_resolutions` |
 | 6 | Pinpoints | `citation_pinpoints.py` | `case_citation_pinpoints` |
-| 7 | Law references | law rows of the same reader pass as layer 4; `statute_rows.py`, `law_link.py`, `law_gap.py` | `statute_runs`, `statute_refs` |
+| 7 | Law references | the law reader (`backend/ingest_v2/lawref/`, see [LAW_REFERENCES.md](LAW_REFERENCES.md)); `statute_rows.py`, `law_link.py` | `statute_runs`, `statute_refs` |
 | 8 | Tags | `tags.py`, `tag_vocab.py` | `tag_runs`, `tag_topics`, `tag_spellings`, `tag_decisions`, `tag_hits` |
 
 Not per decision (run on their own when needed): law text (`scripts/ingest_v2_laws_write.py`, when laws are added or updated) and table creation (`scripts/ingest_v2_*_create_tables.py`, once per database).
@@ -43,7 +43,7 @@ Step 3, rebuild the files behind the ranked case search, so that new decisions a
 ## What to know
 
 - **Links to a new decision from older ones.** The intake links the new decisions' own citations. Older decisions that cite a new decision keep "not in the library" until a full re-link of their citation run (`scripts/ingest_v2_citation_resolve.py`), which is its own run and approval.
-- **Law-reference rules.** New decisions get the rules in the repo. Statute run 3 also used about 57,000 picks made by scripts outside the repo (link-gap work of 4 Dec 2026). Until those rules are moved into `law_link.py` / `statute_rows.py`, a new decision is linked with run 2's rules.
+- **Law-reference rules.** FC, FCA and SCC decisions are read by `backend/ingest_v2/lawref/`. The picks carried from statute runs 2 and 3 (`statute_carry.py`) are for exports of the older reader only.
 - **Chunking that fails its checks.** Such a decision gets no paragraphs and is left out of layers 4 to 8 (they need paragraphs); details and outcome are still written. The dry run names it.
 - **Tags.** Each tag run stores its own copy of the vocabulary (about 7,200 topics and 40,500 spellings), so a small intake run still writes those rows. The site must read tags per decision before the first small tag run (the other layers already are).
 - **Run modes.** The paragraphs layer's run table only allows `pilot`, `full` or `redo`; intake runs are stored as `redo` with the note `intake <manifest>`.

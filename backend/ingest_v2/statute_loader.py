@@ -242,8 +242,9 @@ class Plan:
             ("a provision- or parent-level row has an address and index", all(
                 b["address"] is not None and b["provision_index"] is not None for b in self.built if b["link_level"] in ("provision", "parent")), ""),
             ("only in-scope court rows", {b["_court"] for b in self.built} <= set(SCOPE_COURTS), ",".join(sorted({b["_court"] for b in self.built}))),
-            ("earlier-version rows only in decisions dated before " + statute_rows.EARLIER_VERSION_BEFORE,
-             not any(b["_date"] >= statute_rows.EARLIER_VERSION_BEFORE for b in self.built if b["reason_code"] == law_gap.EARLIER_VERSION), ""),
+            ("earlier-version rows only in decisions dated before " + statute_rows.EARLIER_VERSION_BEFORE + ", or citing an older edition, or older than the Act",
+             not any(b["_date"] >= statute_rows.EARLIER_VERSION_BEFORE and not {"cited_from_old_revision", "enacted_after_decision"} & set(b["link_flags"] or ())
+                     for b in self.built if b["reason_code"] == law_gap.EARLIER_VERSION), ""),
             ("a row whose words name a provincial law (rule province_in_title) is never linked",
              not any(b["link_status"] == statute_rows.LINKED for b in self.built
                      if b["extract_result"] == "not_federal" and "province_in_title" in str(b["extract_rule"] or "")),
@@ -632,7 +633,7 @@ def resolve(conn: Connection, plan: Plan, batch_decisions: int = 400, lookup=Non
         if b["link_level"] in ("provision", "parent") and b["law_id"] in res.law_version_ids:
             need[b["law_id"]].add((b["address"], b["provision_index"]))
     for law, pairs in need.items():
-        have = {(a, ix) for a, ix in conn.execute(text(f"SELECT address, provision_index FROM {SCHEMA}.law_provisions WHERE version_id = :v AND zone = 'body'"), {"v": res.law_version_ids[law]})}
+        have = {(a, ix) for a, ix in conn.execute(text(f"SELECT address, provision_index FROM {SCHEMA}.law_provisions WHERE version_id = :v AND zone IN ('body', 'schedule')"), {"v": res.law_version_ids[law]})}
         res.address_mismatch += len(pairs - have)
     res.lines = [
         f"  decisions in the plan {len(case_ids)}; with a current version {len(case_ids) - len(res.no_version)}; WITHOUT one {len(res.no_version)} ({res.no_version_rows} references, not written by this run)",

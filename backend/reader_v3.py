@@ -9,6 +9,7 @@ cited-by edges, pagerank) are left empty, as the map says.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any
@@ -22,6 +23,7 @@ from .case_formatter import format_decision
 from .contextual_authority.case_structure import structure_outline
 from .contextual_authority.outline_v2 import citation_offset, tag_citation_sections
 from .database import Case
+from .ingest_v2.lawref.explain import notice as law_notice
 from .document_structure import locate_chunk_layers, map_span_to_located_layers
 from .opinion_parts import opinion_parts, outline_dividers
 from .models import (
@@ -108,6 +110,21 @@ def _citation_rows(db: Session, rows: list[dict[str, Any]]) -> list[CaseReaderCi
 	return out
 
 
+def _named_law(row: dict[str, Any]) -> str | None:
+	"""The law a reference names when iLit does not hold its text. Rows of older runs keep a code there ("repealed_not_in_current_list"), not a name."""
+	note = (row.get("law_note") or "").strip()
+	return None if not note or re.fullmatch(r"[a-z0-9_]+", note) else note
+
+
+def _link_note(row: dict[str, Any], law_name: str | None) -> str | None:
+	"""Why a reference shows no law text, or what to know about the text it shows, in one sentence (backend/ingest_v2/lawref/explain.py)."""
+	code = row.get("notice_key") or (row.get("reason_code") if row["link_status"] != "linked" else None)
+	key = row.get("instrument_key") or ""
+	juris = key.split("/")[1] if key.startswith("prov/") and key.count("/") >= 2 else ""
+	options = [f[len("option:"):] for f in row.get("link_flags") or [] if str(f).startswith("option:")]
+	return law_notice(code, law_name or "", juris, row.get("pinpoint") or "", options) or None
+
+
 def law_reference_responses(
 	rows: list[dict[str, Any]],
 	sections: dict[str, dict[str, Any]] | None = None,
@@ -130,7 +147,10 @@ def law_reference_responses(
 		linked = r["link_status"] == "linked" and bool(text.strip())
 		# the card names the law the way people do ("Immigration and Refugee Protection Act"), not by its long title
 		# ("An Act respecting immigration to Canada and the granting of refugee protection ...")
-		law_name = (r.get("law_short_title") or "").strip() or r["law_title"]
+		law_name = (r.get("law_short_title") or "").strip() or r["law_title"] or _named_law(r)
+		number = r["address"]
+		if r.get("notice_key") == "printed_in_irpa_schedule":  # Article 1F of the Refugee Convention, shown from the schedule to the IRPA
+			law_name, number = _named_law(r) or law_name, r["pinpoint"]
 		out.append(
 			CaseReaderCitationResponse(
 				id=int(r["ref_id"]),
@@ -143,7 +163,7 @@ def law_reference_responses(
 				instrument_key=r["instrument_key"],
 				pinpoint=r["pinpoint"],
 				authority_document_title=law_name,
-				authority_section_number=r["address"],
+				authority_section_number=number,
 				authority_section_text=text if linked else None,
 				source_title=law_name,
 				provision_text=text if linked else None,
@@ -155,6 +175,7 @@ def law_reference_responses(
 				section_key=key if section is not None else None,
 				statute_version_label=str(r["law_current_to"]) if r["law_current_to"] else None,
 				resolution_status=r["link_status"],
+				link_note=_link_note(r, law_name),
 				provenance="v3",
 				unresolved=not linked,
 			)

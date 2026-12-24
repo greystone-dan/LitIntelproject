@@ -386,6 +386,8 @@ def law_sections(db: Session, refs: list[dict[str, Any]]) -> tuple[dict[str, dic
     for r in refs:
         if r.get("link_status") == "linked" and r.get("law_version_id") is not None and r.get("provision_index") is not None:
             want.setdefault(int(r["law_version_id"]), set()).add(int(r["provision_index"]))
+    # in an Act's own section the first amendment note is the law that made the section, not a change to it
+    acts = {int(r["law_version_id"]) for r in refs if r.get("law_version_id") is not None and str(r.get("law_id") or "").startswith("acts/")}
     sections: dict[str, dict[str, Any]] = {}
     keys: dict[tuple[int, int], str] = {}
     for version_id, indexes in want.items():
@@ -398,6 +400,8 @@ def law_sections(db: Session, refs: list[dict[str, Any]]) -> tuple[dict[str, dic
             if not sec["rows"]:
                 continue
             sec["path"] = _heading_path(db, version_id, sec.pop("heading_index", None))
+            if version_id in acts and sec.get("history"):
+                sec["history"][0]["made"] = True
             sections[sec["key"]] = sec
             shown = {r["ix"] for r in sec["rows"]}
             for ix in cited:

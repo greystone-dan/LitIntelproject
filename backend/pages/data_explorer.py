@@ -1382,7 +1382,7 @@ function lawChangeNote(history,decided,current){
  if(!year||!Array.isArray(history)||!history.length)return {changed:false,text:''};
  const english=history.filter(h=>h.lang!=='F'),years=[...new Set(english.filter(h=>Number(h.year)>year).map(h=>Number(h.year)))].sort((x,y)=>x-y);
  if(years.length)return {changed:true,text:`This section was amended after this decision (${years.join(', ')}). ${today}`};
- if(english.some(h=>Number(h.year)===year))return {changed:true,text:`This section was amended in ${year}, the year of this decision, so the wording that applied may differ. ${today}`};
+ if(english.some(h=>!h.made&&Number(h.year)===year))return {changed:true,text:`This section was amended in ${year}, the year of this decision, so the wording that applied may differ. ${today}`};
  return {changed:false,text:''};
 }
 function lawBodyHtml(v,e,opts){

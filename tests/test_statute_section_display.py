@@ -290,6 +290,8 @@ n=lawChangeNote([{year:2001},{year:2013}],'2019-05-02',today);
 assert.equal(n.changed,false);assert.equal(n.text,'');
 n=lawChangeNote([{year:2001},{year:2019}],'2019-05-02',today);
 assert.equal(n.changed,true);assert.match(n.text,/the year of this decision/);
+// the law that made an Act's section in the decision's year is not an amendment
+assert.equal(lawChangeNote([{year:2019,made:true}],'2019-05-02',today).text,'');
 // no amendment list or no decision date: no note at all
 assert.equal(lawChangeNote([],'2019-05-02',today).text,'');
 assert.equal(lawChangeNote(h112,'',today).text,'');
@@ -321,3 +323,11 @@ def test_the_card_says_whether_the_section_changed_since_the_decision_and_shows_
     esc = "const esc=value=>String(value??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\n"
     res = subprocess.run(["node", "-e", esc + _script() + probe], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr
+
+
+def test_the_first_note_of_an_acts_section_is_marked_as_the_law_that_made_it(stored_law, monkeypatch):
+    monkeypatch.setitem(LAW[0], "notes", ["2001, c. 27, s. 34", "2013, c. 16, s. 13"])
+    act, _ = v3_read.law_sections(None, [_ref(1, 2, "34(1)(a)", LAW[2]["text"], law_id="acts/I-2.5")])
+    assert act["7:0"]["history"] == [{"year": 2001, "lang": None, "made": True}, {"year": 2013, "lang": None}]
+    reg, _ = v3_read.law_sections(None, [_ref(1, 2, "34(1)(a)", LAW[2]["text"], law_id="regulations/SOR-2002-227")])
+    assert reg["7:0"]["history"] == [{"year": 2001, "lang": None}, {"year": 2013, "lang": None}]  # a regulation's notes list amendments only

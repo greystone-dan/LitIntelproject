@@ -178,7 +178,7 @@ const lines=info.section.lines;
 assert.deepEqual(lines.map(l=>l.gap?'gap:'+l.text:(l.label+(l.cited?'*':''))),['(1)','(a)*','gap:(b) to (e): 5 more paragraphs','(f)*','gap:(2): 1 more subsection']);
 assert.deepEqual(lines.map(l=>l.depth),[0,1,1,1,0]);
 const html=lawBodyHtml(info.section,s=>String(s).replace(/</g,'&lt;'));
-assert.match(html,/ls-hl/);assert.match(html,/Wording current to September 30, 2026|Wording current to 2026-09-30/);assert.match(html,/espionage/);
+assert.match(html,/ls-hl/);assert.doesNotMatch(html,/ls-foot/);assert.match(html,/espionage/);
 // a reference to one paragraph alone marks only it
 globalThis.readerState={payload:{readerData:{law_sections:sections,citations:[a,f]}}};
 const lone=hoverCitationInfo({...a,offset_start:900,offset_end:950});
@@ -201,7 +201,7 @@ assert.equal(hoverCitationInfo({...base,provision_index:99,provision_text:'own w
 // honest notes where there is no section
 assert.match(hoverCitationInfo({citation_kind:'statute',provenance:'v3',resolution_status:'could_not_determine'}).note,/could not tell/);
 assert.match(hoverCitationInfo({citation_kind:'statute',provenance:'v3',resolution_status:'source_not_available'}).note,/does not hold the text/);
-assert.match(hoverCitationInfo({citation_kind:'statute',provenance:'v3',resolution_status:'linked'}).note,/Act as a whole/);
+assert.match(hoverCitationInfo({citation_kind:'statute',provenance:'v3',resolution_status:'linked'}).note,/Named as a whole/);
 assert.match(hoverCitationInfo({citation_kind:'statute',provenance:'statute_references'}).note,/not in the iLit library/);
 """
 
@@ -220,6 +220,114 @@ def test_the_reader_script_still_parses_and_the_authorities_list_uses_the_sectio
     res = subprocess.run(["node", "--check", str(js)], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr
     text = js.read_text(encoding="utf-8")
-    assert "lawSectionView(b.rows[0],secs,b.rows,false)" in text and "lawBodyHtml(info.section,E)" in text
+    assert "lawSectionView(b.rows[0],secs,b.rows,false)" in text and "lawBodyHtml(info.section,E,{link:true})" in text
     css = Path("backend/pages/reader_v6.css").read_text(encoding="utf-8")
     assert ".ls-hl" in css and ".reader-hover-tooltip.is-law" in css
+
+
+# ---------------------------------------------------------------- 22 Dec 2026: changed since the decision, where it sits, official text
+def test_amendment_history_reads_the_years_run_together_in_the_justice_notes():
+    irpa_112 = ["2001, c. 27, s. 112; 2010, c. 8, s. 15; 2012, c. 17, ss. 38, 60, 84; 2015, c. 3, s. 114(E)2019, c. 29, s. 3082023, c. 32, s. 62(F)2026, c. 4, s. 52"]
+    got = v3_read.amendment_history(irpa_112)
+    assert [h["year"] for h in got] == [2001, 2010, 2012, 2015, 2019, 2023, 2026]
+    assert [h["lang"] for h in got] == [None, None, None, "E", None, "F", None]
+    regs = ["SOR/2004-167, s. 56; SOR/2018-61, s. 1SOR/2019-148, s. 1SOR/2022-142, s. 6"]
+    assert [h["year"] for h in v3_read.amendment_history(regs)] == [2004, 2018, 2019, 2022]
+    mixed = ["SOR/2016-136, s. 8(F)2023, c. 19, s. 212023, c. 32, s. 69"]
+    assert [(h["year"], h["lang"]) for h in v3_read.amendment_history(mixed)] == [(2016, "F"), (2023, None), (2023, None)]
+    assert [h["year"] for h in v3_read.amendment_history(["R.S., 1985, c. F-7, s. 18; 1990, c. 8, s. 4"])] == [1985, 1990]
+    assert v3_read.amendment_history(None) == [] and v3_read.amendment_history([]) == []
+
+
+def test_heading_path_keeps_numbered_headings_or_the_nearest_plain_one(monkeypatch):
+    heads = {
+        54: {"heading_index": 54, "parent_index": None, "label": "PART 2", "text": "Refugee Protection"},
+        68: {"heading_index": 68, "parent_index": 54, "label": "DIVISION 3", "text": "Pre-removal Risk Assessment"},
+        69: {"heading_index": 69, "parent_index": 68, "label": None, "text": "Protection"},
+        5: {"heading_index": 5, "parent_index": None, "label": None, "text": "Humanitarian and Compassionate Considerations"},
+    }
+    monkeypatch.setattr(v3_read, "_rows", lambda db, sql, params: [heads[params["h"]]] if params["h"] in heads else [])
+    assert v3_read._heading_path(None, 1, 69) == "Part 2 Refugee Protection \u203a Division 3 Pre-removal Risk Assessment"
+    assert v3_read._heading_path(None, 1, 5) == "Humanitarian and Compassionate Considerations"
+    assert v3_read._heading_path(None, 1, None) == ""
+
+
+def test_linked_references_carry_the_justice_laws_link_and_charter_sections_are_named_as_the_charter(stored_law):
+    from backend.reader_v3 import justice_laws_url
+
+    assert justice_laws_url("acts/I-2.5", "112") == "https://laws-lois.justice.gc.ca/eng/acts/I-2.5/section-112.html"
+    assert justice_laws_url("regulations/SOR-2002-227", "230") == "https://laws-lois.justice.gc.ca/eng/regulations/SOR-2002-227/section-230.html"
+    assert justice_laws_url("acts/F-7", "18.1") == "https://laws-lois.justice.gc.ca/eng/acts/F-7/section-18.1.html"
+    assert justice_laws_url("acts/I-2.5", None) == "https://laws-lois.justice.gc.ca/eng/acts/I-2.5/"
+    assert justice_laws_url("const/1982", "7", "Constitution Act, 1982") == "https://laws-lois.justice.gc.ca/eng/const/FullText.html"
+    assert justice_laws_url(None, "3") is None and justice_laws_url("treaty/x", "1") is None
+    sections, keys = v3_read.law_sections(None, [_ref(1, 2, "34(1)(a)", LAW[2]["text"])])
+    [irpa] = law_reference_responses([_ref(1, 2, "34(1)(a)", LAW[2]["text"], law_id="acts/I-2.5")], sections, keys)
+    assert irpa.legislation_url == "https://laws-lois.justice.gc.ca/eng/acts/I-2.5/section-34.html"
+    assert irpa.authority_document_url == "https://laws-lois.justice.gc.ca/eng/acts/I-2.5/"
+    charter = _ref(2, 99, "7", "Everyone has the right to life", law_id="const/1982", provision_section="7",
+                   law_title="Constitution Act, 1982", law_short_title=None)
+    s35 = _ref(3, 98, "35(1)", "The existing aboriginal rights", law_id="const/1982", provision_section="35",
+               law_title="Constitution Act, 1982", law_short_title=None)
+    unplaced = _ref(4, None, "1(f)(a)", None, link_status="could_not_determine", law_version_id=None, law_title=None,
+                    law_short_title=None, law_id=None, provision_text=None)
+    out = law_reference_responses([charter, s35, unplaced])
+    assert [r.authority_document_title for r in out] == ["Canadian Charter of Rights and Freedoms", "Constitution Act, 1982", None]
+    assert out[2].legislation_url is None and out[2].authority_document_url is None
+
+
+CHANGE_PROBE = """
+const assert=require('node:assert/strict');
+const today='September 30, 2026';
+const h112=[{year:2001},{year:2010},{year:2012},{year:2015,lang:'E'},{year:2019},{year:2023,lang:'F'},{year:2026}];
+let n=lawChangeNote(h112,'2006-11-17',today);
+assert.equal(n.changed,true);
+assert.equal(n.text,"This section was amended after this decision (2010, 2012, 2015, 2019, 2026). The text shown is today\u2019s, current to September 30, 2026.");
+// a change to the French wording only is not a change to what the reader shows
+n=lawChangeNote([{year:2001},{year:2023,lang:'F'}],'2006-01-01',today);
+assert.equal(n.changed,false);assert.equal(n.text,'');
+n=lawChangeNote([{year:2001},{year:2013}],'2019-05-02',today);
+assert.equal(n.changed,false);assert.equal(n.text,'');
+n=lawChangeNote([{year:2001},{year:2019}],'2019-05-02',today);
+assert.equal(n.changed,true);assert.match(n.text,/the year of this decision/);
+// the law that made an Act's section in the decision's year is not an amendment
+assert.equal(lawChangeNote([{year:2019,made:true}],'2019-05-02',today).text,'');
+// no amendment list or no decision date: no note at all
+assert.equal(lawChangeNote([],'2019-05-02',today).text,'');
+assert.equal(lawChangeNote(h112,'',today).text,'');
+// the body shows where the section sits, the change note, and the link only when asked
+const sections=%s;sections['7:0'].path='Part 1 \\u203a Division 4 Inadmissibility';sections['7:0'].history=h112;
+const row={citation_kind:'statute',section_key:'7:0',provision_index:2,authority_section_number:'34(1)(a)',authority_document_title:'Immigration and Refugee Protection Act',statute_version_label:'2026-09-30',resolution_status:'linked',legislation_url:'https://laws-lois.justice.gc.ca/eng/acts/I-2.5/section-34.html',chunk_id:5,offset_start:1,offset_end:2};
+globalThis.readerState={payload:{readerData:{law_sections:sections,citations:[row],case:{date:'2006-11-17'}}}};
+const v=lawSectionView(row,sections,[row],true);
+const hover=lawBodyHtml(v,esc),card=lawBodyHtml(v,esc,{link:true});
+assert.match(hover,/ls-where/);assert.match(hover,/Division 4 Inadmissibility/);assert.match(hover,/ls-changed/);assert.match(hover,/amended after this decision \\(2010/);
+assert.ok(!hover.includes('Justice Laws'));assert.match(card,/href="https:\\/\\/laws-lois\\.justice\\.gc\\.ca\\/eng\\/acts\\/I-2\\.5\\/section-34\\.html"/);
+// an unplaced reference shows the decision's own words, never the old guessed law
+const guess={citation_kind:'statute',provenance:'v3',resolution_status:'could_not_determine',citation_text:'subparagraphs 1(F)(a) and 1(F)(c)',normalized_citation:'Immigration and Refugee Protection Act, S.C. 2001, c. 27 s. 1(f)(a)',authority_section_number:'1(f)(a)'};
+const g=hoverCitationInfo(guess);
+assert.equal(g.kind,'Law not determined');assert.equal(g.title,'\\u201csubparagraphs 1(F)(a) and 1(F)(c)\\u201d');assert.equal(g.label,'');assert.match(g.note,/rather than a guess/);
+assert.ok(!JSON.stringify(g).includes('Immigration and Refugee'));
+// a law named as a whole lists the sections of it the decision cites
+const regs={citation_kind:'statute',provenance:'v3',resolution_status:'linked',authority_document_title:'Immigration and Refugee Protection Regulations',authority_document_url:'https://laws-lois.justice.gc.ca/eng/regulations/SOR-2002-227/'};
+const s165={...regs,id:9,authority_section_number:'165',provision_index:4},s230={...regs,id:10,authority_section_number:'230',provision_index:5};
+globalThis.readerState={payload:{readerData:{citations:[regs,s165,s230,{...s230,id:11}]}}};
+const w=hoverCitationInfo(regs);
+assert.equal(w.label,'Named as a whole here');assert.equal(w.note,'Sections of it this decision cites: s. 165 \\u00b7 s. 230');assert.equal(w.url,regs.authority_document_url);
+"""
+
+
+@needs_node
+def test_the_card_says_whether_the_section_changed_since_the_decision_and_shows_no_guessed_law(stored_law):
+    probe = CHANGE_PROBE % json.dumps(_section_json(LAW))
+    esc = "const esc=value=>String(value??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\n"
+    res = subprocess.run(["node", "-e", esc + _script() + probe], capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr
+
+
+def test_the_first_note_of_an_acts_section_is_marked_as_the_law_that_made_it(stored_law, monkeypatch):
+    monkeypatch.setitem(LAW[0], "notes", ["2001, c. 27, s. 34", "2013, c. 16, s. 13"])
+    act, _ = v3_read.law_sections(None, [_ref(1, 2, "34(1)(a)", LAW[2]["text"], law_id="acts/I-2.5")])
+    assert act["7:0"]["history"] == [{"year": 2001, "lang": None, "made": True}, {"year": 2013, "lang": None}]
+    reg, _ = v3_read.law_sections(None, [_ref(1, 2, "34(1)(a)", LAW[2]["text"], law_id="regulations/SOR-2002-227")])
+    assert reg["7:0"]["history"] == [{"year": 2001, "lang": None}, {"year": 2013, "lang": None}]  # a regulation's notes list amendments only

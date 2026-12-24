@@ -178,7 +178,7 @@ const lines=info.section.lines;
 assert.deepEqual(lines.map(l=>l.gap?'gap:'+l.text:(l.label+(l.cited?'*':''))),['(1)','(a)*','gap:(b) to (e): 5 more paragraphs','(f)*','gap:(2): 1 more subsection']);
 assert.deepEqual(lines.map(l=>l.depth),[0,1,1,1,0]);
 const html=lawBodyHtml(info.section,s=>String(s).replace(/</g,'&lt;'));
-assert.match(html,/ls-hl/);assert.match(html,/Wording current to September 30, 2026|Wording current to 2026-09-30/);assert.match(html,/espionage/);
+assert.match(html,/ls-hl/);assert.doesNotMatch(html,/ls-foot/);assert.match(html,/espionage/);
 // a reference to one paragraph alone marks only it
 globalThis.readerState={payload:{readerData:{law_sections:sections,citations:[a,f]}}};
 const lone=hoverCitationInfo({...a,offset_start:900,offset_end:950});
@@ -282,23 +282,24 @@ const today='September 30, 2026';
 const h112=[{year:2001},{year:2010},{year:2012},{year:2015,lang:'E'},{year:2019},{year:2023,lang:'F'},{year:2026}];
 let n=lawChangeNote(h112,'2006-11-17',today);
 assert.equal(n.changed,true);
-assert.equal(n.text,"Changed since this decision (2006): amended in 2010, 2012, 2015 (English wording only), 2019, 2023 (French wording only) and 2026. The words above are today's, current to September 30, 2026.");
-n=lawChangeNote([{year:2001},{year:2026,lang:'E'}],'2006-01-01',today);
-assert.match(n.text,/amended in 2026 \\(English wording only\\)\\./);
+assert.equal(n.text,"This section was amended after this decision (2010, 2012, 2015, 2019, 2026). The text shown is today\u2019s, current to September 30, 2026.");
+// a change to the French wording only is not a change to what the reader shows
+n=lawChangeNote([{year:2001},{year:2023,lang:'F'}],'2006-01-01',today);
+assert.equal(n.changed,false);assert.equal(n.text,'');
 n=lawChangeNote([{year:2001},{year:2013}],'2019-05-02',today);
-assert.equal(n.changed,false);assert.match(n.text,/^No amendment to this section listed after 2019\\./);
+assert.equal(n.changed,false);assert.equal(n.text,'');
 n=lawChangeNote([{year:2001},{year:2019}],'2019-05-02',today);
 assert.equal(n.changed,true);assert.match(n.text,/the year of this decision/);
-// no history or no decision date: the old honest sentence
-assert.match(lawChangeNote([],'2019-05-02',today).text,/may differ from the wording in force/);
-assert.match(lawChangeNote(h112,'',today).text,/may differ from the wording in force/);
+// no amendment list or no decision date: no note at all
+assert.equal(lawChangeNote([],'2019-05-02',today).text,'');
+assert.equal(lawChangeNote(h112,'',today).text,'');
 // the body shows where the section sits, the change note, and the link only when asked
 const sections=%s;sections['7:0'].path='Part 1 \\u203a Division 4 Inadmissibility';sections['7:0'].history=h112;
 const row={citation_kind:'statute',section_key:'7:0',provision_index:2,authority_section_number:'34(1)(a)',authority_document_title:'Immigration and Refugee Protection Act',statute_version_label:'2026-09-30',resolution_status:'linked',legislation_url:'https://laws-lois.justice.gc.ca/eng/acts/I-2.5/section-34.html',chunk_id:5,offset_start:1,offset_end:2};
 globalThis.readerState={payload:{readerData:{law_sections:sections,citations:[row],case:{date:'2006-11-17'}}}};
 const v=lawSectionView(row,sections,[row],true);
 const hover=lawBodyHtml(v,esc),card=lawBodyHtml(v,esc,{link:true});
-assert.match(hover,/ls-where/);assert.match(hover,/Division 4 Inadmissibility/);assert.match(hover,/ls-changed/);assert.match(hover,/Changed since this decision \\(2006\\)/);
+assert.match(hover,/ls-where/);assert.match(hover,/Division 4 Inadmissibility/);assert.match(hover,/ls-changed/);assert.match(hover,/amended after this decision \\(2010/);
 assert.ok(!hover.includes('Justice Laws'));assert.match(card,/href="https:\\/\\/laws-lois\\.justice\\.gc\\.ca\\/eng\\/acts\\/I-2\\.5\\/section-34\\.html"/);
 // an unplaced reference shows the decision's own words, never the old guessed law
 const guess={citation_kind:'statute',provenance:'v3',resolution_status:'could_not_determine',citation_text:'subparagraphs 1(F)(a) and 1(F)(c)',normalized_citation:'Immigration and Refugee Protection Act, S.C. 2001, c. 27 s. 1(f)(a)',authority_section_number:'1(f)(a)'};

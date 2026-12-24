@@ -1377,16 +1377,13 @@ function lawSectionView(row,sections,citedRows,compact){
 /* Whether the section changed after the decision was written, from the amendment list Justice Laws keeps for each section.
    Years are those of the amending laws; (E)/(F) marks a change to one language's wording only. Pure: no page state. */
 function lawChangeNote(history,decided,current){
- const year=Number(String(decided||'').slice(0,4)),today=current?`The words above are today's, current to ${current}.`:'The words above are today\u2019s.';
- if(!year||!Array.isArray(history)||!history.length)return {changed:false,text:current?`Wording current to ${current}. It may differ from the wording in force when this decision was written.`:''};
- const lang={E:'English wording only',F:'French wording only'},seen=new Map();
- history.filter(h=>Number(h.year)>year).forEach(h=>{const y=Number(h.year),was=seen.get(y);seen.set(y,was===undefined?(h.lang||''):(was===(h.lang||'')?was:''));});
- const years=[...seen.entries()].sort((a,b)=>a[0]-b[0]).map(([y,l])=>l&&lang[l]?`${y} (${lang[l]})`:String(y));
- const same=history.some(h=>Number(h.year)===year);
- const list=years.length>1?years.slice(0,-1).join(', ')+' and '+years[years.length-1]:years[0];
- if(years.length)return {changed:true,text:`Changed since this decision (${year}): amended in ${list}.${same?` Also amended in ${year}, the year of the decision.`:''} ${today}`};
- if(same)return {changed:true,text:`Amended in ${year}, the year of this decision: check which wording applied. ${today}`};
- return {changed:false,text:`No amendment to this section listed after ${year}. ${today}`};
+ // only this section's own amendment list counts; a change to the French wording only is left out, since the reader shows the English
+ const year=Number(String(decided||'').slice(0,4)),today=current?`The text shown is today\u2019s, current to ${current}.`:'The text shown is today\u2019s.';
+ if(!year||!Array.isArray(history)||!history.length)return {changed:false,text:''};
+ const english=history.filter(h=>h.lang!=='F'),years=[...new Set(english.filter(h=>Number(h.year)>year).map(h=>Number(h.year)))].sort((x,y)=>x-y);
+ if(years.length)return {changed:true,text:`This section was amended after this decision (${years.join(', ')}). ${today}`};
+ if(english.some(h=>Number(h.year)===year))return {changed:true,text:`This section was amended in ${year}, the year of this decision, so the wording that applied may differ. ${today}`};
+ return {changed:false,text:''};
 }
 function lawBodyHtml(v,e,opts){
  const lines=v.lines.map(l=>l.gap?`<div class="ls-gap ls-d${Math.min(l.depth,4)}">${e(l.text)}</div>`:`<div class="ls-l ls-d${Math.min(l.depth,4)}">${l.note&&l.level!=='section'&&l.depth>0&&v.full?`<div class="ls-note">${e(l.note)}</div>`:''}${l.label?`<b class="ls-n">${e(l.label)}</b>`:''}<span class="${l.cited?'ls-hl':''}">${e(l.text)}</span></div>`).join('');

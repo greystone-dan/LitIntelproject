@@ -73,6 +73,22 @@ BOTH_WAYS = re.compile(
     r"d[ée]pens)[^.;]){0,160}\b(?:mais|et)\s+(?:\w+\s+)?rejet[ée]\w*\s+(?:en|quant|[àa]|pour|"
     r"contre)"
 )
+# "Motion granted as to the divorce action, and refused as to the alimony action", "Appeal allowed with costs as to
+# by-law 601; dismissed without costs as to by-law 602"
+MATTER_OF_THE_LINE = r"\b(?:appeals?|motions?|applications?)\b(?:(?!cross)[^.;])*?"
+WITH_COSTS = r"(?:\s+with(?:out)?\s+costs)?"
+ONE_PART_EACH_WAY = re.compile(
+    rf"(?i){MATTER_OF_THE_LINE}\b(?:allowed|granted){WITH_COSTS}\s+as\s+(?:to|against|regards)\b[^.;]{{0,120}}[,;]?\s+"
+    rf"(?:but\s+|and\s+)?(?:dismissed|refused){WITH_COSTS}\s+as\s+(?:to|against|regards)\b|"
+    rf"{MATTER_OF_THE_LINE}\b(?:dismissed|refused){WITH_COSTS}\s+as\s+(?:to|against|regards)\b[^.;]{{0,120}}[,;]?\s+"
+    rf"(?:but\s+|and\s+)?(?:allowed|granted){WITH_COSTS}(?:,[^,]{{0,30}},)?\s+as\s+(?:to|against|regards)\b"
+)
+# "City of Montreal's appeal dismissed with costs. Montreal Locomotive Works Ltd.'s appeals allowed with costs."
+APPEALS_BY_NAME = re.compile(r"['\u2019]s?\s+appeals?\s+(allowed|dismissed)\b")
+# "Application for a stay of proceedings dismissed and application for an expedited hearing ... granted"
+STAY_AND_ANOTHER = re.compile(
+    r"(?i)^\W*applications?\s+for\s+a\s+stay\b[^.;]*\b(?:dismissed|refused)\s+and\s+application\b[^.;]*\bgranted\b"
+)
 # --- the headnote ---
 HEADNOTE_LINE = re.compile(
     r"(?i)^\s*(?:(?:cross-?)?appeals?|motions?|applications?|pourvois?|appels?|"
@@ -107,7 +123,7 @@ HELD_IN_PART = re.compile(
 )
 # --- a motion to quash the appeal, granted, ends the appeal ---
 MOTION_TO_QUASH = re.compile(
-    r"(?i)\bmotions?\b[^.;]{0,60}\bto\s+(?:quash|dismiss|strike)|"
+    r"(?i)\bapplications?\s+to\s+quash\b|\bmotions?\b[^.;]{0,60}\bto\s+(?:quash|dismiss|strike)|"
     r"\brequ[\xeae]tes?\b[^.;]{0,60}\b(?:en\s+(?:annulation|cassation|rejet)|"
     r"pour\s+(?:faire\s+)?(?:annuler|casser|rejeter))"
 )
@@ -116,6 +132,11 @@ MOTION_TO_QUASH_APPEAL = re.compile(
     r"(?:\w+['\u2019]s\s+)?(?:appeals?|applications?\s+for\s+leave)|"
     r"\brequ[\xeae]tes?\b[^.;]{0,80}\b(?:en\s+(?:annulation|cassation|rejet)|"
     r"pour\s+(?:faire\s+)?(?:annuler|casser|rejeter))[^.;]{0,20}\b(?:appel|pourvoi)"
+)
+# "Motion to quash granted with costs. Motion for special leave to appeal dismissed with costs."
+QUASHED_AND_NO_LEAVE = re.compile(
+    r"(?i)\b(?:motion|application)\s+to\s+quash\s+(?:the\s+appeal\s+)?granted\b.{0,40}?"
+    r"\b(?:motion|application)\s+for\s+(?:special\s+)?leave\s+to\s+appeal\s+(?:dismissed|refused)\b"
 )
 # --- no printed result: the judgment of the Court itself ---
 COURT_SPEAKS = re.compile(
@@ -127,6 +148,12 @@ COURT_SPEAKS = re.compile(
 ONE_JUDGE_SPEAKS = re.compile(
     r"(?i)\bdissent|\bwould\s+have\b|\bminority\b|\bI\s+would\b|\bmy\s+colleagues?\b"
 )
+# the words of a statute, or what an answer would be: "Whenever an appeal under this section is dismissed ..."
+NOT_THIS_APPEAL = re.compile(
+    r"(?i)\bwhenever\b|\bno\s+such\s+appeal\b|\bprovided\s+that\b|\bapply\s+the\s+provisions\s+of\b|"
+    r"\bground\s+of\s+appeal\b"
+)
+IN_OTHER_RESPECTS = re.compile(r"(?i)\bin\s+(?:all\s+)?other\s+respects\b")
 MAJORITY_WOULD = re.compile(  # "... would allow the appeal, for the reasons of Hardy J.A., dissenting"
     r"(?i)\bmajority\s+of\s+(?:the|this)\s+court\s+(?:would|is\s+of\s+the\s+view\s+to)\s+$"
 )
@@ -142,7 +169,7 @@ LATE_RESULT = re.compile(
 )
 SHORT_NOTE = 4000  # a note without reasons: "... on a subsequent day dismissed the appeal with costs"
 REFERENCE = re.compile(
-    r"(?i)\b(?:in\s+the\s+matter\s+of\s+(?:a|the)\s+reference|reference\s+(?:re|by|as\s+to|"
+    r"(?i)\b(?:in\s+the\s+matter\s+of\s+(?:a|the)\s+reference|special\s+case\s+referred|references?\s+(?:re|by|as\s+to|"
     r"to\s+the|concerning|under)|governor(?:\s+|-)general(?:\s+|-)in(?:\s+|"
     r"-)council[^.]{0,200}\b(?:refer|submit|question)|questions?\s+(?:were\s+|are\s+)?referred|"
     r"referred\s+to\s+(?:the|"
@@ -244,10 +271,24 @@ def _joined(lines: list[re.Match[str]]) -> str:
 def _read_line(line: str, lang: str) -> Passage | None:
     line = re.sub(r"\s*\n\s*", " ", line)
     passage = resolve(find_rulings(line, 0, len(line), lang), SUPREME_COURT)
-    if passage and passage.result in ("A", "D") and BOTH_WAYS.search(line):
-        passage = replace(passage, result="M")
-    if passage and passage.level == "motion" and passage.result == "A" and MOTION_TO_QUASH.search(line):
-        passage = _quashed(passage)
+    if (
+        passage
+        and passage.result in ("A", "D")
+        and (BOTH_WAYS.search(line) or ONE_PART_EACH_WAY.search(line))
+    ):
+        on_motion = line.lower().startswith(("motion", "the motion"))
+        passage = replace(passage, result="M", level="motion" if on_motion else passage.level)
+    if passage and STAY_AND_ANOTHER.search(line):
+        return replace(passage, result="M", level="motion", matter="motion")
+    if passage and QUASHED_AND_NO_LEAVE.search(line):
+        return _quashed(passage)
+    return _if_quashed(passage, line)
+
+
+def _if_quashed(passage: Passage | None, words: str) -> Passage | None:
+    if passage and passage.result == "A" and MOTION_TO_QUASH.search(words):
+        if passage.level == "motion" or passage.matter == "app":
+            return _quashed(passage)
     return passage
 
 
@@ -297,7 +338,7 @@ def _held(text: str, lang: str) -> Passage | None:
                 for r in find_rulings(sentence, 0, len(sentence), lang)
                 if r.matter in ("appeal", "cross", "motion", "app", "jr", "leaveapp")
             ]
-            passage = resolve(rulings, SUPREME_COURT)
+            passage = _if_quashed(resolve(rulings, SUPREME_COURT), sentence)
             if passage and passage.level in ("main", "motion", "leave"):
                 end = match.start() + len(headnote)
                 return replace(passage, start=match.start(), end=end, words=sentence.strip()[:300])
@@ -311,6 +352,10 @@ def judgment_of_the_court(text: str) -> Spoken | None:
         r"(?m)^JUDGMENT[ \t]*$", text[lawyers.end() :]
     )  # a judgment given orally
     end = lawyers.start() if lawyers and not spoken_after else len(text)
+    by_name = list(APPEALS_BY_NAME.finditer(text, max(0, end - 400), end))
+    if len({match.group(1) for match in by_name}) > 1:
+        words = text[by_name[0].start() : by_name[-1].end()]
+        return Spoken("M", True, by_name[0].start(), by_name[-1].end(), words)
     rulings: list[Ruling] = []
     for start, stop in paragraphs(text, 0, end):
         rulings += [
@@ -329,6 +374,7 @@ def judgment_of_the_court(text: str) -> Spoken | None:
             and COURT_SPEAKS.search(r.clause)
             and not any(known.start == r.start for known in rulings)
         ]
+    rulings = [r for r in rulings if not NOT_THIS_APPEAL.search(r.clause)]
     rulings.sort(key=lambda r: r.start)
     on_appeal = [r for r in rulings if r.matter == "appeal"]
     ruled = [r for r in on_appeal if r.result in ANSWERS]
@@ -340,7 +386,8 @@ def judgment_of_the_court(text: str) -> Spoken | None:
         and not ONE_JUDGE_SPEAKS.search(r.clause)
     ]
     if len({r.result for r in firm}) == 1:
-        return _spoken(firm[-1], firm[-1].result, sure=True)
+        in_part = IN_OTHER_RESPECTS.search(firm[-1].clause)
+        return _spoken(firm[-1], "M" if in_part else firm[-1].result, sure=True)
     if len({r.result for r in ruled}) == 1 and JUDGMENT_OF_THE_COURT.search(text[:12000]):
         return _spoken(on_appeal[-1], ruled[-1].result, sure=True)
     late = list(LATE_RESULT.finditer(text, max(0, end - 900), len(text)))
@@ -453,7 +500,7 @@ def _without_printed_result(
     if reference and not (spoken and spoken.sure):
         return Answer(None, "reference", "none", "reference", votes)
     if spoken:
-        certain = spoken.sure and from_opinions in (None, spoken.result, "M")
+        certain = spoken.sure and (spoken.result == "M" or from_opinions in (None, spoken.result, "M"))
         votes = votes + [Vote("en", "judgment", spoken.result, 3)]
         return Answer(
             spoken.result, "main", "certain" if certain else "likely", "judgment of the court", votes

@@ -3,6 +3,7 @@
 import pytest
 
 from backend.ingest_v2.case_reader import read_cases
+from backend.ingest_v2.case_reader.numbers import find_numbers
 from backend.ingest_v2.case_reader.links import Library
 from backend.ingest_v2.case_reader.resolve import from_case_reader, resolve_rows
 from backend.ingest_v2.case_reader.rows import refs_from_rows, to_rows
@@ -256,3 +257,336 @@ def test_a_date_in_may_is_not_the_may_case():
 def test_a_body_with_a_defined_name_is_not_a_case():
     text = "[1] The decision is Bell Canada v. Rogers, 2019 CITT 12 [Tribunal].\n\n[2] The Tribunal finds that Rogers engaged in it. If the Tribunal is right, the appeal fails.\n"
     assert [r.kind for r in rows_of(text)] == ["case"]
+
+
+def test_one_province_is_not_another(lib):
+    rows = rows_of("[1] See Manitoba v. Canadian Copyright Licensing Agency (Access Copyright), 2013 FCA 91.\n\n"
+                   "[2] See Alberta (Education) v. Canadian Copyright Licensing Agency (Access Copyright), 2012 SCC 37.\n\n[3] So says Alberta v. Access Copyright at para. 27.\n")
+    assert [r.group_index for r in rows] == [0, 1, 1]
+
+
+def test_a_trial_report_and_the_appeal_are_two_cases():
+    rows = rows_of("[1] In Morin v. Canada (Attorney General) (2007), 332 F.T.R. 136, the Federal Court found so.\n\n[2] In Morin v. Canada (Attorney General), 2008 FCA 269, the appeal was dismissed.\n")
+    assert [r.group_index for r in rows] == [0, 1]
+
+
+def test_short_names_that_say_the_court():
+    rows = rows_of("[1] In Apotex Inc. v. Merck & Co. Inc. (2009), 76 C.P.R. (4th) 1 [Merck F.C.A.], the claim failed; see Apotex Inc. v. Merck & Co. Inc., 2008 FC 1185 (Merck F.C.).\n\n"
+                   "[2] The scope was settled in Merck F.C.A. at paras. 45 to 61, confirming Merck F.C. at para. 97.\n")
+    assert [(r.citation_text[:12], r.group_index) for r in rows][2:] == [("Merck F.C.A.", 0), ("Merck F.C. a", 1)]
+
+
+@pytest.mark.parametrize("verb, group", [("aff'd", 0), ("rev'd", 1)])
+def test_a_short_name_after_the_appeal_means_the_first_judgment(verb, group):
+    rows = rows_of(f"[1] See Love v. Canada (Privacy Commissioner), 2014 FC 643, {verb} 2015 FCA 198, at para. 8 [Love].\n\n[2] In Love, at para. 82, Justice Russell held so.\n")
+    assert [r.group_index for r in rows] == [0, 1, group]
+
+
+@pytest.mark.parametrize("text, short, group", [
+    ("[1] See Dr. Q v. College of Physicians and Surgeons, 2003 SCC 19; A.U.P.E. v. Board of Governors of Olds College, [1982] 1 S.C.R. 923.\n\n[2] Defer to them: see Olds College, supra, at pp. 926-27.\n",
+     "Olds College, supra, at pp. 926-27", 1),
+    ("[1] See Canada (Public Safety) v. Weldemariam, 2024 FCA 69 [Weldemariam].\n\n[2] It applies under the IRPA. Weldemariam suggests that it does.\n", "Weldemariam", 0),
+    ("[1] In Suresh v. Canada, 2002 SCC 1, terrorism is defined.\n\n[2] Use the definition set out in the decision in Suresh (Fuentes v. Canada, 2003 FCT 379).\n", "Suresh", 0),
+])
+def test_more_short_names(text, short, group):
+    assert (short, group) in [(r.citation_text, r.group_index) for r in rows_of(text)]
+
+
+def test_a_wrong_stored_date_does_not_make_a_case_later():
+    lib = Library([dict(id=1, court="FC", citation="2008 FC 184", secondary_citation=None, title="Ab Hassle v. Apotex Inc.", date="2007-02-13", docket_number="T-1-07"),
+                   dict(id=2, court="FCA", citation="2007 FCA 327", secondary_citation=None, title="Roe v. Doe", date="2007-10-16", docket_number="A-1-07")])
+    rows = rows_of("[1] The Court of Appeal so held in a judgment released October 16, 2007 (2007 FCA 327).\n")
+    parts = resolve_rows([dict(row_seq=i, **vars(r)) for i, r in enumerate(rows)], 1, lib, "2007-02-13")
+    assert [p["target_case_id"] for p in parts] == [2]
+
+
+def groups(text):
+    return [(r.citation_text, r.group_index) for r in rows_of(text)]
+
+
+@pytest.mark.parametrize("text", [
+    "[1] See Dunsmuir v. New Brunswick, 2008 SCC 9 at para 47, [2009] 1 SCR 339.\n\n[2] See Canada (Citizenship and Immigration) v. Khosa, 2009 SCC 12, [2009] 1 SCR 339 at para 59.\n",
+    "[1] See Hunt v. Carey Canada Inc., [1990] 2 S.C.R. 959, 74 D.L.R. (4th) 321.\n\n[2] See Operation Dismantle Inc. v. The Queen, [1985] 1 S.C.R. 441, 74 D.L.R. (4th) 321.\n",
+    "[1] See M.C.I. v. Thanabalasingham, 2004 FCA 4.\n\n[2] See M.C.I. v. Thanabalasingham, [2003] F.C.J. No. 1548.\n",
+    "[1] See Pfizer Canada Inc. v. Canada (Minister of Health), 2008 FC 500.\n\n[2] See Pfizer Canada Inc. v. Canada (Minister of Health), [2007] 2 F.C.R. 137.\n",
+])
+def test_a_misprinted_or_impossible_number_does_not_join_two_cases(text):
+    assert [r.group_index for r in rows_of(text)] == [0, 1]
+
+
+def test_a_name_starts_after_the_short_name_before_it():
+    rows = rows_of("[1] They rely on Canada (Attorney General) v. Brault, [1987] 2 S.C.R. 489 (\"Brault\").\n\n[2] They argue that Brault and Doré v. Canada, [1987] 2 S.C.R. 503 (\"Doré\") apply.\n\n[3] The decisions in Brault and Doré are overtaken.\n")
+    assert [(r.group_index, r.case_name) for r in rows] == [(0, "Canada (Attorney General) v. Brault"), (0, "Canada (Attorney General) v. Brault"), (1, "Doré v. Canada"), (0, "Canada (Attorney General) v. Brault"), (1, "Doré v. Canada")]
+    rows = rows_of("[1] See Canada (Citizenship and Immigration) v Vavilov, 2019 SCC 65, reasons by Chief Justice Wagner [Vavilov], and Canada Post Corp v Canadian Union of Postal Workers, 2019 SCC 67.\n")
+    assert "Canada Post Corp v Canadian Union of Postal Workers" in [r.case_name for r in rows]
+
+
+def test_a_level_of_court_after_a_short_name():
+    text = "[1] See Seck v Canada (Attorney General), 2011 FC 1355 [Seck]; Seck v Canada (Attorney General), 2012 FCA 314 at paras 21-22 [Seck, FCA].\n\n[2] In Seck FCA, above, at para 48, the Court of Appeal held so. In Seck, the judge did not.\n"
+    assert [r.group_index for r in rows_of(text)] == [0, 1, 1, 0]
+
+
+def test_a_test_named_after_two_cases():
+    text = "[1] See Dagenais v. Canadian Broadcasting Corp., [1994] 3 S.C.R. 835, and R. v. Mentuck, 2001 SCC 76 (\"Dagenais/Mentuck test\").\n\n[2] The Dagenais/Mentuck test did not apply.\n"
+    assert [g for _, g in groups(text)] == [0, 1, 0, 1]
+
+
+def test_two_names_in_a_row_without_numbers():
+    text = "[1] It was followed in Kamloops (City of) v. Nielsen and B.D.C. Ltd. v. Hofstrand Farms Ltd. in that order.\n"
+    assert [r.case_name for r in rows_of(text)] == ["Kamloops (City of) v. Nielsen", "B.D.C. Ltd. v. Hofstrand Farms Ltd."]
+
+
+@pytest.mark.parametrize("cite, later_words, short", [
+    ("R. v. Power, [1994] 1 S.C.R. 601", "As L'Heureux-Dubé J. explained in Power, at p. 616: the prosecutor decides.", "Power, at p. 616"),
+    ("R. v. City of Sault Ste. Marie, [1978] 2 S.C.R. 1299", "The burden was on the defendant: Sault Ste Marie, at pp. 1325-1326.", "Sault Ste Marie, at pp. 1325-1326"),
+    ("Chelsea (Municipality) v. Canada (Attorney General), 2024 FCA 89", "The charter applies (citing Chelsea (Municipality), at para 44).", "Chelsea (Municipality), at para 44"),
+    ("Baier v Alberta, 2007 SCC 31 [Baier]", "The Court in Baier said that this would not follow.", "Baier"),
+    ("Wells v. Newfoundland, [1999] 3 S.C.R. 199", "These effects do not end the agreement. Wells also undermines the proposition.", "Wells"),
+    ("Hassan v Canada (Solicitor General), 2004 FC 564", "As for Hassan, unlike the present case, it dealt with a risk.", "Hassan"),
+    ("Fontaine v. Canada (Attorney General), 2017 FC 431", "It was rejected because of the Federal Court's Fontaine decision.", "Fontaine"),
+    ("Canadian Council of Churches v. Canada, [1992] 1 S.C.R. 236 [Canadian Council of Churches]", "Though Canadian Council of Churches was a Charter case, it applies.", "Canadian Council of Churches"),
+])
+def test_short_names_inside_a_sentence(cite, later_words, short):
+    assert short in [r.citation_text for r in rows_of(f"[1] See {cite}.\n\n[2] {later_words}\n")]
+
+
+@pytest.mark.parametrize("words", ["Mr. Power left the plant. Power was cut at noon.", "The City of Sault Ste. Marie is in Ontario.", "Alberta says that Baier J. sat."])
+def test_people_and_places_are_not_the_case(words):
+    rows = rows_of("[1] See R. v. Power, [1994] 1 S.C.R. 601; R. v. City of Sault Ste. Marie, [1978] 2 S.C.R. 1299; Baier v Alberta, 2007 SCC 31.\n\n[2] " + words + "\n")
+    assert len(rows) == 3
+
+
+MORE = [
+    dict(id=11, court="FC", citation="2006 FC 1245", secondary_citation=None, title="Olah v. Canada (Attorney General)", date="2006-10-18"),
+    dict(id=12, court="FCA", citation="2004 FCA 172", secondary_citation=None, title="Canada v. Tremblay", date="2004-04-28"),
+    dict(id=13, court="SCC", citation="[1998] 1 SCR 27", secondary_citation=None, title="Rizzo & Rizzo Shoes Ltd. (Re)", date="1998-01-22"),
+    dict(id=14, court="SCC", citation="2024 SCC 21", secondary_citation=None, title="Canadian Broadcasting Corp. v. Named Person", date="2024-06-07"),
+    dict(id=15, court="FC", citation="2009 FC 709", secondary_citation=None, title="Chowdhury v. Canada (Citizenship and Immigration)", date="2009-07-09"),
+    dict(id=16, court="FC", citation="2008 FC 408", secondary_citation=None, title="Singh v. Canada (Citizenship and Immigration)", date="2008-04-01"),
+]
+
+
+@pytest.mark.parametrize("cite, target", [
+    ("Olah v. Canada (Attorney General) (2006), 301 F.T.R. 274", 11),
+    ("Canada v. Tremblay, [2004] 4 F.C.R. 165 (C.A.)", 12),
+    ("Rizzo & Rizzo Shoes Ltd. (Re), [1988] 1 S.C.R. 27", 13),
+    ("Société Radio-Canada c Personne désignée, 2024 CSC 21", 14),
+    ("Choudry v. Canada (Minister of Citizenship and Immigration), 2009 FC 709", 15),
+    ("Navidi v Canada (Citizenship and Immigration), 2008 FC 408", "name_and_number_disagree"),
+    ("Olah v. Canada (Attorney General) (2003), 230 F.T.R. 274", "gap_in_scope_not_held"),
+])
+def test_name_year_and_court_find_the_decision(cite, target):
+    assert linked(f"[1] See {cite}.\n", Library(MORE), date="2025-01-02")[0][1] == target
+
+
+@pytest.mark.parametrize("text", [
+    "[1] See Merck & Co. v. Apotex Inc. (2003), 315 N.R. 175.\n\n[2] See Apotex Inc. v. Merck & Co., 2003 FCA 438.\n",                       # 315 N.R. 175 is 2003 FCA 488
+    "[1] See Tourki v. Canada (2006), 285 F.T.R. 291.\n\n[2] See Tourki v. Canada, 2007 FC 746.\n",
+    "[1] See Gilead Sciences Inc. v. Canada (Health) (2012), 435 N.R. 188.\n\n[2] See Gilead Sciences Inc. v. Canada (Health) (2013), 445 F.T.R. 1.\n",
+    "[1] See Huerta v. Canada (Citizenship and Immigration), 2008 FC 721; Chagoya v. Canada (Citizenship and Immigration), 2008 FC 721.\n",
+])
+def test_two_decisions_of_the_same_name_stay_two(text):
+    assert [r.group_index for r in rows_of(text)] == [0, 1]
+
+
+@pytest.mark.parametrize("text, name", [
+    ("[1] See Singh v. Canada (Citizenship and Immigration), 2009 FC 620 at para. 8. However, Singh and da Silva v. Canada (Citizenship and Immigration), 2007 FC 1138 differ.\n", "da Silva v. Canada (Citizenship and Immigration)"),
+    ("[1] In O'Malley (at p. 555) and Central Okanagan School District No. 23 v. Renaud, [1992] 2 S.C.R. 970, the duty was set out.\n", "Central Okanagan School District No. 23 v. Renaud"),
+    ("[1] See Singh and Kaur v. Canada (Citizenship and Immigration), 2009 FC 620.\n", "Singh and Kaur v. Canada (Citizenship and Immigration)"),
+])
+def test_a_short_name_before_and_is_another_case(text, name):
+    assert name in [r.case_name for r in rows_of(text)]
+
+
+STEPS = [
+    dict(id=21, court="FC", citation="2003 FC 1023", secondary_citation=None, title="Xie v. Canada (Minister of Citizenship and Immigration)", date="2003-09-04"),
+    dict(id=22, court="FCA", citation="2004 FCA 250", secondary_citation=None, title="Xie v. Canada (Minister of Citizenship and Immigration)", date="2004-06-30"),
+    dict(id=23, court="FC", citation="2020 FC 763", secondary_citation=None, title="Hare v. Canada (Citizenship and Immigration)", date="2020-07-10"),
+    dict(id=24, court="FC", citation="2020 FC 73", secondary_citation=None, title="Hardy v. Canada (Attorney General)", date="2020-01-16"),
+    dict(id=25, court="SCC", citation="[1951] SCR 138", secondary_citation=None, title="Lethbridge Collieries Ltd. v. The King", date="1950-12-01"),
+]
+
+
+@pytest.mark.parametrize("cite, target", [
+    ("Xie v. Canada (Minister of Citizenship and Immigration), [2004] 2 F.C.R. 372, aff'd 2004 FCA 250", 21),
+    ("Xie v. Canada (Minister of Citizenship and Immigration), [2004] 2 F.C.R. 372", "gap_in_scope_not_held"),
+    ("Hare v. Canada (Citizenship and Immigration), 2020 FC 73", 23),
+])
+def test_the_right_step_and_the_right_name(cite, target):
+    assert linked(f"[1] See {cite}.\n", Library(STEPS), date="2025-01-02")[0][1] == target
+
+
+THIRD = [
+    dict(id=31, court="FC", citation="2005 FC 1332", secondary_citation=None, title="Abbott Laboratories v. Canada (Health)", date="2005-09-29"),
+    dict(id=32, court="FCA", citation="2006 FCA 187", secondary_citation=None, title="Abbott Laboratories v. Canada (Health)", date="2006-05-18"),
+    dict(id=33, court="FC", citation="2002 FCT 512", secondary_citation=None, title="Harb v. Canada (Minister of Citizenship and Immigration)", date="2002-05-06"),
+    dict(id=34, court="FC", citation="2012 FC 767", secondary_citation=None, title="Allergan Inc. v. Canada (Health)", date="2012-06-18"),
+]
+
+
+@pytest.mark.parametrize("cite, targets", [
+    ("Abbott Laboratories v. Canada (Minister of Health) (2006), 350 N.R. 242; Abbott Laboratories v. Canada (Minister of Health) (2005), 45 C.P.R. (4th) 81 (F.C.)", [32, 31]),
+    ("Harb v. Canada (Minister of Citizenship and Immigration) (2003), 238 F.T.R. 194", ["gap_in_scope_not_held"]),
+    ("Allergan Inc. v. Canada (Minister of Health) (2012), 999 N.R. 269", ["gap_in_scope_not_held"]),
+])
+def test_the_year_in_round_brackets_is_the_year_of_the_decision(cite, targets):
+    assert [x[1] for x in linked(f"[1] See {cite}.\n", Library(THIRD, forms={"45 CPR4TH 81": (31, 2), "350 NR 242": (32, 4)}), date="2025-01-02")] == targets
+
+
+def test_a_short_name_that_says_the_court_goes_to_that_judgment():
+    rows = rows_of("[1] See Weatherford Canada Ltd v Corlac Inc, 2011 FCA 228 at para 42, rev'g on other grounds 2010 FC 602 [Weatherford FCA]. See Weatherford FCA, above at para 52.\n")
+    assert [r.group_index for r in rows] == [0, 1, 0]
+
+
+def test_a_name_for_three_cases_is_not_the_name_of_one():
+    rows = rows_of("[1] See R. v. Miller, [1985] 2 S.C.R. 613, and Morin v. National Special Handling Unit Review Committee, [1985] 2 S.C.R. 662 (collectively, the \"Miller trilogy\"). The Miller trilogy settled this.\n")
+    assert [r.group_index for r in rows] == [0, 1, 0, 0]
+
+
+def test_two_names_before_one_mark():
+    text = "[1] This was said in Vaillancourt v. The Queen, supra, and Re Gerson, Re Nightingale[2]. More was said in Boggs v. The Queen[1].\n" + "Words of the judgment. " * 20 + "\n\n[1] [1981] 1 S.C.R. 49.\n[2] [1946] S.C.R. 538.\n"
+    first = [r for r in rows_of(text, court="SCC") if "Vaillancourt" in (r.case_name or "")]
+    assert all("538" not in (r.citation_text or "") for r in first)
+
+
+@pytest.mark.parametrize("words", [
+    "Relying on Tapambwa, the officer refused.", "On the basis of Tapambwa, the officer refused.", "The precedent in Tapambwa (Oakes at para 12) governs.",
+    "In Tapambwa, Nadon JA held that the test is strict.", "We follow Tapambwa FCA at para 85.",
+])
+def test_words_that_lean_on_a_case(words):
+    text = f"[1] See Tapambwa v. Canada (Citizenship and Immigration), 2019 FCA 34, and R. v. Oakes, [1986] 1 S.C.R. 103.\n\n[2] {words}\n"
+    assert len([r for r in rows_of(text) if r.group_index == 0]) == 2
+
+
+def test_a_name_ends_before_the_next_case():
+    rows = rows_of("[1] See Hunter v. Southam Inc., [1984] 2 S.C.R. 145; R. v. Duarte, [1990] 1 S.C.R. 30.\n\n[2] It emerges from an examination of Hunter v. Southam and Duarte as a matter of course.\n")
+    assert [r.group_index for r in rows] == [0, 1, 0, 1]
+
+
+PINNED = """[1] See R. v. Al Klippert Ltd., [1998] 1 S.C.R. 737; R. v. Vu, 2013 SCC 60; Construction Montcalm Inc. v. Min. Wage Com., [1979] 1 S.C.R. 754; Reference re Broome v. Prince Edward Island, 2010 SCC 11;
+Canada (Information Commissioner) v. Canada (Prime Minister), 2019 FCA 95; Johns-Manville Canada Inc. v. The Queen, [1985] 2 S.C.R. 46; Big M Drug Mart Ltd. v. R., [1985] 1 S.C.R. 295; Del Ridge Homes Inc. v. Ledgemark Homes Inc., 2022 FC 566.
+
+[2] %s
+"""
+
+
+@pytest.mark.parametrize("words, case", [
+    ("The factors are not absolute (Klippert, at para. 13).", 0), ("See Vu, at paras. 40\u201141 and 47.", 1), ("In the words of Beetz J. in Montcalm, supra, at p. 768.", 2), ("See also Broome, at para. 20.", 3),
+    ("The burden is on the institution (Prime Minister at para 37).", 4), ("In Johns\u2011Manville Estey J. said this.", 5), ("In Big M Drug Mart Ltd., Dickson J. summarized it.", 6), ("See Del Ridges Homes, at paras 37 and 38.", 7),
+])
+def test_a_part_of_the_name_with_a_paragraph_is_the_case(words, case):
+    assert case in [r.group_index for r in rows_of(PINNED % words) if r.offset_start > PINNED.index("[2]")]
+
+
+@pytest.mark.parametrize("words", ["Le contrôle est rigoureux (Vavilov, au para 13).", "The Applicants rely upon Vavilov at paragraphs 21-25 for this."])
+def test_a_known_case_never_cited_in_full(words, lib):
+    assert len(rows_of(f"[1] {words}\n")) == 1
+
+
+@pytest.mark.parametrize("text, groups", [
+    ("[1] See Halford v Seed Hawk Inc, 2004 FC 88, rev'd in part on other grounds, 2006 FCA 275 [Halford]. See Halford at para 95.\n", [0, 1, 0]),
+    ("[1] See Pfizer Canada Inc. v. Canada (Minister of Health), 2007 FC 187; Pfizer Canada Inc. v. Canada (Minister of Health) (2007), 59 C.P.R. (4th) 166.\n", [0, 1]),
+    ("[1] See Astrazeneca AB v. Apotex Inc. [2004] F.C.J. No. 54.\n\n[2] See Astrazeneca AB v. Apotex Inc., 2004 FC 761.\n", [0, 1]),
+    ("[1] See Bacardi & Co. v. Havana Club Holding S.A., 2004 FCA 220; Bacardi & Co. v. Havana Club Holding S.A., 2003 FC 938.\n\n[2] See Bacardi & Co. v. Havana Club Holding S.A., (T.D.), above, at paragraph 19.\n", [0, 1, 1]),
+    ("[1] See R. v. McClure, 2001 SCC 14; Smith v. Jones, [1999] 1 S.C.R. 455.\n\n[2] It is not an exception (see generally McClure and Smith v. Jones).\n", [0, 1, 0, 1]),
+])
+def test_which_judgment_a_name_means(text, groups):
+    assert [r.group_index for r in rows_of(text)] == groups
+
+
+def test_a_common_name_one_digit_away_is_no_misprint():
+    many = [dict(id=100 + i, court="FC", citation=f"2025 FC {480 + i}", secondary_citation=None, title="Singh v. Canada (Citizenship and Immigration)", date="2025-03-10") for i in range(9)]
+    assert linked("[1] See Singh v Canada (Citizenship and Immigration), 2025 FC 437 at para 11.\n", Library(many), date="2025-09-02")[0][1] == "gap_in_scope_not_held"
+
+
+def test_two_decisions_printed_with_one_number_stay_two():
+    text = "[1] See Huerta v. Canada (Citizenship and Immigration), 2008 FC 721; Chagoya v. Canada (Citizenship and Immigration), 2008 FC 721, [2008] A.C.F. no 908 (QL).\n"
+    assert [r.group_index for r in rows_of(text)] == [0, 1]
+
+
+@pytest.mark.parametrize("words", [
+    "The application of Miller is not in doubt.", "In my view Miller stands for that proposition.", "The Board erred by not following what was missing in Miller (Miller, above at para 22).", "Referencing Miller, the respondent submits this.",
+])
+def test_a_surname_that_is_an_ordinary_word_too(words):
+    text = f"[1] See Miller v. Canada (Attorney General), 2002 FCA 370. In Miller, the Court said that a miller must keep records.\n\n[2] {words}\n"
+    assert any(r.offset_start > text.index("[2]") for r in rows_of(text))
+
+
+@pytest.mark.parametrize("cite, target", [
+    ("Larocque, 2006 FC 694", 42), ("Meredith v. Canada (Attorney General), 2015 SCC 1", 44),
+])
+def test_the_very_name_one_key_away(cite, target):
+    rows = [
+        dict(id=41, court="FC", citation="2006 FC 694", secondary_citation=None, title="Staykova v. Canada (Citizenship and Immigration)", date="2006-06-05"),
+        dict(id=42, court="FC", citation="2005 FC 694", secondary_citation=None, title="Larocque v. Canada (Fisheries and Oceans)", date="2005-05-13"),
+        dict(id=43, court="SCC", citation="2015 SCC 1", secondary_citation=None, title="Mounted Police Association of Ontario v. Canada (Attorney General)", date="2015-01-16", parties=["meredith", "mounted"]),
+        dict(id=44, court="SCC", citation="2015 SCC 2", secondary_citation=None, title="Meredith v. Canada (Attorney General)", date="2015-01-16"),
+    ]
+    assert linked(f"[1] See {cite}.\n", Library(rows), date="2025-01-02")[0][1] == target
+
+
+def test_a_remark_in_brackets_does_not_join_two_names():
+    rows = rows_of("[1] See Canada Trustco Mortgage Co. v. Canada, 2005 SCC 54.\n\n[2] See Canada Trustco (cited by the judge, as noted above) and Rizzo & Rizzo Shoes Ltd. (Re), [1998] 1 S.C.R. 27.\n")
+    assert [r.case_name for r in rows][-1] == "Rizzo & Rizzo Shoes Ltd. (Re)"
+
+
+@pytest.mark.parametrize("words", ["Coram: Wagner, Miller and Rowe JJ. heard it.", "The officials accepted Miller's disclosure.", "The charge against Miller was laid."])
+def test_a_surname_that_is_a_person(words):
+    text = f"[1] See Miller v. Canada (Attorney General), 2002 FCA 370. A miller must keep records.\n\n[2] {words}\n"
+    assert not any(r.offset_start > text.index("[2]") for r in rows_of(text))
+
+
+@pytest.mark.parametrize("cite, target", [
+    ("Boulis v. Minister of Manpower and Immigration, [1974] S.C.R. 874", 62),      # one digit off [1974] S.C.R. 875, not a page inside Brooks
+    ("Minister of Manpower and Immigration v. Brooks, [1974] S.C.R. 860", 61),
+])
+def test_a_page_inside_a_decision_or_a_slip(cite, target):
+    rows = [dict(id=61, court="SCC", citation="[1974] SCR 850", secondary_citation=None, title="Minister of Manpower and Immigration v. Brooks", date="1973-02-28"),
+            dict(id=62, court="SCC", citation="[1974] SCR 875", secondary_citation=None, title="Boulis v. Minister of Manpower and Immigration", date="1972-03-30")]
+    assert linked(f"[1] See {cite}.\n", Library(rows), date="2005-01-02")[0][1] == target
+
+
+@pytest.mark.parametrize("alias, target", [("Galindo Camayo", "2022 FCA 50"), ("Camayo", "2020 FC 213")])
+def test_the_short_name_after_an_appeal(alias, target):
+    text = f"[1] See Camayo v Canada (Citizenship and Immigration), 2020 FC 213 at para 17, aff'd 2022 FCA 50 [{alias}] at paras 39-43.\n\n[2] The test is set out in {alias} at para 84.\n"
+    r = read_cases(text, "FC", "Najeeb v. Canada (Citizenship and Immigration)", "2024 FC 461")
+    last = [m for m in r.mentions if m.start > text.index("[2]")]
+    assert [target in " ".join(n.text for n in r.authorities[m.authority].numbers) for m in last] == [True]
+
+
+def test_a_union_branch_keeps_its_name():
+    text = "[1] See Alberta Union of Provincial Employees, Branch 63 v. Board of Governors of Olds College, [1982] 1 S.C.R. 923, at p. 935.\n\n[2] Labour arbitrators: see Olds College, supra, at pp. 926-27.\n"
+    r = read_cases(text, "SCC", "Voice Construction Ltd. v. Construction & General Workers' Union, Local 92", "2004 SCC 23")
+    assert [m.authority for m in r.mentions] == [0, 0] and r.authorities[0].name.startswith("Alberta Union")
+
+
+def test_a_tie_between_two_rare_words_is_not_left_to_chance():
+    rows = [dict(id=71, court="FC", citation="2004 FC 209", secondary_citation=None, title="Quigley v. Harbourfront Corp.", date="2004-02-10"),
+            dict(id=72, court="FC", citation="2004 FC 210", secondary_citation=None, title="Exerleisure v. Canada (Attorney General)", date="2004-02-11"),
+            dict(id=73, court="FC", citation="2004 FC 211", secondary_citation=None, title="Outletmark v. Canada (Attorney General)", date="2004-02-11")]
+    assert Library(rows).same_name("Quigley Exerleisure Outletmark v. Harbourfront Corp.", {2004}, {"FC"}) == [71]
+
+
+def test_a_report_that_lost_its_volume_is_not_a_decision_number():
+    keys = [k for n in find_numbers("[2012] FCR 473 ") for k in n.keys]
+    assert keys == ["2012 FCR 473"]
+
+
+def test_a_judge_beside_a_number_the_library_holds():
+    rows = [dict(id=81, court="FC", citation="2009 FC 982", secondary_citation=None, title="Brokenhead First Nations v. Canada", date="2009-09-30"),
+            dict(id=82, court="FC", citation="2009 FC 682", secondary_citation=None, title="Campbell v. Canada (Citizenship and Immigration)", date="2009-07-02")]
+    assert 82 not in [x[1] for x in linked("[1] The Judgment of Justice Campbell, 2009 FC 982, determined costs.\n", Library(rows), date="2013-01-30")]
+
+
+def test_the_judgment_appealed_from_on_the_last_page():
+    text = "[1] See Smith v. Canada, 2004 FC 9.\n\nFEDERAL COURT OF APPEAL\nNAMES OF COUNSEL AND SOLICITORS OF RECORD\nDOCKET: A-131-08 (APPEAL FROM A JUDGMENT OF JUSTICE O’KEEFE OF THE FEDERAL COURT (2008 FC 203) DATED FEBRUARY 18, 2008)\n"
+    r = read_cases(text, "FCA", "Spike Marks Inc. v. Canada (Attorney General)", "2008 FCA 406")
+    assert "2008 FC 203" in [k for m in r.mentions for k in m.keys]
+
+
+def test_a_short_name_before_a_bracket_and_a_named_trial_decision():
+    text = ("[1] Canada (Minister of Citizenship and Immigration) v Vavilov, 2019 SCC 65 [Vavilov] applies. Corlac Inc v Weatherford Canada Inc, 2010 FC 602, varied 2011 FCA 228 at paras 123-124 [Corlac].\n\n"
+            "[2] The standard is the same even after Vavilov (Ntamag v Canada (Citizenship and Immigration), 2020 FC 40 at para 7).\n\n[3] Justice Phelan in the Federal Court decision of Corlac at para 337, held so.\n")
+    r = read_cases(text, "FC", "Ponican v. Canada (Citizenship and Immigration)", "2020 FC 999")
+    named = {m.name: " ".join(r.authorities[m.authority].keys) for m in r.mentions if m.start > text.index("[2]") and m.authority is not None}
+    assert "2019 SCC 65" in named["Vavilov"] and "2010 FC 602" in named["Corlac"]

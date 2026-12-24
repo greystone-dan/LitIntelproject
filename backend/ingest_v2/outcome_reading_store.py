@@ -17,6 +17,7 @@ from sqlalchemy.engine import Connection
 
 from backend.ingest_v2 import outcome_rules
 from backend.ingest_v2.outcome_rules.french import FRENCH_FILE
+from backend.ingest_v2.outcome_rules.hand_read import HAND_READ_FILE
 from backend.ingest_v2.runlib import sha256_text
 
 SCHEMA = "ingest_v2"
@@ -67,7 +68,7 @@ readings = Table(
 def reader_sha256() -> str:
     """SHA-256 over the name and content of every file of the reader, whatever the line endings of the checkout."""
     digest = hashlib.sha256()
-    for path in sorted(Path(outcome_rules.__file__).parent.glob("*.py")):
+    for path in [*sorted(Path(outcome_rules.__file__).parent.glob("*.py")), HAND_READ_FILE]:
         digest.update(path.name.encode() + b"\n" + path.read_bytes().replace(b"\r\n", b"\n"))
     return digest.hexdigest()
 
@@ -93,7 +94,7 @@ def build_row(case_id: int, court: str, citation: str | None, full_text: str | N
     if court not in SCOPE:
         raise ValueError(f"court {court!r} is outside FC, FCA and SCC")
     full_text = full_text or ""
-    found = outcome_rules.read_outcome(full_text, court, french)
+    found = outcome_rules.read_outcome(full_text, court, french, citation)
     row = {
         "case_id": int(case_id),
         "court": court,

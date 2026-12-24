@@ -22,7 +22,7 @@ ROWS = {
     "SELECT o.case_id, (CASE": [(11, "dismissed"), (12, "allowed"), (13, "dismissed")],
     script.JUDGES_SQL: [(11, "Zinn J."), (12, "Go  J."), (13, "Stratas J.A."), (14, None)],
     script.TYPES_SQL: [(11, TYPE_ONE, TYPE_TWO), (12, TYPE_TWO, None)],
-    script.CITES_SQL: [(11, 14), (12, 14), (12, 13), (13, 14), (11, 99)],
+    script.CITES_SQL: [(11, 14), (12, 14), (12, 13), (13, 14), (11, 99), (99, 14), (98, 14)],  # 98 and 99 are tribunal decisions
     script.ACTS_SQL: [("acts/I-2.5", "canada.irpa", "Immigration and Refugee Protection Act", None)],
     script.LAWS_SQL: [(11, "acts/I-2.5", "96"), (12, "acts/I-2.5", "25(1)"), (13, "acts/I-2.5", ""), (12, "acts/unknown", "1")],
     script.TAGS_SQL: [],
@@ -100,6 +100,24 @@ def test_each_filter_keeps_its_decisions(filters):
     assert listed(filters, years=[("2021", "2016")]) == [11, 12] and listed(filters, years=[("", "2020")]) == [11, 13]
     assert listed(filters, cites_case_id=14) == [11, 12, 13]
     assert listed(filters, case_type=TYPE_TWO) == [11, 12]
+
+
+def test_a_cited_case_keeps_the_other_filters_and_leaves_the_tribunals_out(folder, monkeypatch):
+    monkeypatch.setenv("ILIT_READ_V3", "1")
+    db = DB()
+    found = analytics_service.fetch_analytics_search_cases(db, cites_case_id=14, country="Mexico", include_citation_stats=False)
+    assert found["facets"]["total"] == 1  # 12 alone is about Mexico and cites 14
+    assert "2 tribunal decisions (RPD and RAD) also cite this case" in found["notice"]
+    db = DB()
+    found = analytics_service.fetch_analytics_search_cases(db, cites_case_id=14, court="FC", include_citation_stats=False)
+    assert found["facets"]["total"] == 2 and not found["notice"]
+
+
+def test_results_and_words_of_the_cover_page_are_not_offered_as_topics(filters):
+    offered = {topic["key"] for topic, shown in zip(filters.names["topic"], filters._offered_topics) if shown}
+    assert "issue.refugee_protection.internal_flight_alternative" in offered
+    assert not {"proceeding.certified_question", "proceeding.motions_and_procedure.videoconference_hearing"} & offered
+    assert "proceeding.judicial_review.disposition_of_the_application.application_allowed" not in offered  # a result, not a topic
 
 
 def test_a_law_is_read_as_the_database_filter_reads_it(filters):

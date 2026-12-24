@@ -22,10 +22,10 @@ from dataclasses import dataclass, field
 from backend.citation_refine.pinpoints import _LIST, _PAGE_LABEL, _PARAGRAPH_LABEL
 
 from . import names as N
-from .aliases import SURNAMES_TOO, FirstWords, _near, fold, lone_surname, never_alone, own_party_names, party_aliases, party_words, same_parties, shorter_name, title_parties
+from .aliases import NOT_A_SURNAME, SURNAMES_TOO, FirstWords, _near, _side, fold, lone_surname, never_alone, own_party_names, party_aliases, party_words, same_parties, shorter_name, title_parties
 from .footnotes import read_notes
-from .known import known_short_names
-from .numbers import COURTS, FRENCH_COURTS, Number, find_numbers, letters
+from .known import known_numbers, known_short_names
+from .numbers import COURTS, FCJ_YEAR, FRENCH_COURTS, Number, find_numbers, letters
 
 READER_VERSION = "1.0.0"
 
@@ -64,14 +64,17 @@ _CASE_AFTER = re.compile(
     r"undertaking|order|application|motion|para(?:graph)?s?\b|holding|ratio|jurisprudence|report|reference)\b", re.I)
 _CASE_VERB = re.compile(r"\s*(?:,\s*(?:the\s+(?:Supreme\s+|Federal\s+)?Court|the\s+S\.?C\.?C|this\s+Court|my\s+colleague|(?:Mr\.?|Madam|Chief)?\s*(?:Justice|Lord)|[A-Z][\w'’\-]+,?\s+(?:C\.?)?J\.?)|(?:is|was)\s+(?:distinguishable|decided|clear|binding|authority|not\s+(?:applicable|authority|binding|helpful)|applicable|rendered|released|overruled|followed|cited|applied|instructive|illustrative|informative|persuasive|apposite|on\s+point|on\s+all\s+fours|good\s+law|the\s+leading|an\s+example|a\s+case|of\s+(?:no|little)\s+assistance|determinative|dispositive)|(?:teaches|establish(?:es|ed)|stands?\s+for|sets?\s+out|held|holds|makes?\s+(?:it\s+)?clear|confirm(?:s|ed)|recogni[sz]e[sd]|requires?|instructs?|did\s+not\s+(?:overrule|change|decide|address|alter)|dealt\s+with|concerned|involved|does\s+not\s+(?:stand|assist|apply|support|require|change)|overruled|emphasi[sz]e[sd]|articulate[sd]|reaffirm(?:s|ed)|directs?|tells?\s+us|applies|governs|remains?\s+(?:good|the)))\b", re.I)
 _CASE_BEFORE = re.compile(
-    r"(?:\b(?:in|see|see\s+also|per|following|follow(?:ed|s)?|under|applying|appl(?:y|ied|ies)|cit(?:ed|ing|es)|quoting|quoted\s+in|from|distinguish(?:ed|ing|es|able)?|unlike|since|after|before|both|and|or|dans|voir|selon|depuis|cf\.?|e\.g\.,?|compare|contrast|of|to|by|with|on|that|as|than|overruled|adopted\s+in|relies\s+on|upon|like|where|post|pre|suivant|both|also|contra|although|while|because|but|if|whether|when|then|"
+    r"(?:\b(?:in|as\s+for|turning\s+to|do(?:es)?\s+not\s+read|see|see\s+also|per|following|follow(?:ed|s)?|under|applying|appl(?:y|ied|ies)|cit(?:ed|ing|es)|quoting|quoted\s+in|from|distinguish(?:ed|ing|es|able)?|unlike|since|after|before|both|and|or|dans|voir|selon|depuis|cf\.?|e\.g\.,?|compare|contrast|of|to|by|with|on|that|as|than|overruled|adopted\s+in|relies\s+on|upon|like|where|post|pre|suivant|both|also|contra|although|while|because|but|if|whether|when|then|"
     r"decision|judgment|arrêts?|affaires?|décision|jugement|case\s+of|cases\s+of|cases\s+like|cases\s+such\s+as|framework|reasoning|ruling|principles?)|[;(,:\"“]|[Tt]he)\s*[\"“«(]?$", re.I)
 _STRONG_BEFORE = re.compile(r"\b(?:decision|decisions|judgment|judgments|arrêts?|affaires?|décision|jugement|case|cases|ruling|holding|principles?|reasoning|test|framework|ratio|reasons|Court|majority|language|laid\s+down|set\s+out|articulated|established|enunciated|developed|outlined|described|stated|explained|discussed|applied|followed|held|cited|established)\s+(?:of|in|from|by|dans|de|du|like|such\s+as|to)\s+(?:the\s+)?[\"“«(]?$|\b(?:see|see\s+also|voir|cf\.?|citing|quoting|applying|distinguishing|following|arrêt|affaire|per)\s+[\"“«(]?$", re.I)
 _PERSON_BEFORE = re.compile(r"(?:\b(?:Mr|Ms|Mrs|Mx|Dr|Mme|Mlle|Messrs|Miss|Madame|Monsieur|Me|Prof|Professor|Justice|Justices|Judge|Lord|Lady|Officer|Constable|Cst|Sgt|Sergeant|Inspector|Insp|Agent|Captain|Capt|Major|Colonel|Lieutenant|Lt|Chief|Minister|Senator|Prothonotary|Master|counsel|witness|interven[eo]rs?|appellant|respondent|applicant|plaintiff|defendant|brother|sister|accused|inmate|son|daughter|father|mother|wife|husband|companies?|firm)\.?|\bM\.|\b[A-Z]\.)\s*(?:[A-Z][\w'’\-]+\s+){0,2}$")
 _PERSON_AFTER = re.compile(r"(?:\s+(?:testified|submits|submitted|argues|argued|alleges|alleged|claims|claimed|filed|wrote|signed|applied\s+for|appealed|asserts|asserted|contends|contended|deposed|swore|stated\s+that\s+(?:he|she)|told|says|said|arrived|left|moved|came|was\s+(?:born|arrested|convicted|charged|employed|hired|dismissed|injured|a\s+citizen|married)|and\s+(?:his|her)\b|et\s+al\.?|a\s+soutenu|soutient|prétend|J\.|JJ\.|J\.A\.|C\.J\.|JA\b|J\b|CJ\b))|\s*(?:,\s*(?:J\.|JJ\.|J\.A\.|C\.J\.|JA\b|CJ\b|J\b|Q\.C\.|QC\b))|['’]s\s+(?:counsel|lawyer|evidence|testimony|claim|application|affidavit|wife|husband|family|name|employment|submissions?|argument|position|appeal|grievance|complaint|statement|father|mother|son|daughter|products?|patent|motion|conduct|refugee|credibility|file|letter|solicitors?)\b", re.I)
 _JOINED_BEFORE = re.compile(r"(?:[A-ZÀ-Þ][\w'’.&\-]*[ \u00a0]|[&/]\s?|[A-Za-z]-|\b(?:Mc|Mac|St\.|Ste\.|de|la|le|van|von)\s)$")
 _JOINED_AFTER = re.compile(r"(?:[ \u00a0](?!(?:The|In|At|This|That|It|He|She|They|We|I|A|An|As|But|And|If|Court|Justice|Lord|J|JA|CJ|SCC|FCA|FC|CA|FCTD|TD|FCT|CAF|CSC|CF|II|I|III|IV|No)\b)\(?[A-ZÀ-Þ][a-zà-ÿ'’\-]+|\s?&|-[A-Za-zÀ-ÿ]|/[A-Z]|\.[a-z])")
-_LEAD_IN = re.compile(r"(?:^|[.;:,(\"“\n]\s*|\s)(?:In|See|Also|The|And|But|Under|Following|Applying|Unlike|Both|Dans|Voir|As|While|Although|Since|When|Like|From|To|Per|If|Moreover|However|Finally|Cf\.?|Paragraph|Whether|After|Before|Until|Before|By|Court|SCC|Neither|Nor|Or|Citing|Quoting|Contra|Compare|Considering|Because|Where|With|Arrêt|Affaire|Post|Pre|Decision|Case|Id|Even|That|Thus|Here|One|Each|Another|These|Those|Such|Some|All|Two|Regarding|Concerning|Interpreting|Despite|Notwithstanding|Given|Between|Among|Against|About|Into|Through|Pursuant|Thus|Therefore|Again|Indeed|Accordingly|Discussing|Relying|Distinguishing|Test|Is|Did|Does|For|On|Of|At|L['’]arrêt|L['’]affaire|Selon|SCR|SCC,)\s$")
+_BRACKET_CITES = re.compile(r"\s\([A-ZÀ-Þ][^()]{1,60}(?:\([^()]{1,60}\)[^()]{0,20})?\s[vc]\.?\s")       # "even after Vavilov (Ntamag v Canada (...), 2020 FC 40)"
+_APPEALED_IN = re.compile(r"(?i)\b(?:appeal\s+from\b|reasons\s+in\s*$|(?:judgment|order|decision)\b[^()]{0,160}\bfederal\s+court\b)[^;]*$")       # the last page: "(APPEAL FROM A JUDGMENT OF JUSTICE X OF THE FEDERAL COURT (2008 FC 203))"
+_TRIAL_DECISION = re.compile(r"\bFederal\s+Court(?:['’]s)?\s+(?:decision|judgment|ruling|reasons)\s+(?:of|in)\s+$")
+_LEAD_IN = re.compile(r"(?:^|[.;:,(\"“\n]\s*|\s)(?:In|Referencing|Invoking|See|Also|The|And|But|Under|Following|Applying|Unlike|Both|Dans|Voir|As|While|Although|Since|When|Like|From|To|Per|If|Moreover|However|Finally|Cf\.?|Paragraph|Whether|After|Before|Until|Before|By|Court|SCC|Neither|Nor|Or|Citing|Quoting|Contra|Compare|Considering|Because|Where|With|Arrêt|Affaire|Post|Pre|Decision|Case|Id|Even|That|Thus|Here|One|Each|Another|These|Those|Such|Some|All|Two|Regarding|Concerning|Interpreting|Despite|Notwithstanding|Given|Between|Among|Against|About|Into|Through|Pursuant|Thus|Therefore|Again|Indeed|Accordingly|Though|Unless|Once|So|Yet|Nonetheless|Nevertheless|Furthermore|Similarly|Likewise|Recently|Later|Earlier|Subsequently|Only|Further|Conversely|Rather|Instead|Perhaps|Clearly|First|Second|Third|Discussing|Relying|Distinguishing|Test|Is|Did|Does|For|On|Of|At|L['’]arrêt|L['’]affaire|Selon|SCR|SCC,)\s$")
 _IBID = re.compile(r"(?<![\w.])(?:[Ii]bid(?:em)?|IBID|[Ii]dem|Id\.)(?=[\s.,;:)\]])\.?")
 _THAT_CASE = re.compile(r"\b(?:the\s+same\s+(?:case|decision)|that\s+(?:case|decision|judgment)|this\s+latter\s+(?:case|decision))\s*,?\s*(?:,\s*supra\s*,?\s*)?(?=(?:\(?at\s+)?(?:paras?\.?|paragraphs?|pp?\.|pages?)\s*\d)", re.I)
 
@@ -93,6 +96,7 @@ class Authority:
     courts: set[str] = field(default_factory=set)
     aliases: list[str] = field(default_factory=list)   # the short names the decision itself gives the case: "[Vavilov]"
     first: int = 0
+    last: int = 0                   # where its number was last printed
     history_of: int | None = None
     dated: str | None = None        # "2007-03-31", printed beside a court file number: one file can hold several decisions
 
@@ -148,7 +152,7 @@ def _quiet_zones(text: str, start: int, court: str | None) -> list[tuple[int, in
         out.append((m.start(), min(stop.start() if stop else m.end() + 6000, m.end() + 60000)))
     if court != "SCC":
         for m in _SOLICITORS.finditer(text, start):
-            note = re.compile(r"^\s*\[\d{1,3}\]\s", re.M).search(text, m.end())
+            note = re.compile(r"^\s*\[\d{1,3}\]\s?\S", re.M).search(text, m.end())
             out.append((m.start(), min(m.start() + 3500, note.start() if note else len(text))))
             break
     return out
@@ -309,7 +313,12 @@ def _read_tail(text: str, end: int, chain: _Chain, stop: int) -> int:
 _NOT_ALIAS = re.compile(r"^(?:Emphasis|Citations?|References?|Footnotes?|See|The (?:Act|Court|Board|Tribunal|Minister|Commission|Applicant|Respondent)|Per|Leave|Appeal|Application|My|Our|Translation|TRADUCTION|TRANSLATION|EMPHASIS|Quebec|Ontario|Alberta|Canada|Trial|Unreported|Dissent\w*|In |At |No |Not |Vol|Chief|Justice|Judge|Lord|Mr|Ms|Mme|Hon|CQLR|RLRQ|Tab|Exhibit|Book|Schedule|Section|Rule|Affidavit|Applicant|Respondent|Paragraph|Para|Supreme Court|Federal Court|Court|(?:January|February|March|April|May|June|July|August|September|October|November|December)\b)")
 
 
+_SEVERAL_CASES = re.compile(r"(?i)\b(?:trilogy|quartet|cases|decisions|authorities|jurisprudence|judgments)$")
+
+
 def _good_alias(words: str, chain: _Chain, plain: bool, text: str = "", at: int = 0) -> bool:
+    if _SEVERAL_CASES.search(words):
+        return False      # (collectively, the "Miller trilogy")
     if not plain and len(words) > 3 and chain.name is not None and words in ("Alberta", "Ontario", "Quebec", "Québec", "Manitoba", "Saskatchewan") and words in chain.name.text:
         return True   # "2016 SCC 53 [Alberta]"
     if never_alone(words):
@@ -403,8 +412,11 @@ def _tag_courts(chain: _Chain) -> set[str]:
             out.add("SCC")
         if n.report in ("SCJ", "ACS"):
             out.add("SCC")
+        if n.report == "FTR":       # Federal Trial Reports
+            out.add("FC")
     federal = any(n.report in ("FC", "FCR", "FTR", "NR", "FCJ", "ACF", "FCTD") for n in chain.numbers) or not any(n.group in ("prov", "uk", "us") for n in chain.numbers)
-    for t in chain.tags:
+    level = None if out else _LEVEL.search(chain.alias or "")
+    for t in [*chain.tags, *([level.group("c")] if level else ())]:
         raw = letters(re.sub(r"\d{4}", "", t))
         if raw in ("SCC", "CSC"):
             out.add("SCC")
@@ -417,6 +429,10 @@ def _tag_courts(chain: _Chain) -> set[str]:
         elif raw in ("IRB", "CAIRB", "CISR", "CACISR", "RPD", "RAD", "IAD"):
             out.add("IRB")
     return out
+
+
+_LEVEL = re.compile(r"\b(?P<c>SCC|S\.C\.C|FCA|F\.C\.A|FCTD|F\.C\.T\.D|FCT|FC|F\.C)\.?$")      # "Merck F.C.A.", "Chin FC"
+_UPSET = re.compile(r"\b(?!(?:rev|var|inf)[\w'’]*\.?,?\s+(?:in\s+part|en\s+partie|on\s+(?:other|another|different)|(?:sur|pour)\s+d['’]autres))(?:rev(?:ersed|['’]?d)|var(?:ied|['’]?d)|inf(?:irm\w*|\.)|set\s+aside|overturned|overruled|quashed)\b[^;\n]{0,170}$", re.I)
 
 
 class _Book:
@@ -443,6 +459,7 @@ class _Book:
                     a.keys.append(k)
                 self.by_key.setdefault(k, a.index)
         a.courts |= _tag_courts(chain)
+        a.last = chain.start
 
     def add_name(self, a: Authority, name: N.Name | None) -> None:
         if name is None:
@@ -456,7 +473,7 @@ class _Book:
 
     def find_by_number(self, chain: _Chain) -> Authority | None:
         hits = [self.by_key[k] for n in chain.numbers for k in n.keys if k in self.by_key]
-        return self.items[hits[0]] if hits else None
+        return next((self.items[i] for i in dict.fromkeys(hits) if not _misprinted_number(self.items[i], chain)), None)
 
     def find_by_name(self, name: N.Name, chain: _Chain | None = None) -> list[Authority]:
         return [a for a in self.items if any(same_parties(name, x, a) for x in (a,))] if name else []
@@ -482,6 +499,98 @@ def _date_beside(text: str, floor: int, start: int, chain: _Chain) -> str | None
     return first(_DATE.finditer(inside)) or first(_DATE.finditer(after)) or first(reversed(list(_DATE.finditer(before))))
 
 
+def _plain(words: str) -> str:
+    """One spelling: "Sault Ste Marie" and "Sault Ste. Marie"."""
+    return re.sub(r"\.(?=\s)", "", " ".join(re.sub("[‐‑–]", "-", words.replace("’", "'")).split()))
+
+
+def _own_numbers(numbers: list[Number]) -> set[str]:
+    """The library decisions these numbers stand for, as far as other decisions tell ("315 NR 175" is 2003 FCA 488)."""
+    out = set()
+    for n in numbers:
+        for k in n.keys:
+            if n.kind == "neutral" and n.court in ("FC", "FCA", "SCC"):
+                out.add(k.replace(" FCT ", " FC "))
+            else:
+                own, count = known_numbers().get(k, ("", 0))
+                if count >= 2 or count and n.report == "FCJ":
+                    out.add(own.replace(" FCT ", " FC "))
+    return out
+
+
+def _known_apart(a: list[Number], b: list[Number]) -> bool:
+    x, y = _own_numbers(a), _own_numbers(b)
+    return bool(x and y) and not x & y
+
+
+def _after_a_short_name(name: N.Name, book: _Book) -> N.Name:
+    """"Brault and Doré v. Canada", where "Brault" is the short name of a case cited earlier: the name is "Doré v. Canada"."""
+    for m in re.finditer(r"(?P<pin>\s+\(at\s+[^()]{3,30}\))?,?\s+(?:and|et|or|ou)\s+(?=[A-ZÀ-Þ]|(?:da|de|del|di|van|von|al|el)[\s-][A-ZÀ-Þ])", name.text[: len(name.left) + 40]):
+        before = " ".join(name.text[: m.start()].split())
+        remark = re.search(r"\s\([^()]*\b(?:cited|above|supra|para|paragraph|at)\b[^()]*\)$", before)      # "Canada Trustco (cited by the reference judge) and Rizzo & Rizzo Shoes"
+        before = before[: remark.start()] if remark else before
+        cited = [b for b in book.items if b.has_number and b.style == "v" and dict(party_aliases(b)).get(re.sub(r"\s+(?:Co|Inc|Ltd|Corp)\.?$", "", before)) in ("strong", "declared")]
+        known = known_short_names().get(before.replace("’", "'"), ("", 0))[1] + known_short_names().get(before.replace("'", "’"), ("", 0))[1]
+        rest = N.Name(name.start + m.end(), name.end, name.text[m.end() :], name.style, name.left[len(" ".join(name.text[: m.end()].split())) + 1 :], name.right)
+        both = name.style == "v" and any(b not in cited and b.has_number and same_parties(rest, b) for b in book.items) and any(b.has_number and dict(party_aliases(b)).get(before) for b in book.items)      # "McClure and Smith v. Jones"
+        if m.end() < len(name.left) and (remark or name.style == "v") and (both or remark or known >= 5 and not re.search(r"\b(?:for|of|the)\b", before) or m.group("pin") or any(before in b.aliases for b in cited) or any(name.start - b.last < 1500 for b in cited)):
+            return N.Name(name.start + m.end(), name.end, name.text[m.end() :], name.style, name.left[len(" ".join(name.text[: m.end()].split())) + 1 :], name.right)
+    return name
+
+
+def _misprinted_number(a: Authority, chain: _Chain) -> bool:
+    """Two decisions that share a number by mistake: "Dunsmuir, 2008 SCC 9, [2009] 1 SCR 339" and "Khosa, 2009 SCC 12, [2009] 1 SCR 339"."""
+    others = [n for n in chain.numbers if not any(_agree(x, n) for x in a.numbers)]
+    if _known_apart(a.numbers, chain.numbers):
+        return True
+    neutral = [x for x in a.numbers if x.kind == "neutral"]
+    if any(n.kind == "neutral" and neutral and not {x.court for x in neutral} & {n.court} for n in others):
+        return True
+    if chain.name is None or chain.name.style != "v" or a.style != "v" or same_parties(chain.name, a) or shorter_name(chain.name, a):
+        return False
+    if not any(n.kind == "neutral" for n in others) and not party_words(chain.name.text) & party_words(a.name or "") and party_words(chain.name.text) and not chain.second:
+        return True       # "Huerta v. Canada, 2008 FC 721; Chagoya v. Canada, 2008 FC 721": one of the two is misprinted, and the linker sees which
+    return any(_neutral_conflict(a.numbers, n) for n in others)
+
+
+def _before_a_short_name(name: N.Name, book: _Book) -> N.Name:
+    """"Hunter v. Southam and Duarte", where both are cited here: the name ends before "and"."""
+    m = re.search(r"\s+(?:and|et|or|ou)\s+(?P<w>[A-ZÀ-Þ][\w'’\-]+)$", name.text)
+    if name.style != "v" or not m or not name.right.endswith(name.text[m.start() :].strip()):
+        return name
+    right = name.right[: len(name.right) - len(name.text[m.start() :].strip())].rstrip()
+    if not right:
+        return name
+    short = N.Name(name.start, name.start + m.start(), name.text[: m.start()], name.style, name.left, right)
+    first = [b for b in book.items if b.has_number and same_parties(short, b)]
+    other = [b for b in book.items if b.has_number and b not in first and dict(party_aliases(b)).get(m.group("w")) in ("strong", "medium", "declared")]
+    return short if first and other and not any(party_words(m.group("w")) & party_words(b.name or "") for b in first) else name
+
+
+def _share_of_year(n: Number) -> float | None:
+    """How far into the year this number was given: both the F.C.J. database and the Federal Court count judgments in the order they come out."""
+    if n.report in ("FCJ", "ACF") and n.year in FCJ_YEAR and n.keys:
+        return int(n.keys[0].split()[-1]) / FCJ_YEAR[n.year]
+    m = re.match(r"^(\d{4}) (FCT?|FCA) (\d+)$", n.keys[0]) if n.kind == "neutral" and n.keys else None
+    return int(m.group(3)) / (440 if m.group(2) == "FCA" else 1500) if m and int(m.group(1)) in FCJ_YEAR else None
+
+
+def _same_time(a: list[Number], b: list[Number]) -> bool:
+    """"[2004] F.C.J. No. 54" is a judgment of January, never "2004 FC 761", made in May."""
+    for x in a:
+        for y in b:
+            if x.year == y.year and x.report != y.report:
+                one, two = _share_of_year(x), _share_of_year(y)
+                if one is not None and two is not None and abs(min(one, 1) - min(two, 1)) > 0.3:
+                    return False
+    return True
+
+
+def _made_in(n: Number) -> bool:
+    """Is the year printed in round brackets, so the year the decision was made and not the year of the volume?"""
+    return n.kind == "report" and bool(n.year and n.volume) and n.extra.get("square") is False
+
+
 def _names_another(name: N.Name, a: Authority, book: _Book) -> bool:
     words = " ".join(name.text.split())
     return any(b is not a and b.style == "v" and b.has_number and dict(party_aliases(b)).get(words) in ("strong", "declared") for b in book.items)
@@ -496,15 +605,32 @@ def _compatible(a: Authority, chain: _Chain) -> bool:
         return False
     if any(_agree(x, n) and x.keys and n.keys for n in chain.numbers for x in a.numbers):
         return True
+    if any(n.report == "NR" for n in [*a.numbers, *chain.numbers]) and any(" FC " in own for own in _own_numbers([*a.numbers, *chain.numbers])):
+        return False
+    if _known_apart(a.numbers, chain.numbers) or not _same_time(a.numbers, chain.numbers) or "FC" in a.courts | courts and any(n.report == "NR" for n in [*a.numbers, *chain.numbers]):
+        return False        # the National Reporter prints the two appeal courts, never the Federal Court
     for n in chain.numbers:
         if _neutral_conflict(a.numbers, n):
             return False
         for x in a.numbers:
             if x.year and n.year and abs(x.year - n.year) > 1:
                 return False
+            if x.year and n.year and x.kind == n.kind == "report":
+                made, volume = (x, n) if _made_in(x) else (n, x)
+                if _made_in(made) and (volume.year < made.year or _made_in(volume) and volume.year != made.year):
+                    return False      # "(2007), 60 C.P.R. (4th) 199" is a decision of 2007, never the one in "[2006] 2 S.C.R. 560"
+            new, printed = (x, n) if x.kind == "neutral" else (n, x)
+            if new.kind == "neutral" and new.year and printed.year and (printed.report in ("FCJ", "SCJ") and printed.year != new.year or printed.kind == "report" and printed.report not in ("FCJ", "SCJ") and printed.year < new.year):
+                return False      # no report prints a decision before it is made
             if x.report == n.report and x.kind == n.kind == "report" and not _agree(x, n):
                 return False      # a decision has one number in each series of reports
     return any(n.year for n in chain.numbers) and bool(a.years) or not a.years
+
+
+def _fuller_surname(alias: str, name: str) -> bool:
+    """"Galindo Camayo" is not how "Camayo v. Canada" prints the name; "Allard motion" and "Janssen-Ortho (C.A.)" are."""
+    m = re.fullmatch(r"([A-ZÀ-Þ][a-zà-ÿ'’\-]{2,}) ([A-ZÀ-Þ][a-zà-ÿ'’\-]{2,})", alias)
+    return bool(m) and fold(m.group(1)) not in fold(name) and re.match(rf"{re.escape(m.group(2))}\s+[vc]\b", name) is not None
 
 
 def read_cases(text: str, court: str | None = None, title: str | None = None, own_citation: str | None = None) -> CaseResult:
@@ -549,7 +675,7 @@ def read_cases(text: str, court: str | None = None, title: str | None = None, ow
                 skipped.append((title_at, chain.end, "article"))
                 floor = max(floor, chain.start)
                 continue
-        if any(a <= chain.start < b for a, b in header.quiet) and (first.kind in ("report", "docket") or name is None):
+        if any(a <= chain.start < b for a, b in header.quiet) and (first.kind in ("report", "docket") or name is None) and not (first.kind == "neutral" and _APPEALED_IN.search(text[max(0, chain.start - 220) : chain.start])):
             skipped.append((chain.start, chain.end, "book_list"))
             continue
         if name is not None and name.end <= header.end and own and name.style == "v" and own_party_names(name, own) and first.kind == "report" and first.group in ("fed", "scr"):
@@ -605,10 +731,18 @@ def read_cases(text: str, court: str | None = None, title: str | None = None, ow
             chain = item
             a = book.find_by_number(chain)
             name = chain.name
+            if name is not None and name.style in ("v", "re"):
+                name = _after_a_short_name(name, book)
+                if name is not chain.name:
+                    spans.remove((chain.name.start, chain.end))
+                    take(name.start, chain.end)
+                    chain.name = name
             if name is None and chain.note in noted and by_note[chain.note][0] is chain:
                 name = noted[chain.note]
             if a is None and name is not None and name.style != "short":
                 same = [x for x in book.find_by_name(name) if _compatible(x, chain)]
+                if last_chain is not None and last_chain[1] in same and last_chain[1].numbers and not any(_agree(x, n) for x in last_chain[1].numbers for n in chain.numbers) and re.fullmatch(r"\s*\)?\s*(?:;|,?\s+(?:and|et))\s*(?:(?:and|et|see|also)\s+)*", text[last_chain[0].end : name.start]):
+                    same.remove(last_chain[1])      # nobody cites one case twice in a row: "Pfizer v. Canada, 2007 FC 187; Pfizer v. Canada (2007), 59 C.P.R. (4th) 166"
                 a = same[-1] if len(same) >= 1 and (same[-1].numbers or len(same) == 1) else None
             if a is not None and a.name is None and name is not None and name is chain.name and name.style == "short" and _names_another(name, a, book):
                 spans.remove((name.start, chain.end))       # "in this Court's judgment in Fraser: (2009), 96 O.R. (3d) 20": Fraser is another case
@@ -629,12 +763,23 @@ def read_cases(text: str, court: str | None = None, title: str | None = None, ow
                 book.add_name(a, other)
             if chain.front:
                 fronts.setdefault(a.index, set()).add(chain.front)
-            if chain.alias and chain.alias not in a.aliases:
-                a.aliases.append(chain.alias)
+            named = a
+            if chain.alias and chain.history and last_chain is not None and not _LEVEL.search(chain.alias) and not _UPSET.search(text[last_chain[0].end : chain.start]):
+                base = last_chain[1]        # "Love v. Canada, 2014 FC 643, aff'd 2015 FCA 198 [Love]": the short name is the first judgment's
+                while base.history_of is not None:
+                    base = book.items[base.history_of]
+                if party_words(chain.alias) & party_words(base.name or "") and not base.aliases and not _fuller_surname(chain.alias, base.name or ""):
+                    named = base        # but in "Camayo v. Canada, 2020 FC 213, aff'd 2022 FCA 50 [Galindo Camayo]" it is the appeal's
+            level = _LEVEL.search(chain.alias or "")
+            if level and chain.history and last_chain is not None and a.courts and _COURT_HINT[re.sub(r"\W", "", level.group("c"))] not in a.courts and _COURT_HINT[re.sub(r"\W", "", level.group("c"))] in last_chain[1].courts:
+                named = last_chain[1]       # "2011 FCA 228, rev'g 2010 FC 602 [Weatherford FCA]"
+            if chain.alias and chain.alias not in named.aliases:
+                named.aliases.append(chain.alias)
             start = chain.name.start if chain.name else chain.start
             mentions.append(Mention(start, chain.end, "case" if chain.name else "neutral", a.index, " ".join(chain.name.text.split()) if chain.name else a.name, chain.keys, ", ".join(n.text for n in chain.numbers), chain.pins, chain.alias, how="history" if a.history_of is not None and made else "footnote" if chain.name is None and name is not None else "number"))
             last_chain = (chain, a)
         else:
+            item = _before_a_short_name(_after_a_short_name(item, book), book)
             m = Mention(item.start, item.end, "case_name", None, " ".join(item.text.split()), how="name")
             tail = _short_tail(text, item.end, spans)
             m.end, m.pins, _s, _n = tail
@@ -663,6 +808,9 @@ def read_cases(text: str, court: str | None = None, title: str | None = None, ow
             m.authority = same[0].index
         elif len(same) > 1:
             numbered = [x for x in same if x.has_number] or same
+            hint = _NAME_LEVEL.match(text, name.end)      # "Bacardi & Co. v. Havana Club Holding S.A., (T.D.), above"
+            told = _COURT_HINT.get(re.sub(r"\W", "", hint.group(1)).upper()) if hint else None
+            numbered = [x for x in numbered if told in x.courts] or numbered
             if len(numbered) == 1:
                 m.authority = numbered[0].index
             else:
@@ -724,6 +872,9 @@ def _own_or_header(name: N.Name, own, header: _Header, text: str) -> bool:
     return False
 
 
+_BARE_LEVEL = re.compile(r"\s(?:SCC|FCA|FC)(?=,?\s+(?:above|supra|at\s+para))")
+
+
 def _short_tail(text: str, end: int, spans) -> tuple[int, list[str], bool, int | None]:
     """After a short name: "supra", "note 12", pinpoints. Returns (end, pinpoints, had_supra, note number)."""
     i = bisect.bisect_left(spans, (end, 0))
@@ -744,6 +895,10 @@ def _short_tail(text: str, end: int, spans) -> tuple[int, list[str], bool, int |
         if m:
             end = m.end()
             continue
+        m = _BARE_LEVEL.match(text, end, stop)
+        if m:
+            end = m.end()       # "Paradis Honey FCA at para 85"
+            continue
         m = PIN_AFTER_RE.match(text, end, stop)
         if m and not (m.group(0).lstrip()[:1] in ".;" and not re.match(r"\s*[.;]\s*(?:at)\b", m.group(0))) and not re.match(r"\s*[,;.]\s*(?:see|in|dans)\s", m.group(0), re.I) and not re.match(r"\s*\((?:[a-z]|\d+)\)|\s+of\s+(?:the\s+)?(?:Act|IRPA|Regul|Charter|Code)", text[m.end() : m.end() + 30]):
             pins.append(_pin_text(m))
@@ -759,6 +914,8 @@ def _short_tail(text: str, end: int, spans) -> tuple[int, list[str], bool, int |
 
 
 _HINT_AFTER = re.compile(r"\s*[,(]?\s*(?:\(?(?P<court>SCC|S\.C\.C\.|FCA|F\.C\.A\.|FC|F\.C\.|FCTD|FCT|F\.C\.T\.D\.|CAF|CF|CSC|CA|C\.A\.|TD|T\.D\.|Trial|Appeal|HL|H\.L\.|QB|ONCA|BCCA)\)?|\(?(?P<year>(?:19|20)\d\d)\)?(?!\s*(?:FC|SCC|FCA|CanLII))|(?:\#|No\.?\s)?(?P<ord>[123]|I{1,3}|IV)\b(?!\s*(?:S\.?C\.?R|F\.?C|[A-Z]\.)))")
+_NAME_LEVEL = re.compile(r",?\s*\(?(SCC|S\.C\.C\.|FCA|F\.C\.A\.|FCTD|F\.C\.T\.D\.|FCT|FC|F\.C\.|C\.A\.|T\.D\.|TD|CA)(?=\s*\)|,?\s+(?:above|supra|at\s+para))")
+_LEVEL_NEXT = re.compile(r"\s\(?(SCC|FCA|FCTD|FCT|FC|CSC|CAF|CF)\b(?!\s*\d)")
 _COURT_HINT = {"SCC": "SCC", "CSC": "SCC", "FCA": "FCA", "CAF": "FCA", "CA": "FCA", "APPEAL": "FCA", "FC": "FC", "FCTD": "FC", "FCT": "FC", "CF": "FC", "TD": "FC", "TRIAL": "FC"}
 
 
@@ -769,14 +926,21 @@ def _short_names(text, header, own, book: _Book, mentions, spans, taken, take, n
             slot = table.setdefault(words, {})
             if slot.get(a.index) != "declared":
                 slot[a.index] = strength
+    for words in [w for w, slot in table.items() if "declared" in slot.values()]:
+        level = re.search(r",\s+(?=(?:FCA|FC|SCC|FCTD|FCT)$)", words)
+        if level:       # "[Seck, FCA]", later "Seck FCA"
+            table.setdefault(f"{words[: level.start()]} {words[level.end() :]}", table[words])
+        pair = re.fullmatch(r"([^/]+)/([^/]+?)(?:\s+(?:test|framework|principles?|analysis|factors?|line of cases))?", words)
+        if pair and all(p in table for p in pair.groups()) and not set(table[pair.group(1)]) & set(table[pair.group(2)]):
+            del table[words]        # "the Dagenais/Mentuck test" is two cases, each read on its own
     if not table:
         return
     persons = FirstWords(text, table)
     own_words = {w for party in own for w in party.words}
     own_full = {p.full for p in own}
     parts = sorted(table, key=len, reverse=True)
-    rx = re.compile(r"(?<![\w’'\-])(?:" + "|".join(re.escape(p).replace(r"\ ", r"\s+").replace("'", "['’]").replace("’", "['’]") for p in parts) + r")(?![\w])")
-    norm = {" ".join(p.replace("’", "'").split()): p for p in parts}
+    rx = re.compile(r"(?<![\w’'\-])(?:" + "|".join(re.escape(p).replace(r"\ ", r"\s+").replace(r"\.\s", r"\.?\s").replace("'", "['’]").replace("’", "['’]").replace(r"\-", "[-‐‑–]") for p in parts) + r")(?!\w|(?<=\.[A-Z])\.[A-Z]\b)")
+    norm = {_plain(p): p for p in reversed(parts)}
     starts = sorted((m.start, m.authority) for m in mentions if m.authority is not None)
     seen: list[_Seen] = []
     as_case: dict[str, int] = {}     # how often this decision clearly uses the word as a case
@@ -788,14 +952,27 @@ def _short_names(text, header, own, book: _Book, mentions, spans, taken, take, n
         s, e = m.start(), m.end()
         if taken(s, e) or any(a <= s < b for a, b in header.quiet):
             continue
-        words = norm.get(" ".join(m.group(0).replace("’", "'").split()))
+        words = norm.get(_plain(m.group(0)))
         if words is None:
             continue
         options = table[words]
+        ends = _REST_OF_NAME.match(text, e)      # "Chelsea (Municipality), at para. 44"
+        if ends and any(" ".join((m.group(0) + ends.group(0)).split()) in (book.items[i].name or "") for i in options):
+            e = ends.end()
         before, after = text[max(0, s - 60) : s], text[e : e + 60]
+        firm = _FIRM.match(text, e)      # "In Big M Drug Mart Ltd., Dickson J. summarized"
+        if firm and (_HELD_IN.search(before) or _IN_COMMA.search(before) and text.startswith(",", firm.end()) or _short_tail(text, firm.end(), spans)[1]):
+            e = firm.end()
+            after = text[e : e + 60]
+        elif re.search(r"\b(?:Ltd|Inc|Corp|Co|Lt[ée]e)$", text[s:e]) and text.startswith(".,", e):
+            e += 1
+            after = text[e : e + 60]
         end, pins, supra, note = _short_tail(text, e, spans)
         if not supra and (words in _A_BODY or words in _MONTH_NAMES and _DAY_AFTER.match(after) or _LAW_OF.search(before)):
             continue        # "the Tribunal finds", "On May 14, 2013", "Gillese, The Law of Trusts"
+        year = _REFERENCE_YEAR.search(before)
+        if year and (words.endswith("Reference") or after.startswith(" Reference")) and not any(int(year.group(1)) in book.items[i].years for i in options):
+            continue        # "the 2018 Securities Reference" is not the one of 2011
         front = None if pins else PIN_BEFORE_RE.search(text[max(0, s - 90) : s])
         if front:
             pins = [" ".join(front.group("pin").split())]
@@ -803,19 +980,23 @@ def _short_names(text, header, own, book: _Book, mentions, spans, taken, take, n
         x.declared = [i for i, v in options.items() if v == "declared"]
         x.weak = not x.declared and all(v == "weak" for v in options.values())
         x.pinned = bool(pins) or supra
-        x.case_word = bool(_CASE_AFTER.match(after))
+        x.case_word = bool(_CASE_AFTER.match(after) or _PAIR_AFTER.match(after))
         x.plain_case_word = bool(_PLAIN_CASE_AFTER.match(after))
         x.strong_before = bool(_STRONG_BEFORE.search(before))
         x.held_in = bool(_HELD_IN.search(before)) or bool(_IN_COMMA.search(before)) and after.startswith(",") or bool(_IS_THE_CASE.match(after))
+        x.held_in = x.held_in or bool(re.search(r"\bin\s$", before, re.I)) and bool(_JUDGE_HELD.match(text, e))
         x.verb = bool(_CASE_VERB.match(after))
         if _BOOK_AFTER.match(after) and not supra:
             continue        # "Baudouin, Deslauriers and Moore, vol. 1, at No. 1-192"
-        joined_before = bool(_JOINED_BEFORE.search(before)) and not _LEAD_IN.search(before)
-        joined_after = bool(_JOINED_AFTER.match(after)) and not x.case_word and not x.pinned
+        joined_before = bool(_JOINED_BEFORE.search(before)) and not _LEAD_IN.search(before) and not (_POSSESSIVE.search(before) and x.plain_case_word) and not _SENTENCE_ENDS.search(before)
+        judge_held = bool(re.search(r"\bin\s$", before, re.I)) and bool(_JUDGE_HELD.match(text, e))       # "In Johns-Manville Estey J. said"
+        joined_after = bool(_JOINED_AFTER.match(after)) and not judge_held and not x.case_word and not x.pinned and not _BRACKET_CITES.match(text, e) and not ((x.held_in or re.search(r"\bin\s$", before, re.I)) and _CITES_NEXT.match(text, e))
         x.slash = before.endswith("/") or after.startswith("/")
-        if (joined_after or joined_before and not (x.pinned and supra)) and not (x.slash and not (joined_before and not before.endswith("/"))):
+        if (joined_after or joined_before and not (x.pinned and supra and not _LONGER_NAME.search(before))) and not (x.slash and not (joined_before and not before.endswith("/"))):
             continue
-        x.person = bool(_PERSON_BEFORE.search(before)) and not _IN_COMMA.search(before) and not re.search(r"(?:^|\s)(?:Mc|v)\.?\s*$", before) and not supra or bool(_PERSON_AFTER.match(after)) and not x.pinned
+        known_key, decisions = known_short_names().get(words, ("", 0))
+        the_case = decisions >= 100 and words not in persons.titles and words not in own_full and any(known_key in book.items[i].keys for i in options) and not re.match(r"\s*,?\s*(?:JJ?\.|J\.A\.|JA?\b|C\.?J)", after)       # "Vavilov says more"
+        x.person = not the_case and bool(_PERSON_BEFORE.search(before)) and not _IN_COMMA.search(before) and not re.search(r"(?:^|\s)(?:Mc|v)\.?\s*$", before) and not supra or bool(_PERSON_AFTER.match(after)) and not x.pinned and not (_COURT_IN.search(before) and not _JUDGE_AFTER.match(after))
         if x.person:
             as_person[words] = as_person.get(words, 0) + 1
             if not _TITLED.search(before):
@@ -838,6 +1019,10 @@ def _short_names(text, header, own, book: _Book, mentions, spans, taken, take, n
             hit = [i for i in fits if named in book.items[i].courts] if named else []
             if len(hit) == 1 and all(book.items[i].courts for i in fits):
                 choice, fits, how = hit[0], (), "court_in_words"
+        if choice is not None and _TRIAL_DECISION.search(before) and book.items[choice].courts and "FC" not in book.items[choice].courts:
+            below = [a.index for a in book.items if "FC" in a.courts and (a.index == book.items[choice].history_of or a.history_of == choice)]
+            if len(below) == 1:
+                choice, fits, how = below[0], (), "court_in_words"
         found.append(Mention(x.start, x.tail, "case_short", choice, x.words, pins=x.pins, fits=fits, how=how, strong=strong))
 
     def well_known(x: _Seen) -> bool:
@@ -855,26 +1040,31 @@ def _short_names(text, header, own, book: _Book, mentions, spans, taken, take, n
 
     for x in seen:
         options = table[x.words]
-        surname = nobody_here(x.words)
+        surname = nobody_here(x.words) or well_known(x) and not as_person.get(x.words) and x.words not in persons.titles and (" " in x.words or x.words in SURNAMES_TOO or not persons.is_common(x.words))
         proven = as_case.get(x.words, 0) >= 2 and as_case[x.words] > as_person.get(x.words, 0) or as_case.get(x.words, 0) >= 5
         if not proven and as_case.get(x.words) and as_person.get(x.words) and not untitled.get(x.words):
             proven = True       # the decision writes "Mr. Oickle" for the man, so a bare "Oickle" is the case
         # A company, a person or a place this decision talks about far more often than it cites the case ("Apotex", "PSAC", "New Brunswick").
         # Checked on 49 names used 20 times or more: a case is cited as one ("in Pemsel", "Pemsel, supra") at least once in eight times.
         n, cited = count[x.words], as_case.get(x.words, 0)
-        if not surname and ((n >= 8 and cited * 8 < n) if not x.declared else (n >= 20 and not cited and as_person.get(x.words, 0) * 10 > n)):
+        has_words = party_words(x.words)
+        only_cited = " " in x.words and cited >= 2 and not as_person.get(x.words) and not has_words & own_words
+        if not surname and not only_cited and ((n >= 8 and cited * 8 < n) if not x.declared else (n >= 20 and not cited and as_person.get(x.words, 0) * 10 > n)):
             if not (x.pinned or x.plain_case_word or x.held_in):
                 continue
             proven = False
+        if not x.held_in and _LEANS_ON.search(x.before) and not as_person.get(x.words) and x.words not in persons.titles and not has_words & own_words:
+            x.held_in = True        # "Relying on Ward, ..."
+        if not proven and x.words not in NOT_A_SURNAME and not _MAN_OR_JUDGE.match(x.after) and not re.search(r"\bagainst\s$", x.before) and not as_person.get(x.words) and x.words not in persons.titles and not has_words & own_words and (x.verb or _SAYS.match(x.after) or not re.search(r"(?:^|[.!?]\s|\n|\b[Tt]he\s|\ba\s)$", x.before)) and all(book.items[i].has_number and lone_surname(x.words, book.items[i]) for i in options):
+            proven = True       # "Ward" and "Miller" are ordinary words too, but this decision cites the case and names no such person
         evidence = x.pinned or x.case_word or x.strong_before or x.held_in
-        has_words = party_words(x.words)
         if x.words in own_full or has_words and has_words <= own_words:   # a party of this very decision
-            if not (x.supra or x.pins or (x.declared or as_pinned.get(x.words)) and (x.held_in or x.plain_case_word)):
+            if not (x.supra or x.pins or (x.declared or as_pinned.get(x.words)) and (x.held_in or x.plain_case_word) or _IN_THE_CASE.search(x.before) and _ISSUE_THERE.match(x.after) or _JUDGE_SAID_IN.search(x.before)):
                 continue
-        if not proven and (surname or only_a_case(x.words)):
+        if not proven and (surname or only_a_case(x.words) or " " in x.words and as_case.get(x.words) and not as_person.get(x.words) and (n <= 4 or as_case[x.words] * 3 >= n and not has_words & own_words)):
             proven = True
         doubtful = not x.declared and (persons.is_person(x.words) or persons.is_common(x.words))
-        if x.weak and not (x.pinned or x.plain_case_word or proven):
+        if x.weak and not (x.pinned or x.plain_case_word or proven or x.held_in and has_words and not doubtful):
             continue
         if x.slash and not (proven or evidence):
             continue
@@ -910,8 +1100,8 @@ _BARE_BEFORE = re.compile(r"(?:\b(?:of|to|by|with|that|than|and|or|where|when|th
 _RELIED_ON = re.compile(r"\b(?:cases\s+such\s+as|those\s+in|(?:is|was|be)\s+made\s+to|points?\s+to|(?:interpretation|application|extension|reading|discussion|effect|facts)\s+of|as\s+early\s+as|as\s+recently\s+as|consistent\s+with|inconsistent\s+with|in\s+accordance\s+with|light\s+of|rel(?:y|ies|ied|ying|iance)\s+(?:up)?on|refer(?:s|red|ring)?\s+to|analogous\s+to|similar\s+to|comparable\s+to|contrary\s+to|line\s+with|result\s+of|basis\s+of|since\s+the\s+release\s+of|bound\s+by|guided\s+by|governed\s+by|overruled\s+by|departed?\s+from)\s*[\"“«(]?$", re.I)
 _SAYS = re.compile(
     r"\.?\s*,?\s*(?:['’]s?\s+|\.\s+)?(?:\[\d+\]\s*)?(?i:case|cases|decision|judgment)\b"
-    r"|,?\s+(?:(?:also|actually|further|clearly|merely|simply|only)\s+)?(?:indicates?|informs?|suggests?|illustrates?|demonstrates?|deals?\s+with|dealt|turned\s+on|provides?\s+that|shows?\s+that|(?:do|does|did)\s+not\s+(?:help|assist|apply|stand|turn|support|deal|involve|concern)|"
-    r"(?:are|were)\s+(?:distinguishable|binding|cases|decisions|not\s+(?:applicable|helpful))|did\s+say\s+that|predates?|post-?dates?|holds?\s+that|sets?\s+out|makes?\s+(?:it\s+)?clear)\b")
+    r"|,?\s+(?:(?:also|actually|further|clearly|merely|simply|only)\s+)?(?:indicates?|explains|explained|teaches|tells|informs?|suggests?|illustrates?|demonstrates?|deals?\s+with|dealt|turned\s+on|provides?\s+that|shows?\s+that|(?:do|does|did)\s+not\s+(?:help|assist|apply|stand|turn|support|deal|involve|concern)|"
+    r"speaks\b|(?:are|were)\s+(?:distinguishable|binding|cases|decisions|not\s+(?:applicable|helpful))|did\s+say\s+that|predates?|post-?dates?|holds?\s+that|sets?\s+out|makes?\s+(?:it\s+)?clear)\b")
 _LISTED_BEFORE = re.compile(r"(?:,|,?\s+(?:and|or|et|ou|as\s+well\s+as)|\s*/)\s?$")
 _LISTED_AFTER = re.compile(r"(?:,\s+(?:(?:and|or|et|ou)\s+)?|\s+(?:and|or|et|ou|as\s+well\s+as)\s+)")
 
@@ -945,16 +1135,32 @@ class _Seen:
 _A_BODY = frozenset("Board Tribunal Commission Commissioner Commissioners President Class Members Action Hearing Discipline Injunction Affidavit Constitution Provincial Schools Agency Committee Council Department Minister Union Association Corporation Company Employer Applicants Respondents Case".split())
 _MONTH_NAMES = frozenset(("March", "April", "May", "June", "August"))
 _DAY_AFTER = re.compile(r"\s+\d{1,2}(?:\b|,)|\s+(?:19|20)\d\d\b|,\s+(?:19|20)\d\d\b")
+_SENTENCE_ENDS = re.compile(r"\b(?!(?:Mrs|Rev|Sgt|Cst|Ste|Gen|Col|Hon|Jos|Geo|Chas|Thos|Robt|Alex|Corp|Dept|Assn|Assoc|Bros|Prof|Capt|Insp|Supt|Can|Que|Ont|Alta|Sask|Man|Nfld|Int|Nat|Fed|Ltd|Inc)\b)[\w'’\-]{3,}[)\]]*\.\s$")
+_PAIR_AFTER = re.compile(r"/[A-ZÀ-Þ][\w'’\-]+\s+(?:test|framework|principles?|analysis|factors?|case|cases|decisions?|line)\b")      # "the Dagenais/Mentuck test"
+_REFERENCE_YEAR = re.compile(r"\b((?:19|20)\d\d)\s$")
+_REST_OF_NAME = re.compile(r"\s\([A-ZÀ-Þ][^()\n]{2,40}\)")
+_POSSESSIVE = re.compile(r"\b[A-Z]\w+['’]s\s$")                        # "the Federal Court's Fontaine decision"
+_COURT_IN = re.compile(r"\b(?:Court|majority|minority|dissent|Justice\s+[A-Z][\w'’\-]+|J\.?|J\.?A\.?|C\.?J\.?)\s+in\s$")       # "The Court in Baier said that"
+_JUDGE_AFTER = re.compile(r",?\s+(?:C\.?)?(?:JJ?\b|JJ?\.)")
+_JUDGE_SAID_IN = re.compile(r"\b(?:Justice|Court|J\.|J\.A\.)\s[^.;:\n]{0,40}\b(?:held|explained|found|stated|noted|concluded|observed|wrote|decided|ruled|said|confirmed)\b[^.;:\n]{0,24}\sin\s$")
+_CITES_NEXT = re.compile(r"\s\((?:[^()\n]{2,70}(?:\([^()\n]*\)[^()\n]{0,20})?\s(?:v|c)\.?\s|[A-ZÀ-Þ][\w'’\-]+\s*,?\s+(?:at\s+(?:para|p\.|pp)|above|supra))")        # "the decision in Suresh (Fuentes v. Canada, 2003 FCT 379)"
+_LEANS_ON = re.compile(r"\b(?:(?:rel(?:ying|ies|ied|y)|based)\s+(?:up)?on|according\s+to|on\s+the\s+(?:basis|strength|authority)\s+of|in\s+(?:light|view)\s+of|bound\s+by|contrary\s+to|consistent\s+with)\s+[\"“«]?$", re.I)
+_MAN_OR_JUDGE = re.compile(r"['’]s?\s(?!(?:case|decision|judgment|test|framework|principles?|analysis)\b)|(?:,\s+[A-ZÀ-Þ][\w'’\-]+)*,?(?:\s+(?:and|et)\s+[A-ZÀ-Þ][\w'’\-]+)?\s+(?:JJ\b|JJ?\.)")      # "Wong's disclosure", "Côté, Brown and Rowe JJ."
+_FIRM = re.compile(r"\s(?:Corporation\b|Corp\b\.?|Incorporated\b|Inc\b\.?|Limited\b|Ltd\b\.?|Lt[ée]e\b\.?|Co\b\.?)(?!\s*[&(]|\s+(?:v|c)\b)")
+_JUDGE_HELD = re.compile(r",?\s+(?:(?:Mr\.?\s+|Madam\s+|Chief\s+)?Justice\s+[A-Z][\w'’\-]+(?:\s[A-Z][\w'’\-]+)?|[A-Z][\w'’\-]+\s+(?:C\.?\s?J\.?|J\.?\s?A\.?|J\.?))\s+(?:held|said|found|stated|wrote|concluded|noted|explained|observed|decided|ruled|determined|considered|confirmed|set|dealt|referred)\b")
+_LONGER_NAME = re.compile(r"(?:^|[;:,]\s|\(\s?|\b(?:see|in|and|of|to|by|with|voir)\s)[A-ZÀ-Þ][a-zà-ÿ]{2,}\s$")              # "see Olds College, supra"
+_IN_THE_CASE = re.compile(r"(?:^|[.;:]\s+|\n\s*|\]\s+)(?:In|Dans)\s$")
+_ISSUE_THERE = re.compile(r"\s+(?:the|this)\s+(?:issue|question|court|plaintiff|applicant|appellant|defendant|respondent|judge|contract|supreme|federal|board|accused)\b", re.I)
 _LAW_OF = re.compile(r"\b(?:Laws?|Droit)\s+(?:of|on|des?)\s+(?:the\s+)?$")
 _BOOK_AFTER = re.compile(r"\s*,?\s*(?:vol\.|\d{1,2}(?:st|nd|rd|th)\s+ed\b|op\.\s*cit)", re.I)
 _PLAIN_CASE_AFTER = re.compile(r"\s+(?:[\w-]+\s)?(?:case|decision|judgment|judgement|tests?|framework|factors?|analysis|principles?|trilogy|ruling|criteria|standard|approach|exception|presumption|requirements?|rule|warnings?|line\s+of\s+(?:cases|authority)|inquiry|doctrine|regime)\b")
-_HELD_IN = re.compile(r"\b(?:held|stated|decided|contemplated|decision|decisions|judgment|judgments|reasons|noted|observed|explained|discussed|articulated|established|enunciated|set\s+out|laid\s+down|described|outlined|developed|affirmed|confirmed|cited|applied|followed|adopted|recogni[sz]ed|concluded|found|said|wrote|summari[sz]ed|identified|formulated|majority|dissent|Court|J\.|C\.J\.|JJ\.|J\.A\.|principles?|test|approach|reasoning|framework|language|facts|issue|situation|case|cases|law|as|arrêts?|affaires?|jugement|décision)\s+(?:by\s+[\w.’' ]{3,40}\s)?(?:in|of|from|dans)\s+(?:the\s+)?[\"“«(]?$", re.I)
+_HELD_IN = re.compile(r"\b(?:precedents?|pronouncements?|passages?|quotations?|excerpts?|statements?|observations?|comments?|remarks?|teachings?|analysis|ruling|findings?|conclusions?|holding|comments|guidance|discussion|held|stated|decided|contemplated|decision|decisions|judgment|judgments|reasons|noted|observed|explained|discussed|articulated|established|enunciated|set\s+out|laid\s+down|described|outlined|developed|affirmed|confirmed|cited|applied|followed|adopted|recogni[sz]ed|concluded|found|said|wrote|summari[sz]ed|identified|formulated|majority|dissent|Court|J\.|C\.J\.|JJ\.|J\.A\.|principles?|test|approach|reasoning|framework|language|facts|issue|situation|case|cases|law|as|arrêts?|affaires?|jugement|décision)\s+(?:by\s+[\w.’' ]{3,40}\s)?(?:in|of|from|dans)\s+(?:the\s+)?[\"“«(]?$", re.I)
 _IN_COMMA = re.compile(r"(?:^|[.;:]\s+|\n\s*|\]\s+)(?:In|Dans)\s$")
 _IS_THE_CASE = re.compile(r"\s+(?:itself\b|(?:was|is)\s+(?:a|the)\s+case\b)")
 _TITLED = re.compile(r"\b(?:Mr|Ms|Mrs|Mx|Dr|Mme|Mlle|Messrs|Miss|Madame|Monsieur|Prof|Professor|Justice|Justices|Judge|Lord|Lady|Officer|Constable|Cst|Sgt|Sergeant|Inspector)\.?\s*(?:[A-Z][\w'’\-]+\s+){0,2}$")
 _CASE_AFTER_SUBJECT = re.compile(r"\s+(?:is|was|does|did|has|had|can|cannot|also|makes?|says?|states?|sets?|holds?|held|dealt|deals|concern(?:s|ed)|involv(?:es|ed)|and|itself|at)\b")
 # "Dunsmuir, at para. 48" in a decision that never cites Dunsmuir in full
-_NO_ANCHOR = re.compile(r"(?<![\w’'\-.])(?P<n>[A-ZÀ-Þ][\w’'\-]{2,}(?:\s+(?:(?:of|and|the|de|&)\s+)?[A-ZÀ-Þ][\w’'.\-]+){0,4}(?:\s+(?:I{1,3}|IV|\(No\.\s?\d\)))?)(?P<t>\s*,?\s*\(?(?:supra|above)\b(?!\s+(?:the|all|mentioned|average))|\s*,\s+at\s+(?:paras?\.?|paragraphs?)\s*\d|\s+at\s+paras?\.?\s*\d)")
+_NO_ANCHOR = re.compile(r"(?<![\w’'\-.])(?P<n>[A-ZÀ-Þ][\w’'‑\-]{1,}(?:\s+(?:(?:of|and|the|de|&)\s+)?[A-ZÀ-Þ][\w’'.\-]+){0,4}(?:\s+(?:I{1,3}|IV|\(No\.\s?\d\)))?)(?P<t>\s*,?\s*\(?(?:supra|above)\b(?!\s+(?:the|all|mentioned|average))|\s*,?\s+(?:at|aux?)\s+(?:paras?\.?|paragraph(?:e)?s?)\s*\d|\s*,\s+at\s+pp?\.\s*\d)")
 _NOT_A_CASE_WORD = re.compile(
     r"\b(?:Affidavit|Reasons?|Decision|Transcript|Record|Report|Exhibit|Tab|Memorandum|Factum|Submissions?|Statement|Claim|Defence|Order|Judgment|Notice|Guidelines?|Manual|Policy|Act|Code|Charter|Rules?|Regulations?|Convention|Agreement|Schedule|Section|Article|Part|Paragraph|Note|Notes|Application|Motion|Letter|Award|Interview|CTR|Appeal|Book|Brief|Evidence|Testimony|Guide|Handbook|UNHCR|Treaty|Directive|Bulletin|Table|Figure|Appendix|Annex|Volume|Vol|Court|Board|Tribunal|Minister|Applicants?|Respondents?|Appellants?|Plaintiffs?|Defendants?|Crown|Canada|Commission|Officer|Panel|Judge|Justice|Department|Government|Parliament|"
     r"I(?:b|B)(?:id|ID)|Idem|See|Issues?|Grounds?|Questions?|Facts?|Analysis|Conclusion|Background|Introduction|Law|Statute|Constitution|Clause|Item|Chapter|Page|Line|Step|Stage|Factors?|Criteria|Principles?|Test|Quoted|Cited|Emphasis|The|As|In|This|That|And|But|Also|However|IRPA|IRPR|RAD|RPD|IAD|PIF|BOC|PRRA|NDP|CMR|FCMR|TRV|AMR|MR|RR|CR|AR|JR|Doc|Document|Patent|Construction|Trial|Dissent|Professor|Prof|Dr|Mr|Ms|Mrs|J|JA|CJ|TJR|CAR|ROP|Instructions|Commentary|Recommendations?|January|February|March|April|May|June|July|August|September|October|November|December)\b")
@@ -965,9 +1171,17 @@ def _cited_here(name: str, known, book: _Book) -> Authority | None:
     if name in known and known[name][0] in book.by_key:
         return book.items[book.by_key[known[name][0]]]
     words = party_words(name)
-    if len(words) < 2:
-        return None
-    hits = [a for a in book.items if a.has_number and a.style == "v" and any(words <= party_words(side) for side in (a.left or "", a.right or ""))]
+    if len(name.split()) >= 3 and not name.startswith(("The ", "Minister")) and not words:       # "Access Information Agency, above"
+        hits = [a for a in book.items if a.has_number and name in (a.name or "")]
+        if len(hits) == 1:
+            return hits[0]
+    if not words:       # "Prime Minister at para 31" for "Canada (Information Commissioner) v. Canada (Prime Minister)"
+        hits = [a for a in book.items if a.has_number and f"({name})" in (a.name or "")] if " " in name and not re.match(r"Attorney|Solicitor|Minister\s|Supreme|Federal", name) else []
+        return hits[0] if len(hits) == 1 else None
+    numbered = [a for a in book.items if a.has_number and a.name]
+    hits = [a for a in numbered if words <= party_words(a.name)]
+    if not hits and len(words) > 1:
+        hits = [a for a in numbered if a.style == "v" and any(_side(words, party_words(side)) for side in (a.left or "", a.right or "") if party_words(side))]
     return hits[0] if len(hits) == 1 else None
 
 
@@ -991,13 +1205,18 @@ def _unanchored(text, header, own, book: _Book, mentions, taken, take) -> None:
         if lead:
             s += lead.end()
             name = name[lead.end() :]
-        if not name or not name[:1].isupper() or taken(s, m.end()) or _NOT_A_CASE_WORD.search(name) or not party_words(name) or party_words(name) <= own_words or any(a <= s < b for a, b in header.quiet):
+        if not name or not name[:1].isupper() or taken(s, m.end()) or party_words(name) and party_words(name) <= own_words or any(a <= s < b for a, b in header.quiet):
             continue
-        if _PERSON_BEFORE.search(text[max(0, s - 60) : s]) or name.isupper() and len(name) < 4:
+        if _PERSON_BEFORE.search(text[max(0, s - 60) : s]):
             continue
         a = made.get(name)
         if a is None:
-            a = _cited_here(name, known, book) or _misspelt(name, book)
+            if " " not in name and _NOT_A_CASE_WORD.search(name):
+                continue
+            a = _cited_here(name, known, book)
+            if a is None and (_NOT_A_CASE_WORD.search(name) or not party_words(name) or len(name) < 3 or name.isupper() and len(name) < 4):
+                continue
+            a = a or _misspelt(name, book)
             if a is None:
                 if name not in known:
                     continue        # a book, an author or an ordinary word: "Hogg, supra", "Indeed, at para. 5"
@@ -1005,6 +1224,8 @@ def _unanchored(text, header, own, book: _Book, mentions, taken, take) -> None:
                 a.name, a.names, a.left, a.style = name, [name], name, "short"
             made[name] = a
         end, pins, _supra, _note = _short_tail(text, s + len(name), [])
+        if a.has_number and re.match(r"\s+of\s+(?:his|her|their|the)\b", text[end : end + 12]):
+            continue        # "Nguyen, at paragraph 5 of his affidavit"
         mentions.append(Mention(s, end, "case_short", a.index, name, pins=pins, how="part_of_name" if a.has_number else "no_full_citation"))
         take(s, end)
     if not made:
@@ -1078,12 +1299,22 @@ def _below(text, header, book: _Book, mentions, taken, take) -> None:
 def _choose(words, options, declared, pos, after, note, book, starts, notes, pins):
     """Which authority a short name means. Returns (authority or None, the ones it fits, how)."""
     pool = declared or list(options)
+    level = _LEVEL_NEXT.match(after)
+    if level and len(pool) == 1 and book.items[pool[0]].courts and not _LEVEL.search(words):
+        court = _COURT_HINT[re.sub(r"\W", "", level.group(1)).upper()]
+        if court not in book.items[pool[0]].courts:      # "Seck FCA", when "Seck" alone is the Federal Court's decision
+            other = [b.index for b in book.items if court in b.courts and b.has_number and (words in dict(party_aliases(b)) or b.name and book.items[pool[0]].name and same_parties(b, book.items[pool[0]]))]
+            return (other[0], (), "court_named") if len(other) == 1 else (None, tuple(sorted({*other, *pool})), "several")
     if len(pool) == 1:
         return pool[0], (), "declared" if declared else "short"
     numbered = [i for i in pool if book.items[i].has_number]
     if len(numbered) == 1:
         return numbered[0], (), "declared" if declared else "short"
     pool = numbered or pool
+    key, decisions = known_short_names().get(words, ("", 0))
+    own = [i for i in pool if key in book.items[i].keys]
+    if decisions >= 10 and len(own) == 1 and not any(same_parties(book.items[i], book.items[own[0]]) for i in pool if i != own[0]):
+        return own[0], (), "short"      # "Haida Nation", although "Council of the Haida Nation v. ..." is cited here too
     hint = _HINT_AFTER.match(after)
     if hint:
         court = _COURT_HINT.get(re.sub(r"\W", "", hint.group("court") or "").upper())

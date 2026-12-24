@@ -71,7 +71,7 @@ class Subjects:
 
     def passage(self, words: str) -> dict[str, float]:
         """{coded stem: weight} of a passage of a decision."""
-        return {self.ids[w]: self.weight[w] for w in set(stems(words)) if w in self.ids}
+        return {self.ids[w]: self.weight[w] for w in dict.fromkeys(stems(words)) if w in self.ids}
 
 
 @lru_cache(maxsize=1)

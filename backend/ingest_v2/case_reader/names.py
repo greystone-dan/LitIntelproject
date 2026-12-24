@@ -108,7 +108,19 @@ _LISTED = {("communications", "energy"), ("retail", "wholesale"), ("automobile",
 _FR_CASE_WORD = re.compile(r"(?:causes?|affaires?|arrêts?|décisions?|jugements?|cas|instances?)\s+$")
 
 
+_AFTER_SHORT_NAME = re.compile(r"(?P<short>\[[^\]\n]{2,60}\])\s*[,;]?\s+(?:(?:and|et|or)\s+)?")
+
+
 def left_party(text: str, end: int, floor: int = 0) -> tuple[int, int] | None:
+    """The party before "v.": it starts after the short name of the case before it, "... Chief Justice Wagner [Vavilov], and Canada Post Corp v. ..."."""
+    span = _left_party(text, end, floor)
+    if span is None or "]" not in text[span[0] : span[1]]:
+        return span
+    told = [m for m in _AFTER_SHORT_NAME.finditer(text, *span) if not _SQUARE_OFFICE.match(m.group("short")) and text[m.end() : m.end() + 1].isupper()]
+    return (told[-1].end(), span[1]) if told and told[-1].end() < span[1] else span
+
+
+def _left_party(text: str, end: int, floor: int = 0) -> tuple[int, int] | None:
     """Span of the party that ends at ``end`` (just before "v."), read leftward."""
     window_start = max(floor, end - 260)
     tokens = []
@@ -145,7 +157,7 @@ def left_party(text: str, end: int, floor: int = 0) -> tuple[int, int] | None:
         if tok.endswith(","):
             nlow = _bare(nxt).casefold()
             second = kept[-2][2] if len(kept) > 1 else ""
-            if not kept or not (nlow in SUFFIXES or (low, nlow) in _LISTED or second in ("&", "&amp;") or nxt.endswith(",") and any(x[2] in ("&", "&amp;") for x in kept) or nlow in ("société", "societe") and _bare(second).casefold() == "anonyme" or nlow in ("executor", "executors", "administrator", "trustee", "trustees", "assignee", "liquidator", "minister", "local", "section")):
+            if not kept or not (nlow in SUFFIXES or (low, nlow) in _LISTED or second in ("&", "&amp;") or nxt.endswith(",") and any(x[2] in ("&", "&amp;") for x in kept) or nlow in ("société", "societe") and _bare(second).casefold() == "anonyme" or nlow in ("executor", "executors", "administrator", "trustee", "trustees", "assignee", "liquidator", "minister", "local", "branch", "chapter", "lodge", "section")):
                 break
             if nlow in ("and", "et") and not (k > 0 and tokens[k - 1][2][:1].isupper() and len(kept) > 1 and kept[-2][2][:1].isupper() and len(kept) <= 4):
                 break
@@ -182,7 +194,7 @@ def left_party(text: str, end: int, floor: int = 0) -> tuple[int, int] | None:
             break           # "paras. 98-122 and Portnov v. Canada"
         elif core[:1].isdigit():
             digits = core.replace("-", "").replace(",", "")
-            if kept and digits.isdigit() and (len(digits) >= 5 or nxt[:1].isupper() and low not in ("1", "2") and re.search(r"\d{3}", core) and nxt.casefold() in ("ontario", "canada", "alberta", "québec", "quebec", "british", "manitoba", "saskatchewan", "b.c.")) or re.match(r"^\d+[A-Z]", core) or (not kept or kept[-1][2].startswith("(")) and k > 0 and tokens[k - 1][2].casefold() in ("no.", "no", "nos.", "local", "locale", "number"):
+            if kept and digits.isdigit() and (len(digits) >= 5 or nxt[:1].isupper() and low not in ("1", "2") and re.search(r"\d{3}", core) and nxt.casefold() in ("ontario", "canada", "alberta", "québec", "quebec", "british", "manitoba", "saskatchewan", "b.c.")) or re.match(r"^\d+[A-Z]", core) or (not kept or kept[-1][2].startswith("(")) and k > 0 and tokens[k - 1][2].casefold() in ("no.", "no", "nos.", "local", "locale", "branch", "chapter", "lodge", "number"):
                 kept.append((a, b, tok))
             else:
                 break
@@ -292,7 +304,7 @@ def right_party(text: str, start: int, limit: int | None = None) -> tuple[int, i
             if low in ("and", "et") and nxt is not None and _starts_another_name(text, nxt.start(), stop):
                 break
             kept.append((a, b, tok))
-        elif core[:1].isdigit() and (len(re.sub(r"\D", "", core)) >= 5 or re.match(r"^\d+[A-Z]", core) or _bare(prev).casefold() in ("no.", "no", "nos.", "nos", "number", "local", "n°", "district") or first and re.match(r"^\d{3,}", core)):
+        elif core[:1].isdigit() and (len(re.sub(r"\D", "", core)) >= 5 or re.match(r"^\d+[A-Z]", core) or _bare(prev).casefold() in ("no.", "no", "nos.", "nos", "number", "local", "branch", "chapter", "lodge", "n°", "district") or first and re.match(r"^\d{3,}", core)):
             kept.append((a, b, tok))
         else:
             break
@@ -335,7 +347,7 @@ def right_party(text: str, start: int, limit: int | None = None) -> tuple[int, i
 
 def _next_is_suffix(text: str, pos: int) -> bool:
     m = TOKEN_RE.search(text, pos, min(len(text), pos + 30))
-    return bool(m) and _bare(m.group(0)).casefold() in SUFFIXES - {"et", "and", "sa", "ag", "co", "a.g."} or bool(re.match(r"\s*(?:Local|Lodge|District|Division|section\s+locale)\s+(?:No\.?\s*)?\d", text[pos : pos + 34]))
+    return bool(m) and _bare(m.group(0)).casefold() in SUFFIXES - {"et", "and", "sa", "ag", "co", "a.g."} or bool(re.match(r"\s*(?:Locals?|Local\s+Union|Branch|Chapter|Unit|Lodge|District|Division|section\s+locale)\s+(?:No\.?\s*)?\d", text[pos : pos + 34]))
 
 
 def _starts_another_name(text: str, pos: int, stop: int) -> bool:
@@ -344,7 +356,7 @@ def _starts_another_name(text: str, pos: int, stop: int) -> bool:
     if m is None:
         return False
     between = text[pos : m.start()]
-    return not re.search(r"[.;:]\s|,\s", re.sub(r"\b(?:R|Ltd|Inc|Co|Corp|St|al)\.", "", between))
+    return not re.search(r"[.;:]\s|,\s", re.sub(r"\b(?:Ltd|Inc|Co|Corp|St|al|[A-Z](?:\.[A-Z])*)\.", "", between))
 
 
 def separators(text: str):

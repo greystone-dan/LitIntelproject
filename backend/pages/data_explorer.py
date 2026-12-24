@@ -963,7 +963,7 @@ async function runProfessionalSearch(){
   keep:true,
   isCurrent:()=>requestId===professionalSearchGeneration,
   onError:error=>{
-   if(error&&!error.detail&&values.judge&&values.government_outcome)error.detail='The site does not show outcomes for one judge. Remove the judge or the outcome.';
+   if(error&&!error.detail&&(values.judge||/\\bjudge:/i.test(values.query)))error.detail='The site does not show outcomes for one judge. Remove the judge or the outcome.';
    setSearchStatus(error?.detail||'Search unavailable. Your filters have been preserved.','error');
   },
   render:data=>{

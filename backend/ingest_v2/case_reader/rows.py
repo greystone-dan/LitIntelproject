@@ -7,7 +7,7 @@ No new columns are needed. What the linker must know about a case travels with i
   flags          "case_style:v|re|short", "case_court:FCA", "case_year:1999", "case_date:2007-03-31" on the first row of the case;
                  "case_history_of:3" when it is printed as a later or earlier step of another case ("aff'd 2005 FCA 11");
                  "also_named:..." when the decision prints a second full name; "fits_case:4" for a short name that fits several cases;
-                 "how:..." the rule that joined the row to its case
+                 "case_name_from:note" when the number stands alone in a note and the name was taken from the text; "how:..." the rule that joined the row to its case
 """
 
 from __future__ import annotations
@@ -69,6 +69,8 @@ def to_rows(text: str, result: CaseResult) -> list[CaseRow]:
             seen.add(a.index)
             flags.append(f"case_style:{a.style or 'none'}")
             flags += [f"case_court:{c}" for c in sorted(a.courts)] + [f"case_year:{y}" for y in sorted(a.years)]
+            if m.how == "footnote" and m.kind == "neutral":
+                flags.append("case_name_from:note")
             if a.dated:
                 flags.append(f"case_date:{a.dated}")
             if a.history_of is not None:
@@ -108,6 +110,8 @@ def refs_from_rows(rows: list[dict]) -> tuple[list[CaseRef], dict[int, int], dic
                 ref.courts.add(value)
             elif head == "case_year":
                 ref.years.add(int(value))
+            elif head == "case_name_from":
+                ref.name_from_note = True
             elif head == "case_date":
                 ref.dated = value
             elif head == "case_history_of":

@@ -566,6 +566,22 @@ def test_search_keeps_judge_box_and_outcome_filter_apart():
     assert refused("/anything", b"%6Audge=Smith&government_outcome=won")  # encoded name is no bypass
 
 
+@pytest.mark.parametrize(("query", "refused"), [
+    ("query=judge%3ASmith+outcome%3Adismissed", True), ("q=JUDGE%3ASmith+AND+outcome%3Aallowed", True),
+    ("query=outcome%3Adismissed&judge=Smith", True), ("query=judge%3ASmith&government_outcome=won", True),
+    ("judge=Smith&tags=application_dismissed", True), ("judge=Smith&tags=credibility,appeal+is+allowed", True),
+    ("judge=Smith&tags=proceeding.judicial_review.disposition_of_the_application.application_allowed", True),
+    ("query=judge%3ASmith&tags=Motion+dismissed", True), ("query=application+dismissed&judge=Smith", True),
+    ("query=judge%3A%22Smith%22+%22application+is+dismissed%22", True),
+    ("query=judge%3ASmith", False), ("query=judge%3ASmith+credibility", False), ("judge=Smith&tags=credibility", False),
+    ("query=outcome%3Adismissed", False), ("query=the+judge+dismissed+it&tags=application_dismissed", False),
+])
+def test_a_judge_with_a_result_typed_or_picked_as_a_topic_is_refused(demo, query, refused):
+    assert site_view.search_judge_slice_refused("/analytics/search/cases", query.encode()) is refused
+    if refused:
+        assert demo.get(f"/analytics/search/cases?{query}").status_code == 404
+
+
 def test_owner_cookie_still_allowed_judge_outcome_and_citation_pass(demo, monkeypatch):
     demo.cookies.set(VIEW_COOKIE, make_view_cookie("owner"))
     assert not demo.get("/cases/23379/citation-pass").status_code == 404

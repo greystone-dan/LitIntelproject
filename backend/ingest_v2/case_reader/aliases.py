@@ -103,9 +103,20 @@ def _side(a: frozenset, b: frozenset) -> bool | None:
     return hits == len(small) or hits >= 2 and hits / len(small) >= 0.6
 
 
+_GOVERNMENT = re.compile(r"(?i)\W*(?:the\s+)?(?:province\s+of\s+)?(alberta|british\s+columbia|manitoba|new\s+brunswick|newfoundland|nova\s+scotia|nunavut|ontario|prince\s+edward\s+island|qu[eé]bec|saskatchewan|yukon|canada)\b(?!\s+[A-Z][a-z])")
+
+
+def other_government(a: str, b: str) -> bool:
+    """"Alberta" and "Manitoba (Attorney General)" are two parties, although neither has a word of its own."""
+    x, y = _GOVERNMENT.match(a or ""), _GOVERNMENT.match(b or "")
+    return bool(x and y) and fold(" ".join(x.group(1).split())) != fold(" ".join(y.group(1).split()))
+
+
 def _same(l1: str, r1: str, l2: str, r2: str) -> bool:
     a, b, c, d = party_words(l1), party_words(r1), party_words(l2), party_words(r2)
-    for x, y in ((c, d), (d, c)):
+    for x, y, left2, right2 in ((c, d, l2, r2), (d, c, r2, l2)):
+        if other_government(l1, left2) or other_government(r1, right2):
+            continue
         left, right = _side(a, x), _side(b, y)
         if left is None and right is None:
             continue
@@ -155,6 +166,8 @@ def shorter_name(name, authority) -> bool:
             return True
     for l, r in ((authority.left, authority.right), (authority.right, authority.left)):
         a, b = _side(party_words(name.left), party_words(l)), _side(party_words(name.right), party_words(r))
+        if other_government(name.left, l) or other_government(name.right, r):
+            continue
         if (a or a is None or _blank_side(name.left, l)) and (b or b is None or _blank_side(name.right, r)) and (a or b):
             return True
     return False
@@ -202,6 +215,9 @@ def party_aliases(authority) -> list[tuple[str, str]]:
         if not words.endswith(")") or words.count("(") != words.count(")"):
             words = words.strip(" ,;:'’\"“”()")
             words = words if re.search(r"\.\w{1,2}\.$", words) else words.rstrip(".")
+        if words in _TWO_LETTERS:
+            out.setdefault(words, "weak")       # "R. v. Vu"
+            return
         if len(words) < 3 or not words[:1].isupper() and not words[:1].isdigit():
             return
         if how != "declared" and never_alone(words):
@@ -234,6 +250,9 @@ def party_aliases(authority) -> list[tuple[str, str]]:
                 add(sides[0], "strong" if printed in known_short_names() else "medium")
         for side in sides:
             _side_aliases(side, add, single=len(sides) == 1)
+            school = re.match(r"(?:The\s+)?(?:Board\s+of\s+)?Governors\s+of\s+(?:the\s+)?([A-ZÀ-Þ].+)$", side)
+            if school and party_words(school.group(1)):
+                add(school.group(1), "strong")      # "Board of Governors of Olds College"
             trade = _TRADE_NAME.search(side)
             if trade and party_words(side[: trade.start()]) and party_words(trade.group("n")) and not _NOT_TRADE.search(trade.group("n")):
                 add(trade.group("n"), "strong")     # "Canadian Copyright Licensing Agency (Access Copyright)"
@@ -253,8 +272,12 @@ def lone_surname(words: str, authority) -> bool:
 
 
 # the other side of a criminal, refugee or immigration case: the first side is a person, not a company
-_AGAINST_A_PERSON = re.compile(r"(?i)\W*(?:R\.?$|Regina\b|Rex\b|(?:the\s+|la\s+|le\s+|(?:her|his)\s+majesty\s+the\s+)?(?:queen|king|reine|roi)$|.*\b(?:citizenship|citoyennet[ée]|immigration|public\s+safety|s[ée]curit[ée]\s+publique|M\.?C\.?I|M\.?P\.?S\.?E\.?P|M\.?E\.?I)\b)")
+_AGAINST_A_PERSON = re.compile(r"(?i)\W*(?:R\.?$|Regina\b|Rex\b|(?:the\s+|la\s+|le\s+|(?:her|his)\s+majesty\s+the\s+)?(?:queen|king|reine|roi)$|.*\b(?:citizenship|citoyennet[ée]|immigration|public\s+safety|s[ée]curit[ée]\s+publique|M\.?C\.?I|M\.?P\.?S\.?E\.?P|M\.?E\.?I)\b|(?:deputy\s+)?attorney\s+general|(?:canada|alberta|ontario|qu[eé]bec|manitoba|saskatchewan|newfoundland|nova\s+scotia|new\s+brunswick|british\s+columbia)$|canada\s+\((?:attorney\s+general|procureur|(?:national\s+)?revenue|agence\s+du\s+revenu|solicitor\s+general|solliciteur|a\.?g\.?|minister\s+of\s+human\s+resources|human\s+resources|social\s+development|national\s+defen[cs]e))")
 _PLACE = re.compile(r"(?i)canada|ontario|quebec|québec|alberta|manitoba|saskatchewan|toronto|montreal|montréal|vancouver|ottawa|halifax|winnipeg|calgary|edmonton|regina|hamilton|victoria|london|israel|china|india|iran|iraq|cuba|haiti|jordan|chad|mali|colombia|mexico|peru|nigeria|kenya|ghana|pakistan|turkey|russia|ukraine|poland|hungary")
+
+
+_TWO_LETTERS = {"Vu", "Li", "Wu", "Xu", "Yu", "Hu", "Lu", "Ng", "Ly", "Su", "Fu", "Gu", "Ye", "Qi", "Yi", "Ko"}
+_BODY_NAME = re.compile(r"\b(?:Council|Association|Society|Federation|Congress|Institute|League|Coalition|Alliance|Union)\b")
 
 
 def _side_aliases(side: str, add, single: bool) -> None:
@@ -274,9 +297,21 @@ def _side_aliases(side: str, add, single: bool) -> None:
     if re.fullmatch(r"(?:[A-Z]\.?\s?){2,5}", side.strip()) and len(re.sub(r"\W", "", side)) >= 2 and party_words(side):
         add(side.strip(), "medium")
         return
+    if re.fullmatch(r"[A-ZÀ-Þ][a-zà-ÿ]{3,}", plain) and not party_words(plain) and not never_alone(plain) and not _CROWN_START.match(plain):
+        add(plain, "weak")      # "R. v. Power"
+        return
+    if len(plain.split()) >= 3 and not party_words(plain) and _BODY_NAME.search(plain) and not re.search(r"(?i)\b(?:canada|minister|attorney)\b", plain):
+        add(plain, "strong")      # "Canadian Council for Refugees"
+        return
+    office = re.fullmatch(r"Canada \((?!Attorney|Procureur|Minist|Commission|Department|Secretary|Solicitor|Solliciteur|Governor)([A-ZÀ-Þ][\w'’\-]+(?:\s+[A-ZÀ-Þ][\w'’\-]+){1,4})\)", side.strip())
+    if office:
+        add(office.group(1), "weak")      # "Canada (Chief Pensions Advocate)"
     if not plain or not party_words(plain):
         # "Canada (Attorney General) v. Canada (Human Rights Commission)": nothing in this side names the case
         return
+    place = re.search(r"\b(?:City|Town|Village|Municipality|District|Township|County|Corporation|Ville|University)\s+(?:of|de)\s+((?:St|Ste)?\.?\s?[A-ZÀ-Þ][\w'’\-]+(?:\s+[A-ZÀ-Þ][\w'’\-.]+){0,2})$", plain)
+    if place and not re.search(r"\bUniversity", place.group(0)) and party_words(place.group(1)):
+        add(place.group(1), "strong" if " " in place.group(1) else "weak")      # "City of Sault Ste. Marie"
     tokens = _TOKEN.findall(plain)
     if len(tokens) == 1:
         add(tokens[0], "strong" if len(tokens[0]) > 2 else "weak")
@@ -302,6 +337,9 @@ def _side_aliases(side: str, add, single: bool) -> None:
             add(words, "strong" if n > 1 or len(head[0]) > 3 else "medium")
         for t in special[1:]:
             add(t, "weak")
+        tail = re.search(r"\bof\s+((?:[A-ZÀ-Þ][\w'’\-]+\s+){1,3}[A-ZÀ-Þ][\w'’\-]+)$", plain)
+        if tail and party_words(tail.group(1)):
+            add(tail.group(1), "weak")      # "Board of Governors of Olds College"
         return
     # a person: "Mavis Baker" goes by the last word, two-part surnames by either
     last = tokens[-1]
@@ -321,6 +359,10 @@ _COMMON = set(
 
 # Of those, the ones that are far more often a surname than anything else when they stand with a capital letter.
 SURNAMES_TOO = frozenset(w.capitalize() for w in "hill young black brown green gray grey rose wood ford church price day cook baker butler carter cooper fisher mason miller parker potter smith taylor turner walker weaver wright bishop knight pope scott good goodman newman fox wolf bird lamb bull marsh moor glen dale mills hunt bond".split())
+
+
+# Capital letter or not, these are more often something else than a party's name in a judgment.
+NOT_A_SURNAME = frozenset("Law May March April June August King Queen White Black Power Church Bank Park Street State Justice Rule Section Board Branch Post Union House Major Constable Best Case Page Field North South East West English French Christian Sun Bill Grace Hope Will Mark Art Bay Lake Church Senate Marshall Judge Temple Ice".split())
 
 
 class FirstWords:

@@ -21,11 +21,12 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from difflib import SequenceMatcher
 from typing import Iterable
 
 from .aliases import _near, _same, _words, fold, party_words, split_title
 from .known import known_case_names, known_numbers, known_short_names, second_names
-from .numbers import COURTS, find_numbers
+from .numbers import COURTS, FCJ_YEAR, find_numbers
 
 # ---- plain reasons for a case with no link ------------------------------------------------------------------------------
 OUT_IRB = "gap_irb_tribunal"                # a refugee or immigration tribunal decision
@@ -70,6 +71,10 @@ _SPELL = [(re.compile(p, re.I), w) for p, w in (
     (r"\bA\.?\s?G\.?(?=\s|$)", "Attorney General"), (r"\bC\.?\s?B\.?\s?C\b\.?", "Canadian Broadcasting Corporation"), (r"\bN\.\s?S\.", "Nova Scotia"),
     (r"\bN\.\s?B\.", "New Brunswick"), (r"\bB\.\s?C\.", "British Columbia"), (r"\bP\.\s?E\.\s?I\.", "Prince Edward Island"), (r"\bTerre-Neuve(?:-et-Labrador)?\b", "Newfoundland"),
     (r"\bNfld\.?", "Newfoundland"), (r"\bColombie-Britannique\b", "British Columbia"), (r"\bNouveau-Brunswick\b", "New Brunswick"), (r"\bNouvelle-[ÉE]cosse\b", "Nova Scotia"),
+    (r"\s*\((?:C\.?\s?A\.?|F\.?\s?C\.?(?:\s?A\.?|\s?T\.?\s?D\.?)?|T\.?\s?D\.?|S\.?\s?C\.?\s?C\.?|C\.?\s?A\.?\s?F\.?)\)", ""), (r"\(P\.?\s?G\.?\)", "(Attorney General)"), (r"\bDefense\b", "Defence"),
+    (r"\bSociété Radio-Canada\b", "Canadian Broadcasting Corporation"), (r"\bpersonne désignée\b", "Named Person"), (r"\bCommissaire à l['’]information\b", "Information Commissioner"),
+    (r"\bCommissaire de la Gendarmerie royale du Canada\b", "Commissioner of the Royal Canadian Mounted Police"), (r"\bOffice des transports\b", "Transportation Agency"),
+    (r"\bTerritoires du Nord-Ouest\b", "Northwest Territories"), (r"\bCommissaire d(?:es|u)\b", "Commissioner of the"), (r"\bSociété du Barreau du\b", "Law Society of"), (r"\bT\.?\s?D\.? Bank\b", "Toronto Dominion Bank"),
     (r"\bCan\.", "Canada"), (r"\bComm\.(?=\s+for\b)", "Committee"), (r"\bOnt\.", "Ontario"), (r"\bQue\.", "Quebec"), (r"\bCanadien Pacifique\b", "Canadian Pacific"),
     (r"\bC\.?\s?P\.?\s?R\b\.?", "Canadian Pacific Railway"), (r"\bC\.?\s?N\.?\s?R\b\.?", "Canadian National Railway"),
 )]
@@ -116,6 +121,8 @@ def _name_fits(printed: str | None, title: str) -> str:
     if r and tr and _same(l, r, tl, tr):
         return "match"
     have, want = party_words(printed), party_words(title)
+    if tr and (party_words(tl) or party_words(tr)):
+        want = party_words(tl) | party_words(tr)        # "Mounted Police Association of Ontario v. Canada": "Canada" says nothing, and "Mounted Police" does
     if not have:
         flat = _words(printed) - {"canada"}
         return "match" if flat and flat <= _words(title) else "none"
@@ -231,7 +238,8 @@ class Library:
         if not lists:
             return []
         years = set(years)
-        pool = min(lists, key=len)
+        rarest = min(map(len, lists))
+        pool = sorted({i for known in lists if len(known) == rarest for i in known})     # the rarest word of the name; two equally rare words both count, so the answer never depends on chance
         out = []
         for i in pool:
             c = self.info[i]
@@ -272,12 +280,28 @@ def _both_sides(l1: str, r1: str, l2: str, r2: str) -> bool:
     return all(w in big or any(_near(w, x) for x in big) for w in small)
 
 
+_NEUTRAL_YEAR = re.compile(r"^(\d{4}) (?:FC|FCT|FCA|SCC) \d+$")
+
+
+def _earliest(case: Case) -> str:
+    """The decision's date, or the first day of its citation's year when the stored date belongs to another year (13 decisions have such a date)."""
+    year = _NEUTRAL_YEAR.match(case.citation or "")
+    return f"{year.group(1)}-01-01" if year and case.date and case.date[:4] != year.group(1) else case.date
+
+
+def _latest(case: Case | None, stored: str | None) -> str | None:
+    """The citing decision's date, or the last day of its citation's year when the stored date belongs to another year."""
+    year = _NEUTRAL_YEAR.match(case.citation or "") if case else None
+    return f"{year.group(1)}-12-31" if year and stored and str(stored)[:4] != year.group(1) else stored
+
+
 def later(target: Case, source_date: str | None) -> bool:
     """Decided well after the citing decision. A few days' grace: dates of release and of judgment differ."""
-    if not source_date or not target.date:
+    decided = _earliest(target)
+    if not source_date or not decided:
         return False
     try:
-        return date.fromisoformat(target.date[:10]) > date.fromisoformat(source_date[:10]) + timedelta(days=45)
+        return date.fromisoformat(decided[:10]) > date.fromisoformat(source_date[:10]) + timedelta(days=45)
     except ValueError:
         return False
 
@@ -304,18 +328,32 @@ def _name_check(name: str | None, style: str, case: Case, lib: Library, names: I
     want = party_words(case.title)
     if any(len(w) >= 3 and sorted(w) == sorted(x) for w in have for x in want):
         return "part"
+    if _misspelt_party(name, case.title):
+        return "part"
     if style == "short":      # not a case name at all ("per Justice Near"), unless a decision of that year and court is called so
-        years = {case.cite_year, case.year}
+        years = {(case.cite_year or 0) + d for d in (-1, 0, 1)}
         if not any(lib.info[i].court == case.court and lib.info[i].cite_year in years for w in have for i in lib.by_word.get(w, ())):
             return "none"
     return "differs"
+
+
+def _misspelt_party(name: str | None, title: str) -> bool:
+    """"Choudry v. Canada" for "Chowdhury v. Canada", beside the library decision's own number: one surname spelled two ways, against the same party."""
+    (a, b), (c, d) = title_sides(name or ""), title_sides(title)
+    if not (b and d):
+        return False
+    for x, y, u, w in ((a, b, c, d), (a, b, d, c)):
+        one, two = sorted(party_words(x)), sorted(party_words(u))
+        if len(one) == len(two) == 1 and not party_words(y) and not party_words(w) and one[0][:1] == two[0][:1] and SequenceMatcher(None, one[0], two[0]).ratio() >= 0.6:
+            return True
+    return False
 
 
 def _rung_of(key: str) -> str:
     return "neutral" if re.match(r"^\d{4} (?:FC|FCT|FCA|SCC) \d+$", key) and not re.match(r"^19", key) else "reporter"
 
 
-def link_authority(a, lib: Library, source_id: int, source_date: str | None = None) -> Link:
+def link_authority(a, lib: Library, source_id: int, source_date: str | None = None, not_these: frozenset = frozenset()) -> Link:
     """The library decision this case is, or the reason there is none. ``a`` has name, keys, years, courts and numbers' groups."""
     name = a.name
     votes: dict[int, list[tuple[int, str]]] = defaultdict(list)     # decision -> [(weight, key)]
@@ -326,15 +364,21 @@ def link_authority(a, lib: Library, source_id: int, source_date: str | None = No
         if form and k not in lib.by_key and form_possible(k, lib.info[form[0]]) and (not a.courts or lib.info[form[0]].court in a.courts or a.has_own_number(lib)):
             votes[form[0]].append((min(60, 10 + 10 * form[1]), k))
     votes.pop(source_id, None)
+    for i in not_these:
+        votes.pop(i, None)
     docket = [k for k in a.keys if re.match(r"^[A-Z]+-\d+-\d\d$", k)]
     ranked = []
     for i, vs in votes.items():
         fit = _name_check(name, a.style, lib.info[i], lib, a.names)
         if fit == "differs" and a.history_of is not None:
             fit = "none"        # "aff'd 2025 FCA 117": the name is the first judgment's, and the appeal can have another title
-        if fit != "differs" and not any(k in lib.by_key for _, k in vs) and a.years and not a.keys_are_neutral() and max(a.years) < (lib.info[i].cite_year or 0):
+        learned = max((lib.forms[k][1] for _, k in vs if k in lib.forms), default=0)
+        if fit != "differs" and not any(k in lib.by_key for _, k in vs) and a.years and not a.keys_are_neutral() and max(a.years) < (lib.info[i].cite_year or 0) and learned < 4:
             continue            # "(2002), 22 C.P.R. (4th) 361 (T.D.)" is not the appeal decided in 2003
-        ranked.append(({"match": 3, "part": 2, "none": 1, "differs": 0}[fit], sum(w for w, _ in vs), i, max(vs)[1], fit))
+        if learned == 1 and fit != "match" and not any(k in lib.by_key for _, k in vs) and a.years and all(_VOLUME.match(k) and not _VOLUME_OF_YEAR.match(k) for k in a.keys) and not a.years & {lib.info[i].year, lib.info[i].cite_year}:
+            continue            # one decision alone prints "(2007), 60 C.P.R. (4th) 199" beside a judgment of 2006 with another name
+        own_votes, other_votes = [w for w, k in vs if k in lib.by_key], [w for w, k in vs if k not in lib.by_key]
+        ranked.append(({"match": 3, "part": 2, "none": 1, "differs": 0}[fit], sum(own_votes) + max(other_votes, default=0) / (10 if own_votes else 1), i, max(vs)[1], fit))
     ranked.sort(reverse=True)
     own = {i: fit for _, _, i, key, fit in ranked if key in lib.by_key}
     if len(own) > 1 and list(own.values()).count("match") > 1:      # "Charkaoui, 2007 SCC 9" and "Charkaoui, 2008 SCC 38" read as one case
@@ -345,18 +389,30 @@ def link_authority(a, lib: Library, source_id: int, source_date: str | None = No
         rank, weight, i, key, fit = ranked[0]
         case = lib.info[i]
         if fit not in ("differs", "match") and later(case, source_date):
-            other = _by_name(a, lib, source_id, source_date)
+            other = _by_name(a, lib, source_id, source_date, not_these)
             return other or Link(None, None, LATER, key, fit, i)
         if fit != "differs" and (len(ranked) == 1 or ranked[1][0] < rank or ranked[1][1] < weight):
             if fit == "none" and weight < 30 and not a.has_own_number(lib):
                 return Link(None, None, UNKNOWN_NUMBER if not outside_reason(a) else outside_reason(a), key, fit, i)
+            if fit in ("part", "match") and name_fits(name, case.title) == "differs" and (name_key(name), i) not in lib.other_names:        # "Meredith, 2015 SCC 1" is 2015 SCC 2: the very name, one key away
+                better = _misprinted(a, lib, source_id, source_date)
+                if better:
+                    return better
+            if key not in lib.by_key and fit != "match" and lib.forms[key][1] < 5 or _misspelt_party(name, case.title) and fit == "part":
+                better = _by_name(a, lib, source_id, source_date, not_these)       # "AstraZeneca AB v. Apotex (2007)", not another AstraZeneca case; "Hare, 2020 FC 73" for 763
+                if better and better.reason == "name_and_year" and fit == "part" and case.cite_year in a.years and not _very_name(a, lib.info[better.target].title):
+                    better = None       # the number was seen on a decision of that year whose name fits: "Commissioner of Official Languages v. Canada (2001), 194 F.T.R. 181"
+                if better:
+                    return better
             return Link(i, _rung_of(key) if key in lib.by_key else "reporter", None if key in lib.by_key else "known_number", key, fit, None)
         if fit != "differs":   # two library decisions share the number and nothing tells them apart
             return Link(None, None, SEVERAL, key, fit, i)
-        other = _by_name(a, lib, source_id, source_date)
+        other = _by_name(a, lib, source_id, source_date, not_these)
         if other:
             return other
         if weight >= 30 and key in lib.by_key:
+            if a.name_from_note and len(lib.by_key[key]) == 1:
+                return Link(i, _rung_of(key), None, key, "none")      # a note that prints the number alone: the name beside its mark was another case's
             return Link(None, None, DISAGREE, key, fit, i)
     if docket:
         hit = {i for k in docket for i in lib.by_docket.get(k, ()) if i != source_id}
@@ -364,7 +420,7 @@ def link_authority(a, lib: Library, source_id: int, source_date: str | None = No
         if len(good) == 1:
             return Link(good[0], "docket", None, docket[0], "match")
     if a.keys or a.years and a.courts:
-        other = _by_name(a, lib, source_id, source_date)
+        other = _by_name(a, lib, source_id, source_date, not_these)
         if other:
             return other
     if a.keys:
@@ -401,10 +457,16 @@ def name_key(name: str | None) -> str:
 _DOCKET = re.compile(r"^[A-Z]+-\d+-\d\d$")
 
 
-def _by_name(a, lib: Library, source_id: int, source_date: str | None) -> Link | None:
+def files_of(a) -> set[str]:
+    return {k for k in a.keys if _DOCKET.match(k)}
+
+
+def _by_name(a, lib: Library, source_id: int, source_date: str | None, not_these: frozenset = frozenset()) -> Link | None:
     """Name, year and court fit exactly one library decision: the number is misprinted, or is a database number the library lacks."""
-    if not a.name or a.style != "v" or not a.years:
+    if not a.name or not a.years:
         return None
+    if a.style != "v":
+        return _misprinted(a, lib, source_id, source_date)
     courts = {c for c in a.courts if c in ("FC", "FCA", "SCC")}
     if a.courts and not courts:
         return None
@@ -422,43 +484,56 @@ def _by_name(a, lib: Library, source_id: int, source_date: str | None) -> Link |
     if len(inside) == 1:        # "[2002] 2 S.C.R. 523" for the case that starts at page 522: a page inside the decision
         i = inside.pop()
         if _name_check(a.name, a.style, lib.info[i], lib, a.names) in ("match", "part") and not later(lib.info[i], source_date):
-            return Link(i, "name_year", "page_inside_decision", a.keys[0], "match")
-    named = [i for i in lib.same_name(a.name, (), courts) if i != source_id and not later(lib.info[i], source_date)]
+            slip = _misprinted(a, lib, source_id, source_date) if not _very_name(a, lib.info[i].title) else None     # "Newfoundland Telephone, [1991] 1 S.C.R. 623" is [1992]
+            return slip or Link(i, "name_year", "page_inside_decision", a.keys[0], "match")
+    named = [i for i in lib.same_name(a.name, (), courts) if i != source_id and i not in not_these and not later(lib.info[i], source_date)]
     fits = [i for i in named if lib.near_year(i, a.years)]
     slips = [i for i in fits if _one_slip(a.keys, lib.info[i].keys)] or [i for i in named if _one_slip(a.keys, lib.info[i].keys)]
+    if len(fits) > 6:        # "Singh v. Canada, 2025 FC 437": some other Singh always stands one digit away
+        slips = []
     if len(slips) == 1:
         return Link(slips[0], "name_year", "number_misprinted", a.keys[0], "match")
-    files = {k for k in a.keys if _DOCKET.match(k)}
+    if not named:
+        slip = _misprinted(a, lib, source_id, source_date)
+        if slip:
+            return slip
+    files = files_of(a)
     if files:       # the court file printed is not this decision's: another decision about the same person
         fits = [i for i in fits if not lib.info[i].dockets or lib.info[i].dockets & files]
     fits = [i for i in fits if _same_day(a.dated, lib.info[i].date)]
     fits = [i for i in fits if all(_year_possible(k, lib.info[i]) and database_date_fits(k, lib.info[i]) is not False for k in a.keys)]
     exact = [i for i in fits if lib.info[i].cite_year in a.years]
-    fits = exact or fits
+    if exact and (a.courts or not any(_VOLUME_OF_YEAR.match(k) for k in a.keys)):      # "[2004] 2 F.C.R. 372" can be a decision of 2003
+        fits = exact
+    if any(re.match(r"^(?:\d{4} )?\d+ NR \d+$", k) for k in a.keys):
+        fits = [i for i in fits if lib.info[i].court != "FC"]        # the National Reporter prints the two appeal courts
+    if not exact and a.keys and all(_VOLUME.match(k) and not _VOLUME_OF_YEAR.match(k) for k in a.keys):
+        fits = [i for i in fits if lib.info[i].year in a.years]      # "(2003), 238 F.T.R. 194": the year in round brackets is the decision's own
     if len(fits) != 1:
         return None
     c = lib.info[fits[0]]
-    # a common surname in the same year and court could be another case: the number has to look like a misprint of this one's
-    if _has_scope_neutral(a.keys) or not (courts == {"SCC"} and exact or _rare_name(a.name, lib) or any(database_date_fits(k, c) for k in a.keys)):
+    # Tried on 25,000 citations that print a decision's own number beside a report's, with the own number hidden: name, year and court found
+    # the right decision 98 to 99 times in 100, and most of the others were misprints in the citing decision.
+    if _has_scope_neutral(a.keys):
+        return None
+    told = a.courts and len(courts) == 1 or any(_is_federal_key(k) or _SCR_PAGE.match(k) for k in a.keys)
+    if not (told and min(a.years) >= 2001 or courts == {"SCC"} and exact or _rare_name(a.name, lib) and _FEDERAL_PARTY.search(a.name) or any(database_date_fits(k, c) for k in a.keys)):
         return None
     return Link(c.id, "name_year", "name_and_year", a.keys[0] if a.keys else None, "match")
 
 
-# How many Federal Court and Federal Court of Appeal judgments the F.C.J. database numbered each year. It numbers them in the order they come
-# out: "[2001] F.C.J. No. 1049" is a judgment of early July. Measured on 3,300 numbers printed beside a decision's own (98% within 0.1 of a year).
-_FCJ_YEAR = {2001: 2016, 2002: 1871, 2003: 2057, 2004: 2237, 2005: 2199, 2006: 2030, 2007: 1831, 2008: 2043, 2009: 1650, 2010: 1662, 2011: 1928, 2012: 1685, 2013: 1489, 2014: 1346, 2015: 1588, 2016: 1424, 2017: 1346}
 
 
 def database_date_fits(key: str, case: Case) -> bool | None:
     """Does the date this F.C.J. number stands for fit the decision? None when the number is of another kind or the year is not measured."""
     m = re.match(r"^(\d{4}) (?:FCJ|ACF) (\d+)$", key)
-    if not m or int(m.group(1)) not in _FCJ_YEAR or len(case.date) < 10:
+    if not m or int(m.group(1)) not in FCJ_YEAR or len(case.date) < 10:
         return None
     try:
         day = date.fromisoformat(case.date[:10])
     except ValueError:
         return None
-    printed = int(m.group(1)) + int(m.group(2)) / _FCJ_YEAR[int(m.group(1))]
+    printed = int(m.group(1)) + int(m.group(2)) / FCJ_YEAR[int(m.group(1))]
     return abs(printed - (day.year + day.timetuple().tm_yday / 365)) <= 0.08
 
 
@@ -485,6 +560,51 @@ def _year_possible(key: str, case: Case) -> bool:
     if m.group(2) in ("FCJ", "ACF", "FCTD", "FCAJ", "SCJ", "ACS", "CANLII", "FC", "FCT", "FCA", "SCC") and re.match(r"^\d{4} [A-Z]+ \d+$", key):
         return 0 <= gap <= 1
     return 0 <= gap <= 3
+
+
+_VOLUME = re.compile(r"^(?:\d{4} )?\d+ [A-Z][A-Z0-9]* \d+$")
+_VOLUME_OF_YEAR = re.compile(r"^\d{4} \d+ (?:FC|FCR|SCR) \d+$")
+_FEDERAL_PARTY = re.compile(r"(?i)\bCanada\s*\(|\bv\.?\s+(?:Canada|M\.?C\.?I\.?|(?:the\s+)?Minister\s+of\s+(?:Citizenship|Employment|National|Public))\b")
+
+
+def _misprinted(a, lib: Library, source_id: int, source_date: str | None) -> Link | None:
+    """"Rizzo & Rizzo Shoes Ltd. (Re), [1988] 1 S.C.R. 27" for [1998]: one keystroke away stands a decision of that very name."""
+    if any(_has_slip_room(k) is False for k in a.keys):
+        return None
+    if re.match(r"(?:(?:Mr|Mrs|Ms|Madam|Madame)\.?\s+)?(?:Chief\s+|Associate\s+)*(?:Justice|Juge|Prothonotary|Judge)\b", a.name or "") and any(k in lib.by_key and _has_scope_neutral((k,)) for k in a.keys):
+        return None     # "the Judgment of Justice Campbell, 2009 FC 982": the judge, not a case called Campbell
+    hits = {}
+    for k in a.keys:
+        for other in _one_key_away(k):
+            for i in lib.by_key.get(other, ()):
+                if i != source_id and _very_name(a, lib.info[i].title) and len(lib.same_name(a.name, a.years, {lib.info[i].court})) <= 6 and not later(lib.info[i], source_date):
+                    hits[i] = k
+    if len(hits) != 1:
+        return None
+    i, k = next(iter(hits.items()))
+    return Link(i, "name_year", "number_misprinted", k, "match")
+
+
+def _very_name(a, title: str) -> bool:
+    (l, r), (tl, tr) = title_sides(a.name), title_sides(title)
+    if r and tr:
+        return _same(l, r, tl, tr) and _both_sides(l, r, tl, tr)
+    return not r and bool(party_words(a.name)) and party_words(a.name) == party_words(title)
+
+
+def _has_slip_room(key: str) -> bool:
+    return bool(re.match(r"^\d{4} (?:(?:\d )?SCR|FC|FCT|FCA|SCC) \d+$", key))
+
+
+def _one_key_away(key: str) -> set[str]:
+    """Every number that is one wrong or two swapped digits from this one."""
+    out = set()
+    at = [i for i, ch in enumerate(key) if ch.isdigit()]
+    for i in at:
+        out.update(key[:i] + d + key[i + 1 :] for d in "0123456789" if d != key[i])
+        if i + 1 < len(key) and key[i + 1].isdigit():
+            out.add(key[:i] + key[i + 1] + key[i] + key[i + 2 :])
+    return out - {key}
 
 
 def _rare_name(name: str, lib: Library) -> bool:
@@ -606,6 +726,8 @@ def number_info(key: str) -> tuple[str | None, str | None, int | None] | None:
         return "fed", None, int(m.group(1))
     if m and m.group(2) in ("RPDD", "RADD", "IADD", "IDD", "CRDD", "SSRD"):
         return "irb", None, int(m.group(1))
+    if m and m.group(2) == "CARSWELLNAT":
+        return "any", None, int(m.group(1))      # Westlaw's numbers for the federal courts and tribunals
     if m and re.fullmatch(r"(?:O|A|BC|S|M|NS|NB|N|Q|J|PEI|Y|NWT|NU|ALTA)J|JQ|CARSWELL(?:ONT|BC|ALTA|QUE|MAN|SASK|NS|NB|NFLD|PEI|YUKON|NUN|NWT)|LN\w+", m.group(2)):
         return "prov", None, int(m.group(1))
     m = re.match(r"^(?:(\d{4}) )?(?:\d+ )?(?:LR)?([A-Z]+?)(?:\d{1,2}(?:D|TH|ST))? \d+$", key)
@@ -640,6 +762,7 @@ class CaseRef:
     names: list[str] = field(default_factory=list)
     history_of: int | None = None
     dated: str | None = None
+    name_from_note: bool = False       # the number stands alone in a note and the name was taken from the text beside the note's mark
 
     def keys_are_neutral(self) -> bool:
         return any(re.match(r"^\d{4} (?:FC|FCT|FCA|SCC) \d+$", k) for k in self.keys)
@@ -649,7 +772,15 @@ class CaseRef:
 
 
 def link_authorities(refs: list[CaseRef], lib: Library, source_id: int, source_date: str | None) -> dict[int, Link]:
-    links = {a.index: link_authority(a, lib, source_id, source_date) for a in refs}
+    source_date = _latest(lib.info.get(source_id), source_date)
+    # "Xie, [2004] 2 F.C.R. 372, aff'd 2004 FCA 250": the first number is not the appeal's
+    steps: dict[int, set[int]] = defaultdict(set)
+    numbers = {a.index: {i for k in a.keys if len(lib.by_key.get(k, ())) == 1 for i in lib.by_key[k]} for a in refs}
+    for a in refs:
+        if a.history_of is not None:
+            steps[a.history_of] |= numbers[a.index]
+            steps[a.index] |= numbers.get(a.history_of, set())
+    links = {a.index: link_authority(a, lib, source_id, source_date, frozenset(steps[a.index] - numbers[a.index])) for a in refs}
     # Footnotes of old reports can be one off: the number printed for one case is another case named in the same decision.
     for a in refs:
         wrong = links[a.index]

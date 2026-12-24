@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from . import hand_read
 from .both_ways import squeeze
 from .model import Answer, Reading
 from .one_text import is_french, read_text, sentence_span
@@ -12,9 +13,10 @@ from .rulings import find_rulings
 from .supreme_court import Version, is_reference, judgment_of_the_court, read_version, weigh_supreme_court
 from .weigh import weigh
 
-READER_VERSION = "4.0.0"
+READER_VERSION = "4.0.2"
 RESULTS = {"A": "granted", "D": "dismissed", "M": "granted_in_part"}
 # the case itself, then what else a decision may rule on, then decisions with no win or loss
+# a motion that ends the whole action counts as the case; one that lets go only some defendants does not
 KINDS = (
     *("case", "motion", "stay", "leave", "contempt", "step"),
     *("costs", "directions", "order", "question", "reference", "no_text", "unknown"),
@@ -76,11 +78,25 @@ def read_french(text: str, court: str) -> Reading | Version:
     return read_version(text, "fr") if court == "SCC" else read_text(text, court, "fr")
 
 
-def read_outcome(text: str, court: str, french: Reading | Version | None = None) -> Outcome:
+def read_outcome(
+    text: str, court: str, french: Reading | Version | None = None, citation: str | None = None
+) -> Outcome:
     """The outcome of a decision of the Federal Court, the Federal Court of Appeal or the Supreme Court.
 
-    The text is English, or French where no English version was published."""
+    The text is English, or French where no English version was published. The citation finds the few decisions
+    of hand_read.csv."""
     text = text or ""
+    known = hand_read.load().get((court, citation))
+    return _hand_read(known, text) if known else _read(text, court, french)
+
+
+def _hand_read(known: hand_read.HandRead, text: str) -> Outcome:
+    where = hand_read.find(known.words, text)
+    quote = (*_span(text, *where, "", "en"),) if where else ()
+    return Outcome(known.kind, known.result, True, hand_read.WHY, *quote)
+
+
+def _read(text: str, court: str, french: Reading | Version | None) -> Outcome:
     if court == "SCC":
         return _read_supreme_court(text, french)
     english = read_text(text, court, "en")
@@ -138,6 +154,11 @@ def _quote(text: str, answer: Answer, reading: Reading) -> tuple[str, str, int, 
     """The sentence of the order, else of the conclusion, else of the opening, that states the result."""
     if not answer.result:
         return None
+    if answer.shown_by:
+        point = answer.shown_by
+        begin, stop = point.start, min(point.end, point.start + QUOTE_LENGTH)
+        begin += len(text[begin:stop]) - len(text[begin:stop].lstrip())
+        return squeeze(text[begin:stop]).strip(), reading.language, begin, stop
     if reading.unstated and (reading.result is None or reading.matter == "order"):
         sign = reading.unstated
         return squeeze(sign.words).strip(), reading.language, sign.start, sign.end

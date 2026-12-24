@@ -231,6 +231,7 @@ NO_REMEDY = re.compile(
     r"previous\w*|so\s+long\s+as|rather\s+than|could|would|may|might|power\s+to|discretion\s+to|before\s+(?:it|the)|"
     r"where|when|unless|cause\s+of\s+action|pleaded|costs?\s+order|judge?ment\s+and\s+reasons\s+in\s+this\s+matter|released)\b"
 )
+NO_ERROR = re.compile(r"(?i)\bdid\s+not\s+(?:commit\s+an?\s+(?:\w+\s+)?error|err)\b")
 UNTIL_EXPIRY = re.compile(r"(?i)\buntil\b[^.;]{0,60}\b(?:expir\w+|patents?)\b")
 ANOTHER_CASE = re.compile(r"\b(?:[Ss]ee|[Ss]upra)\b|\b(?:19|20)\d\d\s+(?:FCA?|FCT|SCC)\b|\bF\.C\.")
 PENDING = re.compile(r"(?i)\b(?:interim|interlocutory|pending|until|meantime)\b")
@@ -292,6 +293,8 @@ def remedies(text: str, start: int, end: int) -> list[Sign]:
                 continue
             if NOT_THE_COURTS_FINDING.search(words[: match.start()]):
                 continue
+            if name == "must be quashed" and NO_ERROR.search(words[: match.start()]):
+                continue  # "did not err ... or come to a conclusion so unreasonable that her decision should be vacated"
             if name in ("money to pay", "relief due") and MONEY_FOR_COSTS.search(words[match.start() :]):
                 continue
             if name == "ruled earlier" and ANOTHER_CASE.search(words):

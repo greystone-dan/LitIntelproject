@@ -208,9 +208,13 @@ def main() -> int:
             say(f"STOP: {missing} planned cite ids missing from the extraction run; same-plan runs not undone: {dup}. Nothing written.")
             return 2
         say(f"PREDICTED to write: {tally.parts} rows ({tally.resolved} resolved); by rung {dict(sorted(tally.by_rung.items()))}; by reason {dict(sorted(tally.by_reason.items()))}")
+        courts = [r[0] for r in conn.execute(text("SELECT DISTINCT court FROM ingest_v2.citation_decisions WHERE run_id = :r ORDER BY court"), {"r": a.citation_run})]
+        conn.rollback()
+        run_scope = f"{', '.join(courts)} citing decisions; targets FC, FCA, SCC"  # differs per extraction run: the site keys on the scope text
+        say("run scope: " + run_scope)
         with conn.begin():
             run = rs.insert_run(conn, rs.read_plan(a.plan_file), tally, citation_run_id=a.citation_run, code_commit=a.code_commit,
-                                source=f"{Path(a.plan_file).name} sha256 {sha} fingerprint {fp}", scope="FC, FCA, SCC citing decisions; targets FC, FCA, SCC",
+                                source=f"{Path(a.plan_file).name} sha256 {sha} fingerprint {fp}", scope=run_scope,
                                 note=a.note, library_decisions=len(lib["info"]), citations_planned=tally.parts,
                                 resolver_sha=resolver_sha)
             n = rs.run_count(conn, run)

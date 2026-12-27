@@ -2,12 +2,14 @@
 
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from backend.ingest_v2 import citation_store, law_link, statute_loader, statute_rows
-from backend.ingest_v2.lawref import explain, rows
+from backend.ingest_v2.lawref import agreed, explain, rows
 from backend.reader_v3 import law_reference_responses
+from scripts.research.lawref_agreed import same_places
 
 IRPA = Path(__file__).resolve().parents[1] / "data" / "reference_library" / "IRPA DATA" / "IRPA.xml"
 TITLE = "the Immigration and Refugee Protection Act, SC 2001, c 27"
@@ -119,3 +121,50 @@ def test_a_regulation_made_after_the_decision_is_an_earlier_version():
     assert (got["link_status"], got["reason_code"]) == ("source_not_available", "earlier_version")
     got = rows.build(dict(row, date="2005-02-02"), store, {"link_flags": []})
     assert got["link_status"] == "linked"
+
+
+@pytest.mark.parametrize(
+    "text,date,flagged",
+    [
+        ("Section 9 of the Competition Act, R.S.C. 1970, c. C-23.", "1996-05-01", True),
+        ("Competition Act, R.S.C. 1970, c. C-23. Section 9 of the Competition Act applies.", "1990-05-01", True),
+        ("Competition Act, R.S.C. 1970, c. C-23. Section 9 of the Competition Act applies.", "2004-05-01", False),  # only the mention that prints the old volume means it
+        ("Section 9 of the Competition Act, R.S.C. 1983, c. C-34.", "2004-05-01", False),  # there was no revision in 1983: a slip for 1985
+    ],
+)
+def test_which_mentions_are_cited_from_an_old_revision(text, date, flagged):
+    (r,) = [r for r in rows.export_rows(1, "FC", date, text) if r["provision"]]
+    assert ("cited_from_old_revision" in r["flags"]) is flagged
+
+
+def test_a_link_two_readers_agree_on(monkeypatch):
+    """Below the reader's own limit a law counts only where the list names it for the same place and the reader still finds it likely."""
+
+    def ref(law, p, start=10):
+        return SimpleNamespace(law=None, options=[(law, p), ("acts/C-46", 1 - p)], start=start, end=20, address="40")
+
+    monkeypatch.setattr(agreed, "places", lambda: {1: {(10, 20, "40"): "acts/I-2.5"}})
+    assert agreed.law_for(1, ref("acts/I-2.5", 0.7)) == ("acts/I-2.5", 0.7)
+    assert agreed.law_for(1, ref("acts/I-2.5", agreed.LIKELY - 0.01)) is None  # no longer likely
+    assert agreed.law_for(1, ref("acts/F-7", 0.7)) is None  # the reader now guesses other laws
+    assert agreed.law_for(2, ref("acts/I-2.5", 0.7)) is None  # another decision
+    assert agreed.law_for(1, ref("acts/I-2.5", 0.7, start=11)) is None  # another place
+
+
+def test_the_agreed_list_holds_places_and_laws_only():
+    for case_id, xs in agreed.places().items():
+        for (start, end, address), law in xs.items():
+            assert 0 <= start < end and address and len(address) < 40 and law.split("/")[0] in ("acts", "regulations", "int", "old", "prov")
+
+
+def test_building_the_agreed_list():
+    here = {"d": 1, "s": 10, "e": 20, "a": "40(1)", "options": [["acts/I-2.5", 0.7], ["acts/F-7", 0.3]], "after": " says so"}
+    old = {"d": 1, "s": 12, "e": 20, "a": "40", "law": "acts/I-2.5", "rule": "context:3"}
+    listed = {1: [[10, 20, "40(1)", "acts/I-2.5"]]}
+    assert same_places([here], [old]) == listed
+    assert same_places([here], [{**old, "a": "41"}]) == {}
+    assert same_places([{**here, "after": " of the 1998 Amendments"}, {**here, "after": " PIPA relates"}], [old]) == {}
+    second = {**here, "options": [["acts/F-7", 0.6], ["acts/I-2.5", 0.4]]}
+    assert same_places([second], [old]) == {}  # not the best guess, and the old rule is a weak one
+    assert same_places([second], [{**old, "rule": "context:quote"}]) == listed
+    assert same_places([{**second, "options": [["old/immigration-act", 0.6], ["acts/I-2.5", 0.4]]}], [{**old, "rule": "context:quote"}]) == {}

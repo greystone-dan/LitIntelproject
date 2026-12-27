@@ -17,12 +17,12 @@ LAWS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
         "Charte canadienne des droits et libertés", "Charte canadienne")),
     "acts/CONST-1982": ("Constitution Act, 1982", "CA", "act", ("Constitution Act, 1982", "Constitution Act 1982", "Loi constitutionnelle de 1982")),
     "acts/CONST-1867": ("Constitution Act, 1867", "CA", "act", (
-        "Constitution Act, 1867", "Constitutional Act, 1867", "Constitution Act 1867", "British North America Act, 1867", "British North America Act", "British North America Acts", "B.N.A. Act, 1867", "B.N.A. Act",
+        "Constitution Act, 1867", "Constitutional Act, 1867", "Constitution Act 1867", "British North America Act, 1867", "British North America Act", "British North America Acts", "British North American Act", "B.N.A. Act, 1867", "B.N.A. Act",
         "BNA Act, 1867", "BNA Act", "B. N. A. Act", "Confederation Act", "Confederation Act, 1867", "Loi constitutionnelle de 1867", "Acte de l'Amérique du Nord britannique")),
     "acts/CANADA-1982": ("Canada Act 1982", "CA", "act", ("Canada Act 1982", "Canada Act, 1982", "Loi de 1982 sur le Canada")),
     # ---- stored federal laws under another name
     "acts/F-7": ("Federal Courts Act", "CA", "act", ("Federal Court Act", "Federal Courts Act", "Loi sur la Cour fédérale", "Loi sur les Cours fédérales")),
-    "regulations/SOR-98-106": ("Federal Courts Rules", "CA", "reg", ("Federal Courts Rules", "Federal Court Rules, 1998", "Federal Courts Rules, 1998", "Règles des Cours fédérales", "Règles de la Cour fédérale (1998)", "Federal Courts Rules, SOR")),
+    "regulations/SOR-98-106": ("Federal Courts Rules", "CA", "reg", ("Federal Courts Rules", "Federal Court Rules, 1998", "Federal Courts Rules, 1998", "Règles des Cours fédérales", "Règles de la Cour fédérale (1998)")),
     "regulations/SOR-93-22": ("Federal Courts Citizenship, Immigration and Refugee Protection Rules", "CA", "reg", (
         "Federal Courts Citizenship, Immigration and Refugee Protection Rules", "Federal Courts Immigration and Refugee Protection Rules", "Federal Court Immigration and Refugee Protection Rules",
         "Federal Court Immigration Rules", "Federal Court Immigration Rules, 1993", "Federal Courts Immigration Rules", "Citizenship, Immigration and Refugee Protection Rules",
@@ -33,8 +33,13 @@ LAWS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
     "regulations/SOR-2002-227": ("Immigration and Refugee Protection Regulations", "CA", "reg", (
         "Immigration and Refugee Protection Regulations", "Immigration and Refugee Protection Regulation", "Immigration and Refugee Regulations", "Immigration and Refugee Protection Act Regulations",
         "Immigration Refugee Protection Regulations", "Règlement sur l'immigration et la protection des réfugiés")),
+    "acts/M-7.01": ("Migratory Birds Convention Act, 1994", "CA", "act", ("Migratory Birds Convention Act, 1994", "Migratory Birds Convention Act")),
+    "acts/Y-1": ("Young Offenders Act", "CA", "act", ("Young Offenders Act", "Young Offender's Act", "Young Offender Act", "Loi sur les jeunes contrevenants")),
+    "acts/O-3.01": ("Official Languages Act", "CA", "act", ("Official Language Act",)),
+    "acts/C-18.3": ("Canadian International Trade Tribunal Act", "CA", "act", ("Canadian International Trade Act",)),
+    "regulations/SOR-78-587": ("Federal-Provincial Fiscal Arrangements and Established Programs Financing Regulations, 1977", "CA", "reg", ("Fiscal Arrangements Regulations, 1977",)),
     "acts/C-1.8": ("Canada Corporations Act", "CA", "act", ("Canada Corporations Act",)),
-    "acts/C-16.8": ("Veterans Well-being Act", "CA", "act", ("Canadian Forces Members and Veterans Re-establishment and Compensation Act",)),
+    "acts/C-16.8": ("Veterans Well-being Act", "CA", "act", ("Canadian Forces Members and Veterans Re-establishment and Compensation Act", "Veterans Well-being Act", "Veteran's Well-being Act")),
     "acts/W-11": ("Winding-up and Restructuring Act", "CA", "act", ("Winding-up Act", "Dominion Winding-up Act")),
     "acts/L-12.4": ("Lobbying Act", "CA", "act", ("Lobbyists Registration Act",)),
     "acts/S-6.6": ("shíshálh Nation Self-Government Act", "CA", "act", ("Sechelt Indian Band Self-Government Act",)),
@@ -175,6 +180,7 @@ SHORT: dict[str, str] = {
     "Cr. Code": "acts/C-46", "Crim. Code": "acts/C-46", "Cr. C. Code": "acts/C-46",
     "FC Rules": "regulations/SOR-98-106", "FC Act": "acts/F-7",
     "C.C.Q.": "prov/QC/ccq", "CCQ": "prov/QC/ccq", "C.c.Q.": "prov/QC/ccq", "CcQ": "prov/QC/ccq", "C.C.Q": "prov/QC/ccq", "C.C.L.C.": "prov/QC/cclc", "C.C.P.": "prov/QC/ccp", "C.p.c.": "prov/QC/ccp", "C.P.C.": "prov/QC/ccp", "C.C.": "prov/QC/cclc",
+    "FCR": "regulations/SOR-98-106", "LAI": "acts/A-1", "LPRP": "acts/P-21", "LIR": "acts/I-3.3", "LTA": "acts/E-15", "LRTFP": "acts/P-33.3", "LEFP": "acts/P-33.01", "LSCMLC": "acts/C-44.6",
     "IRPA": "acts/I-2.5", "LIPR": "acts/I-2.5", "IRPR": "regulations/SOR-2002-227", "RIPR": "regulations/SOR-2002-227", "IRP Regulations": "regulations/SOR-2002-227", "IRPA Regulations": "regulations/SOR-2002-227",
     "IRP Act": "acts/I-2.5", "ITA": "acts/I-3.3", "ETA": "acts/E-15", "CHRA": "acts/H-6", "LCDP": "acts/H-6", "ATIA": "acts/A-1", "PIPEDA": "acts/P-8.6", "CCRA": "acts/C-44.6",
     "CDSA": "acts/C-38.8", "EI Act": "acts/E-5.6", "EI Regulations": "regulations/SOR-96-332", "UI Act": "old/unemployment-insurance-act", "PSLRA": "acts/P-33.3", "FPSLRA": "acts/P-33.3", "PSEA": "acts/P-33.01", "PSSRA": "acts/P-35", "FAA": "acts/F-11", "CEAA": "acts/C-15.2",

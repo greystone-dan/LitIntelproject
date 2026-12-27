@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 from backend.ingest_v2 import law_link
-from backend.ingest_v2.lawref import explain
+from backend.ingest_v2.lawref import agreed, explain
 from backend.ingest_v2.lawref import names as N
 from backend.ingest_v2.lawref import reader
 
@@ -18,6 +18,7 @@ LINKED, SOURCE_NA, UNDETERMINED = "linked", "source_not_available", "could_not_d
 
 # The Revised Statutes of Canada, 1985 (in force 12 December 1988) renumbered most federal Acts: see statute_rows.EARLIER_VERSION_BEFORE.
 REVISION_DATE = "1988-12-12"
+REVISIONS = frozenset({"1886", "1906", "1927", "1952", "1970"})  # any other year ("R.S.C. 1983, c. F-7") is a slip for 1985
 KEPT_NUMBERS = frozenset({"acts/CONST-1867", "acts/CONST-1982", "acts/CANADA-1982", "acts/C-12.3"})
 
 # The parts of two treaties that are printed in the schedule to the IRPA, so their words can be shown from there.
@@ -47,12 +48,15 @@ def export_rows(case_id: int, court: str, date: str | None, full_text: str, **pa
         if key in seen:
             continue
         seen.add(key)
+        second = agreed.law_for(case_id, x)
+        if second:
+            (x.law, x.score), x.rule, x.reason = second, agreed.RULE, None
         law = r.law(x.law)
         label = _label(x)
         flags = []
         if x.relative_to:
             flags.append("relative:" + x.relative_to)
-        if x.law in old_edition:
+        if x.law in old_edition and not (x.plain and r.date >= "1994") and not re.search(r"(?i)\bnow (?:the )?$", r.t[max(0, x.start - 9):x.start]):  # years after the revision, only the mention that prints the old volume means it
             flags.append("cited_from_old_revision")
         flags += [f"option:{r.law(k).title}" for k, p in x.options if p >= 0.15 and r.law(k)]
         out.append({
@@ -82,7 +86,11 @@ def _old_edition_laws(r: reader.Reader) -> set[str]:
         c = n.cite
         if c is None or c.juris != "CA" or c.kind != "act" or not n.law:
             continue
-        (old if c.revision and c.year and c.year < "1985" else new).add(n.law)
+        (old if c.revision and c.year in REVISIONS else new).add(n.law)
+    if r.date >= REVISION_DATE:
+        old.discard("acts/I-3.3")  # "R.S.C. 1952, c. 148" stayed the right citation until 1994, with today's section numbers
+        if r.date >= "1992-02":
+            old.discard("acts/F-7")  # section 18.1 and the rest came in 1992: a later decision that prints the 1970 citation means today's Act
     return old - new
 
 

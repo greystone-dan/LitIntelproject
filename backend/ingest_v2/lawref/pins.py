@@ -9,9 +9,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-_L = r"(?<![\w./-])(?<!& )"
+_L = r"(?:(?<![\w./-])|(?<=[A-Za-z\d)]\.)(?=(?:Subs|S)ections? \d|Rules? \d)|(?<=\bpost-)|(?<=\bpre-)|(?<=\n-))(?<!& )"  # "of the FAA.Subsection 295(3)": a lost space
 LABELS = {
-    "section": r"(?:[Ss]ub-?[ ]?[Ss]ections?|SUB-?SECTIONS?|[Ss]ections?|SECTIONS?|[Ss]ubsecs?\.?|[Ss]ub-?ss?\.|[Ss]ub-?ss|[Ss]ecs?\.|[Ss]ec|(?<!')ss?\.|(?<!')ss?(?=[ \n]?\d)|S\.(?=[ ]?\d+(?:\.\d+)?[ ]?(?:[(,]|(?:is|of|was|provides?|reads|does|and|has|which|states|deals|applies|also|must|now|says|enacts|to)\b))|S[Ss]\.|§§?)",
+    "section": r"(?:[Ss]ub-?[ ]?[Ss]ections?|(?<![\w-])[Ss]-ss?\.|SUB-?SECTIONS?|[Ss]ections?|SECTIONS?|[Ss]ubsecs?\.?|[Ss]ub-?ss?\.|[Ss]ub-?ss|[Ss]ecs?\.|[Ss]ec|(?<!')ss?\.|(?<!')ss?(?=[ \n]?\d)|S\.(?=[ ]?\d+(?:\.\d+)?[ ]?(?:[(,]|(?:is|of|was|provides?|reads|does|and|has|which|states|deals|applies|also|must|now|says|enacts|to|Charter)\b))|S[Ss]\.|§§?)",
     "paragraph": r"(?:[Ss]ub-?[ ]?[Pp]aragraphs?|[Pp]aragraphe?s?|PARAGRAPHE?S?|[Ss]ub-?[Pp]aras?\.?|[Pp]aras?\.?|[Ss]ub-?[Cc]lauses?|[Cc]lauses?|[Pp]ars?\.|sous-paragraphes?)",
     "alinea": r"(?:(?:sous-)?[Aa]lin[ée]as?|al\.)",
     "rule": r"(?:[Rr]ules?|RULES?|(?<!L\. )(?<!L\.)(?<!\w\. )(?<!\d )(?<!S\. C )[Rr]r?\.|r(?=[ ]\d)|[Rr][èe]gles?)",
@@ -28,7 +28,7 @@ NUM = r"\d{1,4}(?:\.\d{1,5}){0,3}(?:[A-Z]{1,2}(?![A-Za-z])|[a-z](?![A-Za-z0-9)])
 ROMAN = r"[IVXL]{1,6}(?:\.\d+)?(?![A-Za-z])"
 PIN = NUM + SUBS + r"*"
 
-_PIN = re.compile(r"(" + NUM + r")((?:" + SUBS + r")*)")
+_PIN = re.compile(r"(" + NUM + r")(?:\.(?=\([a-z\d]{1,3}\)))?((?:" + SUBS + r")*)")
 _HYPH = re.compile(r"(\d{1,4}-\d{1,3}(?:\.\d{1,3})?)((?:" + SUBS + r")*)(?![\d-])")
 _ROMAN = re.compile(r"(" + ROMAN + r")((?:" + SUBS + r")*)")
 _SUBS = re.compile(r"((?:" + SUBS + r")+)")
@@ -36,7 +36,7 @@ _FR_MEMBER = re.compile(r"([a-z]{1,2}(?:\.\d{1,2})?)\)(?!\w)")
 _ONE_SUB = re.compile(r"\(?[ ]?([^() ]+)[ ]?\)")
 _LABEL = re.compile("|".join(f"(?P<{k}>{_L}{v})" for k, v in LABELS.items()) + r"(?![A-Za-zéè])")
 _ANY_LABEL = r"(?:" + "|".join(LABELS.values()) + r")"
-_AFTER_LABEL = re.compile(r"(?:[ ]{0,2}\n?|[ ]?(?:nos?\.?|numbers?)[ ])(?=[\d(IVXL])")
+_AFTER_LABEL = re.compile(r"(?:[ ]{0,2}\n?|[ ]?(?:nos?\.?|numbers?)[ ])(?:[RA](?=\d{1,3}(?:\.\d+)?\())?(?=[\d(IVXL])")  # "paragraph R216(1)(b) of the IRPR"
 _SEP = re.compile(
     r"(?:[ ]\"[^\"\n]{1,60}\"(?:, \"[^\"\n]{1,60}\")*)?(?:[,;] (?:Parts?|Divisions?) [IVXLC\d.]+(?=[,;] ))*[ ]?(?:(?P<range>(?:to|through|à|au|until|up to|down to|-)(?=[ (\d])|-(?=\d))|(?P<list>,[ ]?and(?:/or)?|,[ ]?or|,[ ]?et|,[ ]?ou|and/or|and also|and|or|nor|as well as|&|et|ou|,|;|/|\+|plus))[ \n]?"
     r"(?:(?:the |to |aux? |à l'|de l'|du |des |l'|also |even |then |possibly |in particular |both |alternatively )?(?P<again>" + _ANY_LABEL + r")[ ]?)?(?=[(\d]|[a-z]{1,2}\)(?!\w))"
@@ -185,7 +185,13 @@ def _read_group(t: str, g: Group, p: int, first: tuple[str, list[str], int]) -> 
         s = _SEP.match(t, g.end)
         if not s or (s.group("again") and _family(s.group("again")) != _family(g.label_text)):  # "section 72 and Rule 5" are two references
             break
+        if s.group("again") and g.label == "paragraph" and "(" not in g.pins[-1].address and s.group("again").lower().startswith(("s.", "ss", "sec")):
+            break  # "preamble, para. 16, and ss. 166 and 189"
+        if s.group("again") and (s.group("again")[:3].lower() == "art") != (g.label_text[:3].lower() == "art"):
+            break  # "Article 1E and section 98", "art. VII, ss. 1, 3": a treaty has articles, an Act has sections
         if "\n" in s.group(0) and t[s.end():s.end() + 1] == "(":  # "section 5 or\n(b) ...": the next item of a list, not section 5(b)
+            break
+        if "\n" in s.group(0) and re.match(r"\d{1,3}\. ", t[s.end():s.end() + 5]):  # "paragraph 2(e);\n2. the arbitration process ...": the next item
             break
         got = _member(t, s.end(), num, subs, rule_like, g.plural, s.group("list") or "to", g.end)
         if not got:
@@ -268,6 +274,8 @@ def find(t: str, busy: list[tuple[int, int]] = ()) -> list[Group]:
         _read_group(t, g, p, first)
         plain = all("(" not in q.address for q in g.pins)
         g.weak = (label in ("paragraph", "alinea") and (plain or g.subs_only or "(" not in g.pins[0].address and word.lower().startswith("para") and len(word) < 7)) or label == "regulation" or g.subs_only
+        if re.fullmatch(r"(?i)paragraphs?", word) and any("(" not in q.address for q in g.pins) and not re.search(r"(?i)section", t[g.start:g.end]):
+            g.weak = True  # "having struck paragraphs 1(b), 1(c), 9, 10, 17 and 19 to 22": paragraphs of a pleading
         out.append(g)
         end = g.end
     return out
@@ -279,7 +287,7 @@ _BARE_OF = re.compile(r"(?<=[ (])(\d{1,3}(?:\.\d{1,3})?)(?= (?:of|du|de la) (?:t
 
 # "Part 2 of the Act", "Parts 1 and 2 of the Act", "Schedule 1 of the FAA": a number of something that is not a section
 _OTHER_UNIT = re.compile(
-    r"\b(?:parts?|parties?|divisions?|chapters?|chapitres?|schedules?|annexes?|appendix|appendices|titles?|titres?|columns?|colonnes?|items?|heads?|tariffs?|tarifs?|forms?|formules?|class(?:es)?|categor(?:y|ies)|phases?|volumes?|tables?|tableaux?|books?|livres?|principles?|criteri(?:on|a)|steps?|grounds?|issues?|notes?|nos?\.?)"
+    r"\b(?:parts?|parties?|divisions?|chapters?|chapitres?|schedules?|annexes?|appendix|appendices|titles?|titres?|periods?|columns?|colonnes?|items?|heads?|tariffs?|tarifs?|forms?|formules?|class(?:es)?|categor(?:y|ies)|phases?|volumes?|tables?|tableaux?|books?|livres?|principles?|criteri(?:on|a)|steps?|grounds?|issues?|notes?|nos?\.?)"
     r"[ \n](?:[\dIVXLA-D.]{1,6}(?:,? (?:and|or|to|et|ou|à) |, |-))*$", re.I)
 
 

@@ -273,6 +273,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/law_sweep.py` | Law references, extract step (statute wave E2): a row for every law reference, none for things that are not laws |
 | `backend/ingest_v2/law_thread.py` | Section thread: a bare section number takes the law its own decision ties that number to (offline, no database) |
 | `backend/ingest_v2/lawref/__init__.py` | The law reference reader: finds every law reference of a decision, decides which law it means, and says why when it cannot be linked |
+| `backend/ingest_v2/lawref/agreed.py` | Links two readers agree on |
 | `backend/ingest_v2/lawref/cites.py` | Printed law citations: "R.S.C., 1985, c. F-14", "SC 2001, c 27", "SOR/2002-227", "C.R.C., c. 663", "R.S.O. 1990, c. H.8" |
 | `backend/ingest_v2/lawref/curated.py` | Hand-kept law names that no list gives: the Constitution, treaties, laws that were repealed or renamed, provincial codes, short names |
 | `backend/ingest_v2/lawref/explain.py` | Every reference ends in one of three states, and a reference that does not link says why in one plain sentence |

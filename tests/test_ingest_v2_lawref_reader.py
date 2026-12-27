@@ -420,3 +420,134 @@ def test_a_settlement_agreement_s_own_sections():
 def test_a_case_name_does_not_move_a_title_to_its_province():
     text = "As held in Reference re Young Offenders Act (P.E.I.), [1991] 1 S.C.R. 252, judges are independent. Section 3 of the Young Offenders Act applies."
     assert sections(text, court="SCC", date="1992-06-01") == [("3", "acts/Y-1")]
+
+
+# ---- links that were right and got lost in reader 1.0.3 (the Reviewer's stop of 2026-12-27)
+FCR, FCA_ACT, CONST67 = "regulations/SOR-98-106", "acts/F-7", "acts/CONST-1867"
+
+KEPT = [
+    ("The power is in section 91 of the B.N.A. Act, not in the lease.", [("91", CONST67)]),
+    ("The power is in section 91 of the B. N. A. Act, not in the lease.", [("91", CONST67)]),
+    ("Federal Courts Rules, SOR/98-106 [FCR]. The motion fails under section 151 of the FCR.", [("151", FCR)]),
+    ("The Federal Courts Act applies. That falls within paragraph 18.1(4)(d) of the FCA.", [("18.1(4)(d)", FCA_ACT)]),
+    ("Le refus est fond\u00e9 sur l'article 25 de la LAI.", [("25", "acts/A-1")]),
+    ("The Canadian Charter of Rights and Freedoms was argued. He brought a section 7 Charter application.", [("7", CHARTER)]),
+    ("The Hague-Visby Rules and section 43 of the Marine Liability Act apply.", [("43", "acts/M-0.7")]),
+    ("The Criminal Code applies. That is an offence under section 145 of the Criminal code.", [("145", CC)]),
+    ("Subsection 19(1) of the Financial Administration Act.Subsection 295(3) of the Income Tax Act differs.", [("19(1)", "acts/F-11"), ("295(3)", "acts/I-3.3")]),
+    ("129 Similarly, s. 8 of the Canadian Charter of Rights and Freedoms protects privacy.", [("8", CHARTER)]),
+]
+
+
+@pytest.mark.parametrize("text,want", KEPT)
+def test_a_right_link_is_not_lost(text, want):
+    assert sections(text) == want
+
+
+def test_an_article_of_a_treaty_and_a_section_of_the_act_are_two_references():
+    text = f"The Immigration and Refugee Protection Act, SC 2001, c 27 (IRPA) governs. Section 97 of the IRPA is next. He is excluded under Article 1E of the Refugee Convention and section 98."
+    assert sections(text) == [("97", IRPA), ("1E", "int/refugee-convention"), ("98", IRPA)]
+
+
+def test_the_whole_act_and_its_regulations_are_both_named():
+    got = refs("The scheme of the Income Tax Act and Regulations is clear. The Food and Drugs Act and Regulations say the same.")
+    assert got == [(None, "acts/I-3.3"), (None, "regulations/C.R.C.,_c._945"), (None, "acts/F-27"), (None, "regulations/C.R.C.,_c._870")]
+
+
+def test_a_part_of_a_law_is_a_reference_to_that_law():
+    text = "The Canada Labour Code, RSC 1985, c L-2 (the Code) governs. Section 240 of the Code was used. The complaint falls under Part III of the Code."
+    assert refs(text)[-1] == (None, "acts/L-2")
+
+
+def test_two_short_names_joined_by_and_are_two_laws():
+    got = refs("See section 11 of the IRPA and section 28 of the IRP Regulations. The officer applied the IRPA and IRP Regulations.")
+    assert {law for _, law in got} == {IRPA, IRPR}
+
+
+def test_the_chapter_that_made_the_change_is_not_the_law_of_the_next_section():
+    text = f"The Immigration and Refugee Protection Act, SC 2001, c 27 governs. Section 96 of that Act and s. 97 of the Immigration and Refugee Protection Act apply. As stated in s. 25(1.3), added in 2010 (S.C. 2010, c. 8), s. 25(1) is not a refugee process."
+    assert sections(text)[-1] == ("25(1)", IRPA)
+
+
+def test_one_mention_of_the_former_rules_does_not_move_the_others():
+    text = "Rule 317 of the Federal Court Rules applies. The words come from the former Federal Court Rules, C.R.C., c. 663."
+    assert sections(text, date="2025-07-24") == [("317", FCR)]
+
+
+def test_paragraphs_listed_with_bare_numbers_are_paragraphs_of_a_pleading():
+    text = "The Customs Act, RSC 1985, c 1 (2nd Supp) governs. Section 110 of the Customs Act was used. I strike paragraphs 1(b), 1(c), 9, 10 and 17 of the claim filed here."
+    assert sections(text) == [("110", "acts/C-52.6")]
+
+
+def test_the_printer_s_note_with_a_schedule_is_not_a_reference():
+    text = "Limitations Act, 2002, S.O. 2002, c. 24, Sched. B\nA proceeding shall not be commenced late. 2002, c. 24, Sched. B, s. 4.\nThe claim is late."
+    assert sections(text) == []
+
+
+MORE_KEPT = [
+    ("The Access to Information Act (the Act) governs. It is exempt from disclosure under subsection 20(1) of the Act. Orders issue today.", [("20(1)", "acts/A-1")]),
+    ("The Canada Elections Act (the Act) governs. The advice of September 7, 2008 contravened section 56.1 of the Act.", [("56.1", "acts/E-2.01")]),
+    ("The Immigration and Refugee Protection Act governs. Section 108 of the Immigration and Refugee Protection Act applies. There are post-section 108 steps.", [("108", IRPA), ("108", IRPA)]),
+    ("The Immigration and Refugee Protection Act governs. A person inadmissible under sections 34, 35 or 37 (Faster Removal of Foreign Criminals Act, S.C. 2013, c. 16) is barred.", [("34", IRPA), ("35", IRPA), ("37", IRPA)]),
+    ("You will leave Canada as required by paragraph R216(1)(b) of the IRPR.", [("216(1)(b)", IRPR)]),
+    ("The Canadian Bill of Rights was argued. The provisions of s. 2(b) of the Bill are read in that light.", [("2(b)", "acts/C-12.3")]),
+]
+
+
+@pytest.mark.parametrize("text,want", MORE_KEPT)
+def test_a_right_link_is_not_dropped_as_a_paper_or_a_note(text, want):
+    assert sections(text) == want
+
+
+def test_a_title_with_a_footnote_number_and_a_title_without_its_year():
+    assert refs("It meets the requirements of the Canadian Environmental Assessment Act1; the Migratory Birds Convention Act applies too.", date="2001-02-23") == [(None, "acts/C-15.2"), (None, "acts/M-7.01")]
+
+
+def test_a_section_in_brackets_backs_the_one_law_named_before_it():
+    text = "The Criminal Code applies to all of this. The Immigration and Refugee Protection Act binds Her Majesty (s. 2). Section 7 of the Criminal Code is not in play."
+    r = reader.Reader(text, "FC", "2015-06-01")
+    r.refs()
+    (x,) = [x for x in r.groups if x.g.pins[0].address == "2"]
+    two = [x for x in r.groups if x.g.pins[0].address == "7"][0]
+    # two laws stand before the bracket, so it backs neither
+    assert r._cited_for(x) is None and r._cited_for(two) is None
+    alone = reader.Reader(text.partition("this. ")[2], "FC", "2015-06-01")
+    alone.refs()
+    assert alone._cited_for([x for x in alone.groups if x.g.pins[0].address == "2"][0]) == IRPA
+
+
+OAS = "acts/O-9"
+SHORT_NAMES = [
+    ("The Canada Labour Code (the Labour Code) governs. He relies on section 240 of the Labour Code.", [("240", "acts/L-2")]),
+    ("The Immigration and Refugee Protection Act, SC 2001, c 27 (the Act) and its regulations (the IRPR) govern. See section 216 of the IRPR.", [("216", IRPR)]),
+    ("The Income Tax Act (the Act) governs. He wrote of rights under section 25 of the [IRPA], he said. See section 152 of the Act.", [("25", IRPA), ("152", "acts/I-3.3")]),
+    ("They moved under rule 369 of the federal courts rules.", [("369", FCR)]),
+    ("Section 41 of the Official Language Act applies.", [("41", "acts/O-3.01")]),
+    ("The Criminal Code governs. At p. 340, s. 24(2) of the Criminal Code cannot help.", [("24(2)", CC)]),
+    ("A complaint under section 41 of the Canadian Human Rights Act, RSQ 1985, c H-6 was open.", [("41", "acts/H-6")]),
+    ("Old Age Security Act, RSC 1985, c O-9 (the Act). A person under section 40(1)(a) of the Act\u2014when resident\u2014may apply.", [("40(1)(a)", OAS)]),
+]
+
+
+@pytest.mark.parametrize("text,want", SHORT_NAMES)
+def test_a_short_name_the_decision_declares_is_that_law(text, want):
+    assert sections(text) == want
+
+
+PAPERS = [
+    "The Criminal Code governs. Section 7 of the Criminal Code was argued. The complaint is about clause 2(a) of the order made in May.",
+    "The Trade-marks Act governs. Section 7 of the Trade-marks Act was argued. See paragraph 4(b) of the amended claim and paragraph 13(5)(a) of the Raza decision.",
+    "The Corrections and Conditional Release Act governs. Section 24 of the Corrections and Conditional Release Act was argued. See paragraph 6(a) of the Information Circular.",
+    "The Income Tax Act governs. Section 7 of the Income Tax Act was argued. See paragraphs 20(b) and (c) of the reply to the notice of appeal.",
+    "The Council enacted the Blue River First Nation Constitution (the Constitution) in May. The Constitution Act, 1982 is not in issue. See subsection 49(1) of the Constitution.",
+]
+
+
+@pytest.mark.parametrize("text", PAPERS)
+def test_a_clause_of_an_order_a_pleading_or_a_nation_s_own_constitution_is_not_law(text):
+    assert len(sections(text)) == text.count("Section 7 of") + text.count("Section 24 of")
+
+
+def test_a_notice_or_a_step_under_the_act_is_not_a_section_of_the_paper():
+    text = "The Access to Information Act governs. Section 32 of the Access to Information Act was used. He had notice under subsection 29(1) of a decision to disclose."
+    assert [a for a, _ in sections(text)] == ["32", "29(1)"]

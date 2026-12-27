@@ -11,7 +11,7 @@ import gzip
 import json
 import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
@@ -21,12 +21,12 @@ from backend.ingest_v2.lawref import cites, curated, text
 DATA = Path(__file__).resolve().parents[3] / "data" / "statute_index" / "law_names.json.gz"
 
 KIND_WORD = r"Acts?|Code|Regulations?|Regs\.?|Rules|Orders?|Charter|Convention|Protocol|Covenant|Declaration|By-?[Ll]aws?|Ordinances?|Treaty|Constitution|Tariff|Agreement"
-_KIND = re.compile(r"(?<![\w-])(?:" + KIND_WORD + r"|ACTS?|CODE|REGULATIONS?|RULES|CHARTER|CONVENTION)(?![\w-])")
+_KIND = re.compile(r"(?<![\w-])(?:" + KIND_WORD + r"|ACTS?|CODE|REGULATIONS?|RULES|CHARTER|CONVENTION)(?:(?![\w-])|(?=\d{1,2}[;,.\s]))")  # "the Canadian Environmental Assessment Act1;": a footnote number
 _CAP = re.compile(r"(?:(?<![A-Za-z\u00c0-\u00ff0-9])|(?<=\bthe))[A-Z\u00c0-\u00dd][A-Za-z\u00c0-\u00ff]*|(?<![\w.,-])1[89]\d\d(?= (?:Convention|Protocol|Geneva|Refugee))")
 _COURT_RULES = re.compile(r"(?:Federal|Exchequer|Supreme) Courts?(?: of Canada)? rules")  # "rule 66 of the Exchequer Court rules"; not "the Federal Court rules that ..."
 _RULE_OF_THE = re.compile(r"\b[Rr]ules? \d[^.;\n]{0,40} of the $")
 _WORD = re.compile(r"[A-Za-z\u00c0-\u00ff0-9]+")
-_GAP = re.compile(r" {5,24}|(?:[ '&(),\"/-]|\n(?!\n)|\. (?=\d)|\.(?=[A-Z])){0,4}")
+_GAP = re.compile(r" {5,24}|(?:[ '&(),\"/-]|\n(?!\n)|\. (?=\d)|\. (?=Act\b)|\.(?=[A-Z])){0,4}")
 _YEAR_AFTER = re.compile(r"(?:,? ?\(?|,? of )((?:1[789]|20)\d\d)(?:-\d\d(?:\d\d)?)*\)?(?![\d(])")
 
 PROVINCES = {
@@ -81,6 +81,8 @@ _CASE_CITED_YEAR = re.compile(r"[\"')]{0,2} " + _COURT_CODE + r" \d")  # "Securi
 # a protocol of an office, a project or the parties, unless its words are those of a treaty
 _TREATY_WORDS = re.compile(r"(?i)Convention|Treaty|Covenant|International|United Nations|Suppress|Smuggling|Traffick|Refugee|Economic Relations|Fiscal|Death Penalty|Poppy|Lake of the Woods|Government of|Nationality|Signature|States|Privileges|Agreement on|to the Agreement")
 _OWNED = re.compile(r"((?:[A-Z][\w.&-]* |and ){0,5}[A-Z][\w.&-]*)(?:'s|s') ((?:[A-Z(][\w'&.,()-]*|and|of|the|for|to|in|on|or|respecting)(?: .*)?)")
+_SMALL_TITLES = re.compile(r"\b(?:of|under|to) the (federal courts (?:act|rules)|immigration and refugee protection (?:act|regulations))\b")
+_TWO_SHORT = re.compile(r"([A-Z]{3,}) and (.+)")
 _ELECTIONS = re.compile(r"(?:Band )?Elections? (?:Act|Code|Regulations?|Law)")
 _NATION = re.compile(r"\b(?:First Nations?|Indian Band|Band Council|Cree Nation|Band [Ee]lections?)\b")
 _BOOK = re.compile(r"(?:.*\b)?Annotated\b.*|(?:.* )?(?:Crankshaw|Tremeear|Taschereau|Martin|Snow|Watt|Gowling)(?:'s|s') .*")
@@ -88,7 +90,7 @@ _DOC_CODE = re.compile(r"(?:.* )?(?:National Occupation(?:al)?(?: Classification
 _NOT_OUR_COURT = re.compile(r"\b(?:UK|U\.K\.|United Kingdom|British|Home Secretary|New Zealand|Australian)\b[^\n]{0,80}\bImmigration Rules\b")
 # "the Charter of the City of Montreal", "la Charte de la Ville de Montréal": a city's or company's own Act, never the Canadian or Quebec Charter
 _LOWER_TITLE = re.compile(r"Charter of (?:the French [Ll]anguage|[Hh]uman rights and freedoms)")
-_OF_THE_PLAN = re.compile(r"\b(?:[Ss]ub)?(?:[Ss]ections?|[Pp]aragraphs?|ss?\.) ?\d[\d().a-z]*(?:(?:, | and | or | to )\d[\d().a-z]*)* (?:of|under|in) the (Plan)\b(?! (?:of|for|Text|text|[A-Z]))")
+_OF_THE_PLAN = re.compile(r"\b(?:[Ss]ub)?(?:[Ss]ections?|[Pp]aragraphs?|ss?\.) ?\d[\d().a-z]*(?:(?:, | and | or | to )[\d(][\d().a-z]*)* (?:of|under|in) the (Plan)\b(?! (?:of|for|Text|text|[A-Z]))")
 _HAGUE_ON = re.compile(r"[ ,]*(?:of [^\n.;]{4,30}?,? ?)?(?:on|for|relating to|concerning|respecting) (?:the )?[A-Z][^\n.;()]{4,110}")
 _COURTS = {"Provincial", "Supreme", "Superior", "County", "Federal", "Exchequer", "District", "Family", "Youth", "Surrogate", "Territorial", "Magistrates", "Municipal", "Juvenile", "Division", "Claims", "Appeal"}
 _OWN_CHARTER = re.compile(r"\b(?:[Cc]harter of the (?:[Cc]ity|[Tt]own|[Vv]illage|[Mm]unicipality|[Cc]ompany|[Cc]orporation|[Bb]ank)\b(?: of (?:the )?(?:St\.? |la |Portage la )?[A-Z][\w\u00c0-\u00ff-]+)?|[Cc]harte de la (?:[Vv]ille|[Cc]it[\u00e9e]) de [A-Z][\w\u00c0-\u00ff-]+)")
@@ -464,12 +466,14 @@ _MONTHS = re.compile(r"\b(?:January|February|March|April|May|June|July|August|Se
 _GENERIC = re.compile(
     r"\b(?P<det>(?i:the|this|that|said|such|its|new|old|former|present|current|same|both|la|le|les|de la|du|des|cette|ce|l'ancienne)) (?:(?P<adj>(?i:said|same|new|old|former|present|current|federal|provincial|dominion|above|municipal|"
     r"applicable|impugned|entire|whole|1976|1978|1985|amended|amending|enabling|parent|criminal|previous|predecessor)) )?"
-    r"(?P<noun>Acts?|ACT|Code|Regulations?|Regs|Rules?|Charter|Convention|Protocol|Covenant|Constitution|Statute|Order|Ordinance|Tariff|Treaty|Agreement|By-law|Loi|R[èe]glement|R[èe]gles|Charte|Code|act|statute|regulations?|rules|code|legislation|ordinance|by-law|charter|loi|r[èe]glement)\b(?!-)"
+    r"(?P<noun>Acts?|ACT|Code|Regulations?|Regs|Rules?|Charter|Convention|Protocol|Covenant|Constitution|Statute|Order|Ordinance|Tariff|Treaty|Agreement|By-law|Loi|R[èe]glement|R[èe]gles|Charte|Code|act|statute|regulations?|rules|code|legislation|ordinance|by-law|charter|loi|r[èe]glement)\b"
 )
 _ACR = re.compile(r"(?<![\w.])(?:[A-Z]{2,8}s?(?:, 2012)?|[A-Z]\.(?: ?[A-Z]\.){1,6}|C\. ?c\. ?Q\.|C\. ?p\. ?c\.|Cr\. ?C\.|C\. ?cr\.|[A-Z]{2,6}\(?[A-Z]{2,4}\)?)(?![\w])")
 
 _BRACKET = re.compile(r"[(\[]([^()\[\]\n]{2,150}(?:\([^()\n]{1,20}\)[^()\[\]\n]{0,40})?)[)\]]")
-_DEF_LEAD = re.compile(r"^(?:(?:hereinafter|hereafter|herein|also|referred to|called|as|collectively|individually|or|the|ci-apr[eè]s|la|le|l'|les|in this decision|simply|sometimes|known|and|\"|'|:|,|\s|-)+)", re.I)
+_DEF_LEAD = re.compile(r"^(?:(?:hereinafter|hereafter|herein|also|referred to|called|as|collectively|individually|or|the|ci-apr[eè]s|la|le|les|in this decision|simply|sometimes|known|and)(?![\w'-])|l'|[\"':,\s-])+", re.I)
+_INSERTED = re.compile(r"(?:^|[ \n])(?!(?:as|called|amended|hereinafter|hereafter|herein|or|and) ?$)[a-z]{2,12} ?$")
+_ITS_RULES = re.compile(r"\b(?:its|the|associated|accompanying|related) (?:regulations?|rules)[ ,]*$", re.I)
 _NOT_DEF = re.compile(r"^(?:(?:Ont|Alta|B\. ?C|Que|Sask|Man|N\. ?[SBZ]|Nfld|P\.E\.I|N\.W\.T|Y\.T|Eng|U\.S)\b.*|.*\b(?:C\. ?A|S\. ?C|H\. ?C|Q\. ?B|K\. ?B|Ct|Div|C\.J)\.?$|TRANSLATION|as am\b|as amended|Canada$|Ontario$|Quebec$|QL$|CA$|U\.?K\.?$|repealed|formerly|now\b|see\b|emphasis|my emphasis|supp|\d|C\.?A\.?$|F\.?C\.?|T\.?D\.?$|S\.?C\.?C?\.?$|Q\.?L\.?$|sic$|\d(?:nd|rd|th) Supp)", re.I)
 
 
@@ -723,6 +727,12 @@ class Scan:
             m = _TREATY_CITE.match(t, e)
             if m:
                 n.full_end = m.end()
+            m = re.compile(r",? ?\(?c(?:h(?:ap)?)?\.? ?(\d{1,3})(?![\d.])").match(t, e) if n.year and n.kind == "act" and n.year >= "1988" else None
+            c = cites.match(f"S.C. {n.year}, c. {m.group(1)}", 0) if m else None
+            if c and self.g.by_cite(c)[1].startswith("annual"):  # "Budget Implementation Act, 2021, c. 23": the statute book is left out
+                c = replace(c, start=m.start(), end=m.end())
+            else:
+                c = None
         if c:
             n.cite = c
             n.full_end = c.end
@@ -798,7 +808,7 @@ class Scan:
             if n.how != "cite":
                 k = self._tkey(n)
                 fed = re.search(r"\b(?:[Ff]ederal|fédérale?) $", self.t[max(0, n.start - 12):n.start]) and n.law and k in by_title and self.law(by_title[k]).juris != "CA"
-                if k in by_title and not fed:
+                if k in by_title and not fed and not (by_title[k] == "old/federal-court-rules" and self.date >= "2003"):  # one mention of the rules of before 1998 does not move the others
                     n.law, n.how = by_title[k], "cite_elsewhere"
                 elif n.law is not None:
                     n.law = self._pick_option(n) if n.options else n.law  # a short name ("Cr. Code") has one law and no options
@@ -846,7 +856,7 @@ class Scan:
             n.note = "juris:" + PROVINCES[owner]
             self.owned.add(n.end - len(rest))
             ids = tuple(self.g.names.get(owner + " " + text.key(rest)) or [x for x in ids if self.g.laws[x].juris == PROVINCES[owner]] or self.g.dated(PROVINCES[owner], text.key(rest)) or ids)  # "Quebec's Civil Code" is "the Quebec Civil Code"
-        elif not any(self.g.laws[x].juris == "CA" for x in ids) or len(rest.split()) < 3 or re.search(r"\b(?:practitioner|annotated)$", owner) or owner in FOREIGN:
+        elif not any(self.g.laws[x].juris == "CA" for x in ids) or len(rest.split()) < 3 and rest != "Bank Act" or re.search(r"\b(?:practitioner|annotated)$", owner) or owner in FOREIGN:
             return
         else:
             n.law, n.how = ids[0], "title"
@@ -879,6 +889,10 @@ class Scan:
         """The law a citation names when no list has it: one id however it is printed."""
         words = self.t[c.start:c.end]
         if c.juris == "REGNAL":
+            if re.fullmatch(r"30 (?:and )?31 vic(?:t|toria)? c(?:h|hap)? 3", text.key(words)):
+                return "acts/CONST-1867"
+            if re.fullmatch(r"(?:46 )?47 (?:and )?48 eliz(?:abeth)? ii c(?:h|hap)? 33", text.key(words)):
+                return "acts/C-15.31"  # printed on the title page of the Canadian Environmental Protection Act, 1999
             return self._new("old/regnal-" + text.key(words).replace(" ", "-"), words, "UK", "act")
         juris = c.juris
         if juris == "?":  # "Regulation 175/83": of the province whose law is named just before, else the one the decision talks about
@@ -970,6 +984,9 @@ class Scan:
             opt = [x for x in n.options if g.laws[x].juris == c.juris]
             if opt:
                 return opt[0]
+            slip = g.by_cite(replace(c, juris="CA"))[0] if c.juris in PROVINCE_NAMES and c.kind == "act" else None
+            if slip and slip in n.options:  # "Canadian Human Rights Act, RSQ 1985, c H-6": the federal title and chapter, one letter off
+                return slip
             return self._new(f"prov/{c.juris}/" + text.key(n.words).replace(" ", "-"), n.words, c.juris, n.kind)
         juris = n.note[6:]
         opt = [x for x in n.options if g.laws[x].juris == juris or juris == "FOREIGN" and x.startswith("foreign/")]
@@ -1045,6 +1062,11 @@ class Scan:
         if _DOC_CODE.fullmatch(w) or _BOOK.fullmatch(w):  # "Tremeear's Criminal Code": a book about the law
             n.how = "document"
             return "doc/" + text.key(w).replace(" ", "-")
+        two = re.match(r"(Act|Code|Regulations?|Rules|Charter)\. [A-Z]", w)
+        if two:  # "under subsection 20(1) of the Act. Orders issue": two sentences
+            n.end = n.full_end = n.start + len(two.group(1))
+            n.how, n.words, n.options, n.note, n.kind = "generic", two.group(1), (), "the", kind_of(two.group(1))
+            return None
         if _DOC_TITLE.search(w) and not re.search(r"Remission|Regulation|Convention|Treaty|International|United Nations|UN ", w):
             n.how = "document"  # "Settlement Agreement", "Deportation Order": a document, not a law
             return "doc/" + text.key(w).replace(" ", "-")
@@ -1055,6 +1077,10 @@ class Scan:
         if re.search(r"\b(?:Rule|RULE|règle)$", w):
             n.how = "skip"  # "ONTARIO PURSUANT TO RULE 369": a label, not a title
             return None
+        two = _TWO_SHORT.fullmatch(w)
+        if two and two.group(1) in self.g.short and two.group(2) in self.g.short and self.t.endswith(two.group(2), 0, n.end):
+            n.start, n.words, n.how = n.end - len(two.group(2)), two.group(2), "short"  # "IRPA and IRP Regulations" are two laws
+            return self.g.short[n.words]
         k = text.key(w).split()
         if k[-1] in _ROLE_KIND and all(x in _ADJ or x in _ROLE for x in k[:-1]) and any(x in _ROLE for x in k[:-1]) and w not in self.g.short:
             n.how = "vague"
@@ -1124,7 +1150,8 @@ class Scan:
                 if re.search(r"[.;] [A-Z]", gap.replace("s. ", "").replace("c. ", "")):
                     break
                 got = False
-                for w in _definition_words(m.group(1)):
+                inserted = m.group(0)[0] == "[" and bool(_INSERTED.search(gap))  # "the former Immigration Act, R.S.C. 1985, c. I-2 and the [IRPA]": words put into a quotation declare nothing
+                for w in () if inserted else _definition_words(m.group(1)):
                     law = self.law(n.law)
                     acr = re.sub(r"[^A-Z]", "", w)
                     generic = text.key(w) in ("act", "regulations", "regulation", "rules", "code", "charter", "convention", "loi", "reglement", "regles", "statute", "legislation", "order", "constitution", "regs", "tariff", "agreement", "protocol", "treaty")
@@ -1135,12 +1162,23 @@ class Scan:
                     says = text.key(w).split()
                     if law and ("federal" in says and law.juris != "CA" or "provincial" in says and law.juris not in PROVINCE_NAMES):
                         good = False  # "s. 45 of the provincial Act (Corporations Tax Act ...)", "the federal Act": never the other one's law
+                    if generic and (n.law or "").startswith("doc/") and kind_of(w) in ("act", "code", "reg", "rules", "charter", "constitution") and kind_of(w) != kind_of(n.words):
+                        good = False  # "the Emergency Order made under the Species at Risk Act (the Act)"
                     if good:
                         whose = n
                         before = self.names[i - 1] if i else None
                         if generic and before is not None and before.law and (_AMENDING.match(n.words) or law and law.kind == "amending") and re.fullmatch(r"[\s,]*(?:as )?(?:last )?am(?:ended|\.)? (?:by|in)(?: the| an)? ?", t[before.full_end:n.start]):
                             whose = before  # "the Canada Shipping Act, R.S.C. 1985, c. S-9, as amended by an Act to Amend ..., S.C. 1998, c. 6 (the "Act")"
-                        if not generic and i and n.start - self.names[i - 1].full_end < 120 and self.names[i - 1].law and not self._stands_for(w, n) and self._stands_for(w, self.names[i - 1]):
+                        k = i
+                        while k and self.names[k].how == "cite" and self.names[k].cite is not None and self.names[k].cite.kind == "reg" and self.names[k].start == self.names[k].cite.start and self.names[k - 1].cite is not None and self.names[k - 1].cite.kind == "reg" and re.fullmatch(r"(?:[\s,;()]|as amended|am\.|amended|by|and|SOR/[\d-]+)*", t[self.names[k - 1].full_end:self.names[k].start]):
+                            k -= 1
+                        whose = self.names[k] if k != i else whose  # "NOC Regulations, SOR/93-133, as amended SOR/98-166 and SOR/2008-211 (PM (NOC) Regulations)"
+                        if _ITS_RULES.search(gap) and kind_of(n.words) == "act":
+                            if not self.g.short.get(w):
+                                continue
+                            self.defs.append(Definition(n.start, w, self.g.short[w], generic, m.start(), m.end()))
+                            continue  # "the Immigration and Refugee Protection Act ("IRPA") and its regulations ("IRPR")"
+                        if not generic and i and k == i and n.start - self.names[i - 1].full_end < 120 and self.names[i - 1].law and not self._stands_for(w, n) and self._stands_for(w, self.names[i - 1]):
                             whose = self.names[i - 1]  # "Commissioner's Standing Orders (Grievances and Appeals), found in the RCMP Regulations, 2014 [CSO Appeals]"
                         means = "acts/CONST-1982" if whose.law == "acts/CANADA-1982" and re.search(r"Constitution|Charter", w) else whose.law  # "(... Schedule B to the Canada Act 1982 [Constitution Act, 1982])"
                         self.defs.append(Definition(n.start, w, means, generic, m.start(), m.end()))
@@ -1173,6 +1211,10 @@ class Scan:
         out = []
         for m in re.finditer(r"(?<![\w'-] )(?<![A-Z][a-z])(?:(?<=[(\[;,] )|(?<=[(\[\n]))(Act|Code|Regulations?|Rules|Charter|Constitution),? (?=(?:ss?\.?|section|art\.?|r\.) ?\d)", self.t):
             out.append(Name(m.start(1), m.end(1), None, "generic", m.group(1), kind_of(m.group(1)), full_end=m.end(1), note="the"))
+        for m in re.finditer(r"(?:[Ss]ections?|(?<![\w'])[Ss]s?\.?) ?\d{1,2}(?:\.1)?(?:\([\da-z]\))*(?:,? (?:and|or|to) \d{1,2}(?:\([\da-z]\))*|, \d{1,2}(?:\([\da-z]\))*)* (Charter)(?![\w'-])(?! of\b| [Pp]arty| [Hh]ire)", self.t):
+            out.append(Name(m.start(1), m.end(1), None, "generic", "Charter", "charter", full_end=m.end(1), note="the"))  # "a section 7 Charter application"
+        for m in re.finditer(r"(?:\bAct|(?<![\w.])[A-Z]{3,6}) (?:and|or) (Regulations)(?![\w'-])(?! (?:[A-Z(]|respecting|concerning|for|to)\b)", self.t):
+            out.append(Name(m.start(1), m.end(1), None, "generic", "Regulations", "reg", full_end=m.end(1), note="the"))  # "the Income Tax Act and Regulations"
         return out
 
     def _short_and_generic(self) -> None:
@@ -1188,16 +1230,31 @@ class Scan:
             return i + 1 >= len(busy) or busy[i + 1][0] >= e
 
         extra: list[Name] = []
+        long_dash = set(self.dashes)
         # declared names that are words ("the Haiti Regulations", "NOC Regulations", "the Plan")
         multi = [k for k, ds in self.by_def.items() if not ds[0].generic and (" " in ds[0].words.strip() or not re.fullmatch(r"[A-Z.&()]+s?", ds[0].words))]
         for k in multi:
             w = self.by_def[k][0].words
+            inner = [n for n in self.names if n.how in ("unknown", "place", "vague") and len(n.words) < len(w) and n.words in w]
+            for n in inner:  # "WTO Agreement Implementation Act" is one declared name, not "Implementation Act"
+                at = t.find(w, max(0, n.start - len(w)), n.end + len(w))
+                if 0 <= at <= n.start and n.end <= at + len(w):
+                    self.names = [y for y in self.names if not (at <= y.start and y.end <= at + len(w))]
+                    self.names.append(Name(at, at + len(w), self.defined(w, at), "defined", w, kind_of(w), full_end=at + len(w)))
+            if inner:
+                self.names.sort(key=lambda n: n.start)
+                busy[:] = sorted((n.start, max(n.end, n.full_end)) for n in self.names)
+                starts[:] = [b[0] for b in busy]
             for m in re.finditer((r"(?<!\w)" if " " in w else r"(?<=[Tt]he )") + re.escape(w) + r"(?!\w)", t):
                 if free(m.start(), m.end()):
                     extra.append(Name(m.start(), m.end(), self.defined(w, m.start()), "defined", w, kind_of(w), full_end=m.end()))
         for n in self.names:  # an unknown title that the decision declared as a short name
             if n.how in ("unknown", "title", "place", "vague"):
                 d = self.defined(n.words, n.start)
+                if d is None and n.how == "unknown":  # "the Environmental Protection Act" in a decision on the Canadian Environmental Protection Act, 1999
+                    whole = {y.law for y in self.names if y.how in ("cite", "title", "cite_elsewhere") and (y.law or "").startswith("acts/") and re.match(r"(?:Canada|Canadian) " + re.escape(n.words) + r"\b", y.words)}
+                    if len(whole) == 1 and "juris" not in n.note:
+                        n.law, n.how = whole.pop(), "defined"
                 if d and d != n.law and not (n.how == "title" and n.law and (n.law.startswith("acts/") and d.startswith(("unknown/", "acts/CANADA")) or n.law.startswith("int/") and d.startswith("int/"))):
                     n.law, n.how = d, "defined"
         for m in _ACR.finditer(t):
@@ -1210,11 +1267,24 @@ class Scan:
                 law, how = self.g.short.get(w) or self.g.short.get(w.replace(" ", "")), "short"
             if law and free(m.start(), m.end()):
                 extra.append(Name(m.start(), m.end(), law, how, w, self.law(law).kind if self.law(law) else "act", full_end=m.end()))
+        for m in re.finditer(r"\bB\. ?N\. ?A\. ?Act\b", t):  # printed with spaces in the old reports
+            if free(m.start(), m.end()):
+                extra.append(Name(m.start(), m.end(), "acts/CONST-1867", "short", m.group(0), "act", full_end=m.end()))
+        for m in _SMALL_TITLES.finditer(t):  # "motion in writing pursuant to rule 369 of the federal courts rules"
+            if free(m.start(1), m.end(1)):
+                law = self.g.names[text.key(m.group(1))][0]
+                extra.append(Name(m.start(1), m.end(1), law, "short", m.group(1), kind_of(m.group(1)), full_end=m.end(1)))
+        if re.search(r"Bill of Rights", t) and "bill" not in self.by_def:
+            for m in re.finditer(r"\b(?:[Ss]ections?|[Pp]ara(?:graph|\.)|ss?\.|cl\.) ?\d[\d().a-z]*(?: ?\([a-z]\))? of the (Bill)\b(?! (?:of|[A-Z\d]))", t):
+                if free(m.start(1), m.end(1)):
+                    extra.append(Name(m.start(1), m.end(1), "acts/C-12.3", "short", "Bill", "act", full_end=m.end(1)))
         if "Canada Pension Plan" in t and "plan" not in self.by_def:
             for m in _OF_THE_PLAN.finditer(t):  # "section 42 of the Plan"
                 if free(m.start(1), m.end(1)):
                     extra.append(Name(m.start(1), m.end(1), "acts/C-8", "short", "Plan", "act", full_end=m.end(1)))
         for m in _GENERIC.finditer(t):
+            if t[m.end():m.end() + 1] == "-" and not {m.end(), m.end() + 1} & long_dash:
+                continue  # "the Act-based rule"; but "of the Act—when ..." ends there
             if not free(m.start(), m.end()) or not free(m.start("noun"), m.end()):
                 continue
             extra.append(Name(m.start(), m.end(), None, "generic", m.group("noun"), kind_of(m.group("noun")), full_end=m.end(), note=text.fold((m.group("det") or "") + " " + (m.group("adj") or "")).strip()))

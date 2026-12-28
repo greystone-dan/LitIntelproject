@@ -227,6 +227,8 @@ test checks that these paths continue to exist.
 | `backend/deidentify_names.py` | Finds personal names for the de-identification tool |
 | `backend/dev_login.py` | Login for the full view: ``/dev`` behind a Cloudflare Access application |
 | `backend/discussion_units_sandbox.py` | Read-only cohort search for the discussion-unit experiment |
+| `backend/docket_reader.py` | Read Federal Court docket entries: what happened, who did it, when, what it answers and what was decided |
+| `backend/docket_story.py` | Join the docket entries of one Federal Court file into its story |
 | `backend/document_structure.py` | Maps source HTML structure to plain text |
 | `backend/embedding_providers.py` | Shared `EmbeddingProvider` interface; disabled, lazy OpenAI, and process-cached SentenceTransformer implementations |
 | `backend/fc_activity.py` | Normalizes Federal Court activity source records |

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 CITED = "\x01"  # stands for one letter of a citation while the words around it are read
 SHORTEST, LONGEST = 45, 330
+FEWEST_WORDS = 7  # once the citations are out
 CLEAR = 0.5  # `clarity` below which a wording is not used
 
 _SHORT_FORMS = "".join(
@@ -85,6 +86,18 @@ _PARTY = re.compile(
     r"|\b(?:submissions?|arguments?|argument is|position is|contention) (?:is|are|was|were|that|of)\b|\b(?:suggested|argued|advanced|submitted|raised) by the \w+|\baccording to (?:the|counsel|him|her)\b|\b(?:is|are|was|were) (?:\w+ )?(?:argued|submitted|alleged|said) (?:to|that)\b",
     re.I,
 )
+_PARTY_SPEAKS = re.compile(  # "The applicant, citing <case>, submits that", "The Applicants invoke jurisprudence", also in French
+    r"^(?:(?:the|both|all|counsel for the|l[ea]s?|the principal)\s+)?(?:applicants?|respondents?|minister|appellants?|claimants?|parties|counsel|crown|intervener|demandeurs?|demanderesses?|d\u00e9fendeurs?|d\u00e9fenderesses?|ministre)\b(?:(?!\b(?:must|has|have|bears?|is|are|can|cannot|may|should|needs?|who|whose|whom|doit|doivent|a|peut)\b)[^.;]){0,80}?\b"
+    r"(?:submits?|submitted|argues?|argued|invokes?|invoked|claims?|claimed|contends?|contended|asserts?|asserted|maintains?|alleges?|alleged|rel(?:y|ies|ied) (?:up)?on|points? to|urges?|suggests?|says?|states?|stated|explains?|explained|advances?|advanced|interprets?|adds?|added|insists?|believes?|acknowledges?|concedes?|observes?|reminds?"
+    r"|soutien(?:t|nent)|soumet(?:tent)?|pr\u00e9tend(?:ent)?|all\u00e8guent?|affirment?|invoquent?|pla?ident?|font valoir|fait valoir)\b(?! (?:to|for|must|is|are|was|were)\b)",
+    re.I,
+)
+_NAME_SPEAKS = re.compile(  # "Kaur submits that", "The Brownes next argue"
+    r"^(?:(?:The|Both|Mr|Ms|Mrs|Mme|Dr)\.? )?(?!Applicants?|Claimants?|Officers?|Courts?|Parties|Counsel|Parliament)[A-Z][\w\u2019'-]+(?: (?:and )?[A-Z][\w\u2019'-]+){0,3} (?:\w+ )?(?:submits?|argues?|contends?|asserts?|alleges?|maintains?|claims|pleads?|suggests?|relies|soumet|soutient|pr\u00e9tend)\b"
+)
+_ONE_SIDE = re.compile(  # "The Applicant is inviting this Court to": about the one before the court, unless it says what a party must do
+    r"^the (?:applicants?|respondents?|appellants?|claimants?)\b(?!\u2019|')(?!(?: \w+){0,4} (?:must|onus|burden|bears?|may|cannot|can|should|entitled|required?|needs?|obliged|duty|presumed|carr(?:y|ies)|responsible|bound|who)\b)", re.I
+)
 _FACTS = re.compile(
     r"\b(?:Mr|Ms|Mrs|Dr|Mme|Madam)\b\.?|\b(?:in (?:this|the (?:present|instant|current)) (?:case|matter|application|instance|situation|circumstances?|file|proceeding)|in the (?:case|matter) (?:at bar|before)|here,|before me|at hand|at issue here|in (?:this|that) (?:regard|respect)|the application (?:is|fails|must|should|will|for judicial review)|statement \[\d|the case at bar|the present (?:case|matter|application|circumstances)"
     r"|on the facts|(?-i:I) [a-z]+|my (?:view|opinion|colleague|reasons)|me\b|(?:situation|circumstances|evidence|facts|applicants?|officer|case) here\b|we (?:have|are|find)|today|does not apply|as (?:discussed|noted|mentioned|stated|set out|indicated|explained) (?:above|below|earlier)|the (?:above|following|foregoing|aforementioned|impugned)|above-noted|principal applicant|the court (?:will|therefore|also|further|now|is (?:of|not|satisfied|persuaded|also)|finds|agrees|accepts|concludes|notes)|therefore,? (?:i|the)|this (?:officer|application|decision|applicant|judicial review|argument|error|finding|issue|matter)|these (?:applicants?|reasons|errors|findings|documents|facts))\b",
@@ -103,10 +116,11 @@ _POINTS_BACK = re.compile(
 _POINTS_BACK_SOON = re.compile(r"^(?:[\w\u2019'-]+ ){1,3}(?:this|these|those)\b(?! (?:court|act|country|who|whose|that|which|section|provision|regulations?))", re.I)
 _NAMES_A_CASE = re.compile(r"^[A-Z][a-z]+ (?:notes?|relies|argues|holds|stands|concerned|involved|dealt|also|was|is (?:a|the) (?:case|decision))\b")
 _ONE_PERSON = re.compile(r"\b[Tt]he (?:Applicant|Respondent|Claimant|Appellant)s?\b")  # capitals: the one before the court
+_ONE_DECISION = re.compile(r"^(?:the (?:officer|board|rad|rpd|panel|member|iad|tribunal|delegate|agent)(?:\u2019s|'s) (?:\w+ )?(?:analysis|reasoning|conclusion|view|approach|finding|assessment)\b(?! (?:must|should|may|need|cannot|can|will|does not have))|(?:together|along) with\b)", re.I)
 _ABOUT_CASES = re.compile(r"^(?:there are|there is|many|several|some|other|numerous|a number of|in a number of) (?:\w+ ){0,2}(?:decisions?|cases?|jurisprudence)\b", re.I)
-_NOT_A_STATEMENT = re.compile(r"^(?:the parties|both parties|does|do|is|are|was|were|has|have|had|we know from|.*\b(?:Justice|Judge|Justices|Judges) (?-i:[A-Z])|examples? include|see|citing|quoting|cf|emphasis|footnotes?|references?|analysis|issues?|background|overview|conclusion|decision)\b|\?$|\b(?:as follows|the following|set out below|reproduced below|reads?|states|stated|wrote|said)\s*[.:]?$", re.I)
-_HOLE = re.compile(r"\b(?:in|with|by|to|at|of|from|see|and|or|as|per|under) ?[,:;](?! (?:for example|for instance|inter alia|among|if|when|where|at|in|by|or|on|to)\b)|\b(?:stated|held|noted|said|set out|explained|per) in \u201c", re.I)  # where a citation was taken out
-_CUT_SHORT = re.compile(r"\b(?:the|a|an|of|to|in|by|for|with|from|and|or|that|which|at|as|on|see|is|are|was|were|be|has|have|justice|mr|ms|than|because|if|when|where|while|although|its|their|his|her|under|between|not|para|paras|section|subsection|paragraph|(?:that|whether|if|because|which) (?:he|she|it|they|the \w+))[.\s]*$", re.I)
+_NOT_A_STATEMENT = re.compile(r"^(?:the parties|both parties|because [\u201c\"]|(?:how|why|who)\b|what (?!is required|matters|is important|constitutes|is reasonable)|does|do|is|are|was|were|has|have|had|we know from|.*\b(?:Justice|Judge|Justices|Judges) (?-i:[A-Z])|examples? include|see|citing|quoting|cf|emphasis|footnotes?|references?|analysis|issues?|background|overview|conclusion|decision)\b|\?$|\b(?:as follows|the following|set out below|reproduced below|reads?|states|stated|wrote|said)\s*[.:]?$", re.I)
+_HOLE = re.compile(r"\b(?:in|with|by|to|at|of|from|see|and|or|as|per|under|including|citing|quoting|following|such as|namely) ?[,:;](?! (?:for example|for instance|inter alia|among|if|when|where|at|in|by|or|on|to)\b)|\b(?:stated|held|noted|said|set out|explained|per) in \u201c", re.I)  # where a citation was taken out
+_CUT_SHORT = re.compile(r"\b(?:the|a|an|of|to|in|by|for|with|from|and|or|that|which|at|as|on|see|is|are|was|were|be|has|have|justice|mr|ms|than|because|if|when|where|while|although|its|their|his|her|under|between|not|para|paras|section|subsection|paragraph|including|citing|quoting|following|such as|namely|see (?:also )?(?:the )?(?:decisions?|cases?|reasons|authorities|jurisprudence)|(?:that|whether|if|because|which) (?:he|she|it|they|the \w+))[.\s]*$", re.I)
 _OF_REVIEW = re.compile(r"\b(?:standards? of review|reviewable (?:on|against|under)|review(?:ed)? (?:on|against|under|for|by applying) (?:a |the )?(?:standard|reasonableness|correctness)|(?:reasonableness|correctness) (?:standard|review|is|applies|as)|standard of (?:reasonableness|correctness)|presumption (?:of|that) reasonableness|presumptively|patent(?:ly)? unreasonable|reasonableness simpliciter|(?:applicable|appropriate|deferential) standard|that of (?:reasonableness|correctness)|(?:considerable|significant|great|substantial|degree of|entitled to|owed|show|accord\w*|afford\w*|due) deference|norme de)\b", re.I)
 _FRENCH = re.compile(r"\b(?:est|les|des|que|une|dans|qui|la|le|du|pour|sur|pas|aux?|par|sont|cette)\b", re.I)
 _LAW_NAMED = re.compile(r"\b(?:v\.?|c\.) [A-Z]|\b(?:19|20)\d\d (?:FC|FCA|SCC|CanLII)\b|\bparas?\.? \d", re.I)
@@ -174,8 +188,8 @@ def _said(raw: str, quote: bool = False) -> Said | None:
     if "\x01" in raw[:1] and len(raw.strip("\x01 ,.;()[]")) < 25:
         return None
     opened = _open(raw)
-    party = bool(_PARTY.search(_tidy(opened)))
     text = _close(_tidy(opened))
+    party = bool(_PARTY.search(_tidy(opened)) or _PARTY_SPEAKS.search(text) or _NAME_SPEAKS.search(text) or _PARTY_SPEAKS.search(_tidy(raw).strip()))
     if len(_WORD.findall(text.lower())) < 5:
         return None
     return Said(text, party, quote)
@@ -214,9 +228,9 @@ def said_of(body: str, cites: Sequence[tuple[int, int]], at: int, end: int) -> S
 
 def clarity(text: str) -> float:
     """How far a wording stands on its own as a statement of law: 1 for a clean one, 0 for one never to be shown."""
-    if not SHORTEST <= len(text) <= LONGEST or _NOT_A_STATEMENT.search(text) or _CUT_SHORT.search(text.rstrip(".")) or _HOLE.search(text) or len(_FRENCH.findall(text)) >= 4:
+    if not SHORTEST <= len(text) <= LONGEST or len(text.split()) < FEWEST_WORDS or _NOT_A_STATEMENT.search(text) or _CUT_SHORT.search(text.rstrip(".")) or _HOLE.search(text) or len(_FRENCH.findall(text)) >= 4:
         return 0.0
-    if text.count("\u201c") != text.count("\u201d") or text.count("(") != text.count(")") or text.count("[") != text.count("]") or _PARTY.search(text):
+    if text.count("\u201c") != text.count("\u201d") or text.count("(") != text.count(")") or text.count("[") != text.count("]") or _PARTY.search(text) or _PARTY_SPEAKS.search(text) or _NAME_SPEAKS.search(text) or _ONE_SIDE.search(text):
         return 0.0
     if not _RULE.search(text) or not re.match(r"[A-Z\u201c\[\"\u2018]", text):
         return 0.0
@@ -231,8 +245,8 @@ def clarity(text: str) -> float:
         out *= 0.4
     if _ONE_PERSON.search(text):
         out *= 0.6
-    if _ABOUT_CASES.search(text):
-        out *= 0.5
+    if _ABOUT_CASES.search(text) or _ONE_DECISION.search(text):
+        out *= 0.4
     if _LAW_NAMED.search(text):
         out *= 0.4
     if re.search(r"\.\.\.|\u2026|\[\u2026\]", text):

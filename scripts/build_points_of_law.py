@@ -12,7 +12,9 @@ outcomes is stored, then restart the site.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
+import random
 import sqlite3
 import sys
 import time
@@ -41,6 +43,7 @@ LEAST = 0.55  # score below which no wording is good enough to show
 SAME = 0.62  # how alike two paragraphs must be, in what they are cited for, to be one point
 OTHER_WORDINGS = 4
 BATCH = 400
+TO_READ = 60  # random points written to a list for a person to read before the restart
 VAVILOV = date(2019, 12, 19)
 
 IMMIGRATION_SQL = text(
@@ -228,6 +231,20 @@ def build(
     return about
 
 
+def write_sample(built: Path, sample: Path) -> None:
+    """Random points that the search can show, with the whole paragraph, for a person to read."""
+    db = sqlite3.connect(built)
+    rows = db.execute(
+        "SELECT p.statement, p.said_citation, p.said_paragraph, p.title, p.citation, p.paragraph, p.rulings, p.won, p.lost, t.paragraph FROM points p JOIN points_text t ON t.rowid = p.id "
+        f"WHERE p.grouped = p.id AND p.review < {REVIEW_BEFORE_VAVILOV} ORDER BY p.id"
+    ).fetchall()
+    db.close()
+    with sample.open("w", newline="", encoding="utf-8-sig") as file:
+        out = csv.writer(file)
+        out.writerow("statement,said in,said in paragraph,decision,citation,paragraph,rulings,government won,individual won,whole paragraph".split(","))
+        out.writerows(random.sample(rows, min(TO_READ, len(rows))))
+
+
 def read_rulings(db: Any, ids: list[int], done: Callable[[str], None]) -> Iterator[Citing]:
     misplaced = 0
     for at in range(0, len(ids), BATCH):
@@ -279,7 +296,10 @@ def main() -> None:
     with engine.connect() as db:
         db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
         about = build_from(db, out, done)
+    sample = out.with_name(out.stem + "-to-read.csv")
+    write_sample(out, sample)
     print(json.dumps(about, indent=1))
+    print(f"{TO_READ} random points to read: {sample}")
     print(f"DONE: {out} ({out.stat().st_size / 1e6:.0f} MB) in {time.time() - began:.0f} s. The site uses it from its next start.")
 
 

@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend import points_of_law, points_routes
-from backend.point_statements import clarity, of_review, said_of
+from backend.point_statements import CLEAR, clarity, of_review, said_of
 from backend.points_of_law import NOT_REVIEW, REVIEW_BEFORE_VAVILOV, REVIEW_TODAY, Points, ordered
 from scripts.build_points_of_law import Case, Citing, about_review, build
 
@@ -40,6 +40,32 @@ def test_a_partys_argument_is_marked_and_facts_do_not_pass_for_law():
     assert clarity("This must be done by the officer before a decision is made on the application.") < 0.5
     assert clarity("It is not open to an officer to ignore evidence that contradicts the finding.") == 1
     assert clarity("An officer must consider the evidence that is before the") == 0
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "The applicant, citing, submits that the best interests of the child must be a primary consideration in all decisions.",
+        "The Applicants invoke jurisprudence to the effect that testimony cannot be rejected for a lack of corroborative evidence.",
+        "Les demandeurs soutiennent que les agents must consider the evidence that is before them.",
+        "A number of subsequent cases have addressed this same problem that arises often, including.",
+        "Recent jurisprudence, including, states that membership is a question that must be read broadly.",
+        "A reviewing court should only intervene where the decision maker ignored key contradictory evidence; see the decision.",
+        "What we do not know from [the Officer\u2019s] reasons is why [she] came to that conclusion.",
+        "The Officer\u2019s analysis illustrates that they considered the strength of the evidence as to the conditions.",
+        "Kaur submits that a high level of procedural fairness is owed to an applicant.",
+        "The Brownes next argue the officer must not require an exceptional level of establishment.",
+        "The applicant explains that a decision maker can only require corroborating evidence for an independent reason.",
+        "The Applicant is inviting this Court to substitute its assessment of the evidence, which is not its proper role.",
+        "Officers must consider internationally recognized responsibilities.",
+    ],
+)
+def test_a_partys_voice_an_empty_citation_and_a_fragment_are_never_shown(statement):
+    assert clarity(statement) < CLEAR
+
+
+def test_the_burden_on_a_party_is_still_law():
+    assert clarity("The applicant has the burden of establishing a link between the difficulties alleged and the application.") == 1
 
 
 def test_the_standard_of_review_before_vavilov_is_kept_apart():

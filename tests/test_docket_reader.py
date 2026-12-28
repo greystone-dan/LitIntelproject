@@ -135,3 +135,41 @@ def test_a_copy_from_another_file_is_marked() -> None:
 def test_words_it_does_not_know_are_reported_as_unread() -> None:
     assert read_entry("Zzz qqq")["kind"] == "unread"
     assert read_entry("")["kind"] == "unread"
+
+
+LISTS = [
+    # the date simply follows the paper
+    "1. tribunal's record: 28-MAR-2001 2. Applicant's further affidavits: 6-APR-2001 3. Respondent's further affidavits: 12-APR-2001; 4. Cross-examinations, if any, on affidavits completed: 25-APR-2001; "
+    "5. Applicant's further Memorandum of Argument: 4-MAY-2001; 6. Respondent's further Memorandum of Argument: 14-MAY-2001; 7. transcript of cross-examinations: 18-MAY-2001.",
+    # short forms, and capitals after a full stop
+    "TRIBUNAL SHALL SEND COPIES OF RECORD ON OR BEFORE MARCH 28/01; FURTHER AFFS. SERVED & FILED BY APPLICANT ON OR BEFORE APRIL 6/01; FURTHER AFFS. SERVED & FILED BY RESPONDENT ON OR BEFORE APRIL 12/01; "
+    "CROSS-EXAMS. ON AFFS. COMPLETED ON OR BEFORE APRIL 25/01; A'S FURTHER MEM. OF ARG. SERVED ON OR BEFORE MAY 4/01; R'S FURTHER MEM. OF ARG. SERVED ON OR BEFORE MAY 14/01; TRANSCRIPT OF CROSS-EXAMS. FILED ON OR BEFORE MAY 18/01.",
+]
+
+
+@pytest.mark.parametrize("papers", LISTS)
+def test_every_date_in_a_leave_order_is_read(papers):
+    text = f"Order rendered by The Honourable Madam Justice Example at Ottawa on 07-MAR-2001 granting the application for leave specifying documents to be produced and/or filed as follows: {papers} Decision filed on 07-MAR-2001"
+    steps = [(step["what"], step.get("who"), step["by"]) for step in read_entry(text, "2001-03-07")["deadlines"]]
+    assert steps == [
+        ("tribunal_record", "tribunal", "2001-03-28"),
+        ("further_affidavits", "applicant", "2001-04-06"),
+        ("further_affidavits", "respondent", "2001-04-12"),
+        ("cross_examination", "both", "2001-04-25"),
+        ("further_memorandum", "applicant", "2001-05-04"),
+        ("further_memorandum", "respondent", "2001-05-14"),
+        ("transcript", "both", "2001-05-18"),
+    ]
+
+
+def test_a_deadline_long_before_its_order_is_not_reported():
+    text = (
+        "Order rendered by The Honourable Madam Justice Example at Ottawa on 03-JUL-2015 granting the application for leave specifying documents to be produced and/or filed as follows: "
+        "Tribunal record on or before July 24, 2015; A's further memo. on or before August 31, 2014 Decision filed on 03-JUL-2015"
+    )
+    assert [step["by"] for step in read_entry(text, "2015-07-03")["deadlines"]] == ["2015-07-24"]
+
+
+def test_a_transcript_from_the_tribunal_is_not_an_affidavit():
+    entry = read_entry("Certified copy of the transcript sent by IRB Example City on 30-SEP-2002 pursuant to the order of the Court Received on 01-OCT-2002", "2002-10-01")
+    assert (entry["kind"], entry["by"]) == ("transcript", "tribunal")

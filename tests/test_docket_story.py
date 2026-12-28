@@ -27,7 +27,7 @@ def test_a_file_that_goes_to_judgment() -> None:
     )
     assert result["stage"] == "ended"
     assert result["ending"] == {"how": "granted", "date": "2013-09-20", "entry": 5}
-    assert [(item["what"], item["status"]) for item in result["court_dates"]] == [("tribunal_record", "late"), ("further_affidavits", "not_seen")]
+    assert [(item["what"], item["status"]) for item in result["court_dates"]] == [("tribunal_record", "after_the_date"), ("further_affidavits", "not_seen")]
     assert [line["text"] for line in in_words(result)] == [
         "The application for leave was filed.",
         "Leave was granted.",
@@ -136,3 +136,41 @@ def test_an_open_file_says_what_it_waits_for() -> None:
     assert result["stage"] == "leave_arguments"
     assert result["next"]
     assert story()["stage"] == "started"
+
+
+LEAVE_ORDER = (
+    "Order rendered by The Honourable Madam Justice Example at Ottawa on 27-MAR-2014 granting the application for leave fixing the hearing at a Special Sitting at Toronto on 25-JUN-2014 to begin at 09:30 "
+    "specifying documents to be produced and/or filed as follows: 1. Tribunal Record on or before Apr. 17/14; 2. A's Further Memo. on or before May 12/14 Decision filed on 27-MAR-2014"
+)
+
+
+def _dates(*entries):
+    read = [{"entry": number, "date": day, "text": text} for number, (day, text) in enumerate([("2014-03-27", LEAVE_ORDER), *entries], 1)]
+    return {item["what"]: item for item in read_file(read, today=date(2014, 12, 1))["court_dates"]}
+
+
+def test_a_tribunal_record_counts_from_the_day_it_was_sent():
+    sent = "Certified copy of the record sent by IRB Example City on 16-APR-2014 pursuant to the order of the Court Received on 22-APR-2014"
+    record = _dates(("2014-04-22", sent))["tribunal_record"]
+    assert (record["status"], record["sent"], record["done"]) == ("on_time", "2014-04-16", "2014-04-22")
+
+
+def test_agreed_new_dates_are_not_held_against_a_party():
+    letter = "Letter from Applicant dated 05-MAY-2014 both parties agree to an amended schedule: A's further memo on 16-MAY-2014 received on 05-MAY-2014"
+    memo = "Further Memorandum of argument on behalf of the applicant filed on 16-MAY-2014 with proof of service on the respondent"
+    assert _dates(("2014-05-05", letter), ("2014-05-16", memo))["further_memorandum"]["status"] == "dates_changed"
+    assert _dates(("2014-05-16", memo))["further_memorandum"]["days_after"] == 4
+
+
+def test_a_paper_filed_after_the_hearing_does_not_answer_the_leave_order():
+    hearing = "Toronto 25-JUN-2014 BEFORE The Honourable Madam Justice Example Language: E Before the Court: Judicial Review Result of Hearing: Matter reserved held in Court"
+    memo = "Further Memorandum of argument on behalf of the applicant filed on 02-JUL-2014 with proof of service on the respondent"
+    assert _dates(("2014-06-25", hearing), ("2014-07-02", memo))["further_memorandum"]["status"] == "not_seen"
+
+
+def test_a_record_in_the_lead_file_is_not_missing():
+    order = "Order rendered by The Honourable Madam Justice Example at Ottawa on 05-APR-2022 granting the motion for an extension of time; Applicant's Record to be served and filed on or before April 20, 2022 Decision filed on 05-APR-2022"
+    copied = "Copy of the Applicant's Record on behalf of Applicant dated 19-APR-2022 placed on file on 19-APR-2022 Original filed on Court File No. IMM-0000-22"
+    entries = [{"entry": 1, "date": "2022-04-05", "text": order}, {"entry": 2, "date": "2022-04-19", "text": copied}]
+    dates = read_file(entries, today=date(2022, 12, 1))["court_dates"]
+    assert [(item["what"], item["status"]) for item in dates] == [("application_record", "on_time")]

@@ -36,6 +36,7 @@ _ANSWERS = {
     "motion_record": {"motion_record", "motion_record_response", "written_representations"},
     "reply": {"reply", "written_representations"},
 }
+_MOVES_DATES = {"extension_of_time", "adjournment", "abeyance", "reconsideration"}
 # The step each kind of entry stands for, when it is the first of its kind.
 _STEPS = {
     ("application", None): "application_filed",
@@ -92,6 +93,8 @@ def read_file(entries: Iterable[Mapping[str, Any]], today: date | None = None) -
     steps = _steps(sorted(own + holds, key=lambda reading: (reading.get("date") or "9999", reading["kind"] in _DECISIONS, reading["entry"])), requests)
     ending = _ending(own, steps, requests) or (None if any(step["step"] in _ENDINGS for step in steps) else _lead_ending(copies, steps))
     if ending:
+        if any(reading["kind"] == "application_record" for reading in copies) and any(item.get("source") == "none on the docket" for item in ending.get("why", [])):
+            del ending["why"]  # the record sits in the lead file
         for request in requests:
             if "result" not in request and (request.get("filed") or "") <= ending["date"]:
                 request["left_unanswered"] = "removal_cancelled" if request.get("removal_cancelled") else "file_ended_first"
@@ -103,7 +106,7 @@ def read_file(entries: Iterable[Mapping[str, Any]], today: date | None = None) -
         "stage": _stage(steps, ending),
         "steps": steps,
         "requests": requests,
-        "court_dates": _court_dates(own, ending, today or date.today()),
+        "court_dates": _court_dates(read, steps, ending, today or date.today()),
     }
     if ending:
         story["ending"] = ending
@@ -496,9 +499,17 @@ def _stage(steps: list[dict[str, Any]], ending: dict[str, Any] | None) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _court_dates(read: list[dict[str, Any]], ending: dict[str, Any] | None, today: date) -> list[dict[str, Any]]:
+def _court_dates(read: list[dict[str, Any]], steps: list[dict[str, Any]], ending: dict[str, Any] | None, today: date) -> list[dict[str, Any]]:
     """Each date set by an order or direction, with the paper that answered it. A later date for the same step replaces it."""
     dates: list[dict[str, Any]] = []
+    changed = [
+        reading["date"] for reading in read
+        if any(ruling["on"] in _MOVES_DATES and ruling["result"] in {"granted", "granted_in_part"} for ruling in reading.get("rulings", []))
+        or ("schedule_changed" in reading.get("says", []) and not reading.get("orders_record"))
+    ]
+    heard = next((step["date"] for step in reversed(steps) if step["step"] == "heard"), None)
+    motion_days = {reading["date"] for reading in read if reading["kind"] == "motion"}
+    closed = min((day for day in (heard, ending["date"] if ending else None) if day), default=None)
     for reading in read:
         for deadline in reading.get("deadlines", []) if not reading.get("copy") else []:
             due = deadline.get("by") or _plus(reading["date"], deadline["within_days"])
@@ -520,18 +531,29 @@ def _court_dates(read: list[dict[str, Any]], ending: dict[str, Any] | None, toda
             item["status"] = "not_checked"  # cross-examinations and transcripts are rarely put on the docket
             continue
         for reading in read:
-            if reading["kind"] not in kinds or reading.get("copy") or (reading.get("in_motion") and item["what"] != "motion_record") or (reading["entry"], item["what"]) in used or (reading["date"] or "") < item["set"]:
+            if reading["kind"] not in kinds or reading.get("copy") == "copy" or (reading.get("in_motion") and item["what"] != "motion_record") or (reading["entry"], item["what"]) in used or (reading["date"] or "") < item["set"]:
                 continue
             if item.get("who") in {"applicant", "respondent"} and reading.get("by") not in {item["who"], None}:
                 continue
+            if item["what"] == "further_affidavits" and (reading["date"] in motion_days or (_days(item["due"], reading["date"]) or 0) > 30):
+                continue  # it supports a motion, or came long after: not the paper this date was for
+            if closed and closed >= item["set"] and (reading["date"] or "") > closed:
+                break  # filed after the hearing or the decision, so it answers something else
             item["done"], item["done_by_entry"] = reading["date"], reading["entry"]
+            # The order says when the decision maker must send its record, so the day it was sent counts, not the day it arrived.
+            sent = reading.get("dates", {}).get("sent")
+            if item["what"] == "tribunal_record" and sent and item["set"] <= sent <= item["done"]:
+                item["sent"] = sent
             used.add((reading["entry"], item["what"]))
             break
         if "done" in item:
-            late = _days(item["due"], item["done"]) or 0
-            item["status"] = "late" if late > 0 else "on_time"
-            if late > 0:
-                item["days_late"] = late
+            late = _days(item["due"], item.get("sent") or item["done"]) or 0
+            if late <= 0:
+                item["status"] = "on_time"
+            elif any(item["set"] < day <= (_plus(item["done"], 60) or "") for day in changed):
+                item["status"] = "dates_changed"  # more time was given, or the parties agreed on other dates: not after the date
+            else:
+                item["status"], item["days_after"] = "after_the_date", late  # a fact, not a fault: permission is not always written down
         elif ending and ending["date"] <= item["due"]:
             item["status"] = "file_ended_first"
         else:

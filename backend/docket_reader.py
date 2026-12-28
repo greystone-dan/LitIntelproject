@@ -153,7 +153,9 @@ _KINDS: tuple[tuple[str, str, str], ...] = (
     ("memorandum", "party", r"(?:amended |joint |respondent['’]?s? |applicants?['’]?s?['’]? |intervener['’]?s? |corrected )*(?:memorandum|memoranda|memo)s?\b(?! (?:to file|to the file|for file|to court))|mémoires?\b|exposé des arguments|exposé au nom de"),
     # Evidence, service and other papers
     ("proof_of_service", "party", r"(?:solicitor['’]?s? |sheriff['’]?s? |bailiff['’]?s? )?(?:certificates?|affidavits?|proofs?|confirmations?|acknowledge?ments?|admission|acceptance|declaration) of (?:the )?(?:electronic )?service|solicitor['’]?s? certificate|affidavits?[^\n]{0,260}?(?:confirming|attestant) (?:the |la |de la )?(?:service|signification)|attestation (?:de signification|de l['’]avocat)|certificat de (?:signification|l['’]avocat)|(?:service )?cop(?:y|ies|ie)\s*(?:conforme\s*)?(?:of |du |de |d['’])?\s*(?:the )?(?:doc|id\b|#|n[o°]|\d)[^\n]{0,120}?(?:proof|preuve|service|signifi|served|sent|rule 133|r\.? ?133)|serv(?:ed|ice)\b[^\n]{0,40}?(?:pursuant|rule|r\.? ?133|initiated|effected)|pursuant to the practice direction|preuves? de signification|service cop(?:y|ies)|accept(?:ance|ation) (?:of|de) (?:service|signification)|affidavits? de signification|copie d['’]un document avec preuve|copie de signification|(?:cop(?:y|ies) of|copie d(?:e|u))[^\n]{0,160}?(?:with proof of service|avec preuve de signification)|procès-verbal de signification|accusé de signification|service of|registered mail|courier receipt|bordereau"),
-    ("affidavit", "party", r"(?:further |supplementary |supplemental |additional |amended |second |third |joint |unsworn |sworn |translator['’]?s? )*(?:affidavits?|statutory declaration|déclaration solennelle)\b|exhibits?|pièces?\b|expert report|transcripts?|transcription|notes sténographiques"),
+    ("affidavit", "party", r"(?:further |supplementary |supplemental |additional |amended |second |third |joint |unsworn |sworn |translator['’]?s? )*(?:affidavits?|statutory declaration|déclaration solennelle)\b|exhibits?|pièces?\b|expert report"),
+    ("transcript", "tribunal", r"(?:certified |true )*cop(?:y|ies) of (?:the )?(?:\w+ )?transcripts?\b[^\n]{0,80}?\bsent by"),
+    ("transcript", "party", r"transcripts?|transcription|notes sténographiques"),
     ("written_representations", "party", r"written joint submissions?|joint written submissions?|(?:amended |further |joint |respondent['’]?s? |applicants?['’]?s?['’]? )*(?:written (?:representations?|submissions?|arguments?)|submissions?|representations?)\b|(?:représentations|prétentions|observations|soumissions) (?:écrites|sur|de|du|concernant|\()|argumentation|factum|exposé (?:des faits|du droit)|plaidoirie"),
     ("consent", "party", r"(?:notice of |written |joint |amended )*consents?\b|consentement|avis de consentement"),
     ("authorities", "party", r"(?:joint |applicants?['’]?s?['’]? |respondent['’]?s? |supplementary |supplemental |amended |common |condensed )*(?:books? of authorit(?:y|ies)|brief of authorities|authorit(?:y|ies)|compendium|list of authorities|casebook|case law|jurisprudence|condensed book)|cahiers? (?:conjoint )?(?:d['’]autorités|de jurisprudence|de lois|de doctrine|des autorités)|recueil|autorités"),
@@ -198,9 +200,14 @@ _AMENDED_PREFIX = re.compile(r"^\W*(?:(?:document amendé|amended document)\)?\s
 _COPY_PREFIX = re.compile(r"^\W*(?:(?:\d+|one|two|three|deux|trois) )?(?:(?:service |certified |true |duplicate |electronic |unofficial )*cop(?:y|ies)\s*(?:of|\(cop(?:y|ies) of\))\s*(?:\(cop(?:y|ies) of\)\s*)?(?:the\s+|an?\s+)?|copies? (?:certifiées? )?(?:conformes? )?(?:de la|de l['’]|du|des|d['’]une?|de|d['’])\s*)+", _I)
 _RELATED_ORIGINAL = re.compile(r"original(?:e)?s?\b[^\n]{0,60}?(?:on|dans|au|sur|in)\b[^\n]{0,30}?(?:court )?(?:file|dossier)|original on IMM", _I)
 _COPIED_KINDS = {"order", "judgment", "reasons", "directions", "letter", "memo_to_file", "receipt", "notice_of_appeal", "order_time_place", "hearing", "covering_letter", "draft_order", "to_judge", "translation", "certificate", "notice_status", "affidavit", "motion", "consent", "correction", "discontinuance", "memorandum", "written_representations"}
+# Papers of a group sit in the lead file; the others get "Copy of the Applicant's Record ... Original filed on Court File No. ...".
+_COPIED_WHEN_RELATED = {"application_record", "respondent_record", "further_memorandum", "reply"}
 _PROOF = re.compile(r"proof of service|preuve de signification", _I)
 _FRENCH = re.compile(r"\b(?:de la|du|le|partie|déposée?|reçue?|concernant|avec|requête|demande|ordonnance|jugement|dossier|avis)\b", _I)
 _ENGLISH = re.compile(r"\b(?:the|of|on|filed|received|with|order|respondent|applicant|dated)\b", _I)
+
+
+_SENT = re.compile(rf"(?:\bsent\b|envoyée?(?:\(e\))?s?)(?:(?!pursuant|conform|received|reçue?)[^\n]){{0,160}}?\b(?:on|le)\s+({DATE})", _I)
 
 
 def _kind(text: str) -> tuple[str, str, str | None]:
@@ -212,7 +219,7 @@ def _kind(text: str) -> tuple[str, str, str | None]:
         rest = body[prefix.end():]
         related = bool(_RELATED_ORIGINAL.search(body))
         for kind, group, pattern in _KIND_PATTERNS:
-            if kind in _COPIED_KINDS and pattern.search(rest):
+            if (kind in _COPIED_KINDS or (related and kind in _COPIED_WHEN_RELATED)) and pattern.search(rest):
                 if kind in {"application", "motion", "affidavit", "consent", "memorandum", "written_representations", "discontinuance"} and _PROOF.search(rest):
                     return "proof_of_service", "party", None
                 return kind, group, "related_file" if related else "copy"
@@ -521,21 +528,27 @@ def _rulings(text: str, kind: str) -> list[dict[str, Any]]:
 
 _WHO = (
     ("tribunal", r"tribunal|\bCTR\b|certified cop(?:y|ies)|dossier certifié|\bIRB\b"),
-    ("applicant", _APPLICANT + r"|\bdem\.|\bA\b['’]?"),
-    ("respondent", _RESPONDENT + r"|\bdéf\.|\bR\b['’]?"),
+    ("applicant", _APPLICANT + r"|\bdem\b|\bappl?\b"),
+    ("respondent", _RESPONDENT + r"|\bdéf\b|\bresp\b|\bdéfenseurs?\b"),
 )
 _WHAT = (
-    ("cross_examination", r"cross[- ]?ex\w*|contre[- ]?interro\w*"),
-    ("transcript", r"transcri?pt\w*"),
+    ("transcript", r"tran?scr?i?pt?\w*|\btrans\.? of"),
+    ("cross_examination", r"cross\s?-?\s?ex\w*|\bx-?exam\w*|contres?\s?-?\s?int\w*"),
     ("tribunal_record", r"tribunal(?:['’¿]s)?[^\n]{0,20}? ?(?:record|material)|certified (?:tribunal )?(?:record|cop(?:y|ies))|\bCTR\b|its record|(?:son|le) dossier|copies certifiées|envoyer (?:le )?dossier|tribunal\b"),
     ("reply", r"reply|réplique"),
     ("further_affidavits", r"\baff\w*"),
-    ("further_memorandum", r"\bmemo\w*|\bmémo\w*|written (?:representations|submissions|argument)"),
+    ("further_memorandum", r"\bfact(?:a|um)\b|\bmem(?:o\w*)?\b|\bmém(?:o\w*)?\b|written (?:representations|submissions|argument)"),
     ("motion_record", r"motion record|dossier de (?:la )?requête|responding (?:record|material)|submissions?|materials?"),
     ("application_record", r"applic\w+(?:['’]s?)? record|dossier (?:du|de la|des) (?:dem|partie dem)|\brecord\b"),
 )
-_BY_DATE = re.compile(rf"(?:on or before|no later than|not later than|by|before|until|due|le ou avant|avant|au plus tard|d['’]ici|to|jusqu['’]au)\s*(?:le|the|on|:|the end of(?: the)? day(?: on)?|\d{{1,2}}[:h.]?\d{{0,2}}\s*(?:am|pm|a\.m\.|p\.m\.)?(?:\s*\([^)]*\))?(?:\s*on)?)*\s*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s*)?({DATE})", _I)
-_WITHIN = re.compile(r"(?:within|dans(?: un délai de| les)?)\s*(?:a period of\s*)?(?:[\w-]+\s*\()?(\d{1,3}|\w+(?:-\w+)*)\)?\s*(?:\w+\s+){0,2}?(days?|jours?)", _I)
+_BY_DATE = re.compile(rf"(?:on or before|on or by|on or b4|\bb4|no later than|not later than|by|before|until|due|le ou avant|avant|au plus tard|d['’]ici|to|jusqu['’]au)\s*(?:le|the|on|:|the end of(?: the)? day(?: on)?|(?<!\d)\d{{1,2}}(?:[:h.]\d{{2}}\s*(?:am|pm|a\.m\.|p\.m\.)?|\s*(?:am|pm|a\.m\.|p\.m\.))(?:\s*\([^)]*\))?(?:\s*on)?)*\s*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s*)?({DATE})", _I)
+# In the list of papers a leave order sets, the date can simply follow the paper: "Tribunal's record: 28-MAR-2001".
+_LISTED_DATE = re.compile(rf"(?<!dated )(?<!made )(?<!dated on )(?<!of )(?<!daté )(?<!datée )(?<!from )(?<!\w)({DATE})", _I)
+_WITHIN = re.compile(r"(?:within|dans(?: un délai de| les)?|délais? de)\s*(?:a period of\s*)?(?:[\w-]+\s*\()?(\d{1,3}|\w+(?:-\w+)*)\)?\s*(?:\w+\s+){0,2}?(days?|jours?)", _I)
+# "The Applicant has 20 days to file his Application Record."
+_DAYS_TO_FILE = re.compile(
+    rf"\b({_APPLICANT}|{_RESPONDENT}|tribunal)\s+(?:(?:shall|will|is to|to) have|has|have|is (?:granted|given)|aura|a)\s+(?:a further |an additional )?(?:[\w-]+\s*\()?(\d{{1,3}}|[a-z-]+)\)?\s*(?:days|jours)"
+    r"[^.;\n]{0,80}?\b(?:to|pour|de)\s+(?:serve|file|send|signifier|déposer)\b([^.;\n]{0,90})", _I)
 _NUMBER_WORDS = {
     "five": 5, "seven": 7, "ten": 10, "fourteen": 14, "fifteen": 15, "twenty": 20, "twenty-one": 21, "thirty": 30, "forty-five": 45, "sixty": 60,
     "ninety": 90, "cinq": 5, "sept": 7, "dix": 10, "quinze": 15, "vingt": 20, "vingt-et-un": 21, "trente": 30, "soixante": 60,
@@ -546,35 +559,66 @@ def _first(patterns: Iterable[tuple[str, str]], text: str) -> str | None:
     return next((name for name, pattern in patterns if re.search(pattern, text, _I)), None)
 
 
-def _deadlines(text: str) -> list[dict[str, Any]]:
+def _day_count(words: str) -> int | None:
+    return _NUMBER_WORDS.get(words.casefold()) or (int(words) if words.isdigit() else None)
+
+
+def _well_before(day: str, entry_date: str | None) -> bool:
+    """True when a "by" date is more than 60 days older than the order that sets it."""
+    return bool(entry_date) and (date.fromisoformat(entry_date[:10]) - date.fromisoformat(day)).days > 60
+
+
+def _whose_step(clause: str) -> str | None:
+    """The party named first in the clause; the letters A and R only when neither party is written out."""
+    named = [(found.start(), name) for name, pattern in _WHO[1:] if (found := re.search(pattern, clause, _I))]
+    if not named:
+        letter = re.search(r"\b([AR])\b", clause)
+        return {"A": "applicant", "R": "respondent"}[letter.group(1)] if letter else None
+    return min(named)[1]
+
+
+def _deadlines(text: str, entry_date: str | None = None) -> list[dict[str, Any]]:
     """The steps an order or direction sets: who has to do what, by which date (or within how many days)."""
     start = _PRODUCE.search(text)
     body = text[start.end():] if start else text
+    body = re.sub(r"(?<=[A-Za-z]{3})_(?=\d{4}\b)", "-", body)  # "03-OCT_2011"
     body = re.split(r"\b(?:decision (?:filed|endorsed)|décision (?:déposée|inscrite)|considered by the court|pris en considération)\b", body, maxsplit=1, flags=_I)[0]
     steps: list[dict[str, Any]] = []
     previous = 0
-    for match in sorted([*_BY_DATE.finditer(body), *_WITHIN.finditer(body)], key=lambda item: item.start()):
+    dated = list(_BY_DATE.finditer(body))
+    if start:
+        dated += [match for match in _LISTED_DATE.finditer(body) if not any(known.start() <= match.start() < known.end() for known in dated)]
+    for match in sorted([*dated, *_WITHIN.finditer(body)], key=lambda item: item.start()):
         clause = body[previous:match.start()][-260:]
         previous = match.end()
-        clause = re.split(r"(?:\s\d{1,2}\s*[).]\s*|;|\.\s+(?=[A-ZÀ-Ý]))", clause)[-1] or clause
+        clause = re.split(r"\s\d{1,2}\s*[).]\s*|;", clause)[-1] or clause
+        # The nearest sentence that names a paper. In "CROSS-EXAMS. ON AFFS. COMPLETED" the full stops only mark short forms.
+        clause = re.sub(r"\b(ex\w*|int\w*|affs?|mem\w{0,2}|args?)\.(?=\s)", r"\1", clause, flags=_I)
+        sentences = re.split(r"\.\s+(?=[A-ZÀ-Ý])", clause)
+        clause = next((". ".join(sentences[at:]) for at in range(len(sentences) - 1, -1, -1) if _first(_WHAT, sentences[at])), clause)
         what = _first(_WHAT, clause)
         if what is None:
             continue
-        who = "tribunal" if what == "tribunal_record" else "both" if what in {"cross_examination", "transcript"} else _first(_WHO[1:], clause)
+        who = "tribunal" if what == "tribunal_record" else "both" if what in {"cross_examination", "transcript"} else _whose_step(clause)
         step: dict[str, Any] = {"what": what}
         if who:
             step["who"] = who
-        if match.re is _BY_DATE:
+        if match.re is not _WITHIN:
             step["by"] = parse_date(match.group(1))
-            if step["by"] is None:
-                continue
+            if step["by"] is None or _well_before(step["by"], entry_date):
+                continue  # a wrong year on the docket, or the date of something else
         else:
-            days = _NUMBER_WORDS.get(match.group(1).casefold()) or (int(match.group(1)) if match.group(1).isdigit() else None)
+            days = _day_count(match.group(1))
             if not days:
                 continue
             step["within_days"] = days
         if step not in steps:
             steps.append(step)
+    for match in _DAYS_TO_FILE.finditer(body):
+        days, paper = _day_count(match.group(2)), _first(_WHAT, match.group(3))
+        who = _first(_WHO, match.group(1))
+        if days and paper and who and not any(step["what"] == paper and step.get("who") == who for step in steps):
+            steps.append({"what": paper, "who": who, "within_days": days})
     return steps
 
 
@@ -602,6 +646,7 @@ _NOTES = {"memo_to_file", "returned_mail", "receipt"}
 _SAYS: tuple[tuple[str, set[str], str], ...] = (
     ("asks_extension", _LETTERS, r"(?:request|seek|ask|demand|requ[êe]t|need|requir)\w*[^\n]{0,70}?(?:extension|extend|prorog|additional time|more time|délai)|extension of time (?:request|to (?:file|serve|perfect))|informal request[^\n]{0,60}?(?:time|extension|late)"),
     ("asks_adjournment", _LETTERS | {"hearing_schedule"}, r"(?:request|seek|ask|consider)\w*[^\n]{0,60}?(?:adjourn|postpon|reschedul|new (?:hearing )?date|change (?:of|the) (?:hearing )?date)|(?:demand|requ[êe]t|sollicit)\w*[^\n]{0,40}?(?:remise|ajourn|report de l)|^\W*adjournment"),
+    ("schedule_changed", _LETTERS | _NOTES | {"order", "directions", "other", "consent", "unread"}, r"(?:amended|revised|new|altern\w+|modified|changed?|updated)\s+(?:joint |consent )?(?:schedule|timelines?|time[- ]?lines?|timetable|time ?frames?|deadlines?)(?! may)|(?:chang|amend|extend|var(?:y|ie)|modif)\w*[^\n.]{0,40}?(?:schedule|timelines?|time[- ]lines?|timetable|time ?frames?|deadlines?)|(?:schedule|timelines?|timetable|time ?frames?|deadlines?)[^\n.]{0,60}?(?:be|is|are|been) (?:varied|amended|extended|changed|modified|vacated)|échéancier (?:modifié|amendé|révisé)|late filing"),
     ("asks_direction", _LETTERS | {"to_judge"}, r"(?:request|seek|ask|demand)\w*[^\n]{0,40}?(?:directions?\b|directives?\b|guidance)|for directions?\b"),
     ("asks_case_conference", _LETTERS, r"(?:request|seek|ask|demand|suggest|discuss)\w*[^\n]{0,60}?(?:case management|management conference|gestion (?:de l['’])?instance|specially managed)"),
     ("asks_urgent_hearing", _LETTERS | {"hearing_request"}, r"\burgen(?:t|cy|ce)|(?:request|ask|demand)\w*[^\n]{0,50}?(?:special sitting|early hearing|séance spéciale|expedit|short notice)"),
@@ -863,7 +908,7 @@ def read_entry(text: str, entry_date: str | date | None = None) -> dict[str, Any
         entry["language"] = "french"
 
     dates: dict[str, str] = {}
-    for name, pattern in (("made", _MADE), ("filed", _FILED), ("received", _RECEIVED), ("served", _SERVED), ("placed", _PLACED)):
+    for name, pattern in (("made", _MADE), ("filed", _FILED), ("received", _RECEIVED), ("served", _SERVED), ("placed", _PLACED), *((("sent", _SENT),) if kind == "tribunal_record" else ())):
         matches = list(pattern.finditer(text))
         if not matches:
             continue
@@ -941,7 +986,7 @@ def read_entry(text: str, entry_date: str | date | None = None) -> dict[str, Any
             if when and when >= (entry.get("date") or when):
                 entry["sets_hearing"] = {"date": when}
         if kind != "hearing":
-            deadlines = _deadlines(text)
+            deadlines = _deadlines(text, entry.get("date"))
             if deadlines:
                 entry["deadlines"] = deadlines
             if _PAPER.search(text):

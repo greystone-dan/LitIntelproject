@@ -72,6 +72,7 @@ STRUCTURED_LEAVE_REFUSED = (
     r"|rejetant la demande(?: d['’]autorisation)? (?:pour|en raison du) défaut de (?:déposer|produire|signifier)"
     # Orders since 2025: "result - leave dismissed", without naming the application.
     r"|\bresult\s*[-:]\s*leave\s+(?:refused|denied|dismissed)\b"
+    r"|\brésultat\s*[-:]\s*demande d['’]autorisation (?:rejetée|refusée)"
 )
 # A discontinued motion ("Notice of discontinuance of the Applicant's motion for a stay") is not a discontinued file.
 DISCONTINUED = r"(?:notice of discontinuance|\bdiscontinuance\b|désistement|desistement)(?![^\n]{0,40}?\b(?:motion|requête)\b)"
@@ -98,17 +99,24 @@ _DECISION_RULE_KEYS = {"leave_granted", "leave_refused", "judicial_review_grante
 
 # During 2025 the Registry moved to a new system that words its entries differently. The rules below were checked
 # against the older wording, so entries in the new wording are first put into the older one:
-#   "Order (Final) dated 2026-01-05 rendered by ... regarding 1 - Application for leave and for judicial review result - dismissed"
-#   becomes "(Final decision) Order dated 05-JAN-2026 rendered by ... with regard to application for leave Result: dismissed".
+#   "Order (Final) dated 2026-01-05 rendered by ... regarding Doc # 1 - IMM-CIT - Application for leave and judicial review
+#   Result - Leave dismissed" becomes
+#   "(Final decision) Order dated 05-JAN-2026 rendered by ... with regard to application for leave Result: Leave dismissed".
 _MONTH_CODES = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 _ISO_DATE = re.compile(r"(?<![\d-])((?:19|20)\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?![\d-])")
 _LEAVE_APPLICATION = r"application for leave and (?:for )?judicial review(?:\s*\([^)\n]{0,60}\))?"
-_LEAVE_APPLICATION_FR = r"demande d['’]autorisation et de contrôle judiciaire(?:\s*\([^)\n]{0,60}\))?"
+_LEAVE_APPLICATION_FR = r"demande d['’]autorisation et de contrôle judiciai?re(?:\s*\([^)\n]{0,60}\))?"
 _NEW_WORDING: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(pattern, re.IGNORECASE), replacement)
     for pattern, replacement in (
+        (r"^(\W*(?:copy of )?reasons)\s*-\s*(?=for\b|order\b|judgment\b|decision\b)", r"\1 "),
+        (r"^(\W*(?:copie d['e’]\s*)?motifs)\s*-\s*(?=d['’e])", r"\1 "),
+        (r"^(\W*motifs) de jugement et jugement\b", r"\1 du jugement et jugement"),
+        (r"^(\W*)reasons (order|judgment)\s*\(final\)", r"\1(Final decision) Reasons \2"),
         (r"^(\W*(?:copy of )?)(order|judgment|reasons for judgment and judgment|reasons for order and order|reasons for judgment|reasons)\s*\(final\)", r"\1(Final decision) \2"),
         (r"^(\W*(?:copie d['e’]\s*)?)(ordonnance|jugement|motifs du jugement et jugement|motifs)\s*\(final(?:\(e\)|e)?\)", r"\1(Décision finale) \2"),
+        (r"^(\W*)letter - informal motion\b", r"\1Informal motion by letter"),
+        (r"^(\W*)lettre - requête informelle\b", r"\1Requête informelle"),
         (r"\bon behalf of\s*:\s*", "on behalf of "),
         (r"\bau nom de\s*:\s*", "de la part de "),
         (r"\bresult\s+[-–]\s+", "Result: "),
@@ -118,13 +126,22 @@ _NEW_WORDING: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"\bdéposé\(e\)\(s\),? le\b", "déposé(e) le"),
     )
 )
-_RULED_LEAVE = re.compile(r"\b(?:regarding|with respect to|concerning)\s+(?:doc(?:ument)?\.?\s*)?#?\d+\s*-\s*" + _LEAVE_APPLICATION, re.IGNORECASE)
-_RULED_LEAVE_FR = re.compile(r"\bconcernant\s+(?:doc(?:ument)?\.?\s*)?#?\d+\s*-\s*" + _LEAVE_APPLICATION_FR, re.IGNORECASE)
-_RULED_MOTION = re.compile(r"\b(?:regarding|with respect to|concerning)\s+(?:doc(?:ument)?\.?\s*)?#?(\d+)\s*-\s*(?:notice of motion|motion record|letter - informal motion)\b", re.IGNORECASE)
-_RULED_MOTION_FR = re.compile(r"\bconcernant\s+(?:doc(?:ument)?\.?\s*)?#?(\d+)\s*-\s*(?:avis de requête|dossier de requête|requête)\b", re.IGNORECASE)
-_ORDER_START = re.compile(r"^\W*(?:\((?:final decision|décision finale)\)\s*)?(?:order|judgment|reasons|ordonnance|jugement|motifs)\b", re.IGNORECASE)
+_DOC = r"(?:doc(?:ument)?\.?\s*)?(?:n[°o]\.?\s*)?#?\s*(\d+)\s*-\s*(?:IMM-[A-Z]+\s*-\s*)?"
+_REGARDING = r"\b(?:regarding|with respect to|concerning)\s+" + _DOC
+_CONCERNANT = r"\bconcernant\s+(?:le\s+)?" + _DOC
+_RULED_LEAVE = re.compile(_REGARDING + _LEAVE_APPLICATION, re.IGNORECASE)
+_RULED_LEAVE_FR = re.compile(_CONCERNANT + _LEAVE_APPLICATION_FR, re.IGNORECASE)
+_RULED_MOTION = re.compile(_REGARDING + r"(?:notice of motion(?: in writing| returnable)?|motion record|letter - informal motion)\b", re.IGNORECASE)
+_RULED_MOTION_FR = re.compile(_CONCERNANT + r"(?:avis de requête(?: par écrit| présentable)?|dossier de requête|lettre - requête informelle|requête)\b", re.IGNORECASE)
+_RULED_SETTLEMENT = re.compile(_REGARDING + r"notice of settlement(?: and request for judgment on consent)?\b", re.IGNORECASE)
+_RULED_LETTER = re.compile(_REGARDING + r"letter\b", re.IGNORECASE)
+# "Reasons - for Judgment and Judgment ... with personal appearance result - dismissed" does not say what it decides.
+_BARE_JUDGMENT = re.compile(r"^\W*(?:\(final decision\)\s*)?(?:judgment\b|reasons (?:for )?judgment\b)(?!.*?(?:with regard to|regarding|concerning|motion|consent).*?result:)", re.IGNORECASE)
+_BARE_JUDGMENT_FR = re.compile(r"^\W*(?:\(décision finale\)\s*)?(?:jugement\b|motifs du jugement\b)(?!.*?(?:concernant|requête|consentement).*?résultat :)", re.IGNORECASE)
+_ORDER_START = re.compile(r"^\W*(?:copy of\s+|copie d[e'’]\s*)*(?:\((?:final decision|décision finale)\)\s*)?(?:order|decision|décision|judgment|reasons|ordonnance|jugement|motifs)\b", re.IGNORECASE)
+_JUDGMENT_START = re.compile(r"^\W*(?:\((?:final decision|décision finale)\)\s*)?(?:judgment|reasons|jugement|motifs)\b", re.IGNORECASE)
 _NEW_WORDING_HINT = re.compile(
-    r"(?:19|20)\d{2}-\d{2}-\d{2}|\(final|(?:behalf of|nom de)\s*:|(?:result|résultat)\s+[-–]\s|and for judicial review|\(e\)\(s\)|\b\d+\s*-\s*(?:application|demande|notice|avis)",
+    r"(?:19|20)\d{2}-\d{2}-\d{2}|\(final|^\W*(?:reasons|motifs)\s*-|(?:behalf of|nom de)\s*:|(?:result|résultat)\s+[-–]\s|and for judicial review|\(e\)\(s\)|\b\d+\s*-\s*(?:application|demande|notice|avis|IMM-|letter)|^\W*lett(?:er|re) - ",
     re.IGNORECASE,
 )
 
@@ -138,14 +155,25 @@ def normalize_registry_wording(text: str) -> str:
         value = pattern.sub(replacement, value)
     value = _ISO_DATE.sub(lambda match: f"{match.group(3)}-{_MONTH_CODES[int(match.group(2)) - 1]}-{match.group(1)}", value)
     if _ORDER_START.search(value):
-        # A ruling on the application: on paper it decides leave, after a hearing it decides the judicial review.
-        heard = bool(re.search(r"(?<!without )(?<!without a )(?:with )?personal appearance|avec comparution", value, re.IGNORECASE)) and not re.search(
-            r"without (?:a )?personal appearance|sans comparution", value, re.IGNORECASE
-        )
-        value = _RULED_LEAVE.sub("with regard to judicial review" if heard else "with regard to application for leave", value)
-        value = _RULED_LEAVE_FR.sub("concernant la demande de contrôle judiciaire" if heard else "concernant la demande d'autorisation", value)
+        # A ruling on the application. A judgment, or anything after a hearing, decides the judicial review; an order made
+        # on paper decides leave. An order that says neither keeps its own words, and the rest of the file decides.
+        on_paper = bool(re.search(r"without (?:a )?personal appearance|sans comparution", value, re.IGNORECASE))
+        heard = not on_paper and bool(re.search(r"personal appearance|avec comparution", value, re.IGNORECASE))
+        if _JUDGMENT_START.search(value):
+            value = _RULED_SETTLEMENT.sub("with regard to judicial review on consent", value)
+        if heard or _JUDGMENT_START.search(value):
+            value = _RULED_LEAVE.sub("with regard to judicial review", value)
+            value = _RULED_LEAVE_FR.sub("concernant la demande de contrôle judiciaire", value)
+        elif on_paper:
+            value = _RULED_LEAVE.sub("with regard to application for leave", value)
+            value = _RULED_LEAVE_FR.sub("concernant la demande d'autorisation", value)
         value = _RULED_MOTION.sub(r"with regard to Motion Doc. No. \1", value)
         value = _RULED_MOTION_FR.sub(r"concernant la requête Doc. No. \1", value)
+        value = _RULED_LETTER.sub(r"with regard to Letter Doc. No. \1", value)
+        if _BARE_JUDGMENT.search(value):
+            value = re.sub(r"\bResult: ", "with regard to judicial review Result: ", value, count=1)
+        if _BARE_JUDGMENT_FR.search(value):
+            value = re.sub(r"\bRésultat : ", "concernant la demande de contrôle judiciaire Résultat : ", value, count=1)
     return re.sub(r"\bapplication for leave and for judicial review\b", "application for leave and judicial review", value, flags=re.IGNORECASE)
 
 

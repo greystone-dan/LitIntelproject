@@ -1171,7 +1171,7 @@ def test_new_wording_filing_and_leave_refusal():
     result = classify_events(_new_docket(
         NEW_SERVICE, NEW_FILING, NEW_RECORD,
         ("2026-04-20", "Order (Final) dated 2026-04-20 rendered by The Honourable Madam Justice Example without personal appearance "
-                       "regarding 1 - Application for leave and for judicial review result - dismissed"),
+                       "regarding Doc # 1 - IMM-CIT - Application for leave and judicial review Result - Leave dismissed Issued to: all parties by email"),
     ))
     assert result["challenged_decision"]["application_type"] == "leave_and_judicial_review"
     assert result["decision_body"]["code"] == "ircc"
@@ -1180,7 +1180,7 @@ def test_new_wording_filing_and_leave_refusal():
     assert result["leave_decision"]["date"] == "2026-04-20"
     assert result["lifecycle_status"]["status"] == "closed"
     # The evidence is quoted as the Registry wrote it.
-    assert "result - dismissed" in result["full_history_resolution"]["text"]
+    assert "Result - Leave dismissed" in result["full_history_resolution"]["text"]
 
 
 def test_new_wording_leave_granted_then_discontinued():
@@ -1212,6 +1212,54 @@ def test_new_wording_stay_motion_is_linked_to_its_ruling():
     assert (motion["type"], motion["filer"], motion["outcome"], motion["decision_date"]) == ("stay_of_removal", "applicant", "dismissed", "2026-01-09")
     assert result["leave_decision"]["result"] == "unknown"
     assert result["lifecycle_status"]["status"] == "active"
+
+
+@pytest.mark.parametrize("ruling, expected", [("granted", "granted"), ("dismissed", "dismissed")])
+def test_new_wording_judgment_after_a_hearing(ruling, expected):
+    result = classify_events(_new_docket(
+        NEW_FILING,
+        ("2026-04-20", "Order dated 2026-04-20 rendered by The Honourable Mr. Justice Example result - leave granted, judicial review fixed for hearing on 2026-07-02"),
+        ("2026-07-20", "Reasons - for Judgment and Judgment dated 2026-07-20 rendered by The Honourable Mr. Justice Example with personal appearance "
+                       f"regarding 1 - Application for leave and for judicial review result - {ruling}"),
+    ))
+    assert result["leave_decision"]["result"] == "granted"
+    assert result["judicial_review_result"]["result"] == expected
+    assert result["lifecycle_status"]["status"] == "closed"
+
+
+@pytest.mark.parametrize("text, leave, review", [
+    ("Ordonnance (final(e)) daté(e)(s) du 2026-07-20 rendu(e)(s) par Monsieur le juge Exemple sans comparution des parties concernant le Doc # 1 - IMM-CIT - "
+     "Demande d'autorisation et de contrôle judiciare Résultat - Demande d'autorisation rejetée Délivré(e)(s) à : toutes les parties", "refused", "not_reached"),
+    ("Motifs - de jugement et jugement daté(e)(s) du 2026-07-20 rendu(e)(s) par Monsieur le juge Exemple avec comparution des parties Résultat - Affaire rejetée "
+     "Délivré(e)(s) à : toutes les parties par courriel", "granted", "dismissed"),
+    ("Reasons - for Judgment and Judgment dated 2026-07-20 rendered by The Honourable Mr. Justice Example with personal appearance Result - JR granted "
+     "Issued to: all parties by email", "granted", "granted"),
+    ("Judgment (Final) dated 2026-07-20 rendered by The Honourable Mr. Justice Example without personal appearance regarding Doc # 5 - Notice of Settlement and "
+     "Request for Judgment on Consent Result - Granted Issued to: all parties", "granted", "granted"),
+])
+def test_new_wording_as_the_registry_really_writes_it(text, leave, review):
+    entries = [NEW_FILING]
+    if leave == "granted":
+        entries.append(("2026-04-20", "Order dated 2026-04-20 rendered by The Honourable Mr. Justice Example Result - Leave granted, judicial review scheduled"))
+    result = classify_events(_new_docket(*entries, ("2026-07-20", text)))
+    assert (result["leave_decision"]["result"], result["judicial_review_result"]["result"]) == (leave, review)
+    assert result["lifecycle_status"]["status"] == "closed"
+
+
+def test_consent_judgment_on_paper_is_not_a_leave_ruling():
+    text = normalize_registry_wording(
+        "Judgment (Final) dated 2026-07-20 rendered by The Honourable Mr. Justice Example without personal appearance "
+        "regarding 1 - Application for leave and for judicial review result - granted"
+    )
+    assert "with regard to judicial review Result: granted" in text
+
+
+def test_a_final_order_that_does_not_say_how_it_was_heard_is_not_called_a_leave_refusal():
+    ruling = ("2026-07-20", "Order (Final) dated 2026-07-20 rendered by The Honourable Mr. Justice Example "
+                            "regarding 1 - Application for leave and for judicial review result - dismissed")
+    assert "with regard to application for leave" not in normalize_registry_wording(ruling[1])
+    granted = ("2026-04-20", "Order dated 2026-04-20 rendered by The Honourable Mr. Justice Example result - leave granted")
+    assert classify_events(_new_docket(NEW_FILING, granted, ruling))["judicial_review_result"]["result"] == "dismissed"
 
 
 def test_cancelled_entries_in_the_new_wording_are_ignored():

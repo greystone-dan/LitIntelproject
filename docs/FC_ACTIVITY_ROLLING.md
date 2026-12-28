@@ -10,7 +10,7 @@
 
 One request per file is enough: the registry repeats the file's own facts (filing date, city, nature, class, track, style of cause) on every docket row. A second request is made only when a file has no docket rows yet.
 
-After the collection, `run_fc_rolling.ps1` runs `scripts/classify_fc_activity.py --changed --write`: files with new entries are read again by the rules, so their outcome, stage and dates are current. That step replaces the stored reading of those files.
+**Off for now:** reading the changed files again after each night. `scripts/classify_fc_activity.py --changed` counts the files with entries newer than their reading; with `--write` it replaces their stored readings (`fc_activity_classifications`, `fc_activity_summaries`, `fc_activity_motions`), which has no undo of its own. It is not part of the nightly task until Daniel approves it as its own job, with a backup. Until then, outcomes and stages of files change only when the readings are rebuilt.
 
 "Closed" is our classifier's guess, not a Court status.
 

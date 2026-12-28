@@ -9,7 +9,7 @@ import os
 import re
 import sys
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -18,13 +18,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text as sql_text
 
 from backend.database import FCActivityCase, FCActivityClassification, FCActivityDocument, FCActivityMotion, FCActivitySummary, SessionLocal, init_db
 from scripts.fc_activity_extractors import extract_insights, extract_motions, motion_rows, summary_row
 
-CLASSIFIER_VERSION = "fc_activity_v6"
-DEFAULT_STATE_FILE = Path("data/overnight_runs/fc-activity-classification-v6/state.json")
+CLASSIFIER_VERSION = "fc_activity_v7"
+DEFAULT_STATE_FILE = Path("data/overnight_runs/fc-activity-classification-v7/state.json")
 
 
 @dataclass(frozen=True)
@@ -70,13 +70,19 @@ STRUCTURED_LEAVE_REFUSED = (
     r"|dismissing the (?:application for (?:an )?)?extension of time to (?:file|commence|bring)"
     r"|dismissing the application (?:for leave )?(?:for|due to|because of) (?:the )?(?:failure|failing) (?:of the applicant )?to (?:file|serve|perfect)"
     r"|rejetant la demande(?: d['’]autorisation)? (?:pour|en raison du) défaut de (?:déposer|produire|signifier)"
+    # Orders since 2025: "result - leave dismissed", without naming the application.
+    r"|\bresult\s*[-:]\s*leave\s+(?:refused|denied|dismissed)\b"
 )
 # A discontinued motion ("Notice of discontinuance of the Applicant's motion for a stay") is not a discontinued file.
 DISCONTINUED = r"(?:notice of discontinuance|\bdiscontinuance\b|désistement|desistement)(?![^\n]{0,40}?\b(?:motion|requête)\b)"
 WITHDRAWN = r"notice of withdrawal|retrait de la demande|(?:decided|decision|wishes|intends) to (?:withdraw|abandon)(?:/abandon)? (?:his|her|their|the|this) (?:application|judicial review|file)|withdraw/abandon"
 GROUP_ORDER_DISMISSED = r"(?:present application and |applications? )?(?:those |the applications? )?listed in the (?:attached )?schedules?\s*(?:[a-z]\s*)?(?:are|is|were) (?:hereby )?dismissed"
 STRUCTURED_LEAVE_GRANTED = r"(?:with regard to|concerning) (?:the )?application for leave\b[^\n]{0,40}?result\s*:\s*(?:leave\s+)?granted"
-CANCELLED_ENTRY = re.compile(r"^\W*\*{3,}\s*(?:cancelled|canceled|annul[ée]+(?:\(e\))?)\s*\*{3,}", re.IGNORECASE)
+CANCELLED_ENTRY = re.compile(
+    r"^\W*\*{3,}\s*(?:cancelled|canceled|annul[ée]+(?:\(e\))?)\s*\*{3,}"
+    r"|^\W*(?:recorded entry cancelled|inscription enregistrée annulée)\b",
+    re.IGNORECASE,
+)
 
 
 # Party filings and registry paperwork that quote a decision without being one.
@@ -88,6 +94,68 @@ NON_COURT_ENTRY = re.compile(
 )
 _PARTY_STATUSES = {"discontinued", "withdrawn", "abeyance", "underlying_decision_pending", "case_management", "administratively_terminated"}
 _DECISION_RULE_KEYS = {"leave_granted", "leave_refused", "judicial_review_granted", "judicial_review_dismissed", "final_decision", "leave_final_decision", "motion_final_decision"}
+
+
+# During 2025 the Registry moved to a new system that words its entries differently. The rules below were checked
+# against the older wording, so entries in the new wording are first put into the older one:
+#   "Order (Final) dated 2026-01-05 rendered by ... regarding 1 - Application for leave and for judicial review result - dismissed"
+#   becomes "(Final decision) Order dated 05-JAN-2026 rendered by ... with regard to application for leave Result: dismissed".
+_MONTH_CODES = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+_ISO_DATE = re.compile(r"(?<![\d-])((?:19|20)\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?![\d-])")
+_LEAVE_APPLICATION = r"application for leave and (?:for )?judicial review(?:\s*\([^)\n]{0,60}\))?"
+_LEAVE_APPLICATION_FR = r"demande d['’]autorisation et de contrôle judiciaire(?:\s*\([^)\n]{0,60}\))?"
+_NEW_WORDING: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(pattern, re.IGNORECASE), replacement)
+    for pattern, replacement in (
+        (r"^(\W*(?:copy of )?)(order|judgment|reasons for judgment and judgment|reasons for order and order|reasons for judgment|reasons)\s*\(final\)", r"\1(Final decision) \2"),
+        (r"^(\W*(?:copie d['e’]\s*)?)(ordonnance|jugement|motifs du jugement et jugement|motifs)\s*\(final(?:\(e\)|e)?\)", r"\1(Décision finale) \2"),
+        (r"\bon behalf of\s*:\s*", "on behalf of "),
+        (r"\bau nom de\s*:\s*", "de la part de "),
+        (r"\bresult\s+[-–]\s+", "Result: "),
+        (r"\brésultat\s+[-–]\s+", "Résultat : "),
+        (r"\bdaté\(e\)\(s\)(?: du|, le)\s+", "en date du "),
+        (r"\brendu\(e\)\(s\) par\b", "rendu(e) par"),
+        (r"\bdéposé\(e\)\(s\),? le\b", "déposé(e) le"),
+    )
+)
+_RULED_LEAVE = re.compile(r"\b(?:regarding|with respect to|concerning)\s+(?:doc(?:ument)?\.?\s*)?#?\d+\s*-\s*" + _LEAVE_APPLICATION, re.IGNORECASE)
+_RULED_LEAVE_FR = re.compile(r"\bconcernant\s+(?:doc(?:ument)?\.?\s*)?#?\d+\s*-\s*" + _LEAVE_APPLICATION_FR, re.IGNORECASE)
+_RULED_MOTION = re.compile(r"\b(?:regarding|with respect to|concerning)\s+(?:doc(?:ument)?\.?\s*)?#?(\d+)\s*-\s*(?:notice of motion|motion record|letter - informal motion)\b", re.IGNORECASE)
+_RULED_MOTION_FR = re.compile(r"\bconcernant\s+(?:doc(?:ument)?\.?\s*)?#?(\d+)\s*-\s*(?:avis de requête|dossier de requête|requête)\b", re.IGNORECASE)
+_ORDER_START = re.compile(r"^\W*(?:\((?:final decision|décision finale)\)\s*)?(?:order|judgment|reasons|ordonnance|jugement|motifs)\b", re.IGNORECASE)
+_NEW_WORDING_HINT = re.compile(
+    r"(?:19|20)\d{2}-\d{2}-\d{2}|\(final|(?:behalf of|nom de)\s*:|(?:result|résultat)\s+[-–]\s|and for judicial review|\(e\)\(s\)|\b\d+\s*-\s*(?:application|demande|notice|avis)",
+    re.IGNORECASE,
+)
+
+
+def normalize_registry_wording(text: str) -> str:
+    """Put an entry written in the Registry's 2025 wording into the wording it used before; other entries come back as they are."""
+    if not _NEW_WORDING_HINT.search(text):
+        return text
+    value = text
+    for pattern, replacement in _NEW_WORDING:
+        value = pattern.sub(replacement, value)
+    value = _ISO_DATE.sub(lambda match: f"{match.group(3)}-{_MONTH_CODES[int(match.group(2)) - 1]}-{match.group(1)}", value)
+    if _ORDER_START.search(value):
+        # A ruling on the application: on paper it decides leave, after a hearing it decides the judicial review.
+        heard = bool(re.search(r"(?<!without )(?<!without a )(?:with )?personal appearance|avec comparution", value, re.IGNORECASE)) and not re.search(
+            r"without (?:a )?personal appearance|sans comparution", value, re.IGNORECASE
+        )
+        value = _RULED_LEAVE.sub("with regard to judicial review" if heard else "with regard to application for leave", value)
+        value = _RULED_LEAVE_FR.sub("concernant la demande de contrôle judiciaire" if heard else "concernant la demande d'autorisation", value)
+        value = _RULED_MOTION.sub(r"with regard to Motion Doc. No. \1", value)
+        value = _RULED_MOTION_FR.sub(r"concernant la requête Doc. No. \1", value)
+    return re.sub(r"\bapplication for leave and for judicial review\b", "application for leave and judicial review", value, flags=re.IGNORECASE)
+
+
+def _restore_wording(value: Any, originals: dict[str, str]) -> Any:
+    """Quote every entry in a reading as the Registry wrote it."""
+    if isinstance(value, dict):
+        return {key: _restore_wording(item, originals) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_restore_wording(item, originals) for item in value]
+    return originals.get(value, value) if isinstance(value, str) else value
 
 
 def _is_cancelled(text: str) -> bool:
@@ -847,6 +915,9 @@ def _full_history_resolution(events: list[ActivityEvent], leave_result: str) -> 
     return {"status": status, "date": _event_date(event), "doc_id": event.doc_id, "re_no": event.re_no, "docno": event.docno, "text": event.text, "rule": f"full_history:{status}:{match.group(0)}"}
 
 
+_REFERS_TO_APPLICATION = re.compile(r"\b\d+\s*-\s*(?:application for leave|demande d['’]autorisation)", re.IGNORECASE)
+
+
 def _challenged_decision(events: list[ActivityEvent]) -> dict[str, Any]:
     """Parse the originating application entry into challenged-decision fields."""
     application_patterns = (
@@ -854,7 +925,9 @@ def _challenged_decision(events: list[ActivityEvent]) -> dict[str, Any]:
         re.compile(r"demande d['’]autorisation(?: et|,)? de contrôle judiciaire", re.IGNORECASE),
         re.compile(r"notice of application .* judicial review", re.IGNORECASE),
     )
-    event = next((item for item in events if any(pattern.search(item.text) for pattern in application_patterns)), None)
+    mentions = [item for item in events if any(pattern.search(item.text) for pattern in application_patterns)]
+    # "Service copy confirming service of 1 - Application for leave ..." names the application without being it.
+    event = next((item for item in mentions if not _REFERS_TO_APPLICATION.search(item.text)), mentions[0] if mentions else None)
     if event is None:
         return {"status": "unknown", "application_type": None, "filing_date": None, "decision_maker": None, "decision_maker_type": "unknown", "originating_decision_maker_type": "unknown", "decision_type": "unknown", "underlying_tribunal": None, "underlying_tribunal_type": "unknown", "decision_subject": "unknown", "decision_date": None, "tribunal_file_numbers": [], "doc_id": None, "re_no": None, "docno": None, "text": None, "rule": "no_originating_application_entry"}
     text = event.text
@@ -1555,7 +1628,15 @@ def _consent_disposition(events: list[ActivityEvent]) -> dict[str, Any]:
 
 
 def classify_events(events: Iterable[ActivityEvent], *, nature: str | None = None) -> dict[str, Any]:
+    """Read one file. Entries in the Registry's 2025 wording are put into the older wording first and quoted back as written."""
     received = list(events)
+    reworded = [replace(event, text=normalize_registry_wording(event.text)) for event in received]
+    originals = {after.text: before.text for before, after in zip(received, reworded) if after.text != before.text}
+    classification = _classify_reworded(reworded, nature=nature)
+    return _restore_wording(classification, originals) if originals else classification
+
+
+def _classify_reworded(received: list[ActivityEvent], *, nature: str | None = None) -> dict[str, Any]:
     ordered = [event for event in received if not _is_cancelled(event.text)]
     procedural_events = extract_procedural_events(ordered)
     challenged_decision = _challenged_decision(ordered)
@@ -1854,11 +1935,19 @@ def _case_events(activity_case: FCActivityCase, documents: Iterable[FCActivityDo
     ]
 
 
+def file_number(activity_case: FCActivityCase) -> str | None:
+    """The IMM number of a stored file. Files collected in September 2026 hold it only in the raw payload."""
+    if activity_case.citation:
+        return activity_case.citation
+    value = (activity_case.raw_payload or {}).get("imm_number") if isinstance(activity_case.raw_payload, dict) else None
+    return str(value).strip().upper() or None if value else None
+
+
 def _case_report(activity_case: FCActivityCase, events: list[ActivityEvent], classification: dict[str, Any]) -> dict[str, Any]:
     return {
         "activity_case_id": activity_case.id,
         "citation": activity_case.citation,
-        "imm_number": activity_case.citation,
+        "imm_number": file_number(activity_case),
         "year": activity_case.year,
         "case_name": activity_case.case_name,
         "document_count": len(events),
@@ -1876,15 +1965,37 @@ def _classify_with_nature(item: tuple[list[ActivityEvent], str | None]) -> dict[
     return classify_events(events, nature=nature)
 
 
+def court_facts(session: Any, imm_numbers: Iterable[str | None]) -> dict[str, dict[str, Any]]:
+    """The latest file facts the nightly task kept (fc_activity_file_facts), by IMM number; {} before that table exists."""
+    wanted = sorted({number for number in imm_numbers if number})
+    if not wanted or session.get_bind().dialect.name != "postgresql":
+        return {}
+    if not session.execute(sql_text("SELECT to_regclass('public.fc_activity_file_facts') IS NOT NULL")).scalar():
+        return {}
+    rows = session.execute(
+        sql_text(
+            "SELECT DISTINCT ON (imm_number) imm_number, filing_date, city, nature, case_class, track "
+            "FROM fc_activity_file_facts WHERE imm_number = ANY(:numbers) ORDER BY imm_number, id DESC"
+        ),
+        {"numbers": wanted},
+    )
+    return {row.imm_number: dict(row._mapping) for row in rows}
+
+
 def classify_cases(
     cases: list[FCActivityCase],
     documents_by_case: dict[int, list[FCActivityDocument]],
     *,
     pool: Any = None,
+    facts: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Classify a batch of cases, optionally spreading the work over a process pool."""
     event_lists = [_case_events(case, documents_by_case.get(case.id, [])) for case in cases]
-    items = [(events, case.nature) for case, events in zip(cases, event_lists)]
+    facts = facts or {}
+    items = [
+        (events, case.nature or facts.get(file_number(case) or "", {}).get("nature"))
+        for case, events in zip(cases, event_lists)
+    ]
     if pool is None:
         classifications = [_classify_with_nature(item) for item in items]
     else:
@@ -1932,6 +2043,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--citation", type=str, default=None, help="Classify one IMM citation")
     parser.add_argument("--write", action="store_true", help="Persist derived rows to fc_activity_classifications")
     parser.add_argument("--all", action="store_true", help="Persist the complete FC activity inventory in batches")
+    parser.add_argument("--changed", action="store_true", help="Read again only files with entries newer than their label (with --write; without it, count them)")
     parser.add_argument("--batch-size", type=int, default=500, help="Cases per full-inventory batch")
     parser.add_argument("--state-file", type=Path, default=DEFAULT_STATE_FILE, help="Atomic full-inventory checkpoint path")
     parser.add_argument("--resume", action="store_true", help="Resume from the checkpoint at --state-file")
@@ -1979,22 +2091,25 @@ def persist_report(report: list[dict[str, Any]], *, force: bool = False) -> int:
             row.source_case_id: row
             for row in session.scalars(select(FCActivitySummary).where(FCActivitySummary.source_case_id.in_(pending_ids)))
         }
+        numbers = {case_id: file_number(source) for case_id, source in source_cases.items()}
+        facts = court_facts(session, {numbers[case_id] for case_id in pending_ids})
         for row in report:
             source = source_cases.get(int(row["activity_case_id"]))
             if source.id in current_ids:
                 continue
             derived = existing.get(source.id)
+            stated = facts.get(numbers[source.id] or "", {})
             values = {
                 "source_case_id": source.id,
                 "source_key": source.source_key,
-                "imm_number": source.citation,
+                "imm_number": numbers[source.id],
                 "year": source.year,
                 "case_name": source.case_name,
-                "date_filed": source.date_filed,
-                "city_filed": source.city_filed,
-                "nature": source.nature,
-                "case_class": source.case_class,
-                "track": source.track,
+                "date_filed": stated.get("filing_date") or source.date_filed,
+                "city_filed": source.city_filed or stated.get("city"),
+                "nature": source.nature or stated.get("nature"),
+                "case_class": source.case_class or stated.get("case_class"),
+                "track": source.track or stated.get("track"),
                 "source_url": source.source_url,
                 "source_type": source.source_type,
                 "source_name": source.source_name,
@@ -2012,10 +2127,10 @@ def persist_report(report: list[dict[str, Any]], *, force: bool = False) -> int:
                         setattr(derived, key, value)
             summary_values = {
                 "source_case_id": source.id,
-                "imm_number": source.citation,
+                "imm_number": numbers[source.id],
                 "classifier_version": CLASSIFIER_VERSION,
                 "year": source.year,
-                "city_filed": source.city_filed,
+                "city_filed": values["city_filed"],
                 **summary_row(row["classification"]),
             }
             session.execute(delete(FCActivityMotion).where(FCActivityMotion.source_case_id == source.id))
@@ -2023,9 +2138,9 @@ def persist_report(report: list[dict[str, Any]], *, force: bool = False) -> int:
                 session.add(
                     FCActivityMotion(
                         source_case_id=source.id,
-                        imm_number=source.citation,
+                        imm_number=numbers[source.id],
                         year=source.year,
-                        city_filed=source.city_filed,
+                        city_filed=values["city_filed"],
                         **{
                             **motion,
                             "filed_date": date.fromisoformat(motion["filed_date"]) if motion["filed_date"] else None,
@@ -2111,6 +2226,42 @@ def inherit_lead_outcomes() -> int:
     return updated
 
 
+# Files with no label yet, or with docket entries stored after their label was made.
+CHANGED_FILES_SQL = """
+SELECT c.id FROM fc_activity_cases c
+LEFT JOIN fc_activity_classifications k ON k.source_case_id = c.id
+WHERE k.id IS NULL
+   OR EXISTS (SELECT 1 FROM fc_activity_documents d WHERE d.case_id = c.id AND d.created_at > k.updated_at)
+ORDER BY c.id
+"""
+
+
+def persist_changed(batch_size: int, *, dry_run: bool = False) -> int:
+    """Read again only the files that changed since they were last read (the step after each night's collection)."""
+    with SessionLocal() as session:
+        case_ids = [case_id for (case_id,) in session.execute(sql_text(CHANGED_FILES_SQL))]
+    print(f"files to read again: {len(case_ids):,}", flush=True)
+    if dry_run:
+        return 0
+    written = 0
+    for start in range(0, len(case_ids), batch_size):
+        batch = case_ids[start:start + batch_size]
+        with SessionLocal() as session:
+            cases = list(session.scalars(select(FCActivityCase).where(FCActivityCase.id.in_(batch)).order_by(FCActivityCase.id)))
+            documents_by_case: dict[int, list[FCActivityDocument]] = {}
+            for document in session.scalars(
+                select(FCActivityDocument)
+                .where(FCActivityDocument.case_id.in_(batch))
+                .order_by(FCActivityDocument.case_id, FCActivityDocument.doc_dt, FCActivityDocument.id)
+            ):
+                documents_by_case.setdefault(document.case_id, []).append(document)
+            facts = court_facts(session, [file_number(case) for case in cases])
+            report = classify_cases(cases, documents_by_case, facts=facts)
+        written += persist_report(report, force=True)
+    print(f"written={written}", flush=True)
+    return written
+
+
 def _persist_all(batch_size: int, state_file: Path, *, resume: bool, force: bool, pool: Any) -> int:
     written = 0
     checkpoint = _read_checkpoint(state_file) if resume else {"last_source_case_id": 0, "written": 0}
@@ -2135,7 +2286,8 @@ def _persist_all(batch_size: int, state_file: Path, *, resume: bool, force: bool
             documents_by_case: dict[int, list[FCActivityDocument]] = {}
             for document in documents:
                 documents_by_case.setdefault(document.case_id, []).append(document)
-            report = classify_cases(cases, documents_by_case, pool=pool)
+            facts = court_facts(session, [file_number(case) for case in cases])
+            report = classify_cases(cases, documents_by_case, pool=pool, facts=facts)
         written += persist_report(report, force=force)
         last_id = cases[-1].id
         _write_checkpoint(state_file, last_id, written)
@@ -2152,6 +2304,13 @@ def main() -> None:
         written = persist_all(args.batch_size, args.state_file, resume=args.resume, force=args.force, workers=args.workers)
         inherited = inherit_lead_outcomes()
         print(f"classified_cases={written} written={written} lead_outcomes_updated={inherited}")
+        return
+    if args.changed:
+        if args.limit or args.per_year or args.citation:
+            raise SystemExit("--changed cannot be combined with filters")
+        written = persist_changed(args.batch_size, dry_run=not args.write)
+        inherited = inherit_lead_outcomes() if written else 0
+        print(f"changed_cases_written={written} lead_outcomes_updated={inherited}")
         return
     if args.limit and args.per_year:
         raise SystemExit("Use either --limit or --per-year, not both")

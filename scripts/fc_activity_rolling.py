@@ -2,7 +2,8 @@
 """Rolling FC Activity task: find new IMM files and re-pull open files that have not been pulled for a while.
 
 Design: /mnt/project-files/fc-activity-rolling/PROPOSAL_ROLLING_FC_ACTIVITY_2026-11-21.md (Daniel, 2026-11-21).
-No AI or model calls. Two requests per file to the Court's public registry, one file at a time.
+No AI or model calls. One request per file to the Court's public registry (a second one only when a file has no
+docket entries yet), one file at a time.
 
 One night does, in order:
   A. New IMM numbers: for the current year (and last year in January) ask for the numbers just after the highest
@@ -12,10 +13,14 @@ One night does, in order:
         last entry within 30 days -> every 7 days; within 6 months -> every 30; older or none -> every 90;
         older than a year and already re-pulled once with nothing new -> every 365.
      Filing years of the last four calendar years come first, then older "active" files.
+  C. Only with --numbers-file: a one-time list of IMM numbers (a range never collected, or files stored without their
+     city and nature). It runs after A and before B, up to --list-cap a night, and skips numbers already pulled since
+     the list was first used, so the same command can run every night until the list is done.
 "Closed" is OUR classifier's guess (fc_activity_classifications), not a Court status.
 
 Writes are insert-only: new fc_activity_cases / fc_activity_documents rows, and one fc_activity_checks row per pull
-(that table records "last pulled"; nothing existing is updated or deleted). Every row added is in a per-night ledger
+(that table records "last pulled"; nothing existing is updated or deleted). Where fc_activity_file_facts exists, what
+the Court says about the file itself (filing date, city, nature, class, track) is added there whenever it is new or changed. Every row added is in a per-night ledger
 file so the night can be undone. Re-running is safe.
 
 Politeness and safety: at least 2 s between files plus jitter; lowest process priority; runs only inside the night
@@ -28,7 +33,8 @@ Also stops after 10 failures in a row, 10 missing files in a row among files tha
 
 Subcommands:
   plan          read only, no Court contact: what is due, by tier and year group, and where the new-number walk starts
-  create-table  create fc_activity_checks (dry run by default; --apply --expect-sha256 needs Daniel's typed yes)
+  create-table  create fc_activity_checks, or with --table facts fc_activity_file_facts (dry run by default;
+                --apply --expect-sha256 needs Daniel's typed yes)
   run           the night run (--dry-run fetches and parses --limit files but writes nothing; it DOES contact the Court)
   undo          list (default) or remove (--yes) the rows one night added, from its ledger
 """
@@ -60,7 +66,7 @@ IMM_RE = re.compile(r"^IMM-(\d+)-(\d{2})$")
 ADVISORY_LOCK_KEYS = (74_100_263, 74_100_262)  # this task, and the older backlog runner (never both at once)
 DEFAULT_RUN_DIR = PROJECT_ROOT / "data" / "fc_activity_rolling"
 RUN_SOURCE_TYPE = "fc_activity_rolling"
-SECONDS_PER_FILE = 3.0  # assumption (2 s pause + jitter + two requests); the first trial night measures it
+SECONDS_PER_FILE = 3.0  # measured with two requests a file (trial of 2026-11-21, 1,190 an hour); one request is a little faster
 MIN_DELAY_MS = 2000
 
 CHECKS_TABLE_SQL = """\
@@ -77,6 +83,30 @@ CREATE INDEX IF NOT EXISTS ix_fc_activity_checks_imm ON fc_activity_checks (imm_
 CREATE INDEX IF NOT EXISTS ix_fc_activity_checks_run ON fc_activity_checks (run_id);
 """
 CHECKS_TABLE_SHA256 = hashlib.sha256(CHECKS_TABLE_SQL.encode("utf-8")).hexdigest()
+
+# What the Court says about the file itself, one row each time it is new or changed. Kept apart from
+# fc_activity_cases so that filling a gap there never means changing a stored row.
+FACTS_TABLE_SQL = """\
+CREATE TABLE IF NOT EXISTS fc_activity_file_facts (
+    id BIGSERIAL PRIMARY KEY,
+    imm_number VARCHAR(40) NOT NULL,
+    seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    filing_date DATE,
+    city VARCHAR(255),
+    nature TEXT,
+    case_class VARCHAR(120),
+    track VARCHAR(120),
+    facts JSONB NOT NULL,
+    run_id VARCHAR(40)
+);
+CREATE INDEX IF NOT EXISTS ix_fc_activity_file_facts_imm ON fc_activity_file_facts (imm_number, id DESC);
+CREATE INDEX IF NOT EXISTS ix_fc_activity_file_facts_run ON fc_activity_file_facts (run_id);
+"""
+FACTS_TABLE_SHA256 = hashlib.sha256(FACTS_TABLE_SQL.encode("utf-8")).hexdigest()
+TABLES = {
+    "checks": ("fc_activity_checks", CHECKS_TABLE_SQL, CHECKS_TABLE_SHA256),
+    "facts": ("fc_activity_file_facts", FACTS_TABLE_SQL, FACTS_TABLE_SHA256),
+}
 
 # Not-closed files with what the queue needs; the last-entry date is looked up per file through the case_id index.
 QUEUE_SQL = """
@@ -371,6 +401,71 @@ def checks_table_exists(db) -> bool:
     return bool(db.execute(text("SELECT to_regclass('public.fc_activity_checks') IS NOT NULL")).scalar())
 
 
+def facts_table_exists(db) -> bool:
+    return bool(db.execute(text("SELECT to_regclass('public.fc_activity_file_facts') IS NOT NULL")).scalar())
+
+
+def record_file_facts(db, imm: str, result: dict[str, Any], run_id: str) -> bool:
+    """Add the Court's facts about a file when they are new or differ from the last ones kept. True when a row was added."""
+    from scripts.fetch_fc_procedural_history import _json_safe, _parse_date, court_columns
+
+    facts = _json_safe({**(result.get("court_file") or {}), "style_of_cause": result.get("style_of_cause")})
+    if not result.get("court_file"):
+        return False
+    latest = db.execute(
+        text("SELECT facts FROM fc_activity_file_facts WHERE imm_number = :i ORDER BY id DESC LIMIT 1"), {"i": imm}
+    ).scalar()
+    if isinstance(latest, str):
+        latest = json.loads(latest)
+    if latest == facts:
+        return False
+    columns = court_columns(result)
+    db.execute(
+        text(
+            "INSERT INTO fc_activity_file_facts (imm_number, filing_date, city, nature, case_class, track, facts, run_id) "
+            "VALUES (:i, :d, :city, :nature, :class, :track, CAST(:f AS JSONB), :r)"
+        ),
+        {"i": imm, "d": _parse_date(str(facts.get("filing_date") or "")), "city": columns["city_filed"], "nature": columns["nature"],
+         "class": columns["case_class"], "track": columns["track"], "f": json.dumps(facts, ensure_ascii=False), "r": run_id},
+    )
+    db.commit()
+    return True
+
+
+def read_numbers_file(path: str | Path) -> list[str]:
+    """IMM numbers from a text file, one per line, in the order given; 'IMM-11001-22..IMM-13600-22' is a range."""
+    numbers: list[str] = []
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        value = line.split("#", 1)[0].strip().upper()
+        if not value:
+            continue
+        first, _, last = value.partition("..")
+        start, end = parse_imm(first), parse_imm(last or first)
+        if start is None or end is None or start[0] != end[0] or end[1] < start[1]:
+            raise ValueError(f"not an IMM number or range: {line.strip()}")
+        numbers.extend(f"IMM-{number}-{start[0]:02d}" for number in range(start[1], end[1] + 1))
+    return list(dict.fromkeys(numbers))
+
+
+def pulled_since(db, since: datetime) -> set[str]:
+    """Numbers with a successful pull (or a confirmed 'no such file') since a moment."""
+    rows = db.execute(
+        text("SELECT DISTINCT imm_number FROM fc_activity_checks WHERE checked_at >= :s AND outcome IN ('new', 'ok', 'unchanged', 'missing')"),
+        {"s": since},
+    )
+    return {imm for (imm,) in rows}
+
+
+def list_started_at(run_dir: Path, numbers: list[str]) -> datetime:
+    """When this exact list was first used (remembered in the run folder), so each number is pulled once."""
+    path = run_dir / f"list_{hashlib.sha256(chr(10).join(numbers).encode('utf-8')).hexdigest()[:12]}.json"
+    if path.exists():
+        return datetime.fromisoformat(json.loads(path.read_text(encoding="utf-8"))["started_at"])
+    started = datetime.now(timezone.utc)
+    path.write_text(json.dumps({"started_at": started.isoformat(), "numbers": len(numbers)}), encoding="utf-8")
+    return started
+
+
 def load_rows(db, with_checks: bool) -> list[dict[str, Any]]:
     sql = QUEUE_SQL.format(check_columns=CHECK_COLUMNS if with_checks else NO_CHECK_COLUMNS)
     db.execute(text("SET LOCAL statement_timeout = '900s'"))
@@ -445,18 +540,25 @@ def store_insert_only(db, imm: str, result: dict[str, Any], label: str, case_id:
     """Add a new file, or only the docket entries an existing file lacks. Existing rows are never changed.
     Returns (case_id, created, new_document_ids)."""
     from backend.database import FCActivityCase, FCActivityDocument
-    from scripts.fetch_fc_procedural_history import _activity_hash, _activity_year, _json_safe, _parse_date
+    from scripts.fetch_fc_procedural_history import (
+        _activity_hash,
+        _activity_year,
+        _json_safe,
+        _parse_date,
+        court_columns,
+        filing_date_of,
+    )
 
     existing = find_case_id(db, imm, case_id)
     created = False
     if existing is None:
-        entry_dates = [d for d in (_parse_date(str(e.get("date") or "")) for e in result.get("entries_json") or []) if d]
         case = FCActivityCase(
             source_key=_activity_hash("fc-rolling", imm),
             citation=imm,
             year=_activity_year(imm),
             case_name=result.get("style_of_cause"),
-            date_filed=min(entry_dates) if entry_dates else None,
+            date_filed=filing_date_of(result),
+            **court_columns(result),
             source_type=ROLLING_SOURCE_TYPE,
             source_name=label,
             source_id=imm,
@@ -546,23 +648,24 @@ def cmd_plan(args: argparse.Namespace) -> int:
 def cmd_create_table(args: argparse.Namespace) -> int:
     from backend.database import SessionLocal
 
-    print(f"SQL SHA-256: {CHECKS_TABLE_SHA256}")
+    name, sql, sha256 = TABLES[args.table]
+    print(f"SQL SHA-256: {sha256}")
     with SessionLocal() as db:
-        exists = checks_table_exists(db)
+        exists = checks_table_exists(db) if args.table == "checks" else facts_table_exists(db)
         db.rollback()
-        print(f"fc_activity_checks exists: {exists}")
+        print(f"{name} exists: {exists}")
         if not args.apply:
             print("Dry run: nothing created. Needs Daniel's typed yes, then --apply --expect-sha256 HASH.")
             return 0
-        if (args.expect_sha256 or "").lower() != CHECKS_TABLE_SHA256:
+        if (args.expect_sha256 or "").lower() != sha256:
             print("STOP: the SQL hash differs from the approved one. Nothing created.")
             return 2
         if exists:
             print("STOP: the table already exists. Nothing created.")
             return 2
-        db.connection().exec_driver_sql(CHECKS_TABLE_SQL)
+        db.connection().exec_driver_sql(sql)
         db.commit()
-        print("Created fc_activity_checks (empty). Undo: DROP TABLE fc_activity_checks (needs Daniel's yes).")
+        print(f"Created {name} (empty). Undo: DROP TABLE {name} (needs Daniel's yes).")
     return 0
 
 
@@ -587,7 +690,7 @@ class Night:
     latency: LatencyWatch = field(default_factory=LatencyWatch)
     log: Callable[[str], None] = print
     stats: dict[str, int] = field(
-        default_factory=lambda: {"pulled": 0, "new_files": 0, "new_entries": 0, "missing": 0, "errors": 0, "throttled": 0}
+        default_factory=lambda: {"pulled": 0, "new_files": 0, "new_entries": 0, "missing": 0, "errors": 0, "throttled": 0, "file_facts": 0}
     )
     consecutive_failures: int = 0
     on_failure: Callable[[str], None] | None = None
@@ -669,6 +772,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(f"Stop file exists ({stop_file}); delete it to run. Nothing done.")
         return 1
 
+    numbers = read_numbers_file(args.numbers_file) if args.numbers_file else []
     run_id = f"roll-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
     label = f"FC Activity rolling {datetime.now(timezone.utc):%Y-%m-%d}"
     started = time.time()
@@ -717,6 +821,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 return 1
         with SessionLocal() as db:
             have_table = checks_table_exists(db)
+            have_facts = facts_table_exists(db)
             db.rollback()
         if not have_table and not args.dry_run:
             log("fc_activity_checks does not exist yet; create it first (create-table). Nothing done.")
@@ -757,7 +862,9 @@ def cmd_run(args: argparse.Namespace) -> int:
             with SessionLocal() as db:
                 stored_id, created, new_ids = store_insert_only(db, imm, result, label, case_id)
                 outcome = "new" if created else ("ok" if new_ids else "unchanged")
+                facts_added = have_facts and record_file_facts(db, imm, result, run_id)
                 record_check(db, imm, outcome, len(entries), len(new_ids), run_id)
+            night.stats["file_facts"] += int(facts_added)
             if created or new_ids:
                 assert ledger is not None
                 ledger.write(json.dumps({"imm": imm, "case_id": stored_id, "case_created": created, "doc_ids": new_ids}) + "\n")
@@ -793,6 +900,18 @@ def cmd_run(args: argparse.Namespace) -> int:
                             continue
                         misses, found_new = 0, found_new + 1
                     log(f"New numbers, year {yy:02d}: walked from IMM-{highest + 1}-{yy:02d}; {found_new} found so far")
+
+            if numbers:
+                with SessionLocal() as db:
+                    done = pulled_since(db, list_started_at(run_dir, numbers)) if have_table and not args.dry_run else set()
+                    db.rollback()
+                waiting = [imm for imm in numbers if imm not in done]
+                list_cap = min(args.list_cap, args.limit or 20) if args.dry_run else args.list_cap
+                log(f"Number list: {len(numbers):,} numbers, {len(waiting):,} still to pull; tonight's cap {list_cap:,}.")
+                for imm in waiting[:list_cap]:
+                    result = night.fetch(imm)
+                    if result is not None:
+                        handle(imm, "list", result)
 
             if not args.skip_refresh:
                 now = datetime.now(timezone.utc)
@@ -889,9 +1008,10 @@ def cmd_undo(args: argparse.Namespace) -> int:
     case_ids = [e["case_id"] for e in entries if e["case_created"]]
     with SessionLocal() as db:
         checks = db.execute(text("SELECT count(*) FROM fc_activity_checks WHERE run_id = :r"), {"r": args.run_id}).scalar()
+        facts = db.execute(text("SELECT count(*) FROM fc_activity_file_facts WHERE run_id = :r"), {"r": args.run_id}).scalar() if facts_table_exists(db) else 0
         docs_now = db.execute(text("SELECT count(*) FROM fc_activity_documents WHERE id = ANY(:i)"), {"i": doc_ids}).scalar() if doc_ids else 0
         db.rollback()
-        print(f"Ledger {args.run_id}: {len(case_ids):,} files created, {len(doc_ids):,} entries added ({docs_now:,} still present), {checks:,} check rows.")
+        print(f"Ledger {args.run_id}: {len(case_ids):,} files created, {len(doc_ids):,} entries added ({docs_now:,} still present), {checks:,} check rows, {facts:,} file-fact rows.")
         if not args.yes:
             print("Dry run. Re-run with --yes (needs Daniel's typed OK) to delete exactly these rows.")
             return 0
@@ -900,6 +1020,8 @@ def cmd_undo(args: argparse.Namespace) -> int:
         if case_ids:
             db.execute(text("DELETE FROM fc_activity_cases WHERE id = ANY(:i) AND source_type = :t"), {"i": case_ids, "t": ROLLING_SOURCE_TYPE})
         db.execute(text("DELETE FROM fc_activity_checks WHERE run_id = :r"), {"r": args.run_id})
+        if facts:
+            db.execute(text("DELETE FROM fc_activity_file_facts WHERE run_id = :r"), {"r": args.run_id})
         db.commit()
     ledger.rename(ledger.with_suffix(".undone.jsonl"))
     print("Removed.")
@@ -917,7 +1039,8 @@ def build_parser() -> argparse.ArgumentParser:
     plan = sub.add_parser("plan", help="read-only: what is due and where the new-number walk starts")
     plan.add_argument("--export")
     plan.set_defaults(func=cmd_plan)
-    create = sub.add_parser("create-table", help="create fc_activity_checks (dry run unless --apply)")
+    create = sub.add_parser("create-table", help="create one of the task's own tables (dry run unless --apply)")
+    create.add_argument("--table", choices=sorted(TABLES), default="checks")
     create.add_argument("--apply", action="store_true")
     create.add_argument("--expect-sha256")
     create.set_defaults(func=cmd_create_table)
@@ -926,6 +1049,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--limit", type=int)
     run.add_argument("--cap", type=int, default=1200, help="refresh files per night (steady 1200; catch-up 1500, 3000, 5000)")
     run.add_argument("--new-cap", type=int, default=150, help="new IMM files per night (catch-up 500)")
+    run.add_argument("--numbers-file", help="one-time list of IMM numbers or ranges (IMM-11001-22..IMM-13600-22), one per line")
+    run.add_argument("--list-cap", type=int, default=3000, help="numbers from --numbers-file per night")
     run.add_argument("--max-minutes", type=float, default=120.0, help="hard stop (steady 120; catch-up up to 420)")
     run.add_argument("--step-up", help="e.g. 1500,3000,5000: refresh cap per night, moving up one step only after a clean night (overrides --cap)")
     run.add_argument("--miss-streak", type=int, default=10)
@@ -956,6 +1081,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             parser.error(f"--delay-ms must be at least {MIN_DELAY_MS}")
         if args.cap < 1 or args.new_cap < 1 or args.max_minutes <= 0 or args.miss_streak < 1:
             parser.error("caps, minutes and miss streak must be positive")
+        if args.list_cap < 1 or args.list_cap > 5000:
+            parser.error("--list-cap must be between 1 and 5000")
         if args.cap > 5000:
             parser.error("--cap above 5000 is not approved")
         try:

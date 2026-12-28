@@ -10,6 +10,7 @@ from scripts.classify_fc_activity import (
     classification_needs_update,
     classify_events,
     extract_procedural_events,
+    normalize_registry_wording,
 )
 
 
@@ -1141,3 +1142,88 @@ def test_judge_roles_and_deduplicated_observations():
 def test_decision_body_uses_text_and_registry_nature(nature, text, code):
     result = classify_events([event(1, "2015-05-01", text)], nature=nature)
     assert result["decision_body"]["code"] == code
+
+
+# --- the Registry's wording since 2025 ------------------------------------------------------
+
+
+def _new_docket(*entries: tuple[str, str]) -> list[ActivityEvent]:
+    return [
+        ActivityEvent(1, "IMM-1-26", "A v. MCI", index, date.fromisoformat(day), text, str(index), str(index))
+        for index, (day, text) in enumerate(entries, 1)
+    ]
+
+
+NEW_FILING = (
+    "2026-01-06",
+    "Application for leave and for judicial review against a decision IRCC (unknown location); 12-DEC-2025; application no. W300000001 "
+    "Written reasons not received Document transmitted to Director of the Regional Office of the Department of Justice filed on 2026-01-06 Tariff received",
+)
+NEW_SERVICE = (
+    "2026-01-06",
+    "Service copy on behalf of: the Registry - R.133 service confirming service of 1 - Application for leave and for judicial review "
+    "with proof of service on respondent(s) served on 2026-01-06 filed on 2026-01-06",
+)
+NEW_RECORD = ("2026-02-05", "Application Record on behalf of: applicant with proof of service on respondent(s) served on 2026-02-05 filed on 2026-02-05")
+
+
+def test_new_wording_filing_and_leave_refusal():
+    result = classify_events(_new_docket(
+        NEW_SERVICE, NEW_FILING, NEW_RECORD,
+        ("2026-04-20", "Order (Final) dated 2026-04-20 rendered by The Honourable Madam Justice Example without personal appearance "
+                       "regarding 1 - Application for leave and for judicial review result - dismissed"),
+    ))
+    assert result["challenged_decision"]["application_type"] == "leave_and_judicial_review"
+    assert result["decision_body"]["code"] == "ircc"
+    assert result["application_perfected"]["status"] == "yes"
+    assert result["leave_decision"]["result"] == "refused"
+    assert result["leave_decision"]["date"] == "2026-04-20"
+    assert result["lifecycle_status"]["status"] == "closed"
+    # The evidence is quoted as the Registry wrote it.
+    assert "result - dismissed" in result["full_history_resolution"]["text"]
+
+
+def test_new_wording_leave_granted_then_discontinued():
+    result = classify_events(_new_docket(
+        NEW_FILING, NEW_RECORD,
+        ("2026-04-20", "Order dated 2026-04-20 rendered by The Honourable Mr. Justice Example result - leave granted, judicial review fixed for hearing on 2026-07-02"),
+        ("2026-05-20", "Notice of Discontinuance on behalf of: applicant with proof of service on respondent(s) served on 2026-05-20 filed on 2026-05-20"),
+    ))
+    assert result["leave_decision"]["result"] == "granted"
+    assert result["judicial_review_result"]["result"] == "unknown"
+    assert result["lifecycle_status"]["status_kind"] == "discontinued"
+
+
+def test_leave_refused_without_naming_the_application_closes_the_file():
+    result = classify_events(_new_docket(
+        NEW_FILING, ("2025-09-10", "Order dated 2025-09-10 rendered by The Honourable Mr. Justice Example result - leave dismissed"),
+    ))
+    assert result["leave_decision"]["result"] == "refused"
+    assert result["lifecycle_status"]["status"] == "closed"
+
+
+def test_new_wording_stay_motion_is_linked_to_its_ruling():
+    result = classify_events(_new_docket(
+        NEW_FILING,
+        ("2026-01-07", "Notice of Motion Returnable on behalf of: applicant dated 2026-01-07 returnable at General Sitting for a stay of execution of removal filed on 2026-01-07"),
+        ("2026-01-09", "Order (Interlocutory) dated 2026-01-09 rendered by The Honourable Madam Justice Example regarding 2 - Notice of Motion Returnable result - dismissed"),
+    ))
+    motion = result["motions"]["motions"][0]
+    assert (motion["type"], motion["filer"], motion["outcome"], motion["decision_date"]) == ("stay_of_removal", "applicant", "dismissed", "2026-01-09")
+    assert result["leave_decision"]["result"] == "unknown"
+    assert result["lifecycle_status"]["status"] == "active"
+
+
+def test_cancelled_entries_in_the_new_wording_are_ignored():
+    result = classify_events(_new_docket(NEW_FILING, ("2026-02-01", "Recorded entry cancelled.")))
+    assert result["lifecycle_status"]["status"] == "active"
+    assert classify_events(_new_docket(("2026-02-01", "Inscription enregistrée annulée.")))["lifecycle_status"]["status_kind"] == "file_cancelled"
+
+
+def test_older_wording_is_left_alone():
+    for text in (
+        "(Final decision) Order rendered by The Honourable Mr. Justice Example at Ottawa on 20-APR-2017 dismissing the application for leave Decision filed on 20-APR-2017",
+        "Notice of appearance on behalf of the respondent filed on 03-MAR-2020 with proof of service on the applicant the 03-MAR-2020",
+        "Application for leave and judicial review against a decision IRB RAD, 02-FEB-2020, TB9-00001 filed on 05-MAR-2020",
+    ):
+        assert normalize_registry_wording(text) == text

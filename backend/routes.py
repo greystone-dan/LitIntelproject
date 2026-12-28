@@ -902,7 +902,15 @@ def get_case_activity(case_id: int, db: Session = Depends(get_db)) -> dict[str, 
 	activity_cases = list(
 		db.scalars(
 			select(FCActivityCase)
-			.where(FCActivityCase.citation.in_(imm_numbers))
+			.where(
+				or_(
+					FCActivityCase.citation.in_(imm_numbers),
+					# Files collected in September 2026 carry their number only on the reading made from them.
+					FCActivityCase.id.in_(
+						select(FCActivityClassification.source_case_id).where(FCActivityClassification.imm_number.in_(imm_numbers))
+					),
+				)
+			)
 			.order_by(FCActivityCase.date_filed.desc().nullslast(), FCActivityCase.id)
 		)
 	) if imm_numbers else []
@@ -944,7 +952,7 @@ def get_case_activity(case_id: int, db: Session = Depends(get_db)) -> dict[str, 
 		"activity_cases": [
 			{
 				"id": row.id,
-				"citation": row.citation,
+				"citation": row.citation or (row.raw_payload or {}).get("imm_number"),
 				"year": row.year,
 				"case_name": row.case_name,
 				"date_filed": row.date_filed,

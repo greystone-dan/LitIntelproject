@@ -206,7 +206,7 @@ def test_fetch_one_makes_one_attempt_per_request():
     client, probe = client_for(handler)
     with client:
         roll.fetch_one(client, probe, "IMM-1-26")
-    assert len(calls) == 2  # meta + entries, no hidden retries
+    assert len(calls) == 1  # the entries only: no hidden retry, and no second question after a refusal
 
 
 def test_identified_user_agent(monkeypatch):
@@ -243,7 +243,7 @@ def test_night_refusal_stops_at_once(monkeypatch, tmp_path):
 
 
 def test_night_throttle_backs_off_then_succeeds(monkeypatch, tmp_path):
-    answers = iter([429, 429])
+    answers = iter([429])
 
     def handler(request):
         code = next(answers, 200)
@@ -275,6 +275,81 @@ def test_night_stop_file_and_deadline(monkeypatch, tmp_path):
         night.fetch("IMM-1-26")
 
 
+# --- what the Court says about the file itself ---------------------------------------------
+
+FULL_ROW = {
+    "DOC_DT": "2026-02-03", "RECORDED_ENTRY": "Notice of appearance", "RE_NO": "2", "DOCNO": "2", "STYLE_OF_CAUSE": "A v. Canada",
+    "FILING_DATE": "2026-01-05T00:00:00", "ENGLISH_NATURE_DESC": "Imm - Appl. for leave & jud. review - Refugee", "NATURE_CD": 42,
+    "OFFICE_NAME": "Toronto", "PROCEEDING_CLASS": "Immigration", "TRACK": " ", "CAN_PUBLISH_DOCUMENT": True, "IS_COPY": None,
+}
+
+
+def test_one_request_is_enough_when_the_file_has_entries():
+    urls: list[str] = []
+
+    def handler(request):
+        urls.append(str(request.url))
+        return httpx.Response(200, text=json.dumps({"data": [FULL_ROW, {**FULL_ROW, "RE_NO": "1", "DOC_DT": "2026-01-06"}]}))
+
+    client, probe = client_for(handler)
+    with client:
+        result, signal, _ = roll.fetch_one(client, probe, "IMM-9-26")
+    assert signal is None and len(urls) == 1 and "proceedingQueriesRE" in urls[0]
+    assert result["style_of_cause"] == "A v. Canada"
+    assert result["court_file"] == {
+        "filing_date": "2026-01-05", "nature": "Imm - Appl. for leave & jud. review - Refugee", "nature_code": 42,
+        "case_class": "Immigration", "city": "Toronto",
+    }
+    assert result["entries_json"][0]["can_publish_document"] is True
+    assert "is_copy" not in result["entries_json"][0]  # nothing sent, nothing kept
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_second_request_only_for_a_file_without_entries(known):
+    urls: list[str] = []
+
+    def handler(request):
+        urls.append(str(request.url))
+        listed = [{"STYLE_OF_CAUSE": "A v. Canada", "FILE_DT": "2026-12-20", "OFFICE_NAME": "Ottawa"}] if known else []
+        return httpx.Response(200, text=json.dumps({"data": listed if "CourtNumberList" in str(request.url) else []}))
+
+    client, probe = client_for(handler)
+    with client:
+        result, signal, _ = roll.fetch_one(client, probe, "IMM-9-26")
+    assert signal is None and len(urls) == 2
+    from scripts.daily_intake import is_missing_file
+
+    assert is_missing_file(result) is (not known)
+    assert result["court_file"] == ({"filing_date": "2026-12-20", "city": "Ottawa"} if known else {})
+
+
+def test_filing_date_is_never_the_latest_entry():
+    from datetime import date as day
+
+    from scripts.fetch_fc_procedural_history import filing_date_of
+
+    entries = [{"date": "2025-06-01"}, {"date": "2024-03-02"}, {"date": ""}]
+    assert filing_date_of({"entries_json": entries, "court_file": {"filing_date": "2024-03-01"}}) == day(2024, 3, 1)
+    assert filing_date_of({"entries_json": entries}) == day(2024, 3, 2)
+    assert filing_date_of({"entries_json": []}) is None
+
+
+def test_numbers_file_ranges_and_mistakes(tmp_path):
+    path = tmp_path / "list.txt"
+    path.write_text("# never collected\nIMM-11001-22..IMM-11003-22\nimm-5-24  # one file\nIMM-11002-22\n", encoding="utf-8")
+    assert roll.read_numbers_file(path) == ["IMM-11001-22", "IMM-11002-22", "IMM-11003-22", "IMM-5-24"]
+    path.write_text("IMM-9-22..IMM-3-22\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        roll.read_numbers_file(path)
+
+
+def test_a_list_keeps_its_first_start_time(tmp_path):
+    first = roll.list_started_at(tmp_path, ["IMM-1-22"])
+    assert roll.list_started_at(tmp_path, ["IMM-1-22"]) == first
+    assert roll.list_started_at(tmp_path, ["IMM-2-22"]) >= first
+    assert len(list(tmp_path.glob("list_*.json"))) == 2
+
+
 # --- arguments and the table SQL -----------------------------------------------------------
 
 
@@ -294,6 +369,13 @@ def test_checks_table_sql_is_new_objects_only():
         assert word not in sql
     assert sql.count("CREATE TABLE") == 1 and sql.count("CREATE INDEX") == 2
     assert len(roll.CHECKS_TABLE_SHA256) == 64
+
+
+def test_facts_table_sql_is_new_objects_only():
+    sql = roll.FACTS_TABLE_SQL.upper()
+    for word in ("ALTER", "DROP", "DELETE", "UPDATE", "TRUNCATE", "INSERT"):
+        assert word not in sql
+    assert sql.count("CREATE TABLE") == 1 and sql.count("CREATE INDEX") == 2
 
 
 def test_queue_sql_formats_both_ways():
@@ -328,7 +410,7 @@ def test_night_stops_on_a_throttle_after_the_third_back_off(monkeypatch, tmp_pat
 
 
 def test_night_waits_the_courts_retry_after(monkeypatch, tmp_path):
-    answers = iter([429, 429])
+    answers = iter([429])
 
     def handler(request):
         code = next(answers, 200)
@@ -356,7 +438,7 @@ def test_missing_counts_as_a_pull_so_it_is_not_repicked_every_night():
 
 
 def test_throttles_count_toward_ten_failures(monkeypatch, tmp_path):
-    answers = iter([429] * 6 + [404] * 40)  # two requests per attempt: 3 throttled attempts, then plain errors
+    answers = iter([429] * 3 + [404] * 40)  # one request per attempt: 3 throttled attempts, then plain errors
     night, _ = make_night(lambda r: httpx.Response(next(answers)), monkeypatch, tmp_path)
     assert night.fetch("IMM-1-26") is None  # 3 throttled attempts = 3 toward the count
     assert night.consecutive_failures == 3

@@ -1,7 +1,8 @@
 # Runs one night of the rolling FC Activity task (scripts\fc_activity_rolling.py run).
 # Launched by the "iLitFcRolling" scheduled task (see install_fc_rolling_task.ps1); safe to run by hand.
 # Arguments are passed through, e.g.:  run_fc_rolling.ps1 --step-up 1500,3000,5000 --new-cap 500 --max-minutes 420
-# Insert-only. Stops by itself at the window end (06:00 Eastern by default), on a 403 or challenge page,
+# The collection is insert-only; afterwards the files that changed are read again and their stored readings replaced.
+# Stops by itself at the window end (06:00 Eastern by default), on a 403 or challenge page,
 # or when throttled too often. To stop or pause it: create data\fc_activity_rolling\stop.txt in the repo folder
 # (a running night stops within one file; later nights do nothing until the file is deleted).
 Set-StrictMode -Version Latest
@@ -24,6 +25,9 @@ $env:PYTHONIOENCODING = "utf-8"
 $ErrorActionPreference = "Continue"
 & $pythonExe "scripts\fc_activity_rolling.py" "run" @args 2>&1 | ForEach-Object { "$_" } | Add-Content -Path $logFile
 $code = $LASTEXITCODE
+# Read the files that changed tonight again, so their outcome, stage and dates on the site are current.
+& $pythonExe "scripts\classify_fc_activity.py" "--changed" "--write" 2>&1 | ForEach-Object { "$_" } | Add-Content -Path $logFile
+if ($code -eq 0) { $code = $LASTEXITCODE }
 $ErrorActionPreference = "Stop"
 "{0}  finished with exit code {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $code | Add-Content -Path $logFile
 exit $code

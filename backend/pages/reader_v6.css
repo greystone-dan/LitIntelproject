@@ -318,3 +318,11 @@ body:not(.reader-experimental) .v6-exp{display:none!important}
 .reader-hover-tooltip.is-law .hv-kind{color:#5b3a82}.reader-hover-tooltip.is-law .hv-title{color:#202522;font-size:16px}.reader-hover-tooltip.is-law .hv-label{color:#202522;font-size:15px}
 .ls-body .ls-l>span,.ls-body .ls-n{font-size:16px!important;color:#202522!important;display:inline!important}.v6-sect .v6-cw{font-size:15px;color:#202522;font-weight:600}
 .v6-lawscroll{max-height:560px;overflow-y:auto;overscroll-behavior:contain;padding-right:6px}
+
+/* appeal history (checked list): a warning on a decision set aside on appeal, a plain line on the appeal decision */
+.v6-appeal{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin:10px 0 0;padding:10px 14px;border-radius:8px;font-size:15px;line-height:1.45;color:var(--text,#202522)}
+.v6-appeal.warn{background:#fdecea;border:1px solid #f0b8b0}
+.v6-appeal.warn strong{color:#9b1c1c;font-weight:700}
+.v6-appeal.info{background:#f1efe6;border:1px solid #dcd8c8}
+.v6-appeal a{color:inherit;text-decoration:underline;font-weight:600}
+.v6-appeal-tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:6px;font-size:13px;font-weight:700;background:#fdecea;border:1px solid #f0b8b0;color:#9b1c1c;vertical-align:middle;white-space:nowrap}

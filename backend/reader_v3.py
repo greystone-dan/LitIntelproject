@@ -18,7 +18,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import decision_results, landmark_cases, v3_read
+from . import appeal_history, decision_results, landmark_cases, v3_read
 from .case_formatter import format_decision
 from .contextual_authority.case_structure import structure_outline
 from .contextual_authority.outline_v2 import citation_offset, tag_citation_sections
@@ -104,6 +104,7 @@ def _citation_rows(db: Session, rows: list[dict[str, Any]]) -> list[CaseReaderCi
 				case_group=r.get("case_group"),
 				landmark_slug=landmark["slug"] if landmark else None,
 				landmark_title=landmark["name"] if landmark else None,
+				appeal_note=appeal_history.note_for_cited(r["target_citation"]) if target else None,
 				provenance="v3",
 				unresolved=r["resolution"] != "resolved",
 			)
@@ -337,6 +338,7 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 		tags=tags,
 		extracted_metadata=metadata,
 		metrics=CitationMetricsResponse(case_id=case_id, in_degree=v3_read.cited_by_count(db, case_id), out_degree=None, pagerank=None),
+		appeal_history=appeal_history.for_reader(case.citation, db),
 		formatted_html=None,
 		evidence_summary=None,
 		case_summary=None,

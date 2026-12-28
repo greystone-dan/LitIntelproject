@@ -255,6 +255,8 @@ class CaseReaderCitationResponse(BaseModel):
 	target_pinpoint_capped: bool = False
 	# Stored text for the leading paragraphs, keyed by paragraph number as a string.
 	target_chunk_texts: dict[str, str] | None = None
+	# The cited case was set aside on appeal (checked list): "Overturned on appeal: 2007 FCA 198".
+	appeal_note: str | None = None
 	legislation_url: str | None = None
 	authority_document_title: str | None = None
 	authority_document_url: str | None = None
@@ -476,6 +478,8 @@ class CaseReaderDataResponse(BaseModel):
 	paragraph_cited_by: dict | None = None
 	# Stored rule-based case type (None until labels are populated, and for unclear or non-immigration decisions).
 	case_type: dict | None = None
+	# Checked appeal history (backend/appeal_history.py): {"overturned_by": [...], "overturned": [...]}, None when neither.
+	appeal_history: dict | None = None
 
 
 class MarkupExportComment(BaseModel):

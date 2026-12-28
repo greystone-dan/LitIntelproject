@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 from .citation_source import incoming_citations, outgoing_citations
 from .models import ParagraphSimilarityCoverage, ParagraphSimilarityResponse
-from . import v3_read
+from . import appeal_history, v3_read
 from .paragraph_similarity import similar_paragraphs
 from .precedent_finder import (
 	MAX_BODY_BYTES as PRECEDENT_BODY_BYTES,
@@ -2466,11 +2466,19 @@ def _run_analytics_case_search(db: Session, *, cohort_id: str = "", **kwargs: An
 		if cohort_id != "discussion_units_core_300":
 			raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown case cohort")
 		cohort_ids = list(load_discussion_unit_cohort())
-	return fetch_analytics_search_cases(
+	found = fetch_analytics_search_cases(
 		db,
 		cohort_ids=cohort_ids,
 		**kwargs,
 	)
+	# A decision on the checked list of decisions set aside on appeal carries a short label for its result card.
+	for item in found.get("results") or ():
+		if isinstance(item, dict):
+			down = appeal_history.overturned_by(item.get("citation"))
+			if down:
+				item["appeal_label"] = appeal_history.RESULTS[down[0]["result"]]
+				item["appeal_citation"] = down[0]["fca_citation"]
+	return found
 
 
 def _csv_safe_cell(value: Any) -> str:

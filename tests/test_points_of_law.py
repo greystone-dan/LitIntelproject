@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend import points_of_law, points_routes
+from backend import point_statements, points_of_law, points_routes
 from backend.point_statements import CLEAR, clarity, of_review, said_of
 from backend.points_of_law import NOT_REVIEW, REVIEW_BEFORE_VAVILOV, REVIEW_TODAY, Points, ordered
 from scripts.build_points_of_law import Case, Citing, about_review, build
@@ -144,3 +144,69 @@ def test_the_line_above_the_search_results_and_the_overturned_warning(points, mo
     assert "Overturned on appeal" not in site.get("/points-of-law/1/16").text
     monkeypatch.setattr("backend.pages.points_of_law.note_for_cited", lambda citation: "Overturned on appeal: 2012 FCA 1" if citation == "2011 FC 784" else None)
     assert "Overturned on appeal: 2012 FCA 1" in site.get("/points-of-law/1/16").text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "As Justice Annis of this Court put it, an officer must consider the evidence as a whole.",
+        "An officer must consider the evidence as a whole, per Annis J.",
+        "An officer must consider the evidence as a whole, as highlighted by Evans J.A., dissenting.",
+        "An officer must consider the evidence as a whole, per Strayer D.J.",
+        "According to the Chief Justice, an officer must consider the evidence as a whole.",
+        "As Chief Justice Paul Crampton explained, an officer must consider the evidence as a whole.",
+        "The test for adequate state protection was summarized by Justice Yves de Montigny.",
+        "My colleagues, justices Simon Fothergill and Nicholas McHaffie, have found that an officer must consider the evidence.",
+        "My colleague Luc Martineau emphasized the mandate of an officer who must consider the evidence.",
+        "Comme le souligne le juge Gascon, la preuve est suffisante.",
+        "Il est utile de rappeler les remarques de la juge l\u2019Heureux-Dub\u00e9.",
+        "An applicant may qualify for protection under section 97 of the Act: see (Gleason)",
+        "Ahmed and McHaffie, credibility determinations are part of the fact-finding process.",
+    ],
+)
+def test_words_that_name_a_judge_are_never_shown_beside_who_won(text):
+    assert point_statements.clarity(text) == 0
+    assert not point_statements.reads_whole(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # the Reviewer's rows 12, 40, 8, 10 of the build of December 28, 2026, and others of their kind
+        "The Court in remarked that the Board need not look to general country condition evidence in every case.",
+        "Garcia noted the dismissal of the charges and cited this Court\u2019s decision in for the principle that dismissal of charges is evidence.",
+        "The question is whether \u201cthe Court\u2019s fact-finding function [has] been prejudiced\u201d by this failure.",
+        "And all establish that basing a decision on irrelevant considerations is a reviewable error.",
+        "The test is the one clearly set out in v. (Minister of Citizenship and Immigration)",
+        "When it is not, the jurisdiction over the request for an extension of time falls to the application judge.",
+    ],
+)
+def test_a_damaged_or_dangling_sentence_is_not_a_statement(text):
+    assert point_statements.clarity(text) == 0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "It is not the role of this Court to reweigh the evidence that was before the officer.",
+        "South Korea is a functioning democracy and as such it is presumed to be capable of protecting its citizens.",
+        "Some form of corroboration or independent proof will be required to offset a negative conclusion on credibility.",
+        "Normally, applications cannot be made under paragraph 117(1)(h) when another sponsorship is possible.",
+        "When it comes to admitting new evidence, there are explicit conditions in subsection 110(4) of the IRPA that must be met.",
+        "The Department of Justice Canada must disclose the documents on which an officer relied.",
+        "Member States must interpret the Convention in good faith and in light of its purpose.",
+    ],
+)
+def test_law_that_only_looks_like_those_is_kept(text):
+    assert point_statements.clarity(text) >= point_statements.CLEAR
+
+
+def test_a_wording_that_names_the_person_before_the_court():
+    title = "Musiker v. Canada (Minister of Citizenship and Immigration)"
+    assert point_statements.names_in(title) == {"Musiker"}
+    assert point_statements.names_in("Canada (Citizenship and Immigration) v. Kaur") == {"Kaur"}
+    assert point_statements.names_in("Canadian Council for Refugees v. Canada (Citizenship and Immigration)") == set()
+    assert point_statements.names_someone("Musiker accepts that there is no obligation to raise concerns.", {"Musiker"})
+    assert point_statements.names_someone("James\u2019 failure to avail herself of state protection was inconsistent with her obligation.", set())  # the Reviewer's row 27
+    assert point_statements.names_someone("The fact that authorities might suspect that A44 has information is not a nexus.", set())
+    assert not point_statements.names_someone("An officer must consider the evidence as a whole.", {"Musiker"})

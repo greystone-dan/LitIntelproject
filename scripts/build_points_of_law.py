@@ -20,7 +20,7 @@ import sys
 import time
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend import v3_read  # noqa: E402
 from backend.batch_safety import lower_process_priority, make_limited_engine  # noqa: E402
 from backend.ingest_v2 import store  # noqa: E402
-from backend.point_statements import Choice, Said, choose, of_review, reads_whole, said_of, telling_words, words  # noqa: E402
+from backend.point_statements import Choice, Said, choose, names_in, names_someone, of_review, reads_whole, said_of, telling_words, words  # noqa: E402
 from backend.points_of_law import NOT_REVIEW, POINTS_VERSION, REVIEW_BEFORE_VAVILOV, REVIEW_TODAY, SCHEMA, Points  # noqa: E402
 
 FEWEST = 3  # rulings that must cite a paragraph before it is a point
@@ -175,7 +175,7 @@ def build(
     points: list[Point] = []
     for key in sorted(found):
         point = Point(*key, found[key], texts.get(key, ""))
-        read = [v.said for v in point.voices[:VOICES]]
+        read = [v.said and replace(v.said, party=v.said.party or names_someone(v.said.text, names_in(cases[v.case_id].title))) for v in point.voices[:VOICES]]
         ranked = [c for c in choose(read, point.paragraph, rarity, range(min(10, len(read)))) if c.score >= LEAST]
         for choice in ranked:
             if len(point.choices) <= OTHER_WORDINGS and all(unlike(choice.text, c.text) for c in point.choices):

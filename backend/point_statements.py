@@ -118,7 +118,17 @@ _NAMES_A_CASE = re.compile(r"^[A-Z][a-z]+ (?:notes?|relies|argues|holds|stands|c
 _ONE_PERSON = re.compile(r"\b[Tt]he (?:Applicant|Respondent|Claimant|Appellant)s?\b")  # capitals: the one before the court
 _ONE_DECISION = re.compile(r"^(?:the (?:officer|board|rad|rpd|panel|member|iad|tribunal|delegate|agent)(?:\u2019s|'s) (?:\w+ )?(?:analysis|reasoning|conclusion|view|approach|finding|assessment)\b(?! (?:must|should|may|need|cannot|can|will|does not have))|(?:together|along) with\b)", re.I)
 _ABOUT_CASES = re.compile(r"^(?:there are|there is|many|several|some|other|numerous|a number of|in a number of) (?:\w+ ){0,2}(?:decisions?|cases?|jurisprudence)\b", re.I)
-_NOT_A_STATEMENT = re.compile(r"^(?:the parties|both parties|because [\u201c\"]|(?:how|why|who)\b|what (?!is required|matters|is important|constitutes|is reasonable)|does|do|is|are|was|were|has|have|had|we know from|.*\b(?:Justice|Judge|Justices|Judges) (?-i:[A-Z])|examples? include|see|citing|quoting|cf|emphasis|footnotes?|references?|analysis|issues?|background|overview|conclusion|decision)\b|\?$|\b(?:as follows|the following|set out below|reproduced below|reads?|states|stated|wrote|said)\s*[.:]?$", re.I)
+_NOT_A_STATEMENT = re.compile(r"^(?:the parties|both parties|because [\u201c\"]|(?:how|why|who)\b|what (?!is required|matters|is important|constitutes|is reasonable)|does|do|is|are|was|were|has|have|had|we know from|examples? include|see|citing|quoting|cf|emphasis|footnotes?|references?|analysis|issues?|background|overview|conclusion|decision)\b|\?$|\b(?:as follows|the following|set out below|reproduced below|reads?|states|stated|wrote|said)\s*[.:]?$", re.I)
+_JUDGE = re.compile(  # "As Justice X put it", "per X J.A.": these words stand beside who won, and a judge's name must not
+    r"\b(?:[Jj]ustices?|[Jj]udges?|[Jj]uges?|[Pp]rothonotary|[Pp]rothonotaries|[Pp]rotonotaire|Member|Madam|JUSTICE|[Hh]onou?rable|[Cc]olleagues?,?|[Cc]oll\u00e8gues?,?) (?!Canada|Centre|Laws|Act\b|Advocate|States?\b|and\b)(?:(?:[Dd]e|[Vv]on|[Vv]an|[Ll]e|[Ll]a) |[Ll][\u2019'])*[A-Z\u00c0-\u00dc]"
+    r"|^[A-Z][a-z][\w\u2019'-]+ and [A-Z][a-z][\w\u2019'-]+, [a-z]|\b[Cc]hief [Jj]ustice\b|\b[Jj]uge en chef\b|\bsee,?(?: also)?(?: e\.?g\.?,?)? \([A-Z][\w\u2019'-]+\)|\b[A-Z][\w\u2019'-]+,? (?:JJ?\.? ?A?|C\.? ?J\.? ?C?|A\.? ?C\.? ?J|D\.? ?J)(?:\.|(?=[\s,:;)\u2019'\]]|$))"
+)
+_NOT_NAMES = frozenset("Canada Canadian Council Refugee Refugees Association Lawyers Law Act Court Federal Attorney General Public Safety Emergency Preparedness Citizenship Immigration Employment Social Development International Committee Little Case The And Doe Inc Ltd Corp".split())
+_SLOT = re.compile(  # "The Court in remarked that", "cited this decision in for the principle": the name of a decision was taken out
+    r"\b(?:in|of|by|from|see) (?:remarked|noted|stated|held|said|wrote|observed|explained|concluded|addressed|indicated|affirmed|confirmed|considered that|found that|seems?|suggests?|which suggest|for the (?:principle|proposition)|v\.|c\.)(?= |$)"
+    r"|\b(?:held|stated|said|noted|observed|explained|concluded|affirmed|confirmed|court|appeal|decision|judgment) in (?:that (?!case|decision|matter|regard|respect|context|judgment)|is |was |for |observed|and )|\b(?:relying on|refers to|refer to) (?:for|in|and)\b|(?:^| )(?:v|c)\. \(", re.I
+)
+_FRAGMENT = re.compile(r"^(?:(?:and|but|or|so|yet|nor)\b|when (?:it|they|he|she) (?:is|are|was|were|does|do|did)(?: not)?,)|\b(?:by|of|for|from|on|in|to|with) (?:this|that|these|those|such an?) (?:failure|error|omission|mistake|breach|argument|submission|allegation)s?[.\u201d]*$", re.I)
 _HOLE = re.compile(r"\b(?:in|with|by|to|at|of|from|see|and|or|as|per|under|including|citing|quoting|following|such as|namely) ?[,:;](?! (?:for example|for instance|inter alia|among|if|when|where|at|in|by|or|on|to)\b)|\b(?:stated|held|noted|said|set out|explained|per) in \u201c", re.I)  # where a citation was taken out
 _CUT_SHORT = re.compile(r"\b(?:the|a|an|of|to|in|by|for|with|from|and|or|that|which|at|as|on|see|is|are|was|were|be|has|have|justice|mr|ms|than|because|if|when|where|while|although|its|their|his|her|under|between|not|para|paras|section|subsection|paragraph|including|citing|quoting|following|such as|namely|see (?:also )?(?:the )?(?:decisions?|cases?|reasons|authorities|jurisprudence)|(?:that|whether|if|because|which) (?:he|she|it|they|the \w+))[.\s]*$", re.I)
 _OF_REVIEW = re.compile(r"\b(?:standards? of review|reviewable (?:on|against|under)|review(?:ed)? (?:on|against|under|for|by applying) (?:a |the )?(?:standard|reasonableness|correctness)|(?:reasonableness|correctness) (?:standard|review|is|applies|as)|standard of (?:reasonableness|correctness)|presumption (?:of|that) reasonableness|presumptively|patent(?:ly)? unreasonable|reasonableness simpliciter|(?:applicable|appropriate|deferential) standard|that of (?:reasonableness|correctness)|(?:considerable|significant|great|substantial|degree of|entitled to|owed|show|accord\w*|afford\w*|due) deference|norme de)\b", re.I)
@@ -228,7 +238,7 @@ def said_of(body: str, cites: Sequence[tuple[int, int]], at: int, end: int) -> S
 
 def clarity(text: str) -> float:
     """How far a wording stands on its own as a statement of law: 1 for a clean one, 0 for one never to be shown."""
-    if not SHORTEST <= len(text) <= LONGEST or len(text.split()) < FEWEST_WORDS or _NOT_A_STATEMENT.search(text) or _CUT_SHORT.search(text.rstrip(".")) or _HOLE.search(text) or len(_FRENCH.findall(text)) >= 4:
+    if not SHORTEST <= len(text) <= LONGEST or len(text.split()) < FEWEST_WORDS or _NOT_A_STATEMENT.search(text) or _CUT_SHORT.search(text.rstrip(".")) or _HOLE.search(text) or _SLOT.search(text) or _FRAGMENT.search(text) or _JUDGE.search(text) or len(_FRENCH.findall(text)) >= 4:
         return 0.0
     if text.count("\u201c") != text.count("\u201d") or text.count("(") != text.count(")") or text.count("[") != text.count("]") or _PARTY.search(text) or _PARTY_SPEAKS.search(text) or _NAME_SPEAKS.search(text) or _ONE_SIDE.search(text):
         return 0.0
@@ -258,9 +268,21 @@ def clarity(text: str) -> float:
     return out
 
 
+def names_in(title: str) -> set[str]:
+    """The names of the person in a ruling's title: "Kaur v. Canada (Citizenship and Immigration)" gives Kaur. None for a longer title, an organization's."""
+    side = re.sub(r"\bCanada\b.*?(?=\bv\b|\bc\b|$)|\bMinister\b.*?(?=\bv\b|\bc\b|$)", " ", title)
+    names = re.findall(r"[A-Z][\w\u2019'-]{2,}", side)
+    return set() if len(names) > 4 else {n for n in names if n not in _NOT_NAMES}
+
+
+def names_someone(text: str, names: Iterable[str]) -> bool:
+    """Does a wording name a person in the ruling it comes from, or a person known by a letter and a number (A44)?"""
+    return bool(re.search(r"\b[A-Z]\d{2,}\b|^(?!Canada|Parliament|Counsel|Officer|Applicant|Claimant)[A-Z][a-z]+(?:\u2019s?|'s?) (?:failure|evidence|claim|application|fear|testimony|basic|situation|circumstances)\b", text)) or any(re.search(rf"\b{re.escape(n)}(?:s|es)?\b", text) for n in names)
+
+
 def reads_whole(text: str) -> bool:
     """Is a wording a whole sentence, fit to show beside the ruling that says it, whether or not it states law?"""
-    return len(text) <= 2 * LONGEST and text[:1].isupper() and not (_NOT_A_STATEMENT.search(text) or _CUT_SHORT.search(text.rstrip(".")) or _HOLE.search(text) or re.search(r"\bsuch as\W*$|\bat paras? \d", text))
+    return len(text) <= 2 * LONGEST and text[:1].isupper() and not (_NOT_A_STATEMENT.search(text) or _CUT_SHORT.search(text.rstrip(".")) or _HOLE.search(text) or _SLOT.search(text) or _JUDGE.search(text) or re.search(r"\bsuch as\W*$|\bat paras? \d", text))
 
 
 def of_review(text: str) -> bool:

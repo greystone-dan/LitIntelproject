@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 263
+Active scripts documented: 265
 
 ## Catalog
 
@@ -69,6 +69,7 @@ Active scripts documented: 263
 | `build_treatment_review_packet.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_treatment_review_packet.py --help` |
 | `build_treatment_teacher_fixture.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_treatment_teacher_fixture.py --help` |
 | `chat_demo.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\chat_demo.py --help` |
+| `check_appeal_detect.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_appeal_detect.py --help` |
 | `check_argument_lists.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_argument_lists.py --help` |
 | `check_generated_docs.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_generated_docs.py --help` |
 | `check_outcome_reader.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_outcome_reader.py --help` |
@@ -123,6 +124,7 @@ Active scripts documented: 263
 | `fetch_position_texts.py` | Source acquisition or canonical import | network and/or database writer | `.\venv\Scripts\python.exe scripts\fetch_position_texts.py --help` |
 | `fill_fca_headline_outcomes.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\fill_fca_headline_outcomes.py --help` |
 | `fill_paragraph_search.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\fill_paragraph_search.py --help` |
+| `find_overturned.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\find_overturned.py --help` |
 | `fix_common.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\fix_common.py --help` |
 | `fix_french_metadata.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\fix_french_metadata.py --help` |
 | `fix_junk_judge_profiles.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\fix_junk_judge_profiles.py --help` |
@@ -1100,6 +1102,20 @@ Active scripts documented: 263
 .\venv\Scripts\python.exe scripts\chat_demo.py --help
 ```
 
+## `scripts/check_appeal_detect.py`
+
+**Purpose:** Grade the no-AI overturned-on-appeal rules (backend/appeal_detect.py) against the 1,080 pairs read on 2026-12-28. Offline: reads the public A2AJ texts the library was built from (https://huggingface.co/datasets/a2aj/canadian-case-law, files FC/train.parquet and FCA/train.parquet in --corpus). No database, no network, no model. python scripts/check_appeal_detect.py --corpus /path/to/a2aj [--part dev|holdout|all] [--show-wrong] dev = appeal decisions with an odd position in the sorted answer key, holdout = even. The rules were tuned on dev; holdout was graded after the last two rounds and its disagreements were read, so it is not fully unseen. Prints how many pairs the rules mark certain overturned or partly and how many of those the readings agree with.
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\check_appeal_detect.py --help
+```
+
 ## `scripts/check_argument_lists.py`
 
 **Purpose:** Score the arguments in an exported case-frame list and flag the least supported ones (files only). Reads a JSON list of decisions ``{"id", "applicant_is_minister", "paragraphs": {"12": "text"}, "arguments": [{"side", "para", "text"}]}`` and writes the same list with a score on every argument and the weakest marked ``flagged``. Nothing is deleted and the database is not touched. Off unless ILIT_ARGUMENT_CHECKER is set.
@@ -1854,6 +1870,20 @@ Active scripts documented: 263
 
 ```powershell
 .\venv\Scripts\python.exe scripts\fill_paragraph_search.py --help
+```
+
+## `scripts/find_overturned.py`
+
+**Purpose:** Find Federal Court decisions that the Federal Court of Appeal set aside, with fixed rules and no model, and say which are new compared with the checked list the site shows (data/appeal_history/fc_overturned.csv). Offline, on the public A2AJ texts (FC, FCA and SCC train.parquet in --corpus); no database, no network. python scripts/find_overturned.py --corpus /path/to/a2aj --out findings.csv Each row is one Federal Court decision the rules are certain was overturned or partly overturned, with the appeal decision, the rules' version, the disposition sentence, and a status: - listed: already in the checked list. - new: not in the list. Read it before adding it (see data/appeal_history/README.md). - held: a Supreme Court decision later ruled on that appeal (data/appeal_history/held_supreme_court.csv, or an SCC decision that cites the appeal decision in its "APPEAL from" line), so the Federal Court result may stand again.
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\find_overturned.py --help
 ```
 
 ## `scripts/fix_common.py`

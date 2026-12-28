@@ -2,8 +2,8 @@
 """Rolling FC Activity task: find new IMM files and re-pull open files that have not been pulled for a while.
 
 Design: /mnt/project-files/fc-activity-rolling/PROPOSAL_ROLLING_FC_ACTIVITY_2026-11-21.md (Daniel, 2026-11-21).
-No AI or model calls. One request per file to the Court's public registry (a second one only when a file has no
-docket entries yet), one file at a time.
+No AI or model calls. One request per file to the Court's public registry, and a second one only when a file
+has no docket entries. One request at a time.
 
 One night does, in order:
   A. New IMM numbers: for the current year (and last year in January) ask for the numbers just after the highest
@@ -12,7 +12,8 @@ One night does, in order:
   B. Rolling refresh: files the rule classifier does not call closed, oldest last-pulled first, only when due:
         last entry within 30 days -> every 7 days; within 6 months -> every 30; older or none -> every 90;
         older than a year and already re-pulled once with nothing new -> every 365.
-     Filing years of the last four calendar years come first, then older "active" files.
+     Filing years of the last four calendar years come first, then older "active" files, then files stored without
+     a single entry (nearly all are numbers the registry has no file for).
   C. Only with --numbers-file: a one-time list of IMM numbers (a range never collected, or files stored without their
      city and nature). It runs after A and before B, up to --list-cap a night, and skips numbers already pulled since
      the list was first used, so the same command can run every night until the list is done.
@@ -23,7 +24,7 @@ Writes are insert-only: new fc_activity_cases / fc_activity_documents rows, and 
 the Court says about the file itself (filing date, city, nature, class, track) is added there whenever it is new or changed. Every row added is in a per-night ledger
 file so the night can be undone. Re-running is safe.
 
-Politeness and safety: at least 2 s between files plus jitter; lowest process priority; runs only inside the night
+Politeness and safety: at least 2 s between requests plus jitter; lowest process priority; runs only inside the night
 window (default 23:00 to 06:00 Eastern; the window end is a hard stop) and under --max-minutes. Back-off when the
 Court slows or throttles: HTTP 429/5xx, a timeout, or replies much slower than normal -> pause 5 min and double the gap
 between files (2 s up to 30 s); a second signal within the hour -> pause 15 min; a third in one night -> pause 30 min and
@@ -175,10 +176,10 @@ def is_due(row: dict[str, Any], today: date, now: datetime) -> bool:
 
 
 def priority_key(row: dict[str, Any], today: date) -> tuple[int, float, str]:
-    """Recent filing years first, then oldest last-pulled first (never pulled before everything)."""
+    """Recent filing years first, files without a single entry last; within each, oldest last-pulled first."""
     parsed = parse_imm(row.get("imm"))
     year = (2000 + parsed[0]) if parsed and parsed[0] <= 50 else (1900 + parsed[0]) if parsed else 0
-    group = 0 if year >= today.year - 3 else 1
+    group = 2 if row.get("last_dt") is None else 0 if year >= today.year - 3 else 1
     last = last_pulled_of(row)
     return (group, last.timestamp() if last else 0.0, str(row.get("imm")))
 
@@ -369,27 +370,28 @@ def build_client(transport: httpx.BaseTransport | None = None) -> tuple[httpx.Cl
     return client, probe
 
 
-def fetch_one(client: httpx.Client, probe: Probe, imm: str) -> tuple[dict[str, Any], str | None, float]:
-    """One file, one attempt per request. Returns (result, signal, seconds); signal is
+def fetch_one(client: httpx.Client, probe: Probe, imm: str, between_requests: Callable[[], None] | None = None) -> tuple[dict[str, Any], str | None, float]:
+    """One file, one attempt per request. Returns (result, signal, seconds per request); signal is
     None | 'error' | 'throttle' | 'refused' | 'challenge'."""
     from scripts.fetch_fc_procedural_history import process_imm
 
     probe.reset()
     try:
-        result = process_imm(client, imm, retries=1)
+        result = process_imm(client, imm, retries=1, between_requests=between_requests)
     except Exception as exc:  # noqa: BLE001 - never let one file end the night
         result = {"imm_number": imm, "error": str(exc)}
     statuses = probe.statuses
+    seconds = probe.seconds / max(len(statuses), 1)
     if probe.challenge:
-        return result, "challenge", probe.seconds
+        return result, "challenge", seconds
     if 403 in statuses:
-        return result, "refused", probe.seconds
+        return result, "refused", seconds
     if any(s == 429 or s >= 500 for s in statuses):
-        return result, "throttle", probe.seconds
+        return result, "throttle", seconds
     if result.get("error"):
         # No reply at all (timeout, connection reset) counts as slow; another 4xx is a plain per-file error.
-        return result, ("throttle" if not statuses else "error"), probe.seconds
-    return result, None, probe.seconds
+        return result, ("throttle" if not statuses else "error"), seconds
+    return result, None, seconds
 
 
 # ---------------------------------------------------------------------------
@@ -623,14 +625,14 @@ def cmd_plan(args: argparse.Namespace) -> int:
     due = due_queue(rows, today, now)
     print(f"Not-closed files: {len(rows):,}. Due now: {len(due):,}. checks table present: {with_checks}")
     tiers: dict[str, int] = {}
-    groups = {0: 0, 1: 0}
+    groups = {0: 0, 1: 0, 2: 0}
     for row in due:
         tiers[str(tier_days(row.get("last_dt"), today, int(row.get("n_checks") or 0)))] = (
             tiers.get(str(tier_days(row.get("last_dt"), today, int(row.get("n_checks") or 0))), 0) + 1
         )
         groups[priority_key(row, today)[0]] += 1
     print("Due by tier (days between pulls):", dict(sorted(tiers.items(), key=lambda kv: int(kv[0]))))
-    print(f"Due, filed in the last four calendar years: {groups[0]:,}; older: {groups[1]:,}")
+    print(f"Due, filed in the last four calendar years: {groups[0]:,}; older: {groups[1]:,}; without a single entry (asked last): {groups[2]:,}")
     print(f"Estimate at ~{SECONDS_PER_FILE:.0f} s a file: {len(due) * SECONDS_PER_FILE / 3600:.1f} hours for everything due now.")
     for yy, number in highest.items():
         print(f"New-number walk for year {yy:02d} starts after IMM-{number}-{yy:02d}")
@@ -716,7 +718,7 @@ class Night:
         for attempt in range(3):
             self.check_stop()
             self.pause()
-            result, signal, seconds = fetch_one(self.client, self.probe, imm)
+            result, signal, seconds = fetch_one(self.client, self.probe, imm, self.pause)
             if signal in ("refused", "challenge"):
                 raise StopNight(f"the Court site refused us ({signal}); stopped, not retried")
             if signal == "throttle":

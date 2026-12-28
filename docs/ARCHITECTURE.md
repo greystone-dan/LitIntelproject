@@ -463,6 +463,7 @@ test checks that these paths continue to exist.
 | `backend/pages/mobile_layout.css` | Phone-width layout rules for the search page and case reader, injected last |
 | `backend/pages/overruling_risk_reader.js` | Additive, escaped overruling-risk banner for the active case reader |
 | `backend/pages/pitch_nav.py` | Pitch navigation: four top-level tabs on the main explorer page |
+| `backend/pages/points_of_law.py` | Pages for points of law: the search (``/points-of-law``) and one point (``/points-of-law/<decision>/<paragraph>``) |
 | `backend/pages/precedent_finder.py` | Ephemeral proposition-to-authority research page builder |
 | `backend/pages/preview_img/authorities.webp` | Real Authorities-panel screenshot used by the Coming soon preview. |
 | `backend/pages/preview_img/live.webp` | Real Live Analysis screenshot used by the Coming soon preview. |
@@ -510,6 +511,9 @@ test checks that these paths continue to exist.
 | `backend/paragraph_similarity.py` | Bounded paragraph matching using stored evidence |
 | `backend/pin_login.py` | On-site sign-in for the full view: ``/signin`` (a PIN for the owner) and ``/signin/token`` (a long token for Claude) |
 | `backend/pinpoint_fields.py` | Pinpoint fields for a citation row: the cited paragraphs, their label and the stored text of the leading ones |
+| `backend/point_statements.py` | What a judge says a cited paragraph stands for, in the judge's own words, and which wording says it best. No model, no database |
+| `backend/points_of_law.py` | Points of law: the paragraphs Federal Court immigration rulings rely on, what the judges who cite them say they stand for, and |
+| `backend/points_routes.py` | Addresses of the points of law pages (see ``points_of_law.py``). Without the points file they answer 404 |
 | `backend/position_holder.py` | Deterministic "whose position is this paragraph reporting" rules (applicant, respondent, earlier decision maker, court, authority, witness); no model |
 | `backend/position_tags.py` | Whose-position tags for the reader (preview) |
 | `backend/precedent_finder.py` | Bounded V3 tag matching and resolved-authority ranking without storing propositions |

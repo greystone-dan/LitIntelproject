@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 263
+Active scripts documented: 264
 
 ## Catalog
 
@@ -57,6 +57,7 @@ Active scripts documented: 263
 | `build_mason_citation_review_ledger.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_mason_citation_review_ledger.py --help` |
 | `build_outcome_french_readings.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_outcome_french_readings.py --help` |
 | `build_paragraph_cited_by.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_paragraph_cited_by.py --help` |
+| `build_points_of_law.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_points_of_law.py --help` |
 | `build_position_layers.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_position_layers.py --help` |
 | `build_position_preview.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_position_preview.py --help` |
 | `build_position_preview_lf.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_position_preview_lf.py --help` |
@@ -930,6 +931,20 @@ Active scripts documented: 263
 
 ```powershell
 .\venv\Scripts\python.exe scripts\build_paragraph_cited_by.py --help
+```
+
+## `scripts/build_points_of_law.py`
+
+**Purpose:** Write the file behind the Points of law pages (backend/points_of_law.py): each paragraph that Federal Court immigration rulings rely on, what the judges who cite it say it stands for, and who won those rulings. Reads the site database only (a read-only transaction) and writes one new file of about 60 MB, points-<date>.sqlite, beside the search files. No model and no network. Run it after new decisions are added or a new run of the citations, links, pinpoints or outcomes is stored, then restart the site. python scripts/build_points_of_law.py --site-dir C:\ilit\app --out D:\ilit_search_index
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_points_of_law.py --help
 ```
 
 ## `scripts/build_position_layers.py`

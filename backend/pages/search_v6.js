@@ -96,11 +96,26 @@ async function showLandmark(){
  });
  landmarkBox.hidden=false;
 }
+/* A search that points of law answer gets a line to them (see points_of_law.py). */
+const pointsBox=document.createElement('div');pointsBox.id='pointsMatch';pointsBox.hidden=true;$('searchResults').before(pointsBox);
+let pointsRun=0;
+async function showPoints(){
+ const run=++pointsRun,query=String(searchValues().query||'').trim();
+ pointsBox.hidden=true;pointsBox.textContent='';
+ if(!query)return;
+ const found=await fetch('/api/points-of-law?q='+encodeURIComponent(query.slice(0,300))).then(r=>r.ok?r.json():null).catch(()=>null);
+ if(run!==pointsRun||!found||!found.count)return;
+ const line=document.createElement('p'),link=document.createElement('a');
+ link.href=found.url;link.textContent=found.count===1?'See 1 point of law on this':`See ${Number(found.count).toLocaleString('en-CA')} points of law on this`;
+ line.append(link,document.createTextNode(': what judges say, the paragraph they rely on, and who won.'));
+ pointsBox.append(line);pointsBox.hidden=false;
+}
 const baseRun=window.runProfessionalSearch;
 window.runProfessionalSearch=async function(){
  if(moreButton)moreButton.hidden=true;
  knownTotal=0;
  showLandmark();
+ showPoints();
  const result=await baseRun.apply(this,arguments);
  afterSearch();
  return result;

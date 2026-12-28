@@ -2,11 +2,11 @@
 
 This file is generated from `backend.main:app.openapi()` by `scripts/generate_api_reference.py`. Do not edit it manually.
 
-Generated: 2026-12-28T16:50:56.585447+00:00
+Generated: 2026-12-28T20:06:03.940812+00:00
 OpenAPI title: FastAPI
 OpenAPI version: 0.1.0
-OpenAPI operations: 144 across 141 paths
-Hidden operations: 152 excluded from OpenAPI
+OpenAPI operations: 145 across 142 paths
+Hidden operations: 154 excluded from OpenAPI
 
 The live OpenAPI UI is available at `/docs`. This appendix records the route contract present when it was generated. Request/response component definitions remain available in the live schema. Routes deliberately hidden from OpenAPI are appended with their handler signature.
 
@@ -458,6 +458,21 @@ Get Overruling Risk
 **Parameters**
 
 - `case_id` (path, required; integer)
+
+**Responses**
+
+- `200`: Successful Response; `application/json`: `object`
+- `422`: Validation Error; `application/json`: `HTTPValidationError`
+
+### `GET /api/points-of-law`
+
+Points For A Search
+
+How many points of law answer a search, and the best one, for the line above the search results. 0 without the points file.
+
+**Parameters**
+
+- `q` (query, optional; string, default `""`)
 
 **Responses**
 
@@ -3250,6 +3265,40 @@ Handler: `backend.member_login.logout`
 **Hidden from OpenAPI.**
 
 Handler: `backend.routes.memo_citation_check_page`
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /points-of-law`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.points_routes.points_of_law_page`
+
+**Handler parameters**
+
+- `q` (str; default `Query()`)
+- `sort` (str; default `'match'`)
+- `points` (points_of_law.Points; default `Depends(_file)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /points-of-law/{case_id}/{paragraph}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.points_routes.point_of_law_page`
+
+**Handler parameters**
+
+- `case_id` (int; required)
+- `paragraph` (int; required)
+- `side` (str; default `''`)
+- `page` (int; default `Query(1)`)
+- `points` (points_of_law.Points; default `Depends(_file)`)
 
 **Responses**
 

@@ -54,11 +54,11 @@ td:nth-child(2){white-space:nowrap}td:last-child,th:last-child{text-align:right;
 """
 
 
-def _shell(title: str, body: str) -> str:
+def _shell(title: str, body: str, style: str = "") -> str:
     workbench = "" if site_view.is_demo_closed("/workbench") and not site_view.is_full_view() else '<a href="/workbench">Workbench</a>'
     return (
         '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>{escape(title)} | iLIT</title><link rel="stylesheet" href="/fonts/fonts-892db3.css"><style>{_STYLE}</style></head><body>'
+        f'<title>{escape(title)} | iLIT</title><link rel="stylesheet" href="/fonts/fonts-892db3.css"><style>{_STYLE}{style}</style></head><body>'
         '<header class="topbar"><a class="brand" href="/data-explorer?tab=about" aria-label="iLIT, back to Home"><span class="brand-name">ILIT</span>'
         '<span class="brand-sub">Immigration Litigation Intelligence Tool</span></a><nav class="topnav" aria-label="Primary navigation">'
         f'<a href="/data-explorer?tab=about">Home</a><a href="/data-explorer?tab=search" class="active">Research</a>{workbench}</nav></header>'

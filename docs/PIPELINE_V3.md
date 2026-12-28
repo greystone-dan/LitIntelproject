@@ -41,6 +41,8 @@ python scripts/ilit_ingest.py --site-dir C:\ilit\app --undo D:\ilit_intake\<date
 
 Step 3, rebuild the files behind the ranked case search, so that new decisions are found by their text: `python scripts/build_search_index.py --site-dir C:\ilit\app --out <the folder ILIT_SEARCH_INDEX_DIR names>`, then restart the site. It only reads the database. Until then a new decision is found by its name, citation and tags, but not by its text. Without the setting the site uses the older paragraph search.
 
+Step 4, rebuild the points of law (`/points-of-law`) from the new citations and outcomes: `python scripts/build_points_of_law.py --site-dir C:\ilit\app --out <the same folder>`, a few minutes, also read only, before the same restart. The older file keeps working until then; it only lacks the newest rulings.
+
 ## What to know
 
 - **Links to a new decision from older ones.** The intake links the new decisions' own citations. Older decisions that cite a new decision keep "not in the library" until a full re-link of their citation run (`scripts/ingest_v2_citation_resolve.py`), which is its own run and approval.

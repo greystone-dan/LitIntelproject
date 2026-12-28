@@ -151,6 +151,7 @@ test checks that these paths continue to exist.
 | `backend/ai_mode.py` | Central off/local/hosted gate for enhanced API search and research |
 | `backend/alert_digest.py` | Pure saved-search digest construction and offline HTML/text rendering, with Minister-loss flags and counted shift notes |
 | `backend/analytics_service.py` | Analytics, judge profiles, and Federal Court activity service |
+| `backend/appeal_detect.py` | Find, with fixed rules and no model, the Federal Court decision a Federal Court of Appeal decision rules on, and whether |
 | `backend/appeal_history.py` | Federal Court decisions that the Federal Court of Appeal set aside, read from a checked list kept in the repository |
 | `backend/argument_checker.py` | Free check for wrongly listed arguments, the Minister-appellant side fix, and the vote and side-label rules for merging the full-text and notes argument lists (all off by default) |
 | `backend/audit.py` | Optional metadata-only request audit middleware |

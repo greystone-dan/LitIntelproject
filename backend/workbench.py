@@ -27,6 +27,7 @@ from .database import (
 	CaseOutcome,
 	Citation,
 	FCActivityClassification,
+	FCActivityDocument,
 	FCProceduralHistory,
 	WorkbenchCase,
 	WorkbenchPin,
@@ -191,7 +192,12 @@ def fc_state(db: Session, imm: str) -> dict[str, Any]:
 	classified = db.scalar(select(FCActivityClassification).where(FCActivityClassification.imm_number == imm))
 	if classified is not None:
 		data = classified.classification_json or {}
-		timeline = data.get("timeline") if isinstance(data.get("timeline"), list) else []
+		documents = db.execute(
+			select(FCActivityDocument.doc_dt, FCActivityDocument.recorded_entry)
+			.where(FCActivityDocument.case_id == classified.source_case_id)
+			.order_by(FCActivityDocument.doc_dt.asc().nullsfirst(), FCActivityDocument.id)
+		)
+		entries = [{"date": day.isoformat() if day else None, "entry": entry or ""} for day, entry in documents]
 		return {
 			"known": True,
 			"source": "classified",
@@ -200,10 +206,10 @@ def fc_state(db: Session, imm: str) -> dict[str, Any]:
 			"leave": _label(data.get("leave_decision"), "result", "status"),
 			"judicial_review": _label(data.get("judicial_review_result"), "result", "status"),
 			"judge": None,
-			"entries": len(timeline),
-			"latest_activity": None,
+			"entries": len(entries),
+			"latest_activity": _parse_date(entries[-1]["date"]) if entries else None,
 			"fetched_at": classified.updated_at,
-			"_entries": [],
+			"_entries": entries,
 		}
 	return {
 		"known": False, "source": None, "style_of_cause": None, "status": None, "leave": None,

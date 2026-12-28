@@ -19,6 +19,7 @@ from backend.database import (
 	Citation,
 	FCActivityCase,
 	FCActivityClassification,
+	FCActivityDocument,
 	FCProceduralHistory,
 	WorkbenchCase,
 	WorkbenchPin,
@@ -37,7 +38,7 @@ def env():
 	engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 	Base.metadata.create_all(
 		engine,
-		tables=[t.__table__ for t in (Case, CaseOutcome, Citation, FCActivityCase, FCActivityClassification, FCProceduralHistory, WorkbenchCase, WorkbenchPin, WorkbenchPinNote)],
+		tables=[t.__table__ for t in (Case, CaseOutcome, Citation, FCActivityCase, FCActivityClassification, FCActivityDocument, FCProceduralHistory, WorkbenchCase, WorkbenchPin, WorkbenchPinNote)],
 	)
 	Session = sessionmaker(bind=engine)
 	app = FastAPI()
@@ -280,6 +281,25 @@ def test_classified_file_with_object_status_adds_and_lists(env):
 		assert db.query(WorkbenchCase).one().last_seen_status == "discontinued"  # a string, not the stored object
 	assert client.get(f"/workbench/api/cases/{item['id']}").status_code == 200
 	assert client.get("/workbench/api/summary").status_code == 200
+
+
+def test_new_entries_on_a_classified_file_are_flagged(env):
+	client, Session = env
+	_classified(Session, "IMM-4321-25")
+	with Session() as db:
+		file_id = db.query(FCActivityCase).one().id
+		db.add(FCActivityDocument(case_id=file_id, re_no="1", docno="1", doc_dt=date(2025, 3, 1), recorded_entry="Application for leave filed"))
+		db.commit()
+	_sign_in(client)
+	client.post("/workbench/api/cases", json={"text": "IMM-4321-25"})
+	item = client.get("/workbench/api/cases").json()["cases"][0]
+	assert item["entries"] == 1 and not item["flagged"]
+	with Session() as db:
+		db.add(FCActivityDocument(case_id=file_id, re_no="2", docno="2", doc_dt=date(2025, 6, 1), recorded_entry="Order granting leave"))
+		db.commit()
+	item = client.get("/workbench/api/cases").json()["cases"][0]
+	assert item["flagged"] and item["new_entries"] == 1
+	assert item["new_entry_preview"][0]["entry"] == "Order granting leave"
 
 
 def test_label_never_returns_an_object():

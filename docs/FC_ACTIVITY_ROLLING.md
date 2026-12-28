@@ -6,10 +6,16 @@
 1. **New IMM numbers.** For the current year (and last year in January) it asks the Court's public registry for the numbers after the highest one stored, until 10 in a row do not exist. It also re-asks gaps within 50 numbers below the highest and numbers that were missing in the last 14 days.
 2. **Rolling refresh.** Files our rule classifier does not call closed, when due: last entry within 30 days every 7 days, within 6 months every 30, older or none every 90, older than a year and already re-pulled once every 365. Filing years of the last four calendar years go first, then older files; oldest last-pulled first.
 
+3. **One-time list** (only with `--numbers-file`). IMM numbers or ranges, one per line (`IMM-11001-22..IMM-13600-22`), pulled after step 1 and before step 2, up to `--list-cap` a night. Numbers already pulled since the list was first used are skipped, so the same command runs every night until the list is done. Use it for a range that was never collected, or for files stored without their city and nature.
+
+One request per file is enough: the registry repeats the file's own facts (filing date, city, nature, class, track, style of cause) on every docket row. A second request is made only when a file has no docket rows yet.
+
+**Off for now:** reading the changed files again after each night. `scripts/classify_fc_activity.py --changed` counts the files with entries newer than their reading; with `--write` it replaces their stored readings (`fc_activity_classifications`, `fc_activity_summaries`, `fc_activity_motions`), which has no undo of its own. It is not part of the nightly task until Daniel approves it as its own job, with a backup. Until then, outcomes and stages of files change only when the readings are rebuilt.
+
 "Closed" is our classifier's guess, not a Court status.
 
 ## Writes
-Insert-only. New files and missing docket entries are added; existing rows are never changed. Each pull adds one row to `fc_activity_checks` (that is the "last pulled" record). Each night's added rows are listed in `data/fc_activity_rolling/ledger_<run id>.jsonl`, and `undo <run id>` removes exactly those rows (dry run unless `--yes`). One row per night goes to `ingestion_runs` (source_type `fc_activity_rolling`).
+Insert-only. New files and missing docket entries are added; existing rows are never changed. Each pull adds one row to `fc_activity_checks` (that is the "last pulled" record). When the table `fc_activity_file_facts` exists, the Court's facts about the file are added there each time they are new or changed; the reader and filters use them where the file itself has a blank. Each night's added rows are listed in `data/fc_activity_rolling/ledger_<run id>.jsonl`, and `undo <run id>` removes exactly those rows (dry run unless `--yes`). One row per night goes to `ingestion_runs` (source_type `fc_activity_rolling`).
 
 ## Politeness and stopping
 - At least 2 s between files plus jitter, one file at a time, identified user agent, lowest process priority.
@@ -37,9 +43,12 @@ A file that fails gets an `error` check row; after 3 errors in a week it is left
 ```
 python scripts/fc_activity_rolling.py plan                       # read only, no Court contact
 python scripts/fc_activity_rolling.py create-table               # dry run; --apply --expect-sha256 HASH needs Daniel's yes
+python scripts/fc_activity_rolling.py create-table --table facts # the same, for fc_activity_file_facts
 python scripts/fc_activity_rolling.py run --dry-run --limit 20 --ignore-window   # contacts the Court, writes nothing
 python scripts/fc_activity_rolling.py run                        # steady night: 1,200 refreshes, 150 new files, 120 min
 python scripts/fc_activity_rolling.py run --cap 5000 --new-cap 500 --max-minutes 420   # catch-up night (step up 1,500 / 3,000 / 5,000)
+python scripts/fc_activity_rolling.py run --numbers-file list.txt --list-cap 3000      # one-time list first, then the usual refresh
+python scripts/classify_fc_activity.py --changed                 # how many files have entries newer than their reading; --write reads them again
 python scripts/fc_activity_rolling.py undo <run id> [--yes]
 ```
 Live writes, the table, catch-up sizes and any scheduled task each need Daniel's typed yes (project rules).

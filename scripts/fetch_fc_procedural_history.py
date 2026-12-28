@@ -1,9 +1,10 @@
 """
 Fetch Federal Court procedural history for a list of IMM numbers.
 
-Hits two FC API endpoints per IMM number:
-  - proceedingQueriesCourtNumberList  → style of cause
-  - proceedingQueriesRE               → all DOC_DT / RECORDED_ENTRY events
+Hits one FC API endpoint per IMM number, and a second one only when a file has no docket rows yet:
+  - proceedingQueriesRE               → all DOC_DT / RECORDED_ENTRY events, and on every row the file's own
+                                        facts (filing date, city, nature, class, track, style of cause)
+  - proceedingQueriesCourtNumberList  → style of cause, for a file with no docket rows
 
 Parses leave decision, JR decision, case status, judge, and full activity text
 using the same priority-based logic as the VBA original.
@@ -173,9 +174,9 @@ def get_json_value(json_text: str, field: str) -> str:
 # Parse all DOC_DT + RECORDED_ENTRY pairs (mirrors VBA ParseAllEntries)
 # ---------------------------------------------------------------------------
 
-def parse_all_entries(re_text: str) -> list[dict[str, str]]:
-    """Return list of {date, entry} dicts parsed from the RE JSON response."""
-    entries: list[dict[str, str]] = []
+def parse_all_entries(re_text: str) -> list[dict[str, Any]]:
+    """Return list of {date, entry, ...} dicts parsed from the RE JSON response."""
+    entries: list[dict[str, Any]] = []
     try:
         outer = json.loads(re_text)
         # FC API wraps results as {"Count": N, "data": [...]}
@@ -192,6 +193,7 @@ def parse_all_entries(re_text: str) -> list[dict[str, str]]:
                 "entry": str(entry_text).strip(),
                 "re_no": str(item.get("RE_NO") or item.get("RENO") or "").strip(),
                 "docno": str(item.get("DOCNO") or item.get("DOC_NO") or "").strip(),
+                **{name: item[key] for name, key in COURT_ROW_FIELDS.items() if _has_value(item.get(key))},
             })
     except Exception:
         # Fallback: regex extraction (same as VBA)
@@ -202,6 +204,89 @@ def parse_all_entries(re_text: str) -> list[dict[str, str]]:
         ):
             entries.append({"date": _clean_date(m_date), "entry": m_entry.strip(), "re_no": "", "docno": ""})
     return [e for e in entries if e["entry"]]  # drop header rows with no entry text
+
+
+# What the registry says about the file itself. It repeats these on every docket row, so they cost no extra request.
+COURT_FILE_FIELDS: dict[str, tuple[str, ...]] = {
+    "filing_date": ("FILING_DATE", "FILE_DT"),
+    "nature": ("ENGLISH_NATURE_DESC",),
+    "nature_fr": ("FRENCH_NATURE_DESC",),
+    "nature_code": ("NATURE_CD",),
+    "case_class": ("PROCEEDING_CLASS",),
+    "track": ("TRACK",),
+    "city": ("OFFICE_NAME",),
+    "language": ("RE_LANG_CD",),
+    "confidential": ("IS_CONFIDENTIAL",),
+    "foremost_number": ("FOREMOST_NUMBER",),
+}
+# What it says about one docket row beyond its date and text. Kept as sent, only where there is a value.
+COURT_ROW_FIELDS: dict[str, str] = {
+    "can_publish_document": "CAN_PUBLISH_DOCUMENT",
+    "aluid": "ALUID",
+    "is_copy": "IS_COPY",
+    "legacy": "LEGACY_RE_IND",
+    "registry_notes": "REGISTRY_NOTES_EXTERNAL",
+    "language": "RE_LANG_CD",
+}
+
+
+def _response_rows(json_text: str) -> list[dict[str, Any]]:
+    """The data rows of a registry reply ([] when it is not the JSON we expect)."""
+    try:
+        outer = json.loads(json_text)
+    except (TypeError, ValueError):
+        return []
+    data = outer.get("data") if isinstance(outer, dict) else outer
+    if isinstance(data, dict):
+        data = [data]
+    return [row for row in data if isinstance(row, dict)] if isinstance(data, list) else []
+
+
+def _has_value(value: Any) -> bool:
+    return value is not None and str(value).strip() != ""
+
+
+def parse_court_file(json_text: str) -> dict[str, Any]:
+    """The file-level facts in a registry reply: the first value given for each field, empty ones left out."""
+    rows = _response_rows(json_text)
+    facts: dict[str, Any] = {}
+    for name, keys in COURT_FILE_FIELDS.items():
+        value = next((row[key] for row in rows for key in keys if _has_value(row.get(key))), None)
+        if value is None:
+            continue
+        if name == "filing_date":
+            value = _clean_date(str(value))
+            if not value:
+                continue
+        elif isinstance(value, str):
+            value = value.strip()
+        facts[name] = value
+    return facts
+
+
+def filing_date_of(result: dict[str, Any]) -> date | None:
+    """The date the Court gives as the filing date; failing that, the date of the earliest docket entry."""
+    stated = _parse_date(str((result.get("court_file") or {}).get("filing_date") or ""))
+    if stated is not None:
+        return stated
+    dates = [_parse_date(str(entry.get("date") or "")) for entry in result.get("entries_json") or []]
+    return min((value for value in dates if value is not None), default=None)
+
+
+def court_columns(result: dict[str, Any]) -> dict[str, str | None]:
+    """fc_activity_cases columns filled from the Court's own file facts (cut to the column sizes)."""
+    facts = result.get("court_file") or {}
+
+    def text_of(name: str, size: int | None = None) -> str | None:
+        value = str(facts[name]).strip() if _has_value(facts.get(name)) else None
+        return value[:size] if value and size else value
+
+    return {
+        "city_filed": text_of("city", 255),
+        "nature": text_of("nature"),
+        "case_class": text_of("case_class", 120),
+        "track": text_of("track", 120),
+    }
 
 
 def _clean_date(s: str) -> str:
@@ -454,15 +539,6 @@ def process_imm(
 ) -> dict[str, Any]:
     imm = imm.strip().upper()
 
-    # Metadata
-    meta_text = ""
-    try:
-        meta_text = http_get(client, FC_META_URL.format(imm=imm), retries=retries, request_budget=request_budget)
-    except Exception as exc:
-        log_print(f"  [warn] meta fetch failed for {imm}: {exc}")
-
-    style_of_cause = get_json_value(meta_text, "STYLE_OF_CAUSE") if meta_text else ""
-
     # Record of events
     re_text = ""
     try:
@@ -470,10 +546,10 @@ def process_imm(
     except Exception as exc:
         log_print(f"  [warn] RE fetch failed for {imm}: {exc}")
 
-    if not re_text:
+    if not re_text or re_text.lstrip().startswith("<"):  # no reply, or a web page (sign-in, challenge) instead of data
         return {
             "imm_number": imm,
-            "style_of_cause": style_of_cause or None,
+            "style_of_cause": None,
             "judge": None,
             "leave_decision": "Pending",
             "leave_date": None,
@@ -488,16 +564,21 @@ def process_imm(
             "error": "no_re_data",
         }
 
+    meta_error: str | None = None
     entries = parse_all_entries(re_text)
-    # Pull style_of_cause from RE data directly (it's on every row)
-    if not style_of_cause and re_text:
+    style_of_cause = next(
+        (str(row["STYLE_OF_CAUSE"]).strip() for row in _response_rows(re_text) if _has_value(row.get("STYLE_OF_CAUSE"))), ""
+    )
+    court_file = parse_court_file(re_text)
+    if not style_of_cause:
+        # A file with no docket rows yet (or no such file): only the file list can say which.
         try:
-            outer = json.loads(re_text)
-            rows = outer.get("data") if isinstance(outer, dict) else outer
-            if rows and isinstance(rows[0], dict):
-                style_of_cause = rows[0].get("STYLE_OF_CAUSE", "") or ""
-        except Exception:
-            pass
+            meta_text = http_get(client, FC_META_URL.format(imm=imm), retries=retries, request_budget=request_budget)
+            style_of_cause = get_json_value(meta_text, "STYLE_OF_CAUSE").strip()
+            court_file = {**parse_court_file(meta_text), **court_file}
+        except Exception as exc:
+            log_print(f"  [warn] meta fetch failed for {imm}: {exc}")
+            meta_error = str(exc)
     leave_decision, leave_date = extract_leave(entries)
     jr_decision, jr_date = extract_jr(entries)
     leave_decision, leave_date, jr_decision, jr_date, conflict = resolve_leave_jr(
@@ -519,8 +600,10 @@ def process_imm(
         "latest_activity_date": _parse_date(latest_date),
         "full_activity_text": full_activity,
         "entries_json": entries,
+        "court_file": court_file,
         "conflict_flag": conflict,
         "fetched_at": datetime.now(timezone.utc),
+        **({"error": meta_error} if meta_error and not entries else {}),
     }
 
 # ---------------------------------------------------------------------------
@@ -538,7 +621,7 @@ def upsert_result(db, result: dict[str, Any]) -> None:
             if field != "imm_number" and hasattr(existing, field):
                 setattr(existing, field, value)
     else:
-        row = FCProceduralHistory(**{k: v for k, v in result.items() if k != "error"})
+        row = FCProceduralHistory(**{k: v for k, v in result.items() if hasattr(FCProceduralHistory, k)})
         db.add(row)
     db.commit()
 
@@ -582,13 +665,16 @@ def write_activity_result(db, result: dict[str, Any]) -> tuple[int | None, int]:
     source_key = _activity_hash("fc-procedural-endpoint", imm_number)
     case = db.scalar(select(FCActivityCase).where(FCActivityCase.source_key == source_key))
     payload = _json_safe(result)
+    columns = court_columns(result)
     if case is None:
+        number_taken = db.scalar(select(FCActivityCase.id).where(FCActivityCase.citation == imm_number))
         case = FCActivityCase(
             source_key=source_key,
-            citation=None,
+            citation=None if number_taken else imm_number,
             year=year,
             case_name=result.get("style_of_cause"),
-            date_filed=result.get("latest_activity_date"),
+            date_filed=filing_date_of(result),
+            **columns,
             scraped_timestamp=result.get("fetched_at"),
             raw_payload=payload,
         )
@@ -597,7 +683,10 @@ def write_activity_result(db, result: dict[str, Any]) -> tuple[int | None, int]:
     else:
         case.case_name = result.get("style_of_cause") or case.case_name
         case.year = year
-        case.date_filed = result.get("latest_activity_date")
+        case.date_filed = filing_date_of(result) or case.date_filed
+        for column, value in columns.items():
+            if value:
+                setattr(case, column, value)
         case.scraped_timestamp = result.get("fetched_at")
         case.raw_payload = payload
 

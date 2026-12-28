@@ -49,16 +49,18 @@ def test_is_due_respects_tier():
 
 
 def test_due_queue_recent_years_first_then_oldest_pull():
+    old_entry = TODAY - timedelta(days=200)
     stale = NOW - timedelta(days=400)
     rows = [
-        {"imm": "IMM-5-22", "last_dt": None, "scraped_timestamp": stale - timedelta(days=100)},
-        {"imm": "IMM-9-26", "last_dt": None, "scraped_timestamp": stale},
-        {"imm": "IMM-3-25", "last_dt": None, "scraped_timestamp": stale - timedelta(days=10)},
-        {"imm": "IMM-4-23", "last_dt": None, "scraped_timestamp": None},
+        {"imm": "IMM-5-22", "last_dt": old_entry, "scraped_timestamp": stale - timedelta(days=100)},
+        {"imm": "IMM-9-26", "last_dt": old_entry, "scraped_timestamp": stale},
+        {"imm": "IMM-3-25", "last_dt": old_entry, "scraped_timestamp": stale - timedelta(days=10)},
+        {"imm": "IMM-4-23", "last_dt": old_entry, "scraped_timestamp": None},
+        {"imm": "IMM-6-26", "last_dt": None, "scraped_timestamp": None},  # no entries stored: asked last, never pulled or not
         {"imm": "IMM-7-26", "last_dt": None, "scraped_timestamp": NOW - timedelta(days=1)},  # not due
         {"imm": "IMM-8-26", "last_dt": None, "scraped_timestamp": None, "n_errors": 3},  # erroring, left alone
     ]
-    assert [r["imm"] for r in roll.due_queue(rows, TODAY, NOW)] == ["IMM-4-23", "IMM-3-25", "IMM-9-26", "IMM-5-22"]
+    assert [r["imm"] for r in roll.due_queue(rows, TODAY, NOW)] == ["IMM-4-23", "IMM-3-25", "IMM-9-26", "IMM-5-22", "IMM-6-26"]
 
 
 def test_select_retry_gaps_and_fourteen_day_limit():
@@ -277,28 +279,43 @@ def test_night_stop_file_and_deadline(monkeypatch, tmp_path):
 
 # --- what the Court says about the file itself ---------------------------------------------
 
+# The fields the registry really sends (checked on 2026-12-28), with made-up values. The two replies name things differently.
 FULL_ROW = {
-    "DOC_DT": "2026-02-03", "RECORDED_ENTRY": "Notice of appearance", "RE_NO": "2", "DOCNO": "2", "STYLE_OF_CAUSE": "A v. Canada",
-    "FILING_DATE": "2026-01-05T00:00:00", "ENGLISH_NATURE_DESC": "Imm - Appl. for leave & jud. review - Refugee", "NATURE_CD": 42,
-    "OFFICE_NAME": "Toronto", "PROCEEDING_CLASS": "Immigration", "TRACK": " ", "CAN_PUBLISH_DOCUMENT": True, "IS_COPY": None,
+    "DOC_DT": "/Date(1770094800000)/", "RECORDED_ENTRY": "Notice of appearance", "RE_NO": "2", "DOCNO": "2", "STYLE_OF_CAUSE": "A v. Canada",
+    "FILING_DATE": "/Date(1767589200000)/", "ENGLISH_NATURE_DESC": "Imm - Appl. for leave & jud. review - Refugee", "NATURE_CD": 42,
+    "ENGLISH_OFFICE_NAME": "Toronto", "FRENCH_OFFICE_NAME": "Toronto", "ENGLISH_PROCEEDING_CLASS": "Non-Action", "FRENCH_PROCEEDING_CLASS": "Autre",
+    "ENGLISH_TRACK_NAME": "Example track", "FRENCH_TRACK_NAME": "Voie exemple", "IS_CONFIDENTIAL": "N", "FOREMOST_NUMBER": " ",
+    "CAN_PUBLISH_DOCUMENT": True, "IS_COPY": None,
+}
+LISTED = {
+    "STYLE_OF_CAUSE": "A v. Canada", "FILE_DT": "/Date(1797742800000)/", "ENGLISH_CITY_NAME": "Montr\u00e9al", "FRENCH_CITY_NAME": "Montr\u00e9al", "OFF_CD": "MTL",
+    "ENGLISH_PROCEEDING_CLASS": "Non-Action", "ENGLISH_PROCEEDING_TYPE": "Example type", "NATURE_CD": 42, "Party": [], "Ships": [],
 }
 
 
-def test_one_request_is_enough_when_the_file_has_entries():
-    urls: list[str] = []
-
+def registry(urls, rows, listed):
     def handler(request):
         urls.append(str(request.url))
-        return httpx.Response(200, text=json.dumps({"data": [FULL_ROW, {**FULL_ROW, "RE_NO": "1", "DOC_DT": "2026-01-06"}]}))
+        return httpx.Response(200, text=json.dumps({"data": listed if "CourtNumberList" in str(request.url) else rows}))
 
-    client, probe = client_for(handler)
+    return handler
+
+
+def test_one_request_is_enough_when_the_file_has_entries():
+    from scripts.fetch_fc_procedural_history import court_columns
+
+    urls: list[str] = []
+    client, probe = client_for(registry(urls, [FULL_ROW, {**FULL_ROW, "RE_NO": "1"}], [LISTED]))
     with client:
         result, signal, _ = roll.fetch_one(client, probe, "IMM-9-26")
     assert signal is None and len(urls) == 1 and "proceedingQueriesRE" in urls[0]
     assert result["style_of_cause"] == "A v. Canada"
     assert result["court_file"] == {
-        "filing_date": "2026-01-05", "nature": "Imm - Appl. for leave & jud. review - Refugee", "nature_code": 42,
-        "case_class": "Immigration", "city": "Toronto",
+        "filing_date": "2026-01-05", "nature": "Imm - Appl. for leave & jud. review - Refugee", "nature_code": 42, "confidential": "N",
+        "case_class": "Non-Action", "case_class_fr": "Autre", "track": "Example track", "track_fr": "Voie exemple", "city": "Toronto", "city_fr": "Toronto",
+    }
+    assert court_columns(result) == {
+        "city_filed": "Toronto", "nature": "Imm - Appl. for leave & jud. review - Refugee", "case_class": "Non-Action", "track": "Example track",
     }
     assert result["entries_json"][0]["can_publish_document"] is True
     assert "is_copy" not in result["entries_json"][0]  # nothing sent, nothing kept
@@ -306,21 +323,21 @@ def test_one_request_is_enough_when_the_file_has_entries():
 
 @pytest.mark.parametrize("known", [True, False])
 def test_second_request_only_for_a_file_without_entries(known):
-    urls: list[str] = []
-
-    def handler(request):
-        urls.append(str(request.url))
-        listed = [{"STYLE_OF_CAUSE": "A v. Canada", "FILE_DT": "2026-12-20", "OFFICE_NAME": "Ottawa"}] if known else []
-        return httpx.Response(200, text=json.dumps({"data": listed if "CourtNumberList" in str(request.url) else []}))
-
-    client, probe = client_for(handler)
-    with client:
-        result, signal, _ = roll.fetch_one(client, probe, "IMM-9-26")
-    assert signal is None and len(urls) == 2
     from scripts.daily_intake import is_missing_file
 
+    urls: list[str] = []
+    pauses: list[int] = []
+    client, probe = client_for(registry(urls, [], [LISTED] if known else []))
+    with client:
+        result, signal, _ = roll.fetch_one(client, probe, "IMM-9-26", lambda: pauses.append(len(urls)))
+    assert signal is None and len(urls) == 2
+    assert pauses == [1]  # the gap is kept between the two requests
     assert is_missing_file(result) is (not known)
-    assert result["court_file"] == ({"filing_date": "2026-12-20", "city": "Ottawa"} if known else {})
+    if known:
+        facts = result["court_file"]
+        assert (facts["city"], facts["office_code"], facts["filing_date"], facts["case_class"]) == ("Montr\u00e9al", "MTL", "2026-12-20", "Non-Action")
+    else:
+        assert result["court_file"] == {}
 
 
 def test_filing_date_is_never_the_latest_entry():

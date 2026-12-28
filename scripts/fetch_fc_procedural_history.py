@@ -3,8 +3,8 @@ Fetch Federal Court procedural history for a list of IMM numbers.
 
 Hits one FC API endpoint per IMM number, and a second one only when a file has no docket rows yet:
   - proceedingQueriesRE               → all DOC_DT / RECORDED_ENTRY events, and on every row the file's own
-                                        facts (filing date, city, nature, class, track, style of cause)
-  - proceedingQueriesCourtNumberList  → style of cause, for a file with no docket rows
+                                        facts (filing date, office, nature, class, track, style of cause)
+  - proceedingQueriesCourtNumberList  → the file's own facts, for a file with no docket rows
 
 Parses leave decision, JR decision, case status, judge, and full activity text
 using the same priority-based logic as the VBA original.
@@ -36,7 +36,7 @@ import sys
 import time
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 from bs4 import BeautifulSoup
@@ -207,14 +207,20 @@ def parse_all_entries(re_text: str) -> list[dict[str, Any]]:
 
 
 # What the registry says about the file itself. It repeats these on every docket row, so they cost no extra request.
+# Names as the registry sent them on 2026-12-28: first the docket rows' own, then the file list's.
 COURT_FILE_FIELDS: dict[str, tuple[str, ...]] = {
     "filing_date": ("FILING_DATE", "FILE_DT"),
     "nature": ("ENGLISH_NATURE_DESC",),
     "nature_fr": ("FRENCH_NATURE_DESC",),
     "nature_code": ("NATURE_CD",),
-    "case_class": ("PROCEEDING_CLASS",),
-    "track": ("TRACK",),
-    "city": ("OFFICE_NAME",),
+    "case_class": ("ENGLISH_PROCEEDING_CLASS",),
+    "case_class_fr": ("FRENCH_PROCEEDING_CLASS",),
+    "proceeding_type": ("ENGLISH_PROCEEDING_TYPE",),
+    "track": ("ENGLISH_TRACK_NAME",),
+    "track_fr": ("FRENCH_TRACK_NAME",),
+    "city": ("ENGLISH_OFFICE_NAME", "ENGLISH_CITY_NAME"),
+    "city_fr": ("FRENCH_OFFICE_NAME", "FRENCH_CITY_NAME"),
+    "office_code": ("OFF_CD",),
     "language": ("RE_LANG_CD",),
     "confidential": ("IS_CONFIDENTIAL",),
     "foremost_number": ("FOREMOST_NUMBER",),
@@ -536,7 +542,9 @@ def process_imm(
     imm: str,
     request_budget: RequestBudget | None = None,
     retries: int = 3,
+    between_requests: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
+    """Fetch and read one file. ``between_requests`` is called before a second request, so a caller can keep its gap."""
     imm = imm.strip().upper()
 
     # Record of events
@@ -573,6 +581,8 @@ def process_imm(
     if not style_of_cause:
         # A file with no docket rows yet (or no such file): only the file list can say which.
         try:
+            if between_requests is not None:
+                between_requests()
             meta_text = http_get(client, FC_META_URL.format(imm=imm), retries=retries, request_budget=request_budget)
             style_of_cause = get_json_value(meta_text, "STYLE_OF_CAUSE").strip()
             court_file = {**parse_court_file(meta_text), **court_file}

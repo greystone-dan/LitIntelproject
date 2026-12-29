@@ -212,7 +212,7 @@ function setPick(group,row){
 }
 function paintTopics(){
  $('tagFilter').value=topics.map(t=>t.value).join(',');
- $('tagChips').innerHTML=topics.map(t=>`<span class="sp-tag">${escHtml(t.label)} <button type="button" data-v="${escHtml(t.value)}" aria-label="Remove topic ${escHtml(t.label)}">&times;</button></span>`).join('');
+ $('tagChips').innerHTML=topics.map(t=>`<span class="sp-tag">${escHtml(t.label)} <button type="button" data-v="${escHtml(t.value)}" aria-label="Remove tag ${escHtml(t.label)}">&times;</button></span>`).join('');
 }
 const countText=row=>row.count===undefined?'':fmtNum(row.count);
 /* A few choices under each box, before anything is typed. */

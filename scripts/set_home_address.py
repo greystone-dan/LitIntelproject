@@ -9,7 +9,9 @@ Run on the site's computer, in the site folder:
 The file is ``data/home_access/addresses.txt`` (git ignores it; ``--file`` or ``ILIT_HOME_ACCESS_FILE`` names another).
 The address is asked of Cloudflare at ``https://www.ilit.ca/cdn-cgi/trace``, once over IPv4 and once over IPv6; IPv6 is
 kept as its /64 (the whole home network). The file it writes carries a mark that tells the running site to keep it up to
-date by itself (every 15 minutes), so a new home address needs nothing from anyone. The site reads the file again within
+date by itself (every 15 minutes), so a new home address needs nothing from anyone. An address seen through a VPN
+(Cloudflare WARP or Gateway) is never taken, and more than 4 automatic changes in 24 hours pause the automatic update until
+this script is run again by hand. The site reads the file again within
 seconds; no restart is needed.
 
 The address is never printed: the output says only what was found and whether the file changed, because this output is
@@ -50,14 +52,21 @@ def main(argv: list[str] | None = None, fetch=None) -> int:
             print("Home access was already off (no address file).")
         return 0
 
-    found = home_access.home_networks_now(fetch)
+    notes: list[str] = []
+    found = home_access.home_networks_now(fetch, notes)
     try:
-        current, ignored = home_access.parse(path.read_text(encoding="utf-8-sig", errors="replace"))
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
+        current, ignored = home_access.parse(text)
         exists = True
     except OSError:
-        current, ignored, exists = (), 0, False
+        text, current, ignored, exists = "", (), 0, False
+    state = ("automatic update on" if text.startswith(home_access.AUTO_MARK)
+             else "automatic update PAUSED (too many changes)" if text.startswith(home_access.PAUSED_MARK)
+             else "written by hand" if exists else "missing")
     print(f"Address found through Cloudflare: {_families(found.values())}.")
-    print(f"Address file: {'present' if exists else 'missing'}, usable lines: {_families(current)}, ignored lines: {ignored}.")
+    if notes:
+        print("WARNING: this computer reached Cloudflare through a VPN (WARP or Gateway). That address is not used.")
+    print(f"Address file: {state}, usable lines: {_families(current)}, ignored lines: {ignored}.")
 
     if args.check:
         if not found:
@@ -68,7 +77,7 @@ def main(argv: list[str] | None = None, fetch=None) -> int:
         return 0 if not missing else 1
 
     if not found:
-        print("STOP: Cloudflare could not be reached over IPv4 or IPv6. Nothing written.")
+        print("STOP: no usable address (Cloudflare not reached, or only through a VPN). Nothing written.")
         return 2
     result = home_access.refresh(path, fetch=lambda family, host: _fake_from(found, family), force=True)
     print({"written": "Address file written.", "unchanged": "Address file already up to date."}.get(result, f"Result: {result}."))

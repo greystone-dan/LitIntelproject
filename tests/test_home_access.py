@@ -243,3 +243,54 @@ def test_script_writes_checks_and_turns_off_without_printing_the_address(tmp_pat
 def test_address_file_is_git_ignored():
     ignore = (Path(__file__).resolve().parent.parent / ".gitignore").read_text(encoding="utf-8")
     assert "data/home_access/" in ignore.splitlines()
+
+
+def test_vpn_exit_address_is_never_taken(tmp_path):
+    path = tmp_path / "addresses.txt"
+    home_access.refresh(path, fetch=fake_trace(), force=True)
+
+    def through_vpn(family, host):
+        return f"ip={OTHER if family == socket.AF_INET else '2a02:c7c:9999:1::1'}\nwarp=on\ngateway=off\n"
+
+    notes = []
+    assert home_access.home_networks_now(through_vpn, notes) == {} and notes == ["vpn", "vpn"]
+    assert home_access.refresh(path, fetch=through_vpn) == "unreachable"
+    assert OTHER not in path.read_text(encoding="utf-8")
+    gateway = lambda family, host: f"ip={OTHER}\nwarp=off\ngateway=on\n"
+    assert home_access.home_networks_now(gateway) == {}
+
+
+def test_fifth_automatic_change_in_a_day_pauses_until_run_by_hand(tmp_path, capsys):
+    path = tmp_path / "addresses.txt"
+    home_access.refresh(path, fetch=fake_trace(), force=True, now=1000)
+    for i in range(4):
+        assert home_access.refresh(path, fetch=fake_trace(v4=f"81.2.70.{i + 1}"), now=2000 + i) == "written"
+    assert home_access.refresh(path, fetch=fake_trace(v4="81.2.70.99"), now=3000) == "paused"
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith(home_access.PAUSED_MARK) and "81.2.70.4/32" in text and "81.2.70.99" not in text
+    assert home_access.refresh(path, fetch=fake_trace(v4="81.2.70.99"), now=4000) == "manual"
+    # A day later the old changes no longer count, but a paused file still waits for the script.
+    assert home_access.refresh(path, fetch=fake_trace(v4="81.2.70.99"), now=200000) == "manual"
+    script = load_script()
+    assert script.main(["--file", str(path)], fetch=fake_trace(v4="81.2.70.99")) == 0
+    assert "PAUSED" in capsys.readouterr().out
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith(home_access.AUTO_MARK) and home_access.CHANGES_PREFIX not in text
+
+
+def test_changes_older_than_a_day_do_not_count(tmp_path):
+    path = tmp_path / "addresses.txt"
+    home_access.refresh(path, fetch=fake_trace(), force=True)
+    for i in range(4):
+        assert home_access.refresh(path, fetch=fake_trace(v4=f"81.2.70.{i + 1}"), now=1000 + i) == "written"
+    assert home_access.refresh(path, fetch=fake_trace(v4="81.2.70.50"), now=1000 + 86400 + 10) == "written"
+    assert home_access.parse(path.read_text(encoding="utf-8"))[0][0] == home_access.parse_line("81.2.70.50")
+
+
+def test_script_stops_on_vpn(tmp_path, capsys):
+    script = load_script()
+    path = tmp_path / "addresses.txt"
+    assert script.main(["--file", str(path)], fetch=lambda f, h: f"ip={HOME4}\nwarp=on\n") == 2
+    assert not path.exists()
+    out = capsys.readouterr().out
+    assert "VPN" in out and HOME4 not in out

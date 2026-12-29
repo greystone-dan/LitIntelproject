@@ -162,7 +162,9 @@ def reset_cache() -> None:
 # for it (``https://www.ilit.ca/cdn-cgi/trace``, answered by Cloudflare itself, not by this site) once over IPv4 and once
 # over IPv6 and writes the file. A file it wrote starts with AUTO_MARK; for such a file the running site asks again every
 # REFRESH_SECONDS and rewrites it when the address has changed, so nobody has to. A file written by hand (no mark) is never
-# touched. If Cloudflare cannot be reached, the file is left as it is.
+# touched. If Cloudflare cannot be reached, the file is left as it is. An address seen through Cloudflare WARP or Gateway
+# (a VPN) is never taken. Each change is logged (never the address); more than MAX_AUTO_CHANGES in 24 hours pauses the
+# automatic update, keeping the last addresses, until someone runs the script by hand.
 #
 # If the site's computer is ever moved off the home network (to an office, or to IT hosting), delete the file: with the
 # mark, the site would otherwise let in the new network it sits on.
@@ -183,7 +185,7 @@ def _fetch_trace(family: int, host: str, timeout: float = 8.0) -> str:
     import ssl
 
     class _Conn(http.client.HTTPSConnection):
-        def connect(self):  # noqa: D401 - same as the parent, with the family fixed
+        def connect(self):  # same as the parent, with the address family fixed
             af, kind, proto, _, addr = socket.getaddrinfo(self.host, self.port, family, socket.SOCK_STREAM)[0]
             sock = socket.socket(af, kind, proto)
             sock.settimeout(self.timeout)
@@ -203,9 +205,11 @@ def _fetch_trace(family: int, host: str, timeout: float = 8.0) -> str:
         conn.close()
 
 
-def home_networks_now(fetch=None) -> dict[int, Network]:
+def home_networks_now(fetch=None, notes: list[str] | None = None) -> dict[int, Network]:
     """{4: network, 6: network} for this computer's public address(es), as Cloudflare sees them. IPv6 is widened to its /64
-    (one home network); IPv4 is the single address. A family that cannot be reached, or answers something unusable, is left out."""
+    (one home network); IPv4 is the single address. A family that cannot be reached, or answers something unusable, is left out.
+    So is a family whose trace says the visit went through Cloudflare WARP or Gateway (a VPN): that exit address is shared
+    with strangers. ``notes`` collects "vpn" for each family left out for that reason."""
     import socket
 
     fetch = fetch or _fetch_trace
@@ -215,44 +219,86 @@ def home_networks_now(fetch=None) -> dict[int, Network]:
             text = fetch(family, trace_host())
         except Exception:
             continue
-        line = next((row[3:].strip() for row in text.splitlines() if row.startswith("ip=")), "")
+        fields = dict(row.split("=", 1) for row in text.splitlines() if "=" in row)
+        if fields.get("warp", "off").strip() not in ("", "off") or fields.get("gateway", "off").strip() not in ("", "off"):
+            if notes is not None:
+                notes.append("vpn")
+            continue
+        line = fields.get("ip", "").strip()
         net = parse_line(f"{line}/{32 if version == 4 else 64}") if line and "/" not in line else None
         if net is not None and net.version == version:
             found[version] = net
     return found
 
 
-def render(nets: dict[int, Network]) -> str:
-    return "\n".join([AUTO_MARK, *(str(nets[v]) for v in (4, 6) if v in nets)]) + "\n"
+PAUSED_MARK = "# auto paused: the address changed too often; run scripts/set_home_address.py by hand to look again"
+CHANGES_PREFIX = "# auto changes:"
+MAX_AUTO_CHANGES = 4          # automatic rewrites allowed in any 24 hours; one more pauses the automatic update
+_DAY = 24 * 3600
 
 
-def refresh(path: Path | None = None, fetch=None, force: bool = False) -> str:
-    """Bring the file up to date. Returns "written", "unchanged", "manual" (a hand-written file: not touched), or
-    "unreachable" (no address found: not touched). ``force`` writes even over a hand-written or missing file."""
-    path = path or address_file()
-    try:
-        current = path.read_text(encoding="utf-8-sig", errors="replace")
-    except OSError:
-        current = None
-    if not force and (current is None or not current.startswith(AUTO_MARK)):
-        return "manual"
-    found = home_networks_now(fetch)
-    if not found:
-        return "unreachable"
-    if current is not None and current.startswith(AUTO_MARK):
-        old, _ = parse(current)
-        for net in old:   # a family not reachable this time keeps its last known network
-            found.setdefault(net.version, net)
-    text = render(found)
-    if text == current:
-        return "unchanged"
+def _changes(text: str | None) -> list[int]:
+    for row in (text or "").splitlines():
+        if row.startswith(CHANGES_PREFIX):
+            return [int(t) for t in row[len(CHANGES_PREFIX):].split() if t.isdigit()]
+    return []
+
+
+def render(nets: dict[int, Network], changes: list[int] | None = None, mark: str = AUTO_MARK) -> str:
+    rows = [mark]
+    if changes:
+        rows.append(f"{CHANGES_PREFIX} {' '.join(str(t) for t in changes)}")
+    rows += [str(nets[v]) for v in (4, 6) if v in nets]
+    return "\n".join(rows) + "\n"
+
+
+def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
     with _lock:
         _cache["checked"] = 0.0
-    logger.warning("home access: home address changed; file updated")   # never the address itself
+
+
+def refresh(path: Path | None = None, fetch=None, force: bool = False, now: float | None = None) -> str:
+    """Bring the file up to date. Returns "written", "unchanged", "manual" (a hand-written or paused file: not touched),
+    "unreachable" (no usable address: not touched), or "paused" (a fifth automatic change in 24 hours: the addresses are
+    left as they were and the automatic update stops until the script is run by hand). ``force`` (the script, run by hand)
+    writes even over a hand-written, paused or missing file and starts the change count again."""
+    path = path or address_file()
+    now = time.time() if now is None else now
+    try:
+        current = path.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        current = None
+    auto = current is not None and current.startswith(AUTO_MARK)
+    if not force and not auto:
+        return "manual"
+    found = home_networks_now(fetch)
+    if not found:
+        return "unreachable"
+    old, _ = parse(current) if auto else ((), 0)
+    for net in old:   # a family not reachable this time keeps its last known network
+        found.setdefault(net.version, net)
+    old_nets = {net.version: net for net in old}
+    if auto and found == old_nets and not force:
+        return "unchanged"
+    if force:
+        text = render(found)
+        if text == current:
+            return "unchanged"
+        _write(path, text)
+        logger.warning("home access: address file written by hand")   # never the address itself
+        return "written"
+    changes = [t for t in _changes(current) if now - t < _DAY] + [int(now)]
+    if len(changes) > MAX_AUTO_CHANGES:
+        _write(path, render(old_nets, _changes(current), mark=PAUSED_MARK))
+        logger.warning("home access: address changed %d times in 24 hours; automatic update paused, run "
+                       "scripts/set_home_address.py by hand", len(changes))
+        return "paused"
+    _write(path, render(found, changes))
+    logger.warning("home access: home address changed (%d automatic change(s) in 24 hours); file updated", len(changes))
     return "written"
 
 

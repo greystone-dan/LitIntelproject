@@ -6,7 +6,7 @@ Generated: 2026-12-28T20:06:03.940812+00:00
 OpenAPI title: FastAPI
 OpenAPI version: 0.1.0
 OpenAPI operations: 145 across 142 paths
-Hidden operations: 154 excluded from OpenAPI
+Hidden operations: 155 excluded from OpenAPI
 
 The live OpenAPI UI is available at `/docs`. This appendix records the route contract present when it was generated. Request/response component definitions remain available in the live schema. Routes deliberately hidden from OpenAPI are appended with their handler signature.
 
@@ -2397,6 +2397,21 @@ Handler: `backend.routes.citation_intelligence_table`
 **Hidden from OpenAPI.**
 
 Handler: `backend.routes.citation_intelligence_timeline`
+
+**Handler parameters**
+
+- `case_id` (int; required)
+- `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /api/citation-intelligence/{case_id}/usage`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.routes.citation_intelligence_usage`
 
 **Handler parameters**
 

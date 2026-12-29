@@ -2174,6 +2174,15 @@ def citation_intelligence_overview(case_id: int, db: Session = Depends(get_db)) 
 	return _ci_overview(db, case_id)
 
 
+@router.get("/api/citation-intelligence/{case_id}/usage", include_in_schema=False)
+def citation_intelligence_usage(case_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
+	"""Which paragraphs of the case citing decisions name, and where in those decisions the citations sit."""
+	from . import citation_usage
+
+	_get_case_or_404(case_id, db)
+	return citation_usage.usage(db, case_id)
+
+
 @router.get("/api/citation-intelligence/{case_id}/timeline", include_in_schema=False)
 def citation_intelligence_timeline(case_id: int, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
 	_get_case_or_404(case_id, db)

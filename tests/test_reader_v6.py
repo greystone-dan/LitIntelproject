@@ -148,3 +148,15 @@ def test_reader_v6_theme_a_header_about_and_citation_card():
     rule = rule[:rule.index("}")]
     assert "font-size:16px" in rule and "line-height:1.55" in rule and "max-height:calc(1.55em*6)" in rule
     assert "padding-top" not in rule and "padding-bottom" not in rule and "padding:" not in rule.replace("padding-right", "")
+
+
+def test_reader_v6_citation_intelligence_shows_how_the_case_is_cited():
+    js = (PAGES / "reader_v6.js").read_text(encoding="utf-8")
+    css = (PAGES / "reader_v6.css").read_text(encoding="utf-8")
+    # Which paragraphs citing decisions name, and where in those decisions the citations sit (stored data only).
+    assert "/api/citation-intelligence/${caseId}/usage" in js and "data-v6-usage" in js
+    assert "Which paragraphs are cited" in js and "Where in a decision it is cited" in js
+    # A paragraph opens to its words, where judges cite it, and a jump to it (in this case) or a new tab (another case).
+    assert 'data-v6-gopara="${p.number}"' in js and "&paragraph=${p.number}" in js and "jumpToReaderParagraph" in js
+    assert "Used more now" in js and "Used less now" in js
+    assert ".v6-pp>summary" in css and ".v6-sb{" in css

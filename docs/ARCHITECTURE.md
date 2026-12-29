@@ -198,6 +198,7 @@ test checks that these paths continue to exist.
 | `backend/citation_source.py` | Which citation table the read paths use: the live one (default) or the refined side table |
 | `backend/citation_treatment.py` | Pure rules that label how a decision treats a cited authority |
 | `backend/citation_treatment_service.py` | Loads stored citations and verifies treatment labels against source text |
+| `backend/citation_usage.py` | How a case is cited: which of its paragraphs other decisions name, and where in those decisions the citation sits |
 | `backend/citations.py` | Extracts, validates, resolves, and measures citation evidence |
 | `backend/cited_case_routes.py` | Addresses of the pages for often-cited decisions the library does not hold (see ``landmark_cases.py``) |
 | `backend/contextual_authority/__init__.py` | Contextual-authority analysis package |

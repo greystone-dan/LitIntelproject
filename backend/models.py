@@ -480,6 +480,8 @@ class CaseReaderDataResponse(BaseModel):
 	case_type: dict | None = None
 	# Checked appeal history (backend/appeal_history.py): {"overturned_by": [...], "overturned": [...]}, None when neither.
 	appeal_history: dict | None = None
+	# Case family (backend/case_family.py): {"members": [...], "total": n, "fc_files": [...]}, None when the decision has none.
+	case_family: dict | None = None
 
 
 class MarkupExportComment(BaseModel):

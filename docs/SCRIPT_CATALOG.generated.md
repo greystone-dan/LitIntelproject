@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 266
+Active scripts documented: 267
 
 ## Catalog
 
@@ -36,6 +36,7 @@ Active scripts documented: 266
 | `benchmark_citation_resolution.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\benchmark_citation_resolution.py --help` |
 | `browser_smoke.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\browser_smoke.py --help` |
 | `build_alert_digest.py` | Saved-search digest rendering | offline JSON input; filesystem output only; no database, network or sending | `.\venv\Scripts\python.exe scripts\build_alert_digest.py --help` |
+| `build_case_family.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_case_family.py --help` |
 | `build_case_fingerprints.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_case_fingerprints.py --help` |
 | `build_case_reference_tables.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_case_reference_tables.py --help` |
 | `build_changelog.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_changelog.py --help` |
@@ -639,6 +640,20 @@ Active scripts documented: 266
 
 ```powershell
 .\venv\Scripts\python.exe scripts\build_alert_digest.py --help
+```
+
+## `scripts/build_case_family.py`
+
+**Purpose:** Build the case-family links the reader shows (data/case_family/links.csv), with fixed rules and no model. Offline, on the public A2AJ texts the library is built from: FC, FCA and SCC train.parquet (huggingface.co/datasets/a2aj/ canadian-case-law). --corpus is a folder holding either FC/train.parquet, FCA/train.parquet and SCC/train.parquet, or the daily intake's downloads (FC-<tag>.parquet ...; the newest of each court is used). No database, no network. python scripts/build_case_family.py --corpus /path/to/a2aj --out data/case_family/links.csv python scripts/build_case_family.py --corpus /path/to/a2aj --check Pairs read in full on 2026-12-28 (data/appeal_history/readings_2026-12-28.csv) where the Federal Court of Appeal ruled on the Federal Court decision are added as rule "read", whether or not the rules find them. --check grades the rules: Federal Court links against those readings (a reading of "not_this_decision" means the pair is wrong), Supreme Court links against the headnote of every Supreme Court decision that has one (the party rule is graded as if the headnote were absent).
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_case_family.py --help
 ```
 
 ## `scripts/build_case_fingerprints.py`

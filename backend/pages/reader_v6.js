@@ -245,6 +245,15 @@
    return `<div class="v6-appeal warn" role="note"><strong>${E(r.label)}</strong><span>The Federal Court of Appeal ${part?'changed part of':'set aside'} this decision in ${appealLink(r)}${when?`, ${E(when)}`:''}.${r.note?` ${E(r.note)}`:''} Read the appeal before relying on it.</span></div>`;}).join('');
   const up=(h.overturned||[]).map(r=>`<div class="v6-appeal info" role="note"><span>This decision ${r.result==='partly'?'partly overturned':'overturned'} the Federal Court decision ${appealLink(r)}.${r.note?` ${E(r.note)}`:''}</span></div>`).join('');
   return down+up;}
+ /* Case family (data/case_family/links.csv, backend/case_family.py): the Federal Court, Federal Court of Appeal and Supreme Court
+    decisions of the same case, found from the decisions' own texts, each a click away. Nothing is drawn for a decision without one. */
+ function familyHtml(d){
+  const f=d&&d.readerData&&d.readerData.case_family,list=f&&f.members||[];if(list.length<2)return '';
+  const rows=list.map(m=>{const when=appealDate(m.date),cite=m.current?`<b>${E(m.citation)}</b>`:appealLink(m),
+   bits=[cite,when?E(when):'',m.title&&!m.current?E(m.title):'',m.current?'<b>This decision</b>':'',m.role?E(m.role):'',m.outcome?E(m.outcome[0].toUpperCase()+m.outcome.slice(1)):''].filter(Boolean);
+   return `<li${m.current?' class="is-current"':''}><span class="v6-family-court">${E(m.court_name)}</span><span>${bits.join(' · ')}${m.appeal_label?`<span class="v6-appeal-tag">${E(m.appeal_label)}</span>`:''}</span></li>`;}).join('');
+  const more=f.total>list.length?`<p>Showing ${list.length} of ${f.total} decisions.</p>`:'',files=(f.fc_files||[]).length?`<p>Federal Court file ${f.fc_files.map(E).join(', ')}</p>`:'';
+  return `<div class="v6-family" role="note"><strong>Case family</strong><ol>${rows}</ol>${more}${files}</div>`;}
  function renderCard(d){
   const title=document.getElementById('decisionTitle');let kick=document.getElementById('v6Kicker'),card=document.getElementById('v6Card');
   if(!kick){kick=document.createElement('div');kick.id='v6Kicker';title.before(kick);}
@@ -252,7 +261,7 @@
   const cf=sideCaseFacts(d),item=d.item,outcome=sideOutcome(item),docket=extractDocketFromPayload(item)||cf.docket,compare=document.getElementById('readerCompareLink'),authorities=sideAuthorityGroups(d.citations).length,acts=sideActCount(sideActGroups(d.citations)),citedBy=d.metrics&&d.metrics.in_degree;
   const dot='<span class="v6-dot" aria-hidden="true"></span>',bits=[cf.citation?`<b>${E(cf.citation)}</b>`:'',cf.decided?`Decided ${E(cf.decided)}`:'',cf.judge?(cf.court==='RPD'?E(benchLabel(cf.judge)):`<button type="button" class="v6-lk" data-v6-go="judge">${E(benchLabel(cf.judge))}</button>`):''].filter(Boolean);
   kick.innerHTML=item.id?`<span class="v6-actions"><button type="button" data-v6-save="${E(item.id)}" id="v6SaveWb">Save to Workbench</button></span>`:'';
-  card.innerHTML=`<div class="v6-facts-strip"><span class="v6-court">${E(shortCourt(cf.court)||'Court')}</span>${outcome?`<span class="v6-pill ${outcome.cls}">${E(outcome.text)}</span>`:''}${bits.map(b=>dot+b).join('')}</div>${appealHtml(d)}`;
+  card.innerHTML=`<div class="v6-facts-strip"><span class="v6-court">${E(shortCourt(cf.court)||'Court')}</span>${outcome?`<span class="v6-pill ${outcome.cls}">${E(outcome.text)}</span>`:''}${bits.map(b=>dot+b).join('')}</div>${appealHtml(d)}${familyHtml(d)}`;
    syncSave(item&&item.id);
  }
 

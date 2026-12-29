@@ -161,6 +161,8 @@ test checks that these paths continue to exist.
 | `backend/bug_report.py` | Bug reports from the site itself: a floating "Report a bug" button on every page, saved as files on the machine |
 | `backend/case_compare.py` | Stored ID/citation input resolution and comparison of stored cross-citations and pinpoints |
 | `backend/case_comparison.py` | Read-only case facts, outcome provenance, and distinct shared/unique legal signals |
+| `backend/case_family.py` | Case families for the reader: the Federal Court, Federal Court of Appeal and Supreme Court decisions of one case |
+| `backend/case_family_rules.py` | Find, with fixed rules and no model, which decisions belong to the same case (offline; the site reads the result) |
 | `backend/case_fingerprint.py` | Case fingerprint: deterministic "similar cases by subject" and "shares authorities" (no AI) |
 | `backend/case_fingerprint_store.py` | Stored case fingerprints: compute at ingest/batch time, read back into a similarity index |
 | `backend/case_formatter.py` | Deterministic formatting of stored decision text for the reader |

@@ -1,7 +1,8 @@
 """Site login: a username plus one shared password, for the research alpha.
 
 Off unless ``ILIT_MEMBER_LOGIN=1``. When on, every page and API call needs a signed ``ilit_member`` cookie (or the
-owner's / Claude's existing ``ilit_view`` cookie from the PIN or token sign-in). The username is only a name: it picks the
+owner's / Claude's existing ``ilit_view`` cookie from the PIN or token sign-in), or must come from the owner's home
+network (``backend/home_access.py``). The username is only a name: it picks the
 Workbench and shared-library bucket and is shown on saved items and notes. It is not an account.
 
 Settings (on the P5 only, never in the repo; make them with ``scripts/set_member_login.py``):
@@ -33,7 +34,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import pin_login
+from . import home_access, pin_login
 from .site_view import current_role
 
 logger = logging.getLogger(__name__)
@@ -139,11 +140,21 @@ def member_name(request: Request) -> str | None:
     return read_cookie(request.cookies.get(COOKIE))
 
 
+def visitor_label(request: Request) -> str | None:
+    """The signed-in member's name, else "home" for a visit from the owner's home network let in without signing in."""
+    name = member_name(request)
+    if name is None and member_login_on() and home_access.is_home(request):
+        return home_access.LABEL
+    return name
+
+
 def gate(request: Request) -> Response | None:
     """None to let the request through; otherwise the answer for a visitor who has not signed in."""
     if not member_login_on() or request.url.path.rstrip("/") in _OPEN_PATHS or current_role() is not None:
         return None
     if read_cookie(request.cookies.get(COOKIE)) is not None:
+        return None
+    if home_access.is_home(request):             # the owner's home network skips the sign-in (backend/home_access.py)
         return None
     if request.method in ("GET", "HEAD") and "text/html" in request.headers.get("accept", "") and not request.url.path.startswith("/api/"):
         response: Response = RedirectResponse(url="/login", status_code=303)

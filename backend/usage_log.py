@@ -1,7 +1,8 @@
 """Usage log: what a signed-in person did on the site, kept on the site's own computer to find and fix problems.
 
 Who is recorded: only people who signed in with the site login (``backend/member_login.py``) AND picked "Yes" on the
-sign-in page. Their choice is the ``ilit_usage`` cookie (``1`` = yes). Anyone else, including the owner's PIN sign-in, is
+sign-in page. Their choice is the ``ilit_usage`` cookie (``1`` = yes). Visits from the owner's home network that skip the
+login (``backend/home_access.py``) are recorded under the name "home". Anyone else, including the owner's PIN sign-in, is
 never recorded. The name is the typed login name: a label, not proof.
 
 What is written, one JSON line per event, to ``<dir>/usage-YYYY-MM-DD.jsonl`` (day in UTC):
@@ -191,9 +192,14 @@ def _cookies(request: StarletteRequest) -> dict[str, str]:
 
 
 def who_for(request: StarletteRequest) -> str | None:
-    """The signed-in member's name when that member said yes to the record; otherwise None (nothing is recorded)."""
+    """The signed-in member's name when that member said yes to the record, "home" for a home visit that skipped the login;
+    otherwise None (nothing is recorded)."""
     if not enabled():
         return None
+    if member_login.member_name(request) is None:
+        # Not signed in: a visit from the owner's home network let in without signing in is recorded as "home"
+        # (Daniel, 2026-12-29); anyone else is not recorded.
+        return member_login.visitor_label(request)
     if _cookies(request).get(CONSENT_COOKIE) != "1":
         return None
     return member_login.member_name(request)

@@ -89,3 +89,6 @@ data/bug_reports/
 
 # Usage record (the site writes here unless ILIT_USAGE_LOG_DIR points elsewhere)
 data/usage_logs/
+
+# Home network address list for the site login skip (backend/home_access.py); never committed: the repo is public
+data/home_access/

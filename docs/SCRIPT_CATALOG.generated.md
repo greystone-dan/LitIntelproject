@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 268
+Active scripts documented: 269
 
 ## Catalog
 
@@ -266,6 +266,7 @@ Active scripts documented: 268
 | `seed_tour_fixture.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\seed_tour_fixture.py --help` |
 | `select_discussion_unit_cohort.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\select_discussion_unit_cohort.py --help` |
 | `set_dev_pin.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\set_dev_pin.py --help` |
+| `set_home_address.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\set_home_address.py --help` |
 | `set_member_login.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\set_member_login.py --help` |
 | `study_name_only_context.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\study_name_only_context.py --help` |
 | `tag_cases.py` | Canonical enrichment or maintenance | database writer unless dry-run is documented | `.\venv\Scripts\python.exe scripts\tag_cases.py --help` |
@@ -3861,6 +3862,20 @@ Active scripts documented: 268
 
 ```powershell
 .\venv\Scripts\python.exe scripts\set_dev_pin.py --help
+```
+
+## `scripts/set_home_address.py`
+
+**Purpose:** Write the home address list that lets visits from Daniel's home network skip the site login (backend/home_access.py). Run on the site's computer, in the site folder: python scripts/set_home_address.py # ask Cloudflare for this computer's public address(es) and write the file python scripts/set_home_address.py --check # say whether the file matches today's address; writes nothing python scripts/set_home_address.py --off # delete the file: nobody skips the login any more The file is ``data/home_access/addresses.txt`` (git ignores it; ``--file`` or ``ILIT_HOME_ACCESS_FILE`` names another). The address is asked of Cloudflare at ``https://www.ilit.ca/cdn-cgi/trace``, once over IPv4 and once over IPv6; IPv6 is kept as its /64 (the whole home network). The file it writes carries a mark that tells the running site to keep it up to date by itself (every 15 minutes), so a new home address needs nothing from anyone. The site reads the file again within seconds; no restart is needed. The address is never printed: the output says only what was found and whether the file changed, because this output is pasted into chat and the repository is public.
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\set_home_address.py --help
 ```
 
 ## `scripts/set_member_login.py`

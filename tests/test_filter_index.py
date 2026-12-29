@@ -6,6 +6,7 @@ import pytest
 
 from backend import analytics_service, filter_index, v3_read
 from backend.case_types.taxonomy import TYPES_BY_KEY
+from backend.ingest_v2.tag_nesting import Nesting
 from scripts import build_filter_index as script
 
 TYPE_ONE, TYPE_TWO = list(TYPES_BY_KEY)[:2]
@@ -63,12 +64,20 @@ class DB:
         return Found(self.rows.get(statement, by_start))
 
 
+def tag_of() -> dict[str, str]:
+    """A tag for each topic: one that stands under it as its own."""
+    nesting = Nesting.of_vocabulary()
+    return {topic: tag for tag, topic in zip(nesting.number, nesting.topic_of)}
+
+
 def tags():
     """Three topics: decision 11 holds the first in two paragraphs and the second in one, 12 the second in a heading."""
-    topics, of_tag = script.topic_tree()
-    tag = {topics[numbers[0]]["key"]: name for name, numbers in of_tag.items()}
+    tag = tag_of()
     ifa, credibility = tag["issue.refugee_protection.internal_flight_alternative"], tag["issue.refugee_protection.credibility"]
-    return [(11, ifa, 3, False), (11, ifa, 9, False), (11, credibility, 4, False), (12, credibility, None, True), (13, "no.such.tag", 1, False), (99, ifa, 1, True)]
+    return [
+        (11, ifa, 3, False, "reasons", 0), (11, ifa, 9, False, "reasons", 0), (11, credibility, 4, False, "reasons", 0),
+        (12, credibility, None, True, "reasons", 0), (13, "no.such.tag", 1, False, "reasons", 0), (99, ifa, 1, True, "reasons", 0),
+    ]  # fmt: skip
 
 
 @pytest.fixture
@@ -134,12 +143,25 @@ def test_a_topic_needs_two_paragraphs_or_a_heading(filters):
 
 
 def test_a_word_counts_for_its_topic_only_where_the_decision_bears_it_out():
-    topics, _ = script.topic_tree()
-    hits = [(case, tag, n, False) for case in (1, 2) for tag in ("term.credibility", "term.hyderabad", "term.pakistan") for n in range(2)]
+    hits = [(case, tag, n, False, "reasons", 0) for case in (1, 2) for tag in ("term.credibility", "term.hyderabad", "term.pakistan") for n in range(2)]
     topics, owner, topic, *_ = script.topics_and_countries(hits, [], {1: 0, 2: 1}, other_law=[2])
     found = {(int(at), str(topics[n]["name"])) for at, n in zip(owner, topic)}
     assert (0, "credibility") in {(at, name.lower()) for at, name in found} and (1, "credibility") not in {(at, name.lower()) for at, name in found}
     assert {"Pakistan"} <= {name for at, name in found if at == 0} and not {"India", "Hyderabad"} & {name for _, name in found}
+
+
+def test_the_cover_and_the_closing_pages_say_nothing_about_a_topic():
+    def found(*spots: tuple[int | None, str, int], word: str = "term.credibility") -> bool:
+        hits = [(1, word, paragraph, False, part, start) for paragraph, part, start in spots]
+        return len(script.topics_and_countries(hits, [], {1: 0})[1]) > 0
+
+    cover, closing = (None, "front_matter", 300), (None, "back_matter", 9_000)
+    assert not found(cover, closing, (None, "appendix", 9_500), (None, "signature", 9_900))  # each counted like a heading before
+    assert not found(cover, (None, "front_matter", 900)) and found(cover, (4, "reasons", 3_000))  # the cover counts as one paragraph
+    assert found(cover, (None, "front_matter", 2_000))  # an overview or a headnote after it
+    assert found((None, "order", 9_000))
+    assert not found(cover, (4, "reasons", 3_000), word="term.toronto")  # where the court sat
+    assert found(closing, word="term.self_represented")  # of the proceeding: nobody else says so
 
 
 def test_the_country_is_the_first_one_someone_is_a_citizen_of(filters):
@@ -148,10 +170,9 @@ def test_the_country_is_the_first_one_someone_is_a_citizen_of(filters):
 
 
 def test_the_country_named_most_unless_courts_name_it_for_its_law():
-    topics, of_tag = script.topic_tree()
-    tag = {topics[numbers[0]]["key"]: name for name, numbers in of_tag.items()}
-    hits = [(case, tag[key], n, False) for case, key in ((1, "place.west_africa.nigeria"), (2, "place.north_america.united_states")) for n in range(3)]
-    *_, names, country = script.topics_and_countries([*hits, (3, tag["place.west_africa.nigeria"], 0, False)], [], {1: 0, 2: 1, 3: 2})
+    tag = tag_of()
+    hits = [(case, tag[key], n, False, "reasons", 0) for case, key in ((1, "place.west_africa.nigeria"), (2, "place.north_america.united_states")) for n in range(3)]
+    *_, names, country = script.topics_and_countries([*hits, (3, tag["place.west_africa.nigeria"], 0, False, "reasons", 0)], [], {1: 0, 2: 1, 3: 2})
     assert [names[n] if n >= 0 else "" for n in country] == ["Nigeria", "", ""]
     *_, names, country = script.topics_and_countries(hits, [(2, "United States")], {1: 0, 2: 1})
     assert names[country[1]] == "United States"

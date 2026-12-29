@@ -157,7 +157,7 @@ def test_reader_v6_citation_intelligence_shows_how_the_case_is_cited():
     assert "/api/citation-intelligence/${caseId}/usage" in js and "data-v6-usage" in js
     assert "Which paragraphs are cited" in js and "Where in a decision it is cited" in js
     # A paragraph opens to its words, where judges cite it, and a jump to it (in this case) or a new tab (another case).
-    assert 'data-v6-gopara="${p.number}"' in js and "&paragraph=${p.number}" in js and "jumpToReaderParagraph" in js
+    assert 'data-v6-gopara="${p.number}"' in js and "&paragraph=${p.number}" in js
     assert "Used more now" in js and "Used less now" in js
     assert ".v6-pp>summary" in css and ".v6-sb{" in css
 

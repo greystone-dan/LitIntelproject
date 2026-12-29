@@ -110,12 +110,27 @@ async function showPoints(){
  line.append(link,document.createTextNode(': what judges say, the paragraph they rely on, and who won.'));
  pointsBox.append(line);pointsBox.hidden=false;
 }
+/* A search about one issue or one case gets a line to the cases each side cites (see cases_by_side.py). */
+const sidesBox=document.createElement('div');sidesBox.id='sidesMatch';sidesBox.hidden=true;$('searchResults').before(sidesBox);
+let sidesRun=0;
+async function showSides(){
+ const run=++sidesRun,query=String(searchValues().query||'').trim();
+ sidesBox.hidden=true;sidesBox.textContent='';
+ if(!query)return;
+ const found=await fetch('/api/cases-by-side?q='+encodeURIComponent(query.slice(0,300))).then(r=>r.ok?r.json():null).catch(()=>null);
+ if(run!==sidesRun||!found||!found.url)return;
+ const line=document.createElement('p'),link=document.createElement('a');
+ link.href=found.url;link.textContent=found.kind==='case'?`See how each side uses ${found.name}`:'See the cases each side cites';
+ line.append(link,document.createTextNode(found.kind==='case'?': what individuals and the government cite it for.':` on this issue: ${found.name}`));
+ sidesBox.append(line);sidesBox.hidden=false;
+}
 const baseRun=window.runProfessionalSearch;
 window.runProfessionalSearch=async function(){
  if(moreButton)moreButton.hidden=true;
  knownTotal=0;
  showLandmark();
  showPoints();
+ showSides();
  const result=await baseRun.apply(this,arguments);
  afterSearch();
  return result;

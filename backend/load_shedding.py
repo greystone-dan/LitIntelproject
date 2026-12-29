@@ -37,6 +37,8 @@ ROUTE_BUCKET_PREFIXES: tuple[tuple[tuple[str, ...] | None, str, str | None], ...
 	(None, "/api/landmark-cases", None),
 	(None, "/api/points-of-law", None),
 	(None, "/points-of-law", None),
+	(None, "/api/cases-by-side", None),
+	(None, "/cases-by-side", None),
 	(None, "/api/fc-activity", "analytics"),
 	(None, "/api/judge-profiles", "analytics"),
 	(None, "/api/fc-history", "analytics"),

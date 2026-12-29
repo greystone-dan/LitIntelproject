@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 269
+Active scripts documented: 270
 
 ## Catalog
 
@@ -39,6 +39,7 @@ Active scripts documented: 269
 | `build_case_family.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_case_family.py --help` |
 | `build_case_fingerprints.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_case_fingerprints.py --help` |
 | `build_case_reference_tables.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_case_reference_tables.py --help` |
+| `build_cases_by_side.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_cases_by_side.py --help` |
 | `build_changelog.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_changelog.py --help` |
 | `build_citation_sample_candidate.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_citation_sample_candidate.py --help` |
 | `build_core_immigration_set.py` | Evaluation, audit, or build artifact | usually read-only/filesystem output | `.\venv\Scripts\python.exe scripts\build_core_immigration_set.py --help` |
@@ -684,6 +685,20 @@ Active scripts documented: 269
 
 ```powershell
 .\venv\Scripts\python.exe scripts\build_case_reference_tables.py --help
+```
+
+## `scripts/build_cases_by_side.py`
+
+**Purpose:** Write the file behind the Cases by side pages (backend/cases_by_side.py) from the finished list of citations by side. The list is made offline, once: rules find the sentences where a judge says that a side cites a case and sort them by issue, and one reading by AI checks and completes the sorting. This script does none of that. It reads the list (one JSON line for each citation, after a first line with the areas, issues, points and cited cases), adds the counts and the search tables, and writes one file. No database and no network. The list holds sentences of decisions, so it never goes into the repository. python scripts/build_cases_by_side.py --entries cases_by_side_entries.jsonl.gz --out D:\ilit_search_index
+
+**Operational class:** Evaluation, audit, or build artifact
+
+**Write/network risk:** usually read-only/filesystem output
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\build_cases_by_side.py --help
 ```
 
 ## `scripts/build_changelog.py`

@@ -43,6 +43,8 @@ Step 3, rebuild the files behind the ranked case search, so that new decisions a
 
 Step 4, rebuild the points of law (`/points-of-law`) from the new citations and outcomes: `python scripts/build_points_of_law.py --site-dir C:\ilit\app --out <the same folder>`, a few minutes, also read only, before the same restart. The older file keeps working until then; it only lacks the newest rulings.
 
+Cases by side (`/cases-by-side`) is not rebuilt with new decisions. Its list was sorted once, offline, by rules and one reading by AI, and `scripts/build_cases_by_side.py` turns that list into the file the pages read. New decisions appear there only after a new offline sorting. Decisions keep their ids, so the older file keeps working.
+
 ## What to know
 
 - **Links to a new decision from older ones.** The intake links the new decisions' own citations. Older decisions that cite a new decision keep "not in the library" until a full re-link of their citation run (`scripts/ingest_v2_citation_resolve.py`), which is its own run and approval.

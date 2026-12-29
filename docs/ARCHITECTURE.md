@@ -178,6 +178,7 @@ test checks that these paths continue to exist.
 | `backend/case_types/classifier.py` | Deterministic "what type of case is this" classifier |
 | `backend/case_types/display.py` | Turn a stored case_type_labels row into what the site shows. Reads stored data only; no classification, no AI |
 | `backend/case_types/taxonomy.py` | Case-type taxonomy for Canadian immigration and refugee decisions |
+| `backend/cases_by_side.py` | Cases by side: which cases individuals cite and which ones the government cites, issue by issue, each with the judge's sentence |
 | `backend/citation_intel_v3.py` | Citation Intelligence panels in the reader (overview, years, courts, judges, outcomes, statutes, companions, table) from the v3 tables |
 | `backend/citation_intelligence_prompts.py` | Improved LLM prompts for citation intelligence analysis (unit-level issue assessment) |
 | `backend/citation_map.py` | Citation graph and authority analytics |
@@ -430,6 +431,7 @@ test checks that these paths continue to exist.
 | `backend/pages/case_compare.py` | Searchable side-by-side decision comparison page for `/case-compare` and `/compare` |
 | `backend/pages/case_quick_summary.py` | Additive formatted-reader Quick summary renderer and verified paragraph links |
 | `backend/pages/case_summary_card.py` | Conditional formatted-reader card for exact selected passages and source-paragraph links |
+| `backend/pages/cases_by_side.py` | Pages for cases by side: the search (``/cases-by-side``), one issue (``/cases-by-side/issue/<name>``) and one case (``/cases-by-side/case/<id>``) |
 | `backend/pages/changelog_tab.py` | About page views: overview text plus the changelog tab rendered from `data/changelog/changelog.json` |
 | `backend/pages/citation_map.py` | Citation Map page builder |
 | `backend/pages/citation_pass.py` | Citation Pass QA page builder |
@@ -551,6 +553,7 @@ test checks that these paths continue to exist.
 | `backend/search_words.tsv` | Everyday words and the words judges use for them, each with how close it is (plain data, read by `ranked_search.py`) |
 | `backend/security_headers.py` | Opt-in pure-ASGI response security headers |
 | `backend/shared_library.py` | The shared JRU library: decisions saved for everyone on the team, with each note showing who wrote it |
+| `backend/side_routes.py` | Addresses of the cases by side pages (see ``cases_by_side.py``). Without the file behind them they answer 404 |
 | `backend/similar_cases.py` | Read-only "similar cases" for the reader: same subject and shares authorities, from stored fingerprints |
 | `backend/site_tour.py` | The "Take a tour" walkthrough: a small self-contained script, style sheet and step list |
 | `backend/site_view.py` | Demo view and full view of one site |

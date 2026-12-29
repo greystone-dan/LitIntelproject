@@ -171,6 +171,7 @@ def summarize(
     unplaced = outside = 0
     bins = [0] * POSITION_BINS
     reliance = Counter()
+    parts: dict[tuple[str, ...], str | None] = {}
     for source, mentions in per_case.items():
         n = len(mentions)
         reliance["once" if n == 1 else "two_three" if n <= 3 else "four_plus"] += 1
@@ -187,7 +188,10 @@ def summarize(
             total = paragraph_counts.get(version) or 0
             if total:
                 bins[min(POSITION_BINS - 1, int((ix + 0.5) / total * POSITION_BINS))] += 1
-            section = section_of(chains.get((version, ix)) or [])
+            chain = tuple(chains.get((version, ix)) or ())
+            section = parts.get(chain, "?")
+            if section == "?":  # many citing decisions share the same headings ("Analysis > Standard of review")
+                section = parts[chain] = section_of(list(chain))
             if section is None:
                 unplaced += 1
                 continue
@@ -254,38 +258,50 @@ def summarize(
 # Reading the database
 # ---------------------------------------------------------------------------------------------------------------
 
+# Vavilov is cited about 40,000 times. Each join below is an index probe per row: LATERAL ... LIMIT 1 keeps the planner
+# from hashing whole tables (case_citations, paragraphs), which on the live machine's cold disk took most of the 10 seconds
+# measured for Vavilov's first load.
 _ROWS = f"""
-    SELECT r.source_case_id, cc.case_version_id AS version_id, cc.paragraph_index, c.citation, c.date,
-           pp.found, pp.status AS pin_status
-      FROM ingest_v2.case_citation_resolutions r
-      JOIN ingest_v2.case_citations cc ON cc.cite_id = r.cite_id
-      {v3_read.res_current('r')}
-      JOIN public.cases c ON c.id = r.source_case_id
+    WITH r AS MATERIALIZED (
+        SELECT r.resolution_id, r.cite_id, r.source_case_id, r.resolve_run_id
+          FROM ingest_v2.case_citation_resolutions r
+         WHERE r.resolve_run_id = {v3_read.RES_IDS}
+           AND r.target_case_id = :c AND r.resolution = 'resolved' AND r.source_case_id <> :c),
+    cur AS MATERIALIZED (  -- each citing decision's current citation run, looked up once per decision (v3_read.res_current)
+        SELECT s.source_case_id,
+               (SELECT max(d.run_id) FROM ingest_v2.citation_decisions d
+                 WHERE d.source_case_id = s.source_case_id AND d.read_status = 'read' AND d.run_id IN {v3_read.FIN_CIT}) AS run_id
+          FROM (SELECT DISTINCT source_case_id FROM r) s)
+    SELECT r.source_case_id, cc.case_version_id AS version_id, cc.paragraph_index, ph.heading_index,
+           c.citation, c.date, pp.found, pp.status AS pin_status
+      FROM r
+      JOIN cur cd ON cd.source_case_id = r.source_case_id
+      JOIN {v3_read.CUR_RES} cb ON cb.citation_run_id = cd.run_id AND cb.rid = r.resolve_run_id
+      CROSS JOIN LATERAL (
+            SELECT x.case_version_id, x.paragraph_index FROM ingest_v2.case_citations x WHERE x.cite_id = r.cite_id LIMIT 1) cc
+      CROSS JOIN LATERAL (SELECT k.citation, k.date FROM public.cases k WHERE k.id = r.source_case_id LIMIT 1) c
+      LEFT JOIN LATERAL (
+            SELECT p.heading_index FROM ingest_v2.paragraphs p
+             WHERE p.version_id = cc.case_version_id AND p.paragraph_index = cc.paragraph_index LIMIT 1) ph ON true
       LEFT JOIN LATERAL (
             SELECT y.found, y.status FROM ingest_v2.case_citation_pinpoints y
              WHERE y.pin_run_id = ANY(ARRAY(SELECT generate_series(1, (SELECT max(pin_run_id) FROM ingest_v2.case_citation_pinpoints))))
                AND y.resolution_id = r.resolution_id ORDER BY y.pin_run_id DESC LIMIT 1) pp ON true
-     WHERE r.resolve_run_id = {v3_read.RES_IDS}
-       AND r.target_case_id = :c AND r.resolution = 'resolved' AND r.source_case_id <> :c
 """
 _COUNTS = "SELECT version_id, count(*) AS n FROM ingest_v2.paragraphs WHERE version_id = ANY(:v) GROUP BY version_id"
-_HEADING_OF = (
-    "SELECT p.version_id, p.paragraph_index, p.heading_index FROM ingest_v2.paragraphs p "
-    "JOIN unnest(CAST(:v AS bigint[]), CAST(:i AS integer[])) AS u(v, i) ON p.version_id = u.v AND p.paragraph_index = u.i "
-    "WHERE p.heading_index IS NOT NULL"
-)
 _HEADINGS = (
-    "SELECT h.version_id, h.heading_index, h.parent_index, h.text FROM ingest_v2.headings h "
-    "JOIN unnest(CAST(:v AS bigint[]), CAST(:i AS integer[])) AS u(v, i) ON h.version_id = u.v AND h.heading_index = u.i"
+    "SELECT u.v AS version_id, u.i AS heading_index, h.parent_index, h.text "
+    "FROM unnest(CAST(:v AS bigint[]), CAST(:i AS integer[])) AS u(v, i) "
+    "CROSS JOIN LATERAL (SELECT x.parent_index, x.text FROM ingest_v2.headings x "
+    "WHERE x.version_id = u.v AND x.heading_index = u.i LIMIT 1) h"
 )
 MAX_HEADING_DEPTH = 6
 
 
-def _chains(db: Session, places: set[tuple[int, int]]) -> dict[tuple[int, int], list[str]]:
-    if not places:
+def _chains(db: Session, own: dict[tuple[int, int], int]) -> dict[tuple[int, int], list[str]]:
+    """own: {(version_id, paragraph_index): heading_index}. Returns each paragraph's heading chain, top heading first."""
+    if not own:
         return {}
-    v, i = zip(*sorted(places))
-    own = {(r.version_id, r.paragraph_index): r.heading_index for r in db.execute(text(_HEADING_OF), {"v": list(v), "i": list(i)})}
     headings: dict[tuple[int, int], tuple[int | None, str]] = {}
     want = {(ver, h) for (ver, _), h in own.items()}
     for _ in range(MAX_HEADING_DEPTH):
@@ -323,12 +339,22 @@ def usage(db: Session, case_id: int) -> dict[str, Any]:
         hit = _CACHE.get(case_id)
         if hit and now - hit[0] < CACHE_SECONDS:
             return hit[1]
+    # JIT compiling these plans cost more than running them (about 1 s of Vavilov's first load); off for this transaction only.
+    db.execute(text("SET LOCAL jit = off"))
     rows = [dict(r) for r in db.execute(text(_ROWS), {"c": case_id}).mappings()]
+    own: dict[tuple[int, int], int] = {}
+    years: dict[int, int | None] = {}
     for r in rows:
-        r["year"] = decision_year(r.pop("citation"), r.pop("date"))
+        citation, date, heading = r.pop("citation"), r.pop("date"), r.pop("heading_index")
+        source = r["source_case_id"]
+        if source not in years:
+            years[source] = decision_year(citation, date)
+        r["year"] = years[source]
+        if heading is not None and r["paragraph_index"] is not None:
+            own[(r["version_id"], r["paragraph_index"])] = heading
     versions = sorted({r["version_id"] for r in rows if r["paragraph_index"] is not None})
     counts = {r.version_id: int(r.n) for r in db.execute(text(_COUNTS), {"v": versions})} if versions else {}
-    chains = _chains(db, {(r["version_id"], r["paragraph_index"]) for r in rows if r["paragraph_index"] is not None})
+    chains = _chains(db, own)
     out = summarize(rows, counts, chains)
     numbers = [p["number"] for p in out["paragraphs"]]
     texts = v3_read.pinpoint_texts(db, {case_id: numbers}) if numbers else {}

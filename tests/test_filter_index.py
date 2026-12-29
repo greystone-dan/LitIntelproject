@@ -150,6 +150,21 @@ def test_a_word_counts_for_its_topic_only_where_the_decision_bears_it_out():
     assert {"Pakistan"} <= {name for at, name in found if at == 0} and not {"India", "Hyderabad"} & {name for _, name in found}
 
 
+def test_humanitarian_relief_needs_two_of_its_words_together():
+    def found(*hits: tuple[str, int, bool]) -> set[str]:
+        topics, _, topic, *_ = script.topics_and_countries([(1, "term." + word, n, headed, "reasons", 0) for word, n, headed in hits], [], {1: 0})
+        return {str(topics[n]["key"]).rsplit(".", 1)[-1] for n in topic}
+
+    alone = [("hardship", 3, False), ("hardship", 9, False)]  # as in "no hardship in moving to another city"
+    relief = "humanitarian_and_compassionate_relief"
+    assert not found(*alone)
+    assert relief in found(*alone, ("best_interests_of_the_child", 10, False))  # in the next paragraph
+    assert relief in found(*alone, ("best_interests_of_the_child", 30, False))  # a second word of the same topic, wherever it is
+    assert "hardship" not in found(*alone, ("best_interests_of_the_child", 30, False))  # nothing beside it
+    assert relief in found(("hardship", 3, True))  # a heading is enough
+    assert "credibility" in found(("credibility", 3, False), ("credibility", 9, False))  # the other subjects are as they were
+
+
 def test_the_cover_and_the_closing_pages_say_nothing_about_a_topic():
     def found(*spots: tuple[int | None, str, int], word: str = "term.credibility") -> bool:
         hits = [(1, word, paragraph, False, part, start) for paragraph, part, start in spots]

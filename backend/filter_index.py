@@ -169,7 +169,8 @@ class Filters:
         return np.isin(self.type_one, wanted) | np.isin(self.type_two, wanted)
 
     def about(self, topic: str) -> np.ndarray:
-        """Decisions that deal with a topic (its key or name): it stands in at least two paragraphs or in a heading."""
+        """Decisions that deal with a topic (its key or name): it stands in at least two paragraphs or in a heading,
+        and for humanitarian relief and the Charter beside a second word of the subject (scripts/build_filter_index.py)."""
         return self.having("topic", self.topic_numbers.get(topic) or self.topic_numbers.get(slug(topic), []))
 
     def topic_named(self, query: str) -> np.ndarray | None:

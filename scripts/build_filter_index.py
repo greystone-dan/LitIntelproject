@@ -34,6 +34,8 @@ from backend.ingest_v2.tag_nesting import TAG_FILES, Nesting, homes  # noqa: E40
 from backend.statutes import LEGISLATION_REGISTRY  # noqa: E402
 
 ABOUT_PARAGRAPHS = 2  # a decision deals with a topic that stands in this many paragraphs, or in a heading
+# One repeated word is a poor sign of these ("hardship" of moving elsewhere, "mental health", "the rule of law"): two of their words must stand together.
+NEED_COMPANY = ("issue.humanitarian_and_compassionate_relief", "issue.charter_and_constitutional_issues")
 COUNTRY_PARAGRAPHS = 3  # without a "citizen of", a decision's country is the one named in most paragraphs, if in this many
 # Where a hit stands that is in no paragraph. Before the first paragraph come the cover page and, after it, a headnote or an overview:
 # each 1,500 characters count as one paragraph. The pages after the reasons (lawyers, statutes, signature) count for nothing.
@@ -131,6 +133,33 @@ def grouped(owner: np.ndarray, value: np.ndarray, size: int) -> tuple[np.ndarray
     return np.r_[0, np.cumsum(np.bincount(owners, minlength=size))].astype(np.int64), (pairs & 0xFFFFFFFF).astype(np.int32)
 
 
+def on_one_word(hits: np.ndarray, over: np.ndarray, topic_of: list[str]) -> np.ndarray:
+    """The decisions and topics (as decision << 20 | topic) of NEED_COMPANY that rest on one word alone: the topic has no second
+    word anywhere in the decision, and no other word of its subject stands in the same paragraph or the one before or after."""
+    alone = [np.zeros(0, dtype=np.int64)]
+    for subject in NEED_COMPANY:
+        mine = hits[np.array([key == subject or key.startswith(subject + ".") for key in topic_of])[hits[:, 1]]]
+        if not len(mine):
+            continue
+        around = np.concatenate([mine[:, 0] << 21 | mine[:, 2] + 1 + step for step in (0, -1, 1)])
+        _, window = np.unique(around, return_inverse=True)
+        lowest, highest = extremes(window, np.tile(mine[:, 1], 3))
+        joined = (lowest != highest)[window[: len(mine)]]
+        up = over[mine[:, 1]]
+        row, level = np.nonzero(up >= 0)
+        pairs, pair = np.unique(mine[row, 0] << 20 | up[row, level], return_inverse=True)
+        lowest, highest = extremes(pair, mine[row, 1])
+        alone.append(pairs[(lowest == highest) & (np.bincount(pair, joined[row]) == 0)])
+    return np.concatenate(alone)
+
+
+def extremes(group: np.ndarray, value: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The lowest and the highest value of each group, the groups numbered from 0: they differ where a group holds two values."""
+    order = np.lexsort((value, group))
+    ends = np.flatnonzero(np.diff(group[order], append=-1))
+    return value[order][np.concatenate([[0], ends[:-1] + 1])], value[order][ends]
+
+
 def topics_and_countries(
     rows: Iterable[tuple[int, str, int | None, bool, str | None, int]], citizens: Iterable[tuple[int, str]], place: dict[int, int], other_law: Iterable[int] = ()
 ) -> tuple[list[dict[str, object]], np.ndarray, np.ndarray, list[str], np.ndarray]:
@@ -179,7 +208,7 @@ def topics_and_countries(
     pairs, first, times = np.unique(spots >> 20, return_index=True, return_counts=True)
     headed = (spots[first] & 0xFFFFF) == 0
     owner, topic = pairs >> 20, pairs & 0xFFFFF
-    about = headed | (times >= ABOUT_PARAGRAPHS)
+    about = headed | ((times >= ABOUT_PARAGRAPHS) & ~np.isin(pairs, on_one_word(hits, over, nesting.topic_of)))
     held = np.bincount(topic, minlength=len(topics))
     direct = np.bincount(own & 0xFFFFF, minlength=len(topics))
     for n, entry in enumerate(topics):

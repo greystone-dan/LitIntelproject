@@ -127,8 +127,8 @@ def front_html(query: str, issues: list[dict[str, Any]], cases: list[dict[str, A
     return _shell(
         "Cases by side",
         f'<h1>Cases by side</h1><p class="lead">{_LEAD}</p>{form}{body}'
-        '<section><h2>How to read this page</h2><p class="lead">The sentences are taken word for word from immigration decisions in English. Fixed rules and one reading by AI, done before the list was put on the site, sorted them by side and issue. '
-        "No AI runs when you use this page. Some sentences land in the wrong place, so read the sentence before you rely on it.</p>"
+        '<section><h2>How to read this page</h2><p class="lead">The sentences are taken word for word from immigration decisions in English and sorted by side and issue. '
+        "Some sentences land in the wrong place, so read the sentence before you rely on it.</p>"
         f'<p class="lead">Most of the time a judge does not say who raised a case, so the lists leave cases out. They hold {about["uses"]:,} citations from {about["decisions"]:,} of the {about["decisions_read"]:,} decisions read. '
         "Decisions with nearly the same text that were released together count once. The lists do not show who won. iLit warns you when the Federal Court of Appeal overturned a decision, but it cannot tell you that a case is still good law.</p></section>",
         _STYLE,

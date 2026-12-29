@@ -18,7 +18,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import appeal_history, decision_results, landmark_cases, v3_read
+from . import appeal_history, case_family, decision_results, landmark_cases, v3_read
 from .case_formatter import format_decision
 from .contextual_authority.case_structure import structure_outline
 from .contextual_authority.outline_v2 import citation_offset, tag_citation_sections
@@ -37,6 +37,14 @@ from .models import (
 )
 
 NOT_PROCESSED = "not_yet_processed"
+
+
+def _case_family(citation: str | None, db: Session) -> dict | None:
+	"""The decisions of the same case (backend/case_family.py); a problem there must never break the reader."""
+	try:
+		return case_family.for_reader(citation, db)
+	except Exception:  # noqa: BLE001
+		return None
 
 
 def _opinion_dividers(text):
@@ -339,6 +347,7 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 		extracted_metadata=metadata,
 		metrics=CitationMetricsResponse(case_id=case_id, in_degree=v3_read.cited_by_count(db, case_id), out_degree=None, pagerank=None),
 		appeal_history=appeal_history.for_reader(case.citation, db),
+		case_family=_case_family(case.citation, db),
 		formatted_html=None,
 		evidence_summary=None,
 		case_summary=None,

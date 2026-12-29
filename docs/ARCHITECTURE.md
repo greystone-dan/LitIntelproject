@@ -240,6 +240,7 @@ test checks that these paths continue to exist.
 | `backend/fc_activity_insights.py` | Aggregates Federal Court activity summaries for display |
 | `backend/filter_index.py` | What every decision can be filtered by, held in memory: court, date, who won, case type, judge, country, topics, laws |
 | `backend/health.py` | Bounded liveness and dependency-readiness probes |
+| `backend/home_access.py` | Home network access: visitors from the owner's home internet address skip the site login |
 | `backend/ingest_v2/__init__.py` | Second-generation ingestion (plan: chunking-v2, 2026-11-21). Scope is FC, FCA and SCC; the code and the first chunking |
 | `backend/ingest_v2/case_reader/__init__.py` | The case-citation reader: finds every reference to another decision and groups the references by case. See reader.py |
 | `backend/ingest_v2/case_reader/aliases.py` | Which short names a case can go by, and whether two printed names are the same case (pure Python) |

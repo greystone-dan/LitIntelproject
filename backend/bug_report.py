@@ -322,7 +322,7 @@ async def submit_report(request: Request) -> Response:
         "received_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "description": description,
         "contact": _text(payload.get("contact"), MAX_CONTACT),
-        "signed_in_as": member_login.member_name(request),
+        "signed_in_as": member_login.visitor_label(request),
         "role": current_role(),
         "site_version": get_version_info().get("commit"),
         "screenshot_sent": shot is not None,

@@ -24,7 +24,7 @@ from .degraded_mode import register_degraded_mode
 from .judge_feature import is_hidden_judge_path, is_judge_grouping_request, judge_profiles_enabled
 from .dev_login import router as dev_login_router
 from .pin_login import router as pin_login_router
-from . import member_login
+from . import home_access, member_login
 from .bug_report import BugButtonMiddleware, router as bug_report_router
 from .cited_case_routes import router as cited_case_router
 from .points_routes import router as points_router
@@ -61,6 +61,7 @@ def _prepare() -> None:
 async def lifespan(app: FastAPI):
     init_db()
     threading.Thread(target=_prepare, daemon=True).start()
+    home_access.start_refresher()   # keeps the home address file current; idle unless the file asks for it
     yield
 
 

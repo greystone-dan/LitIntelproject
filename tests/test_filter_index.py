@@ -133,6 +133,15 @@ def test_a_topic_needs_two_paragraphs_or_a_heading(filters):
     assert listed(filters, tags="credibility,internal flight alternative") == [] and listed(filters, tags="no such topic") == []
 
 
+def test_a_word_counts_for_its_topic_only_where_the_decision_bears_it_out():
+    topics, _ = script.topic_tree()
+    hits = [(case, tag, n, False) for case in (1, 2) for tag in ("term.credibility", "term.hyderabad", "term.pakistan") for n in range(2)]
+    topics, owner, topic, *_ = script.topics_and_countries(hits, [], {1: 0, 2: 1}, other_law=[2])
+    found = {(int(at), str(topics[n]["name"])) for at, n in zip(owner, topic)}
+    assert (0, "credibility") in {(at, name.lower()) for at, name in found} and (1, "credibility") not in {(at, name.lower()) for at, name in found}
+    assert {"Pakistan"} <= {name for at, name in found if at == 0} and not {"India", "Hyderabad"} & {name for _, name in found}
+
+
 def test_the_country_is_the_first_one_someone_is_a_citizen_of(filters):
     assert listed(filters, country="nigeria") == [11] and listed(filters, country="Mexico") == [12]
     assert listed(filters, country="Ghana") == [] and listed(filters, country="Atlantis") == []

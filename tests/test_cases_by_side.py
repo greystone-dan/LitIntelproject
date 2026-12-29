@@ -94,7 +94,7 @@ def test_the_search_finds_an_issue_by_its_name_or_its_sentences_and_a_case_by_it
 
 def test_the_pages(site, monkeypatch):
     front = site.get("/cases-by-side").text
-    assert "Best interests of the child" in front and "8 citations from 8 of the 100 decisions" in front and "Too rare" not in front
+    assert "Best interests of the child" in front and "8 citations from 8 of the 100 decisions" in front and "Too rare" not in front and "released together count once" in front
     assert "No issue or case matches" in site.get("/cases-by-side", params={"q": "<script>parking"}).text
     assert "<script>" not in site.get("/cases-by-side", params={"q": "<script>child"}).text
     page = site.get("/cases-by-side/issue/reasonableness-or-correctness").text

@@ -30,9 +30,9 @@ from backend.case_types.taxonomy import TAXONOMY_VERSION, TYPES_BY_KEY  # noqa: 
 from backend.filter_index import COURTS, FILTERS_VERSION, RESULTS, RULINGS, Filters, stored_now  # noqa: E402
 from backend.ingest_v2 import store  # noqa: E402
 from backend.ingest_v2.constitution import CHARTER_LAW_ID  # noqa: E402
+from backend.ingest_v2.tag_nesting import TAG_FILES, Nesting  # noqa: E402
 from backend.statutes import LEGISLATION_REGISTRY  # noqa: E402
 
-TAG_FILES = Path(v3_read.__file__).parent / "ingest_v2" / "tag_vocab"
 ABOUT_PARAGRAPHS = 2  # a decision deals with a topic that stands in this many paragraphs, or in a heading
 COUNTRY_PARAGRAPHS = 3  # without a "citizen of", a decision's country is the one named in most paragraphs, if in this many
 OWN_SHARE = 0.5  # a topic found mostly through the topics below it is a heading of the vocabulary, not a choice to offer
@@ -47,6 +47,7 @@ JUDGES_SQL = text(
     f"m.fields -> 'back_judge' -> 0 ->> 'value', m.fields -> 'panel_member' -> 0 ->> 'value') FROM {v3_read._LATEST_DETAILS} m"
 )
 TYPES_SQL = text("SELECT case_id, primary_type, second_type FROM public.case_type_labels WHERE taxonomy_version = :taxonomy AND status = 'classified'")
+OTHER_LAW_SQL = text("SELECT case_id FROM public.case_type_labels WHERE taxonomy_version = :taxonomy AND status = 'not_immigration'")
 CITES_SQL = text(
     "SELECT DISTINCT r.source_case_id, r.target_case_id FROM ingest_v2.case_citation_resolutions r "
     f"{v3_read.res_current('r', whole_table=True)} WHERE r.resolution = 'resolved' AND r.source_case_id <> r.target_case_id AND r.resolve_run_id = {v3_read.RES_IDS}"
@@ -81,7 +82,8 @@ def rulings_sql(db: Any) -> str:
 
 def topic_tree() -> tuple[list[dict[str, object]], dict[str, list[int]]]:
     """The topics of the vocabulary, and each tag to its topic and the topics above it. The tags themselves are single wordings
-    ("IFA"); the topic says what a wording is about ("Internal flight alternative"), and one above it covers those below."""
+    ("IFA"); the topic says what a wording is about ("Internal flight alternative"), and one above it covers those below.
+    Whether a wording is about its topic in a given decision is for backend/ingest_v2/tag_nesting.py to say."""
     topics: dict[str, dict[str, object]] = {}
     with (TAG_FILES / "old_topics.tsv").open(encoding="utf-8") as rows:
         next(rows)
@@ -91,7 +93,7 @@ def topic_tree() -> tuple[list[dict[str, object]], dict[str, list[int]]]:
             topics[key] = {"key": key, "name": names[-1], "under": names[-2] if len(names) > 2 else "", "broad": "broad" in flags or key.count(".") == 0, "wordings": []}
     number = {key: n for n, key in enumerate(topics)}
     above = {key: [number[up] for up in (key.rsplit(".", cut)[0] for cut in range(key.count(".") + 1)) if up in number and "." in up] for key in topics}
-    of_tag = dict(above)
+    of_tag: dict[str, list[int]] = {}
     with (TAG_FILES / "tag_groups.tsv").open(encoding="utf-8") as rows:
         next(rows)
         for line in rows:
@@ -127,36 +129,45 @@ def grouped(owner: np.ndarray, value: np.ndarray, size: int) -> tuple[np.ndarray
 
 
 def topics_and_countries(
-    rows: Iterable[tuple[int, str, int | None, bool]], citizens: Iterable[tuple[int, str]], place: dict[int, int]
+    rows: Iterable[tuple[int, str, int | None, bool]], citizens: Iterable[tuple[int, str]], place: dict[int, int], other_law: Iterable[int] = ()
 ) -> tuple[list[dict[str, object]], np.ndarray, np.ndarray, list[str], np.ndarray]:
-    """From the tag hits (decision, tag, paragraph, in a heading): the topics each decision deals with. And its country: the first
-    that the decision says someone is a citizen of ("a citizen of Sri Lanka"), else the one it names most, but for the
-    countries whose law the courts discuss."""
+    """From the tag hits (decision, tag, paragraph, in a heading): the topics each decision deals with, from the tags that stand
+    under their topic there. And its country: the first that the decision says someone is a citizen of ("a citizen of Sri
+    Lanka"), else the one it names most, but for the countries whose law the courts discuss. other_law: the decisions that are
+    not about immigration."""
     topics, of_tag = topic_tree()
     countries = [n for n, t in enumerate(topics) if str(t["key"]).startswith("place.") and str(t["key"]).count(".") == 2 and not str(t["key"]).startswith(NOT_COUNTRIES)]
-    chunks: list[np.ndarray] = []
-    batch: list[tuple[int, int]] = []
-    own: set[int] = set()  # decision and topic, where the decision holds one of the topic's own wordings
+    nesting = Nesting.of_vocabulary()
+    chunks: list[np.ndarray] = [np.zeros((0, 3), dtype=np.int64)]
+    batch: list[tuple[int, int, int]] = []
     for case_id, tag, paragraph, in_heading in rows:
-        at = place.get(case_id)
-        if at is None:
+        at, word = place.get(case_id), nesting.number.get(tag)
+        if at is None or word is None:
             continue
-        spot = 0 if in_heading or paragraph is None else paragraph + 1  # 0 = a heading
-        if tag in of_tag:
-            own.add(at << 20 | of_tag[tag][0])
-        batch.extend((at, n << 20 | min(spot, 0xFFFFF)) for n in of_tag.get(tag, ()))
+        batch.append((at, word, 0 if in_heading or paragraph is None else min(paragraph + 1, 0xFFFFF)))  # 0 = a heading
         if len(batch) >= 2_000_000:
-            chunks.append(np.unique(np.array(batch, dtype=np.int64) @ np.array([1 << 40, 1])))
+            chunks.append(np.array(batch, dtype=np.int64))
             batch.clear()
     if batch:
-        chunks.append(np.unique(np.array(batch, dtype=np.int64) @ np.array([1 << 40, 1])))
-    spots = np.unique(np.concatenate(chunks)) if chunks else np.zeros(0, dtype=np.int64)
+        chunks.append(np.array(batch, dtype=np.int64))
+    hits = np.concatenate(chunks)
+    elsewhere = np.zeros(len(place), dtype=bool)
+    elsewhere[[place[case_id] for case_id in other_law if case_id in place]] = True
+    held_words, of_hit = np.unique(hits[:, 0] << 32 | hits[:, 1], return_inverse=True)
+    stands = nesting.stands(held_words >> 32, held_words & 0xFFFFFFFF, elsewhere)
+    hits = hits[stands[of_hit]]
+    # Each tag's topic, then those above it, as columns filled up with -1.
+    lists = [of_tag.get(tag, []) for tag in nesting.number]
+    levels = max(map(len, lists))
+    over = np.array([found + [-1] * (levels - len(found)) for found in lists], dtype=np.int64)
+    own = np.unique(hits[:, 0] << 20 | over[hits[:, 1], 0])  # decision and topic, where the decision holds one of the topic's own wordings
+    spots = np.unique(np.concatenate([np.unique((hits[:, 0] << 40 | up << 20 | hits[:, 2])[up >= 0]) for up in over[hits[:, 1]].T]))
     pairs, first, times = np.unique(spots >> 20, return_index=True, return_counts=True)
-    headed = (spots[first] & 0xFFFFF) == 0 if len(spots) else np.zeros(0, dtype=bool)
+    headed = (spots[first] & 0xFFFFF) == 0
     owner, topic = pairs >> 20, pairs & 0xFFFFF
     about = headed | (times >= ABOUT_PARAGRAPHS)
-    held = np.bincount(np.unique(spots >> 20) & 0xFFFFF, minlength=len(topics))
-    direct = np.bincount(np.fromiter(own, dtype=np.int64) & 0xFFFFF, minlength=len(topics))
+    held = np.bincount(topic, minlength=len(topics))
+    direct = np.bincount(own & 0xFFFFF, minlength=len(topics))
     for n, entry in enumerate(topics):
         entry["broad"] = bool(entry["broad"] or direct[n] < OWN_SHARE * held[n])
     number = np.full(len(topics), -1)
@@ -263,8 +274,9 @@ def build(db, folder: Path, began: float) -> Path:
             save(f"{name}_{part}", values)
     done(f"{len(references):,} references to {len(used):,} laws")
 
+    other_law = [int(row[0]) for row in db.execute(OTHER_LAW_SQL, {"taxonomy": TAXONOMY_VERSION})]
     hits = db.execution_options(stream_results=True, max_row_buffer=50_000).execute(TAGS_SQL)
-    names["topic"], owner, topic, names["country"], country = topics_and_countries(hits, db.execute(CITIZENS_SQL, {"citizen_of": CITIZEN_OF}), place)
+    names["topic"], owner, topic, names["country"], country = topics_and_countries(hits, db.execute(CITIZENS_SQL, {"citizen_of": CITIZEN_OF}), place, other_law)
     save("country", country)
     for part, values in zip(("start", "value"), grouped(owner, topic, size)):
         save(f"topic_{part}", values)

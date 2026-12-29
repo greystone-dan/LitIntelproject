@@ -1164,7 +1164,7 @@ Active scripts documented: 269
 
 ## `scripts/check_citation_usage.py`
 
-**Purpose:** Read-only live checks for "how a case is cited" (backend/citation_usage.py) before the site serves it. 1. Timing: the usage figures for 2019 SCC 65 (Vavilov) and two mid-size cases (citing decisions nearest 500 and 5,000), first call (no cache) and second call (cache), with the Python memory peak of each first call. 2. Sample: 60 random linked citations that sit inside a citing decision's paragraphs, each with its heading chain and the part assigned to it, for a person to grade. Every statement is a SELECT. Nothing is written to the database. Run from the site folder so the site's .env is read: python scripts/check_citation_usage.py --out D:\ilit_checks\citation_usage_check.txt
+**Purpose:** Read-only live checks for "how a case is cited" (backend/citation_usage.py) before the site serves it. 1. Timing: the usage figures for 2019 SCC 65 (Vavilov) and two mid-size cases (citing decisions nearest 500 and 5,000), first call (no cache, with the time of each query in it) and second call (cache), then the Python memory peak of a third uncached call (measured apart, because tracing memory slows Python down several times). 2. Sample: 60 random linked citations that sit inside a citing decision's paragraphs, each with its heading chain and the part assigned to it, for a person to grade. Every statement is a SELECT. Nothing is written to the database. Run from the site folder so the site's .env is read: python scripts/check_citation_usage.py --out D:\ilit_checks\citation_usage_check.txt
 
 **Operational class:** Utility
 

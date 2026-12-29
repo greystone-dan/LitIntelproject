@@ -1,7 +1,8 @@
 """Read-only live checks for "how a case is cited" (backend/citation_usage.py) before the site serves it.
 
 1. Timing: the usage figures for 2019 SCC 65 (Vavilov) and two mid-size cases (citing decisions nearest 500 and 5,000), first
-   call (no cache) and second call (cache), with the Python memory peak of each first call.
+   call (no cache, with the time of each query in it) and second call (cache), then the Python memory peak of a third
+   uncached call (measured apart, because tracing memory slows Python down several times).
 2. Sample: 60 random linked citations that sit inside a citing decision's paragraphs, each with its heading chain and the
    part assigned to it, for a person to grade.
 
@@ -37,7 +38,7 @@ _CITING_COUNTS = f"""
      GROUP BY r.target_case_id
 """
 _SAMPLE = f"""
-    SELECT r.source_case_id, s.citation AS citing, t.citation AS cited, cc.case_version_id, cc.paragraph_index, p.number,
+    SELECT r.source_case_id, s.citation AS citing, t.citation AS cited, cc.case_version_id, cc.paragraph_index, p.heading_index, p.number,
            left(regexp_replace(p.text, '\\s+', ' ', 'g'), 160) AS words
       FROM ingest_v2.case_citation_resolutions r
       {v3_read.res_current('r')}
@@ -77,30 +78,50 @@ def main() -> int:
             near = lambda goal: min(counts, key=lambda t: (abs(counts[t] - goal), t))  # noqa: E731
             picks = [("2019 SCC 65", vav), ("about 5,000", near(5000)), ("about 500", near(500))]
         say("\n== 1. Timing (first call without cache, second call from cache)")
+        plain_execute = db.execute
+        steps: dict[str, float] = {}
+
+        def timed_execute(statement, *a, **k):  # noqa: ANN001, ANN002, ANN003
+            t = time.perf_counter()
+            result = plain_execute(statement, *a, **k)
+            key = " ".join(str(statement).split())[:48]
+            steps[key] = steps.get(key, 0.0) + time.perf_counter() - t
+            return result
+
         for label, case_id in picks:
             cu._CACHE.clear()
-            tracemalloc.start()
+            steps.clear()
+            db.execute = timed_execute
             t0 = time.perf_counter()
             u = cu.usage(db, case_id)
             first = time.perf_counter() - t0
-            peak = tracemalloc.get_traced_memory()[1] / 1e6
-            tracemalloc.stop()
+            db.execute = plain_execute
             t0 = time.perf_counter()
             cu.usage(db, case_id)
             second = time.perf_counter() - t0
+            # Memory is measured on a third call of its own: tracing every allocation slows Python several times over,
+            # and the first check (12-29) timed the first call with tracing on.
+            cu._CACHE.clear()
+            tracemalloc.start()
+            cu.usage(db, case_id)
+            peak = tracemalloc.get_traced_memory()[1] / 1e6
+            tracemalloc.stop()
             cite = db.execute(text("SELECT citation FROM public.cases WHERE id = :i"), {"i": case_id}).scalar()
             say(f"{label}: case {case_id} {cite}: citing {u.get('citing_cases'):,}, mentions {u.get('mentions'):,}; "
                 f"first {first:.2f} s, second {second:.4f} s, memory peak {peak:.0f} MB")
             say(f"   with a paragraph {u.get('with_paragraph_pct')}%; top paragraphs "
                 + ", ".join(f"{p['number']} ({p['cases']}, {p['main_section'] or 'mixed'})" for p in u.get("paragraphs", [])[:5]))
             say("   parts " + ", ".join(f"{s['key']} {s['pct']}%" for s in u.get("sections", [])) + f"; no heading {u.get('unplaced_mentions')}")
+            say("   queries: " + "; ".join(f"{v:.2f} s {k}" for k, v in sorted(steps.items(), key=lambda x: -x[1])))
+            say(f"   outside the queries (Python): {first - sum(steps.values()):.2f} s")
 
         say(f"\n== 2. {args.sample} random linked citations inside paragraphs: heading chain and the part assigned")
         for pct in (0.05, 0.5, 5, 100):  # a small sample of the whole table first; widen it when too few rows are current
             rows = list(db.execute(text(_SAMPLE.replace("{pct}", str(pct))), {"seed": args.seed, "n": args.sample}).mappings())
             if len(rows) >= args.sample:
                 break
-        chains = cu._chains(db, {(r["case_version_id"], r["paragraph_index"]) for r in rows})
+        own = {(r["case_version_id"], r["paragraph_index"]): r["heading_index"] for r in rows if r["heading_index"] is not None}
+        chains = cu._chains(db, own)
         for k, r in enumerate(rows, 1):
             chain = chains.get((r["case_version_id"], r["paragraph_index"])) or []
             part = cu.section_of(chain) or "(no heading)"

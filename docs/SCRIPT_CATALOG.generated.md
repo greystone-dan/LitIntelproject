@@ -73,6 +73,7 @@ Active scripts documented: 267
 | `chat_demo.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\chat_demo.py --help` |
 | `check_appeal_detect.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_appeal_detect.py --help` |
 | `check_argument_lists.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_argument_lists.py --help` |
+| `check_citation_usage.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_citation_usage.py --help` |
 | `check_generated_docs.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_generated_docs.py --help` |
 | `check_outcome_reader.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\check_outcome_reader.py --help` |
 | `check_saved_searches.py` | Saved-search alert check | bounded database reader; --apply writes unseen case alerts; dry-run is default | `.\venv\Scripts\python.exe scripts\check_saved_searches.py --help` |
@@ -1158,6 +1159,20 @@ Active scripts documented: 267
 
 ```powershell
 .\venv\Scripts\python.exe scripts\check_argument_lists.py --help
+```
+
+## `scripts/check_citation_usage.py`
+
+**Purpose:** Read-only live checks for "how a case is cited" (backend/citation_usage.py) before the site serves it. 1. Timing: the usage figures for 2019 SCC 65 (Vavilov) and two mid-size cases (citing decisions nearest 500 and 5,000), first call (no cache) and second call (cache), with the Python memory peak of each first call. 2. Sample: 60 random linked citations that sit inside a citing decision's paragraphs, each with its heading chain and the part assigned to it, for a person to grade. Every statement is a SELECT. Nothing is written to the database. Run from the site folder so the site's .env is read: python scripts/check_citation_usage.py --out D:\ilit_checks\citation_usage_check.txt
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\check_citation_usage.py --help
 ```
 
 ## `scripts/check_generated_docs.py`

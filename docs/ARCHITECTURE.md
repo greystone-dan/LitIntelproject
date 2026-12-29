@@ -383,6 +383,7 @@ test checks that these paths continue to exist.
 | `backend/ingest_v2/tag_vocab/grouping/broad.list` | TODO: describe this file |
 | `backend/ingest_v2/tag_vocab/grouping/broad_spellings.list` | TODO: describe this file |
 | `backend/ingest_v2/tag_vocab/grouping/stop.list` | TODO: describe this file |
+| `backend/ingest_v2/tag_vocab/nesting.tsv` | Words whose topic depends on the decision: their topic, what the decision has to hold as well, and their topic otherwise |
 | `backend/ingest_v2/tag_vocab/old_topics.tsv` | TODO: describe this file |
 | `backend/ingest_v2/tag_vocab/tag_groups.tsv` | TODO: describe this file |
 | `backend/ingest_v2/tags.py` | Keyword tags for pipeline v3: find every vocabulary spelling in a decision and say exactly where it is |

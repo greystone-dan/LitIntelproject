@@ -30,11 +30,17 @@ from backend.case_types.taxonomy import TAXONOMY_VERSION, TYPES_BY_KEY  # noqa: 
 from backend.filter_index import COURTS, FILTERS_VERSION, RESULTS, RULINGS, Filters, stored_now  # noqa: E402
 from backend.ingest_v2 import store  # noqa: E402
 from backend.ingest_v2.constitution import CHARTER_LAW_ID  # noqa: E402
-from backend.ingest_v2.tag_nesting import TAG_FILES, Nesting  # noqa: E402
+from backend.ingest_v2.tag_nesting import TAG_FILES, Nesting, homes  # noqa: E402
 from backend.statutes import LEGISLATION_REGISTRY  # noqa: E402
 
 ABOUT_PARAGRAPHS = 2  # a decision deals with a topic that stands in this many paragraphs, or in a heading
 COUNTRY_PARAGRAPHS = 3  # without a "citizen of", a decision's country is the one named in most paragraphs, if in this many
+# Where a hit stands that is in no paragraph. Before the first paragraph come the cover page and, after it, a headnote or an overview:
+# each 1,500 characters count as one paragraph. The pages after the reasons (lawyers, statutes, signature) count for nothing.
+CLOSING, COVER, STRETCHES, STRETCH = 0xFFFFF, 0xFFFFE, 1_000, 1_500
+LAST_PARAGRAPH = COVER - STRETCHES
+CLOSING_PARTS = ("back_matter", "signature", "appendix", "tail")
+OF_THE_PROCEEDING = ("proceeding.", "actor.parties_and_participants.self_represented_litigant")
 OWN_SHARE = 0.5  # a topic found mostly through the topics below it is a heading of the vocabulary, not a choice to offer
 NOT_COUNTRIES = ("place.canad", "place.north_america.canada")
 # Courts name these for their law and their judgments, so naming one says nothing about the person.
@@ -59,7 +65,7 @@ LAWS_SQL = text(
 )
 ACTS_SQL = text("SELECT law_id, instrument_key, title, short_title FROM ingest_v2.law_versions ORDER BY law_id, version_id")
 TAGS_SQL = text(
-    "SELECT h.source_case_id, h.topic_key, h.paragraph_index, h.in_heading FROM ingest_v2.tag_hits h "
+    "SELECT h.source_case_id, h.topic_key, h.paragraph_index, h.in_heading, h.part_kind, h.offset_start FROM ingest_v2.tag_hits h "
     f"JOIN {v3_read.CUR_TAG} cur ON cur.source_case_id = h.source_case_id AND cur.run_id = h.run_id WHERE h.context IS NULL"
 )
 # "a citizen of Sri Lanka", "nationals of the United States": the capitalized words after it
@@ -80,10 +86,11 @@ def rulings_sql(db: Any) -> str:
     return f"SELECT o.case_id, {decision_results.sql_filter_word('o')} FROM {decision_results.results_table(db)} o"
 
 
-def topic_tree() -> tuple[list[dict[str, object]], dict[str, list[int]]]:
-    """The topics of the vocabulary, and each tag to its topic and the topics above it. The tags themselves are single wordings
-    ("IFA"); the topic says what a wording is about ("Internal flight alternative"), and one above it covers those below.
-    Whether a wording is about its topic in a given decision is for backend/ingest_v2/tag_nesting.py to say."""
+def topic_tree(nesting: Nesting | None = None) -> tuple[list[dict[str, object]], list[list[int]]]:
+    """The topics of the vocabulary, and for each place of a tag its topic and the topics above it. The tags themselves are single
+    wordings ("IFA"); the topic says what a wording is about ("Internal flight alternative"), and one above it covers those below.
+    Where a wording stands in a given decision is for backend/ingest_v2/tag_nesting.py to say."""
+    nesting = nesting or Nesting.of_vocabulary()
     topics: dict[str, dict[str, object]] = {}
     with (TAG_FILES / "old_topics.tsv").open(encoding="utf-8") as rows:
         next(rows)
@@ -93,15 +100,11 @@ def topic_tree() -> tuple[list[dict[str, object]], dict[str, list[int]]]:
             topics[key] = {"key": key, "name": names[-1], "under": names[-2] if len(names) > 2 else "", "broad": "broad" in flags or key.count(".") == 0, "wordings": []}
     number = {key: n for n, key in enumerate(topics)}
     above = {key: [number[up] for up in (key.rsplit(".", cut)[0] for cut in range(key.count(".") + 1)) if up in number and "." in up] for key in topics}
-    of_tag: dict[str, list[int]] = {}
-    with (TAG_FILES / "tag_groups.tsv").open(encoding="utf-8") as rows:
-        next(rows)
-        for line in rows:
-            tag, wording, key = line.rstrip("\n").split("\t")[:3]
+    for home in homes():
+        for key in dict.fromkeys((home.topic, home.otherwise)):
             if key in number:
-                of_tag[tag] = above[key] or [number[key]]
-                topics[key]["wordings"].append(wording)  # type: ignore[attr-defined]
-    return list(topics.values()), of_tag
+                topics[key]["wordings"].append(home.wording)  # type: ignore[attr-defined]
+    return list(topics.values()), [(above[key] or [number[key]]) if key in number else [] for key in nesting.topic_of]
 
 
 def act_names(rows: Iterable[tuple[str, str | None, str, str | None]]) -> dict[str, dict[str, object]]:
@@ -129,22 +132,30 @@ def grouped(owner: np.ndarray, value: np.ndarray, size: int) -> tuple[np.ndarray
 
 
 def topics_and_countries(
-    rows: Iterable[tuple[int, str, int | None, bool]], citizens: Iterable[tuple[int, str]], place: dict[int, int], other_law: Iterable[int] = ()
+    rows: Iterable[tuple[int, str, int | None, bool, str | None, int]], citizens: Iterable[tuple[int, str]], place: dict[int, int], other_law: Iterable[int] = ()
 ) -> tuple[list[dict[str, object]], np.ndarray, np.ndarray, list[str], np.ndarray]:
-    """From the tag hits (decision, tag, paragraph, in a heading): the topics each decision deals with, from the tags that stand
-    under their topic there. And its country: the first that the decision says someone is a citizen of ("a citizen of Sri
-    Lanka"), else the one it names most, but for the countries whose law the courts discuss. other_law: the decisions that are
-    not about immigration."""
-    topics, of_tag = topic_tree()
-    countries = [n for n, t in enumerate(topics) if str(t["key"]).startswith("place.") and str(t["key"]).count(".") == 2 and not str(t["key"]).startswith(NOT_COUNTRIES)]
+    """From the tag hits (decision, tag, paragraph, in a heading, part of the decision, where it starts): the topics each decision
+    deals with, from the tags that stand under their topic there. And its country: the first that the decision says someone is a
+    citizen of ("a citizen of Sri Lanka"), else the one it names most, but for the countries whose law the courts discuss.
+    other_law: the decisions that are not about immigration."""
     nesting = Nesting.of_vocabulary()
+    topics, of_place = topic_tree(nesting)
+    countries = [n for n, t in enumerate(topics) if str(t["key"]).startswith("place.") and str(t["key"]).count(".") == 2 and not str(t["key"]).startswith(NOT_COUNTRIES)]
     chunks: list[np.ndarray] = [np.zeros((0, 3), dtype=np.int64)]
     batch: list[tuple[int, int, int]] = []
-    for case_id, tag, paragraph, in_heading in rows:
+    for case_id, tag, paragraph, in_heading, part, start in rows:
         at, word = place.get(case_id), nesting.number.get(tag)
         if at is None or word is None:
             continue
-        batch.append((at, word, 0 if in_heading or paragraph is None else min(paragraph + 1, 0xFFFFF)))  # 0 = a heading
+        spot = 0  # a heading, or the order
+        if not in_heading:
+            if paragraph is not None:
+                spot = min(paragraph + 1, LAST_PARAGRAPH)
+            elif part == "front_matter":
+                spot = COVER - min(start // STRETCH, STRETCHES - 1)
+            elif part in CLOSING_PARTS:
+                spot = CLOSING
+        batch.append((at, word, spot))
         if len(batch) >= 2_000_000:
             chunks.append(np.array(batch, dtype=np.int64))
             batch.clear()
@@ -154,12 +165,15 @@ def topics_and_countries(
     elsewhere = np.zeros(len(place), dtype=bool)
     elsewhere[[place[case_id] for case_id in other_law if case_id in place]] = True
     held_words, of_hit = np.unique(hits[:, 0] << 32 | hits[:, 1], return_inverse=True)
-    stands = nesting.stands(held_words >> 32, held_words & 0xFFFFFFFF, elsewhere)
-    hits = hits[stands[of_hit]]
-    # Each tag's topic, then those above it, as columns filled up with -1.
-    lists = [of_tag.get(tag, []) for tag in nesting.number]
-    levels = max(map(len, lists))
-    over = np.array([found + [-1] * (levels - len(found)) for found in lists], dtype=np.int64)
+    hits[:, 1] = nesting.placed(held_words >> 32, held_words & 0xFFFFFFFF, elsewhere)[of_hit]
+    hits = hits[hits[:, 1] >= 0]
+    # The cover page and the pages after the reasons name cities, counsel and parties: they count for the proceeding alone.
+    of_proceeding, of_a_place = (np.array([key.startswith(trees) for key in nesting.topic_of]) for trees in (OF_THE_PROCEEDING, "place."))
+    hits[(hits[:, 2] > LAST_PARAGRAPH) & of_proceeding[hits[:, 1]], 2] = 0
+    hits = hits[(hits[:, 2] < CLOSING) & ~((hits[:, 2] == COVER) & of_a_place[hits[:, 1]])]
+    # The topic of each place, then those above it, as columns filled up with -1.
+    levels = max(map(len, of_place))
+    over = np.array([found + [-1] * (levels - len(found)) for found in of_place], dtype=np.int64)
     own = np.unique(hits[:, 0] << 20 | over[hits[:, 1], 0])  # decision and topic, where the decision holds one of the topic's own wordings
     spots = np.unique(np.concatenate([np.unique((hits[:, 0] << 40 | up << 20 | hits[:, 2])[up >= 0]) for up in over[hits[:, 1]].T]))
     pairs, first, times = np.unique(spots >> 20, return_index=True, return_counts=True)

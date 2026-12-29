@@ -7,7 +7,8 @@ topic each word would stand under; here the decision itself has to bear it out. 
 - a topic of immigration and refugee law needs a decision of that field;
 - a place inside a country needs that country, or another place in it, named in the same decision, and where the name
   is also that of a place elsewhere (Hyderabad), the other place has to be one that is not;
-- a word with several meanings needs a second word of the same subject in the decision;
+- a word with several meanings needs a second word of the same subject in the decision; for the issues that means the narrow
+  subject: "compelling reasons" needs one of cessation, not just of refugee protection;
 - the lists of issues and facts were written for immigration law, so in a decision of another field a general or single
   word of theirs needs one more word of its subject;
 - names of courts, bodies and organizations mean themselves.
@@ -43,21 +44,23 @@ class Nesting:
         groups: dict[str, int] = {}
         topics: dict[str, int] = {}
         size = len(topic_of)
-        self.group, self.topic = np.zeros(size, dtype=np.int64), np.zeros(size, dtype=np.int64)
-        self.needs, self.needs_elsewhere = np.ones(size, dtype=np.int64), np.ones(size, dtype=np.int64)  # words of the subject
+        self.group, self.narrow, self.topic = (np.zeros(size, dtype=np.int64) for _ in range(3))
+        self.needs_elsewhere = np.ones(size, dtype=np.int64)  # words of the subject
+        self.ambiguous = np.zeros(size, dtype=bool)
         self.inner_place, self.sure_place = np.zeros(size, dtype=bool), np.zeros(size, dtype=bool)
         self.immigration = np.zeros(size, dtype=bool)
         for n, (wording, key, flags) in enumerate(topic_of.values()):
             parts = key.split(".")
             place = parts[0] == "place"
             self.group[n] = groups.setdefault(".".join(parts[: 3 if place else 2]), len(groups))
+            self.narrow[n] = groups.setdefault(".".join(parts[: 3 if parts[0] in ("issue", "place") else 2]), len(groups))
             self.topic[n] = topics.setdefault(key, len(topics))
             self.immigration[n] = within(key, IMMIGRATION_TOPICS)
             self.inner_place[n] = place and len(parts) > 3
             self.sure_place[n] = place and (len(parts) <= 3 or "ambiguous" not in flags)
             if parts[0] in SUBJECTS:
-                self.needs[n] += "ambiguous" in flags
-                self.needs_elsewhere[n] = self.needs[n] + (parts[0] in ("issue", "fact") and (bool(flags) or " " not in wording))
+                self.ambiguous[n] = "ambiguous" in flags
+                self.needs_elsewhere[n] = 1 + ("ambiguous" in flags) + (parts[0] in ("issue", "fact") and (bool(flags) or " " not in wording))
 
     @classmethod
     def of_vocabulary(cls) -> Nesting:
@@ -75,5 +78,7 @@ class Nesting:
         spots = np.unique(at[sure] << 32 | self.topic[tag[sure]])  # a place can have several names
         places = np.bincount(spots >> 32, minlength=len(words))
         elsewhere = other_field[decision]
-        enough = words[at] >= np.where(elsewhere, self.needs_elsewhere[tag], self.needs[tag])
+        enough = ~elsewhere | (words[at] >= self.needs_elsewhere[tag])
+        _, near, near_words = np.unique(decision.astype(np.int64) << 32 | self.narrow[tag], return_inverse=True, return_counts=True)
+        enough &= ~self.ambiguous[tag] | (near_words[near] > 1)
         return np.where(self.inner_place[tag], places[at] > sure, enough & ~(self.immigration[tag] & elsewhere))

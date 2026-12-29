@@ -46,3 +46,11 @@ def test_words_of_other_decisions_do_not_count():
 def test_the_topics_named_in_the_rules_are_in_the_vocabulary():
     known = {line.split("\t")[0] for line in (TAG_FILES / "old_topics.tsv").read_text(encoding="utf-8").splitlines()}
     assert all(any(key == topic or key.startswith(topic + ".") for key in known) for topic in IMMIGRATION_TOPICS)
+
+
+def test_the_words_of_case_75780():
+    assert standing("compelling_reasons", "refugee_claim") == {"refugee_claim"}  # reasons to stay on a permit, not an end to cessation
+    assert standing("compelling_reasons", "reavailment") == {"compelling_reasons", "reavailment"}
+    lines = (TAG_FILES / "tag_groups.tsv").read_text(encoding="utf-8").splitlines()
+    home = dict(line.split("\t")[0:3:2] for line in lines)
+    assert home["term.student_visa"] != home["term.study_permit"]

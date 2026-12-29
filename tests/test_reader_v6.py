@@ -160,3 +160,12 @@ def test_reader_v6_citation_intelligence_shows_how_the_case_is_cited():
     assert 'data-v6-gopara="${p.number}"' in js and "&paragraph=${p.number}" in js and "jumpToReaderParagraph" in js
     assert "Used more now" in js and "Used less now" in js
     assert ".v6-pp>summary" in css and ".v6-sb{" in css
+
+
+def test_reader_v6_citation_intelligence_shows_which_side_cites_the_case():
+    js = (PAGES / "reader_v6.js").read_text(encoding="utf-8")
+    css = (PAGES / "reader_v6.css").read_text(encoding="utf-8")
+    assert "/api/cases-by-side/case/${caseId}" in js and 'data-v6-sides="${caseId}"' in js
+    # Nothing is drawn when no judge says who cites it (or the file is missing).
+    assert "if(!rows.length)return '';" in js and "Which side cites it, and for what" in js
+    assert ".v6-side>summary" in css and ".v6-side-key" in css

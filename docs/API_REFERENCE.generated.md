@@ -2,11 +2,11 @@
 
 This file is generated from `backend.main:app.openapi()` by `scripts/generate_api_reference.py`. Do not edit it manually.
 
-Generated: 2026-12-28T20:06:03.940812+00:00
+Generated: 2026-12-29T15:57:32.632479+00:00
 OpenAPI title: FastAPI
 OpenAPI version: 0.1.0
-OpenAPI operations: 145 across 142 paths
-Hidden operations: 155 excluded from OpenAPI
+OpenAPI operations: 147 across 144 paths
+Hidden operations: 158 excluded from OpenAPI
 
 The live OpenAPI UI is available at `/docs`. This appendix records the route contract present when it was generated. Request/response component definitions remain available in the live schema. Routes deliberately hidden from OpenAPI are appended with their handler signature.
 
@@ -330,6 +330,36 @@ Get Ai Mode
 **Responses**
 
 - `200`: Successful Response; `application/json`: `object`
+
+### `GET /api/cases-by-side`
+
+Sides For A Search
+
+The issue or the case a search is about, for the line above the search results. An empty url without one, or without the file.
+
+**Parameters**
+
+- `q` (query, optional; string, default `""`)
+
+**Responses**
+
+- `200`: Successful Response; `application/json`: `object`
+- `422`: Validation Error; `application/json`: `HTTPValidationError`
+
+### `GET /api/cases-by-side/case/{case_id}`
+
+Sides Of A Case
+
+The issues each side cites a case on, and the paragraphs named, for the panel in the reader. Empty without the file.
+
+**Parameters**
+
+- `case_id` (path, required; integer)
+
+**Responses**
+
+- `200`: Successful Response; `application/json`: `object`
+- `422`: Validation Error; `application/json`: `HTTPValidationError`
 
 ### `GET /api/cases/{case_id}/summary`
 
@@ -2764,6 +2794,51 @@ Handler: `backend.routes.case_reader_cases`
 
 - `limit` (int; default `300`)
 - `db` (Session; default `Depends(get_db)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /cases-by-side`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.side_routes.cases_by_side_page`
+
+**Handler parameters**
+
+- `q` (str; default `Query()`)
+- `sides` (cases_by_side.Sides; default `Depends(_file)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /cases-by-side/case/{case_id}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.side_routes.cases_by_side_case_page`
+
+**Handler parameters**
+
+- `case_id` (int; required)
+- `sides` (cases_by_side.Sides; default `Depends(_file)`)
+
+**Responses**
+
+- Not declared in OpenAPI; inspect the route handler or exercise the endpoint for the current response contract.
+
+### `GET /cases-by-side/issue/{slug}`
+
+**Hidden from OpenAPI.**
+
+Handler: `backend.side_routes.cases_by_side_issue_page`
+
+**Handler parameters**
+
+- `slug` (str; required)
+- `sides` (cases_by_side.Sides; default `Depends(_file)`)
 
 **Responses**
 

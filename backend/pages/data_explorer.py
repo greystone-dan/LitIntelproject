@@ -11,6 +11,11 @@ from .pitch_nav import apply_pitch_navigation
 from .welcome import MODE_GUARD, MODE_HEAD
 
 
+# The Case type filter is parked (Daniel, 30 Dec 2026: "not reliable"). The stored labels, the filter code and the boxes stay; the boxes
+# are hidden and the case type chips above the results are not offered. Set to False to bring the filter back.
+CASE_TYPE_FILTER_PARKED = True
+
+
 def case_type_filter_html() -> str:
 	"""The Advanced "Case type" multi-select: every type in plain words, grouped; counts are filled in by search_v6.js."""
 	from html import escape
@@ -26,10 +31,12 @@ def case_type_filter_html() -> str:
 	body = "".join(
 		f'<details class="sp-ct-group"><summary><input type="checkbox" class="sp-ct-all" aria-label="Select every {escape(name)} type"><span class="sp-ct-name">{escape(name)}</span><em data-ct-group-count="{escape(name)}"></em></summary>{"".join(rows)}</details>' for name, rows in groups.items()
 	)
-	return (
+	boxes = (
 		'<div class="sp-l sp-ct-head">Case type <span class="sp-ct-note" id="caseTypeNote">pick one or more</span></div>'
 		f'<div class="sp-ct" id="caseTypeBoxes">{body}</div>'
 	)
+	# Kept in the page, but hidden, so the page's script still finds its boxes.
+	return f'<div id="caseTypeParked" hidden style="display:none">{boxes}</div>' if CASE_TYPE_FILTER_PARKED else boxes
 
 
 def data_explorer_page_html(pitch_navigation: bool = True) -> str:
@@ -516,10 +523,10 @@ html body .search-form input:focus-visible,html body .search-form select:focus-v
 <div id="quickFilters" aria-label="Quick filters"><h4>Outcome</h4><div class="sp-chips"><button type="button" class="qf-chip" data-qf="outcome" data-value="">Any</button><button type="button" class="qf-chip" data-qf="outcome" data-value="won">Government won</button><button type="button" class="qf-chip" data-qf="outcome" data-value="lost">Individual won</button></div><h4>Court <small class="sp-multi-hint">pick one or more</small></h4><div class="sp-chips"><button type="button" class="qf-chip" data-qf="court" data-value="">Any</button><button type="button" class="qf-chip" data-qf="court" data-value="FC">FC</button><button type="button" class="qf-chip" data-qf="court" data-value="FCA">FCA</button><button type="button" class="qf-chip" data-qf="court" data-value="SCC">SCC</button><button type="button" class="qf-chip" data-qf="court" data-value="RPD">RPD</button><button type="button" class="qf-chip" data-qf="court" data-value="RAD">RAD</button></div></div>
 <h4>Decision years <small class="sp-multi-hint" id="yearNote"></small></h4><div class="sp-yearbars" id="yearBars" hidden></div><div class="sp-years"><input id="yearFilter" inputmode="numeric" maxlength="4" placeholder="From" aria-label="From year"><input id="yearToFilter" inputmode="numeric" maxlength="4" placeholder="To" aria-label="To year"></div>
 <div hidden><select id="governmentOutcome"><option value="">Any outcome</option><option value="won">Government won</option><option value="lost">Individual won</option></select><input id="courtFilter"><input id="caseTypeFilter"><select id="searchSort"><option value="newest" selected>Newest decision</option><option value="relevance">Relevance</option><option value="most_cited">Most cited</option><option value="oldest">Oldest decision</option><option value="minister">Minister / government party (A-Z)</option></select><select id="searchLimit"><option>10</option><option>25</option><option selected>50</option><option>100</option></select></div>
-<label class="sp-l" for="tagSearch">Tag</label><div class="sp-pick"><input id="tagSearch" placeholder="Search tags, or type any word" autocomplete="off"><input type="hidden" id="tagFilter"><div class="sp-pick-list" id="tagPickList" hidden></div></div><div class="sp-tag-chips" id="tagChips"></div><div class="sp-chips sp-tag-join" id="tagJoin" role="group" aria-label="Decisions with these tags" hidden><button type="button" class="qf-chip is-active" data-join="all" aria-pressed="true">All of these</button><button type="button" class="qf-chip" data-join="any" aria-pressed="false">Any of these</button></div><div class="sp-chips sp-offer" id="tagOffer"></div>
-<label class="sp-l" for="lawFilter">Law applied</label><div class="sp-pick"><input id="lawFilter" placeholder="e.g. IRPA s. 25 or IRPR s. 117" autocomplete="off"><div class="sp-pick-list" id="lawPickList" hidden></div></div><div class="sp-chips sp-offer" id="lawOffer"></div>
-<label class="sp-l" for="citesFilter">Cases citing</label><div class="sp-pick"><input id="citesFilter" placeholder="Type a case name, then pick it" autocomplete="off"><input type="hidden" id="citesCaseId"><div class="sp-pick-list" id="citesPickList" hidden></div></div><div class="sp-chips sp-offer" id="citesOffer"></div>
-<label class="sp-l" for="countryFilter">Country the person is from</label><div class="sp-pick"><input id="countryFilter" placeholder="e.g. Nigeria" autocomplete="off"><div class="sp-pick-list" id="countryPickList" hidden></div></div><div class="sp-chips sp-offer" id="countryOffer"></div>
+<label class="sp-l" for="tagSearch">Tag</label><div class="sp-pick"><input id="tagSearch" placeholder="Search tags, or type any word" autocomplete="off"><input type="hidden" id="tagFilter"><div class="sp-pick-list" id="tagPickList" hidden></div></div><div class="sp-tag-chips" id="tagChips"></div><div class="sp-chips sp-tag-join" id="tagJoin" role="group" aria-label="Decisions with these tags" hidden><button type="button" class="qf-chip is-active" data-join="all" aria-pressed="true">All of these</button><button type="button" class="qf-chip" data-join="any" aria-pressed="false">Any of these</button></div>
+<label class="sp-l" for="lawFilter">Law applied</label><div class="sp-pick"><input id="lawFilter" placeholder="e.g. IRPA s. 25 or IRPR s. 117" autocomplete="off"><div class="sp-pick-list" id="lawPickList" hidden></div></div>
+<label class="sp-l" for="citesFilter">Cases citing</label><div class="sp-pick"><input id="citesFilter" placeholder="Type a case name, then pick it" autocomplete="off"><input type="hidden" id="citesCaseId"><div class="sp-pick-list" id="citesPickList" hidden></div></div>
+<label class="sp-l" for="countryFilter">Countries and Nationalities</label><div class="sp-pick"><input id="countryFilter" placeholder="e.g. Nigeria" autocomplete="off"><div class="sp-pick-list" id="countryPickList" hidden></div></div>
 <label class="sp-l" for="judgeFilter">Judge</label><div class="sp-pick"><input id="judgeFilter" placeholder="e.g. Zinn" autocomplete="off"><div class="sp-pick-list" id="judgePickList" hidden></div></div>
 <label class="sp-l" for="ministerFilter">Minister / government party</label><select id="ministerFilter"><option value="">Any minister or government party</option></select>
 </div></div>
@@ -940,7 +947,6 @@ function paintSearchRefine(facets,values,count){
  else((facets||{}).year||[]).slice(0,8).forEach(row=>chips.push(`<button type="button" class="facet-chip" data-facet="year" data-value="${esc(row.value)}">${esc(row.value)} <span>${num(row.count)}</span></button>`));
  const typeRows=(facets||{}).case_type||[],typeName=value=>(typeRows.find(row=>row.value===value)||{}).label||String(value).replace(/_/g,' ');
  if(values.case_type)chips.push(`<button type="button" class="facet-chip active" data-facet="case_type" data-value="" aria-label="Remove case type filter">Case type: ${esc(String(values.case_type).split(',').filter(Boolean).map(typeName).join(', '))} ×</button>`);
- else typeRows.slice(0,8).forEach(row=>chips.push(`<button type="button" class="facet-chip" data-facet="case_type" data-value="${esc(row.value)}" title="Case type">${esc(row.label||row.value)} <span>${num(row.count)}</span></button>`));
  box.innerHTML=chips.join('');
 }
 document.addEventListener('click',event=>{

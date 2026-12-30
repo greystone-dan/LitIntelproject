@@ -133,3 +133,22 @@ def test_case_type_groups_have_a_select_all_box_and_clear_collapses_them():
     html = data_explorer_page_html()
     assert 'class="sp-ct-all"' in html and "window.__ctCollapse" in html and 'class="sp-cols"' in html
     assert html.index('class="sp-ct"') < html.index('for="citesFilter"')
+
+
+def test_the_case_type_filter_is_parked_and_the_country_filter_is_renamed():
+    from backend.pages import data_explorer
+
+    html = data_explorer_page_html()
+    assert data_explorer.CASE_TYPE_FILTER_PARKED
+    # the boxes stay in the page, inside a hidden block, so the page's script still finds them
+    parked = html[html.index('id="caseTypeParked"') :]
+    assert parked.startswith('id="caseTypeParked" hidden style="display:none">') and parked.index('id="caseTypeBoxes"') < parked.index('for="tagSearch"')
+    assert 'title="Case type">' not in html  # no case type chips above the results
+    assert ">Countries and Nationalities</label>" in html and "Country the person is from" not in html
+
+
+def test_the_advanced_filter_boxes_have_no_suggestion_chips_under_them():
+    html = data_explorer_page_html()
+    assert "sp-offer" not in html.split("<script", 1)[0].split("</style>")[-1]
+    for box in ("tag", "law", "cites", "country"):
+        assert f'id="{box}Offer"' not in html and f'id="{box}PickList"' in html  # typing in the box still lists the choices

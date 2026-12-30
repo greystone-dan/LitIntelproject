@@ -234,9 +234,9 @@ def search_judge_slice_refused(path: str, query_string: bytes) -> bool:
         return True
     if any(name in params for name in _OUTCOME_PARAMS) or any(search["filters"]["outcome"] for search in typed):
         return True
-    from .filter_index import result_topic_names, slug
+    from .filter_index import result_topic_names, slug, split_tags
 
-    topics = [*(tag for value in params.get("tags", ()) for tag in value.split(",")), *(" ".join(search["terms"]) for search in typed)]
+    topics = [*(tag for value in params.get("tags", ()) for tag in split_tags(value)[0]), *(" ".join(search["terms"]) for search in typed)]
     return any(slug(topic) in result_topic_names() for topic in topics)
 
 

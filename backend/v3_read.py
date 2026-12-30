@@ -742,12 +742,14 @@ def where_cites_case(param: str = ":cites_case_id") -> str:
 
 
 def sql_has_tag(index: int) -> str:
-    """Filter: the decision has a topic with this name (tags arrive as snake_case words in :tag_N / :tag_N_sp)."""
+    """Filter: the decision has the tag with this name, or a longer one with its words in it, as in filter_index.Filters.tagged
+    (tags arrive as snake_case words in :tag_N / :tag_N_sp)."""
     return (
         f"c.id IN (SELECT x{index}.source_case_id FROM (SELECT DISTINCT h{index}.run_id, h{index}.source_case_id "
         f"FROM ingest_v2.tag_topics tt{index} JOIN ingest_v2.tag_hits h{index} "
         f"ON h{index}.run_id = tt{index}.run_id AND h{index}.topic_key = tt{index}.topic_key "
-        f"WHERE tt{index}.run_id IN {FIN_TAG} AND lower(tt{index}.name) IN (:tag_{index}_sp, :tag_{index})) x{index} "
+        f"WHERE tt{index}.run_id IN {FIN_TAG} AND (lower(tt{index}.name) IN (:tag_{index}_sp, :tag_{index}) "
+        f"OR strpos(' ' || translate(lower(tt{index}.name), '-/', '  ') || ' ', ' ' || translate(CAST(:tag_{index}_sp AS text), '-/', '  ') || ' ') > 0)) x{index} "
         f"{tag_current(f'x{index}', f'ct{index}')})"
     )
 

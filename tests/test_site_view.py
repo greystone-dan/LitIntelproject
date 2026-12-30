@@ -571,6 +571,7 @@ def test_search_keeps_judge_box_and_outcome_filter_apart():
     ("query=outcome%3Adismissed&judge=Smith", True), ("query=judge%3ASmith&government_outcome=won", True),
     ("judge=Smith&tags=application_dismissed", True), ("judge=Smith&tags=credibility,appeal+is+allowed", True),
     ("judge=Smith&tags=proceeding.judicial_review.disposition_of_the_application.application_allowed", True),
+    ("judge=Smith&tags=credibility%7Cappeal_is_allowed", True), ("judge=Smith&tags=stay_is_dismissed", True), ("judge=Smith&tags=stay_of_removal", False),
     ("query=judge%3ASmith&tags=Motion+dismissed", True), ("query=application+dismissed&judge=Smith", True),
     ("query=judge%3A%22Smith%22+%22application+is+dismissed%22", True),
     ("query=judge%3ASmith", False), ("query=judge%3ASmith+credibility", False), ("judge=Smith&tags=credibility", False),

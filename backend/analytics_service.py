@@ -1660,13 +1660,13 @@ def _page_citation_counts(db, case_ids: list[int]) -> dict[int, dict[str, int]]:
 
 
 def _split_tag_values(raw: str) -> list[str]:
-	"""Selected tag values from a comma-separated parameter: normalized, de-duplicated, at most five."""
+	"""Selected tag values, normalized and de-duplicated, at most as many as the filter files take."""
 	seen: list[str] = []
-	for part in (raw or "").split(","):
+	for part in filter_index.split_tags(raw)[0]:
 		value = "_".join(part.strip().lower().replace("_", " ").split())
 		if value and value not in seen:
 			seen.append(value)
-	return seen[:5]
+	return seen
 
 
 # A search looks in the three courts the site is about unless the person picks a court. Tribunal decisions (RPD, RAD) stay
@@ -1830,7 +1830,7 @@ def _fetch_analytics_search_cases(
 	corrected_from: str = "",
 ) -> dict[str, Any]:
 	"""One page of search results. `names_only` (the suggestions under the search box) never reads the decisions' text.
-	`choices_of` (topic, law, cites, country or judge) answers with that filter's choices holding `choices_like` instead."""
+	`choices_of` (tag, law, cites, country or judge) answers with that filter's choices holding `choices_like` instead."""
 	arguments = dict(locals())
 	unnamed = False  # no case is named or cited like the query, so there is no name or citation tier to rank by
 	limit = max(1, min(limit, 100))
@@ -2040,12 +2040,13 @@ def _fetch_analytics_search_cases(
 			"EXISTS (SELECT 1 FROM citations picked WHERE picked.source_case_id = c.id "
 			"AND picked.target_case_id = :cites_case_id)"
 		)
+	tag_filters: list[str] = []
 	for index, tag_value in enumerate(_split_tag_values(tags)):
-		# Every selected tag must be present on the decision (stored tags, active taxonomy only).
+		# Stored tags, active taxonomy only: every selected tag, or any one of them ("a|b").
 		# Stored values mix "removal_order" and "removal order", so both spellings are matched.
 		params[f"tag_{index}"] = tag_value
 		params[f"tag_{index}_sp"] = tag_value.replace("_", " ")
-		filters.append(
+		tag_filters.append(
 			v3_read.sql_has_tag(index)
 			if v3_read.enabled() else
 			f"EXISTS (SELECT 1 FROM case_tags ct{index} WHERE ct{index}.case_id = c.id "
@@ -2053,6 +2054,9 @@ def _fetch_analytics_search_cases(
 			f"AND ct{index}.value IN (:tag_{index}, :tag_{index}_sp))"
 		)
 		params["tag_version"] = ACTIVE_TAG_TAXONOMY_VERSION
+	if filter_index.split_tags(tags)[1]:
+		tag_filters = [f"({' OR '.join(tag_filters)})"]
+	filters += tag_filters
 	own_filters: dict[str, str] = {}  # the filters whose choices show counts
 	if government_outcome in {"won", "lost"}:
 		params["government_outcome"] = government_outcome
@@ -2124,7 +2128,9 @@ def _fetch_analytics_search_cases(
 	shared_clause = " AND ".join(filters)
 	where_clause = " AND ".join([shared_clause, *own_filters.values()])
 	if choices_of and not held:
-		return {"choices": fetch_tag_suggestions(db, choices_like, 10) if choices_of == "topic" else []}
+		# Without the number: it is of the tag alone, and picking it also finds the longer tags with its words in them.
+		rows = fetch_tag_suggestions(db, choices_like, 10) if choices_of == "tag" else []
+		return {"choices": [{"value": row["value"], "label": row["label"]} for row in rows]}
 	if facets_only and not held:
 		if search_full_text:
 			return {"facets": {}}

@@ -2435,7 +2435,7 @@ def search_analytics_facets(
 	)
 
 
-_CHOICE_GROUPS = ("topic", "law", "cites", "country", "judge")
+_CHOICE_GROUPS = ("tag", "law", "cites", "country", "judge")
 
 
 @router.get("/analytics/search/choices", response_model=dict[str, Any])

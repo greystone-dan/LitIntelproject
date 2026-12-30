@@ -230,7 +230,7 @@
     for(var attempt=0;attempt<2;attempt++){
       await typeInto(input,a.text||'',token,live);                  // the second time round the text is already there: it asks the list again
       if(token!==run)return false;
-      var entry=await waitFor({css:'#tagPickList button[data-v]',text:a.entry},attempt?(a.seconds||45):Math.min(20,a.seconds||45),token);
+      var entry=await waitFor({css:'#tagPickList button',text:a.entry},attempt?(a.seconds||45):Math.min(20,a.seconds||45),token);
       if(token!==run)return false;
       if(!entry)continue;
       if(live&&ui){

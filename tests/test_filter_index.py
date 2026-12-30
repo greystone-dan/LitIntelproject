@@ -6,7 +6,7 @@ import pytest
 
 from backend import analytics_service, filter_index, v3_read
 from backend.case_types.taxonomy import TYPES_BY_KEY
-from backend.ingest_v2.tag_nesting import Nesting
+from backend.ingest_v2.tag_nesting import Nesting, homes
 from scripts import build_filter_index as script
 
 TYPE_ONE, TYPE_TWO = list(TYPES_BY_KEY)[:2]
@@ -70,6 +70,10 @@ def tag_of() -> dict[str, str]:
     return {topic: tag for tag, topic in zip(nesting.number, nesting.topic_of)}
 
 
+def read(hits, place):
+    return script.read_hits(hits, place, Nesting.of_vocabulary().number)
+
+
 def tags():
     """Three topics: decision 11 holds the first in two paragraphs and the second in one, 12 the second in a heading."""
     tag = tag_of()
@@ -122,11 +126,11 @@ def test_a_cited_case_keeps_the_other_filters_and_leaves_the_tribunals_out(folde
     assert found["facets"]["total"] == 2 and not found["notice"]
 
 
-def test_results_and_words_of_the_cover_page_are_not_offered_as_topics(filters):
-    offered = {topic["key"] for topic, shown in zip(filters.names["topic"], filters._offered_topics) if shown}
-    assert "issue.refugee_protection.internal_flight_alternative" in offered
-    assert not {"proceeding.certified_question", "proceeding.motions_and_procedure.videoconference_hearing"} & offered
-    assert "proceeding.judicial_review.disposition_of_the_application.application_allowed" not in offered  # a result, not a topic
+def test_results_and_words_of_the_cover_page_are_not_offered_as_tags(filters):
+    offered = {tag["key"] for tag, shown in zip(filters.names["tag"], filters._offered_tags) if shown}
+    assert "internal_flight_alternative" in offered
+    assert not {"certified_question", "videoconference", "toronto"} & offered
+    assert not {"application_is_dismissed", "appeal_allowed", "stay_is_dismissed"} & offered  # a result under another name
 
 
 def test_a_law_is_read_as_the_database_filter_reads_it(filters):
@@ -136,15 +140,53 @@ def test_a_law_is_read_as_the_database_filter_reads_it(filters):
     assert listed(filters, law="96") == [11]  # a bare section is one of IRPA
 
 
-def test_a_topic_needs_two_paragraphs_or_a_heading(filters):
-    assert listed(filters, tags="internal flight alternative") == [11]
-    assert listed(filters, tags="credibility") == [12]  # 11 mentions it in one paragraph only
-    assert listed(filters, tags="credibility,internal flight alternative") == [] and listed(filters, tags="no such topic") == []
+def test_a_tag_is_its_words_wherever_they_stand(filters):
+    ifa, credibility = (homes()[Nesting.of_vocabulary().number[tags()[n][1]]].wording for n in (0, 2))
+    assert listed(filters, tags=ifa) == [11] and listed(filters, tags=credibility) == [11, 12]
+    assert listed(filters, tags="no such tag") == [] and listed(filters, tags=f"no such tag,{ifa}") == []
+
+
+def test_several_tags_ask_for_all_of_them_or_for_any(filters):
+    ifa, credibility = (homes()[Nesting.of_vocabulary().number[tags()[n][1]]].wording for n in (0, 2))
+    assert listed(filters, tags=f"{credibility},{ifa}") == [11] and listed(filters, tags=f"{credibility}|{ifa}") == [11, 12]
+    assert listed(filters, tags=f"{ifa}|no such tag", courts=["FC"]) == [11]
+    assert filter_index.split_tags("a|b,a, ") == (["a", "b"], True) and filter_index.split_tags("a|") == (["a"], False)
+    picks = filter_index.picked(filters, [], **{
+        **{name: "" for name in ("government_outcome", "decision_outcome", "minister", "judge", "law", "country", "case_type")},
+        "tags": f"{ifa}|no such tag", "courts": [], "years": [], "cites_case_id": None,
+    })
+    beside = filter_index.matching(filters, "tag", credibility, filter_index.kept(filters, range(filters.size), picks, "tag"))
+    assert beside[0]["count"] == 2  # with "any", the number is of the decisions that have the tag
+
+
+def test_a_link_saved_with_a_topic_still_finds_the_topic(filters):
+    assert listed(filters, tags="issue.refugee_protection.internal_flight_alternative") == [11]
+    assert listed(filters, tags="issue.refugee_protection.credibility") == [12]  # 11 mentions it in one paragraph only
+
+
+def test_a_short_tag_includes_the_longer_ones_with_its_words_in_them():
+    vocabulary = homes()
+    tag_names, counts_for = script.tag_list(vocabulary)
+
+    def counted(word: str) -> set[str]:
+        return {str(tag_names[n]["name"]) for n in counts_for[next(i for i, home in enumerate(vocabulary) if home.wording == word)]}
+
+    assert {"detention review", "detention"} <= counted("detention review") and "detention review" not in counted("detention")
+    assert "bond" in counted("performance bond") and "bond" not in counted("bondsperson")  # whole words only
+    assert "detention" in counted("review of detention") and "detention review" not in counted("review of detention")  # side by side, in order
+    number = Nesting(vocabulary).number
+    hits = read([(1, "term.detention_review", 4, False, "reasons", 0), (2, "term.detention", None, False, "back_matter", 0)], {1: 0, 2: 1})
+    decision, tag = script.tags_of_decisions(hits, counts_for)
+    found = {(int(at), str(tag_names[n]["name"])) for at, n in zip(decision, tag)}
+    assert {(0, "detention"), (0, "detention review"), (1, "detention")} <= found and (1, "detention review") not in found
+    assert len(found) == len(decision) and number["term.detention"] >= 0
+    empty = script.tags_of_decisions(read([], {1: 0}), counts_for)
+    assert not len(empty[0]) and not len(empty[1])
 
 
 def test_a_word_counts_for_its_topic_only_where_the_decision_bears_it_out():
     hits = [(case, tag, n, False, "reasons", 0) for case in (1, 2) for tag in ("term.credibility", "term.hyderabad", "term.pakistan") for n in range(2)]
-    topics, owner, topic, *_ = script.topics_and_countries(hits, [], {1: 0, 2: 1}, other_law=[2])
+    topics, owner, topic, *_ = script.topics_and_countries(read(hits, {1: 0, 2: 1}), [], {1: 0, 2: 1}, other_law=[2])
     found = {(int(at), str(topics[n]["name"])) for at, n in zip(owner, topic)}
     assert (0, "credibility") in {(at, name.lower()) for at, name in found} and (1, "credibility") not in {(at, name.lower()) for at, name in found}
     assert {"Pakistan"} <= {name for at, name in found if at == 0} and not {"India", "Hyderabad"} & {name for _, name in found}
@@ -152,7 +194,7 @@ def test_a_word_counts_for_its_topic_only_where_the_decision_bears_it_out():
 
 def test_humanitarian_relief_needs_two_of_its_words_together():
     def found(*hits: tuple[str, int, bool]) -> set[str]:
-        topics, _, topic, *_ = script.topics_and_countries([(1, "term." + word, n, headed, "reasons", 0) for word, n, headed in hits], [], {1: 0})
+        topics, _, topic, *_ = script.topics_and_countries(read([(1, "term." + word, n, headed, "reasons", 0) for word, n, headed in hits], {1: 0}), [], {1: 0})
         return {str(topics[n]["key"]).rsplit(".", 1)[-1] for n in topic}
 
     alone = [("hardship", 3, False), ("hardship", 9, False)]  # as in "no hardship in moving to another city"
@@ -168,7 +210,7 @@ def test_humanitarian_relief_needs_two_of_its_words_together():
 def test_the_cover_and_the_closing_pages_say_nothing_about_a_topic():
     def found(*spots: tuple[int | None, str, int], word: str = "term.credibility") -> bool:
         hits = [(1, word, paragraph, False, part, start) for paragraph, part, start in spots]
-        return len(script.topics_and_countries(hits, [], {1: 0})[1]) > 0
+        return len(script.topics_and_countries(read(hits, {1: 0}), [], {1: 0})[1]) > 0
 
     cover, closing = (None, "front_matter", 300), (None, "back_matter", 9_000)
     assert not found(cover, closing, (None, "appendix", 9_500), (None, "signature", 9_900))  # each counted like a heading before
@@ -187,9 +229,9 @@ def test_the_country_is_the_first_one_someone_is_a_citizen_of(filters):
 def test_the_country_named_most_unless_courts_name_it_for_its_law():
     tag = tag_of()
     hits = [(case, tag[key], n, False, "reasons", 0) for case, key in ((1, "place.west_africa.nigeria"), (2, "place.north_america.united_states")) for n in range(3)]
-    *_, names, country = script.topics_and_countries([*hits, (3, tag["place.west_africa.nigeria"], 0, False, "reasons", 0)], [], {1: 0, 2: 1, 3: 2})
+    *_, names, country = script.topics_and_countries(read([*hits, (3, tag["place.west_africa.nigeria"], 0, False, "reasons", 0)], {1: 0, 2: 1, 3: 2}), [], {1: 0, 2: 1, 3: 2})
     assert [names[n] if n >= 0 else "" for n in country] == ["Nigeria", "", ""]
-    *_, names, country = script.topics_and_countries(hits, [(2, "United States")], {1: 0, 2: 1})
+    *_, names, country = script.topics_and_countries(read(hits, {1: 0, 2: 1}), [(2, "United States")], {1: 0, 2: 1})
     assert names[country[1]] == "United States"
 
 
@@ -221,7 +263,7 @@ def test_a_count_is_what_picking_it_shows(filters):
 
 def test_a_judges_decisions_are_not_summed_up(filters):
     counts = filter_index.facets(filters, range(filters.size), {}, "", False)
-    assert "government_outcome" not in counts and not {"topic", "law", "cites", "country"} & set(counts)
+    assert "government_outcome" not in counts and not {"tag", "law", "cites", "country"} & set(counts)
 
 
 def test_choices_by_typing(filters):
@@ -230,7 +272,7 @@ def test_choices_by_typing(filters):
     assert rows == [{"value": "14", "label": "Ward", "detail": "[1993] 2 SCR 689", "count": 3}]
     assert [row["label"] for row in filter_index.matching(filters, "cites", "2016 fca", everything)] == ["Huruglica"]
     assert [row["label"] for row in filter_index.matching(filters, "law", "irpa 25", everything)] == ["IRPA s. 25"]
-    assert filter_index.matching(filters, "topic", "ifa", everything)[0]["label"] == "Internal flight alternative"
+    assert filter_index.matching(filters, "tag", "internal flight alternative", everything)[0] == {"value": "internal_flight_alternative", "label": "Internal flight alternative", "detail": "", "count": 1}
     assert filter_index.matching(filters, "judge", "zinn", everything) == [{"value": "Zinn J.", "label": "Zinn J."}]
     assert filter_index.matching(filters, "country", "nig", everything)[0]["count"] == 1
 

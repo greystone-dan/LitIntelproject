@@ -196,25 +196,28 @@ $('applyFilters')?.addEventListener('click',event=>{event.preventDefault();$('ca
 /* Advanced: every filter offers what the listed decisions hold, with how many of them each choice leaves. Picking one runs the
    search again at once. Stored data only, no AI. */
 const filterForm=$('advancedSearchOptions');
-let runTimer=0,offered={},topics=[],caseName='';
+let runTimer=0,offered={},tags=[],anyTag=false,caseName='';
 function applyFilters(){clearTimeout(runTimer);runTimer=setTimeout(()=>{qfSync();updateSearchFilterSummary();$('caseSearch').requestSubmit();},120);}
 window.__applyFilters=applyFilters;
 const PICKS={
- topic:{input:'tagSearch',list:'tagPickList',offer:'tagOffer',shown:6},
+ tag:{input:'tagSearch',list:'tagPickList',offer:'tagOffer',shown:6},
  law:{input:'lawFilter',list:'lawPickList',offer:'lawOffer',shown:5},
  cites:{input:'citesFilter',list:'citesPickList',offer:'citesOffer',shown:5},
  country:{input:'countryFilter',list:'countryPickList',offer:'countryOffer',shown:5},
  judge:{input:'judgeFilter',list:'judgePickList'},
 };
-const pickedValue=group=>group==='cites'?$('citesCaseId').value:group==='topic'?'':$(PICKS[group].input).value.trim();
+const pickedValue=group=>group==='cites'?$('citesCaseId').value:group==='tag'?'':$(PICKS[group].input).value.trim();
 function setPick(group,row){
- if(group==='topic'){if(row&&topics.length<5&&!topics.some(t=>t.value===row.value))topics.push({value:row.value,label:row.label});$('tagSearch').value='';paintTopics();}
+ if(group==='tag'){if(row&&tags.length<12&&!tags.some(t=>t.value===row.value))tags.push({value:row.value,label:row.label});$('tagSearch').value='';paintTags();}
  else if(group==='cites'){$('citesCaseId').value=row?row.value:'';caseName=row?row.label:'';$('citesFilter').value=caseName;}
  else $(PICKS[group].input).value=row?row.value:'';
 }
-function paintTopics(){
- $('tagFilter').value=topics.map(t=>t.value).join(',');
- $('tagChips').innerHTML=topics.map(t=>`<span class="sp-tag">${escHtml(t.label)} <button type="button" data-v="${escHtml(t.value)}" aria-label="Remove tag ${escHtml(t.label)}">&times;</button></span>`).join('');
+/* Several tags: decisions with all of them, or with any of them. */
+function paintTags(){
+ const several=tags.length>1,joined=$('tagJoin');if(!several)anyTag=false;
+ $('tagFilter').value=tags.map(t=>t.value).join(anyTag?'|':',');
+ joined.hidden=!several;joined.querySelectorAll('button').forEach(b=>{const on=(b.dataset.join==='any')===anyTag;b.classList.toggle('is-active',on);b.setAttribute('aria-pressed',on);});
+ $('tagChips').innerHTML=tags.map(t=>`<span class="sp-tag">${escHtml(t.label)} <button type="button" data-v="${escHtml(t.value)}" aria-label="Remove tag ${escHtml(t.label)}">&times;</button></span>`).join('');
 }
 const countText=row=>row.count===undefined?'':fmtNum(row.count);
 /* A few choices under each box, before anything is typed. */
@@ -235,7 +238,11 @@ filterForm.addEventListener('click',event=>{
 });
 $('tagChips').addEventListener('click',event=>{
  const button=event.target.closest('button[data-v]');if(!button)return;
- topics=topics.filter(t=>t.value!==button.dataset.v);paintTopics();applyFilters();
+ tags=tags.filter(t=>t.value!==button.dataset.v);paintTags();applyFilters();
+});
+$('tagJoin').addEventListener('click',event=>{
+ const button=event.target.closest('button[data-join]');if(!button)return;
+ anyTag=button.dataset.join==='any';paintTags();applyFilters();
 });
 /* Typing in a box looks through every choice, not only the ones offered. */
 const lists={};
@@ -253,7 +260,7 @@ Object.entries(PICKS).forEach(([group,pick])=>{
   const params=new URLSearchParams({group,q});
   Object.entries(searchValues()).forEach(([key,value])=>{if(value&&!['sort_by','limit',group==='cites'?'cites':'',group].includes(key))params.set(key,value)});
   const found=await fetch(`/analytics/search/choices?${params}`).then(r=>r.ok?r.json():null).catch(()=>null);
-  if(found&&mine===run&&document.activeElement===input)paint((found.choices||[]).filter(row=>group!=='topic'||!topics.some(t=>t.value===row.value)));
+  if(found&&mine===run&&document.activeElement===input)paint((found.choices||[]).filter(row=>group!=='tag'||!tags.some(t=>t.value===row.value)));
  };
  input.addEventListener('focus',lookup);
  input.addEventListener('input',()=>{if(group==='cites'){$('citesCaseId').value='';caseName='';}clearTimeout(timer);timer=setTimeout(lookup,150);});
@@ -261,10 +268,10 @@ Object.entries(PICKS).forEach(([group,pick])=>{
   if(event.key==='Escape'){closeLists();return;}
   if(event.key!=='Enter')return;
   event.preventDefault();clearTimeout(timer);run++;
-  if(group==='topic'&&input.value.trim()&&!list.hidden&&lists.topic&&lists.topic[0])setPick('topic',lists.topic[0]);
+  if(group==='tag'&&input.value.trim()&&!list.hidden&&lists.tag&&lists.tag[0])setPick('tag',lists.tag[0]);
   closeLists();applyFilters();
  });
- input.addEventListener('change',()=>{if(!input.value.trim()&&group!=='topic'){setPick(group,null);applyFilters();}});
+ input.addEventListener('change',()=>{if(!input.value.trim()&&group!=='tag'){setPick(group,null);applyFilters();}});
  list.addEventListener('mousedown',event=>event.preventDefault());
  list.addEventListener('click',event=>{
   const button=event.target.closest('button[data-index]');if(!button)return;
@@ -317,7 +324,7 @@ function paintPicked(){
  if(values.government_outcome)add(values.government_outcome==='won'?'Government won':'Individual won',()=>{$('governmentOutcome').value='';});
  values.court.split(',').filter(Boolean).forEach(court=>add(court,()=>{$('courtFilter').value=values.court.split(',').filter(c=>c&&c!==court).join(',');}));
  values.case_type.split(',').filter(Boolean).forEach(type=>{const box=document.querySelector(`#caseTypeBoxes .sp-ct-box[value="${CSS.escape(type)}"]`);add(box?box.nextElementSibling.textContent:type,()=>{$('caseTypeFilter').value=values.case_type.split(',').filter(t=>t&&t!==type).join(',');window.__ctSyncFromHidden?.();});});
- topics.forEach(topic=>add(topic.label,()=>{topics=topics.filter(t=>t!==topic);paintTopics();}));
+ tags.forEach((tag,at)=>add(at&&anyTag?`or ${tag.label}`:tag.label,()=>{tags=tags.filter(t=>t!==tag);paintTags();}));
  if(values.law)add(values.law,()=>setPick('law',null));
  if(values.cites_case_id||values.cites)add(`Citing ${caseName||values.cites}`,()=>setPick('cites',null));
  if(values.country)add(values.country,()=>setPick('country',null));
@@ -327,7 +334,7 @@ function paintPicked(){
  pickedBar.hidden=!rows.length;pickedBar.textContent='';
  rows.forEach(row=>{const button=document.createElement('button');button.type='button';button.textContent=`${row.label} ×`;button.setAttribute('aria-label',`Remove filter ${row.label}`);button.addEventListener('click',()=>{row.clear();applyFilters();});pickedBar.append(button);});
 }
-window.__pickReset=()=>{topics=[];caseName='';paintTopics();closeLists();$('citesCaseId').value='';paintPicked();};
+window.__pickReset=()=>{tags=[];caseName='';paintTags();closeLists();$('citesCaseId').value='';paintPicked();};
 {const basePaint=window.paintSearchRefine;window.paintSearchRefine=function(facets){if(facets&&facets.total!==undefined)paintOffers(facets);paintPicked();return basePaint.apply(this,arguments);};}
 
 /* Recent cases: newest decisions first, current filters kept */

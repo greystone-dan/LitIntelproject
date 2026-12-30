@@ -34,9 +34,15 @@ def test_tags_filter_requires_every_selected_tag_and_matches_both_spellings():
 
 def test_tags_are_capped_and_hostile_text_is_never_interpolated():
 	db = AnalyticsDB()
-	analytics_service.fetch_analytics_search_cases(db, tags="a,b,c,d,e,f,x'; DROP TABLE cases;--")
-	assert db.sql.count("FROM case_tags") == 5
+	analytics_service.fetch_analytics_search_cases(db, tags="x'; DROP TABLE cases;--," + ",".join(f"t{n}" for n in range(20)))
+	assert db.sql.count("FROM case_tags") == 12
 	assert "DROP TABLE" not in db.sql
+
+
+def test_any_of_several_tags_is_one_filter():
+	db = AnalyticsDB()
+	analytics_service.fetch_analytics_search_cases(db, tags="bond|flight risk")
+	assert ") OR EXISTS (SELECT 1 FROM case_tags ct1" in db.sql and db.params["tag_1_sp"] == "flight risk"
 
 
 def test_no_tag_or_picked_case_adds_no_filter():

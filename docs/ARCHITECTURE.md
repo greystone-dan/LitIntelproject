@@ -239,7 +239,7 @@ test checks that these paths continue to exist.
 | `backend/embedding_providers.py` | Shared `EmbeddingProvider` interface; disabled, lazy OpenAI, and process-cached SentenceTransformer implementations |
 | `backend/fc_activity.py` | Normalizes Federal Court activity source records |
 | `backend/fc_activity_insights.py` | Aggregates Federal Court activity summaries for display |
-| `backend/filter_index.py` | What every decision can be filtered by, held in memory: court, date, who won, case type, judge, country, topics, laws |
+| `backend/filter_index.py` | What every decision can be filtered by, held in memory: court, date, who won, case type, judge, country, tags, laws |
 | `backend/health.py` | Bounded liveness and dependency-readiness probes |
 | `backend/home_access.py` | Home network access: visitors from the owner's home internet address skip the site login |
 | `backend/ingest_v2/__init__.py` | Second-generation ingestion (plan: chunking-v2, 2026-11-21). Scope is FC, FCA and SCC; the code and the first chunking |

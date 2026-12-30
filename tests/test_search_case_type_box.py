@@ -105,3 +105,13 @@ def test_research_header_count_updates_after_show_more():
     js = Path("backend/pages/search_v6.js").read_text(encoding="utf-8")
     assert "function refreshMeta(total)" in js
     assert "shown+=results.length;\n  if(knownTotal)refreshMeta(knownTotal);" in js
+
+
+def test_v6_card_draws_appeal_box_for_listed_decisions():
+    from pathlib import Path
+
+    js = Path("backend/pages/search_v6.js").read_text(encoding="utf-8")
+    # search_v6.js replaces the older result card, so the appeal label from /analytics/search/cases has to be drawn here
+    assert "const appealBox=item=>item.appeal_label?" in js
+    assert "appealBox(item)," in js
+    assert ".sp-bx.appeal" in Path("backend/pages/search_v6.css").read_text(encoding="utf-8")

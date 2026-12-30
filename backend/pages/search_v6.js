@@ -26,7 +26,7 @@ const courtClass=court=>['SCC','FCA','FC'].includes(court)?'ct-'+court:'ct-other
 /* stored case type (no AI); nothing is drawn for decisions without a label */
 /* checked appeal history (data/appeal_history/fc_overturned.csv): a red box when the Federal Court of Appeal set this decision aside */
 const appealBox=item=>item.appeal_label?`<span class="sp-bx appeal" title="${escHtml(item.appeal_label+(item.appeal_citation?': '+item.appeal_citation:''))}. Read the appeal before relying on this decision.">${escHtml(item.appeal_label)}${item.appeal_citation?` (${escHtml(item.appeal_citation)})`:''}</span>`:'';
-const typeBox=t=>{if(!t||!t.primary||!t.primary.label)return '';const text=t.primary.label+(t.primary.provision?` (${t.primary.provision})`:'');return `<div class="sp-boxes sp-typeline"><span class="sp-bx type" title="Case type, worked out from the statute provisions the decision discusses (no AI)">Case type: ${escHtml(text)}</span></div>`;};
+const typeBox=t=>{if(window.CASE_TYPE_PARKED!==false||!t||!t.primary||!t.primary.label)return '';const text=t.primary.label+(t.primary.provision?` (${t.primary.provision})`:'');return `<div class="sp-boxes sp-typeline"><span class="sp-bx type" title="Case type, worked out from the statute provisions the decision discusses (no AI)">Case type: ${escHtml(text)}</span></div>`;};
 window.professionalResultCard=function(item){
  const out=outcomeOf(item),known=item.cited_by_cases!==undefined&&item.cited_by_cases!==null,count=known?item.cited_by_cases:null;
  const people=[item.judge].filter(Boolean);

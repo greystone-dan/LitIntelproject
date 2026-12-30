@@ -260,7 +260,7 @@
 
  /* ---------- title card ---------- */
  /* stored case type (primary only, no AI); empty for decisions without a label so nothing is drawn */
- function caseTypeText(d){const t=d&&d.readerData&&d.readerData.case_type,p=t&&t.primary;return p&&p.label?p.label+(p.provision?' ('+p.provision+')':''):'';}
+ function caseTypeText(d){if(window.CASE_TYPE_PARKED!==false)return '';const t=d&&d.readerData&&d.readerData.case_type,p=t&&t.primary;return p&&p.label?p.label+(p.provision?' ('+p.provision+')':''):'';}
  /* Checked appeal history (data/appeal_history/fc_overturned.csv): a warning when the Federal Court of Appeal set this decision
     aside, and a plain line on the appeal decision naming what it set aside. Nothing is drawn for a decision not on the list. */
  const APPEAL_MON=['January','February','March','April','May','June','July','August','September','October','November','December'];

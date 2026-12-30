@@ -51,7 +51,7 @@ def test_v6_card_draws_box_only_when_a_type_exists():
     from pathlib import Path
 
     js = Path("backend/pages/search_v6.js").read_text(encoding="utf-8")
-    assert "if(!t||!t.primary||!t.primary.label)return ''" in js
+    assert "if(window.CASE_TYPE_PARKED!==false||!t||!t.primary||!t.primary.label)return ''" in js
     assert "typeBox(item.case_type)" in js
     assert ".sp-bx.type" in Path("backend/pages/search_v6.css").read_text(encoding="utf-8")
 
@@ -115,3 +115,21 @@ def test_v6_card_draws_appeal_box_for_listed_decisions():
     assert "const appealBox=item=>item.appeal_label?" in js
     assert "appealBox(item)," in js
     assert ".sp-bx.appeal" in Path("backend/pages/search_v6.css").read_text(encoding="utf-8")
+
+
+def test_case_type_labels_are_parked_everywhere_they_were_shown(monkeypatch):
+    """Daniel, 30 Dec 2026: the labels are not reliable, so no card, reader or Live analysis page shows one; the code stays."""
+    from pathlib import Path
+
+    from backend.pages import data_explorer
+    from backend.pages.live_analysis import live_analysis_page_html
+
+    assert Path("backend/pages/reader_v6.js").read_text(encoding="utf-8").count("function caseTypeText(d){if(window.CASE_TYPE_PARKED!==false)return '';") == 1
+    page = data_explorer.data_explorer_page_html()
+    assert "function sideCaseTypeText(d){const t=d&&d.readerData&&d.readerData.case_type;if(window.CASE_TYPE_PARKED!==false" in page
+    assert "CASE_TYPE_PARKED=false" not in page and "CASE_TYPE_PARKED=false" not in live_analysis_page_html()
+    assert "d.case_type&&window.CASE_TYPE_PARKED===false?" in live_analysis_page_html()
+    # bringing them back is one switch, and the pages then say so
+    monkeypatch.setattr(data_explorer, "CASE_TYPE_FILTER_PARKED", False)
+    assert "<script>window.CASE_TYPE_PARKED=false;</script>" in data_explorer.data_explorer_page_html()
+    assert 'id="caseTypeParked"' not in data_explorer.data_explorer_page_html()

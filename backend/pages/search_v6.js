@@ -268,7 +268,11 @@ Object.entries(PICKS).forEach(([group,pick])=>{
   if(event.key==='Escape'){closeLists();return;}
   if(event.key!=='Enter')return;
   event.preventDefault();clearTimeout(timer);run++;
-  if(group==='tag'&&input.value.trim()&&!list.hidden&&lists.tag&&lists.tag[0])setPick('tag',lists.tag[0]);
+  if(group==='tag'&&input.value.trim()){
+   /* The first choice shown, or, when none is shown, the typed word itself, looked for in the decisions' text. */
+   const first=!list.hidden&&lists.tag&&lists.tag[0],word=input.value.replace(/[,|]+/g,' ').trim().replace(/\s+/g,' ').slice(0,60);
+   if(first)setPick('tag',first);else if(word.replace(/\s/g,'').length>=2)setPick('tag',{value:'text:'+word,label:'\u201c'+word+'\u201d in the text'});
+  }
   closeLists();applyFilters();
  });
  input.addEventListener('change',()=>{if(!input.value.trim()&&group!=='tag'){setPick(group,null);applyFilters();}});

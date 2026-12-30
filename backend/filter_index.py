@@ -22,7 +22,7 @@ from typing import Any
 import numpy as np
 from sqlalchemy import text
 
-from . import decision_results
+from . import decision_results, ranked_search
 from .case_types.taxonomy import TAXONOMY_VERSION, TYPES_BY_KEY
 from .ingest_v2.constitution import CHARTER_LAW_ID
 from .instrument_resolver import resolve_instrument_key
@@ -81,10 +81,23 @@ def stored_now(db: Any) -> dict[str, int]:
 MOST_TAGS = 12
 
 
+TEXT_PREFIX = "text:"  # a picked word that is not a tag: "text:polygraph" keeps the decisions whose text holds it
+
+
+def _picks(tags: str) -> list[str]:
+    return list(dict.fromkeys(part.strip() for part in re.split(r"[,|]", tags or "") if part.strip()))[:MOST_TAGS]
+
+
 def split_tags(tags: str) -> tuple[list[str], bool]:
-    """The picked tags, and whether one of them is enough: "a,b" asks for decisions with both, "a|b" for those with either."""
-    names = dict.fromkeys(part.strip() for part in re.split(r"[,|]", tags or "") if part.strip())
-    return list(names)[:MOST_TAGS], "|" in (tags or "") and len(names) > 1
+    """The picked tags, and whether one of them is enough: "a,b" asks for decisions with both, "a|b" for those with either.
+    Words picked from the decisions' text (see split_words) count among the picks for that, but are not tags."""
+    picks = _picks(tags)
+    return [pick for pick in picks if not pick.startswith(TEXT_PREFIX)], "|" in (tags or "") and len(picks) > 1
+
+
+def split_words(tags: str) -> list[str]:
+    """The words picked from the decisions' text rather than from the tags, in the order picked."""
+    return [word for pick in _picks(tags) if pick.startswith(TEXT_PREFIX) and (word := pick[len(TEXT_PREFIX):].strip())]
 
 
 def slug(name: str) -> str:
@@ -200,6 +213,16 @@ class Filters:
             return self.having("topic", self.topic_numbers[tag])
         return self.having("tag", [self.tag_number[slug(tag)]] if slug(tag) in self.tag_number else [])
 
+    def written(self, text: str) -> np.ndarray | None:
+        """Decisions whose text holds these words (the words standing together, when there are several), a case's name or not;
+        None when the search files that read the text are not there."""
+        index = ranked_search.current()
+        if index is None:
+            return None
+        kept = np.zeros(self.size, dtype=bool)
+        kept[self.places(ranked_search.holding(index, text))] = True
+        return kept
+
     def topic_named(self, query: str) -> np.ndarray | None:
         """Decisions that deal with the topic a search names in full, or None when it names none: the topic stands in at least two
         paragraphs or in a heading (scripts/build_filter_index.py). For the search box; the Tag filter goes by the words alone."""
@@ -313,8 +336,14 @@ def picked(
         if tribunals and not courts:
             notices.append(f"{tribunals:,} tribunal decisions (RPD and RAD) also cite this case. Pick those courts to see them.")
     names, any_of_them = split_tags(tags)
-    if names:
-        masks = [filters.tagged(tag) for tag in names]
+    masks = [filters.tagged(tag) for tag in names]
+    for word in split_words(tags):
+        mask = filters.written(word)
+        if mask is None:
+            notices.append(f"The word \u201c{word}\u201d was left out: the text search files are not ready.")
+        else:
+            masks.append(mask)
+    if masks:
         picks["any_tag" if any_of_them else "tag"] = (np.logical_or if any_of_them else np.logical_and).reduce(masks)
     if case_type.strip(" ,"):
         picks["case_type"] = filters.of_types([value.strip() for value in case_type.split(",") if value.strip()][:8])
@@ -387,6 +416,19 @@ def offer(filters: Filters, name: str, kept: np.ndarray, query: str = "") -> lis
     return rows
 
 
+def written_choice(typed: str) -> str:
+    """What a typed word is picked as when it is not a tag: its words, to be looked for in the decisions' text. Empty when nothing
+    searchable was typed."""
+    words = re.sub(r"[,|]+", " ", typed or "").split()
+    return TEXT_PREFIX + " ".join(words)[:60] if sum(len(word) for word in words) >= 2 else ""
+
+
+def word_row(value: str, count: int | None = None) -> dict[str, Any]:
+    """The choice that looks for a typed word in the decisions' text, shown under the tags that hold it."""
+    row = {"value": value, "label": f"\u201c{value[len(TEXT_PREFIX):]}\u201d in the text", "detail": "any word, not only tags"}
+    return row if count is None else row | {"count": count}
+
+
 def matching(filters: Filters, name: str, typed: str, kept: np.ndarray, limit: int = 10) -> list[dict[str, Any]]:
     """The choices that hold what is typed, those most of the listed decisions have first. Judges come without a count."""
     words = fold_accents(typed).lower().split()
@@ -419,7 +461,12 @@ def matching(filters: Filters, name: str, typed: str, kept: np.ndarray, limit: i
         if fit is not None and counts[n]:
             rows.append((-fit if name != "cites" else 0, -int(counts[n]), n))
     rows.sort()
-    return [filters.label(name, n) | {"count": -count} for _, count, n in rows[:limit]]
+    found = [filters.label(name, n) | {"count": -count} for _, count, n in rows[:limit]]
+    if name == "tag" and (word := written_choice(typed)):
+        mask = filters.written(word[len(TEXT_PREFIX):])
+        if mask is not None:
+            found.append(word_row(word, int((mask & kept).sum())))
+    return found
 
 
 _lock = threading.Lock()

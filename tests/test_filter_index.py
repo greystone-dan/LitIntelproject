@@ -348,3 +348,102 @@ def test_other_courts_and_missing_files_use_the_database_filters(site, monkeypat
     monkeypatch.delenv("ILIT_SEARCH_INDEX_DIR")
     found = analytics_service.fetch_analytics_search_cases(site, country="Nigeria")
     assert "country filter is left out" in found["notice"]
+
+
+# ---- a word that is not a tag, looked for in the decisions' text
+
+TEXT = [
+    (11, 1, 0, "The officer heard the polygraph evidence and cited Huruglica on the standard."),
+    (11, 1, 1, "Nothing else is said here."),
+    (12, 2, 0, "A polygraph test was ordered. The applicant was interviewed."),
+    (12, 2, 1, "The panel cited Huruglica."),
+    (13, 3, 0, "Huruglica decided the standard of review."),  # its name is also in its title
+    (14, 4, 0, "The tribunal heard the witness."),
+]
+
+
+@pytest.fixture
+def texts(folder, monkeypatch):
+    """The search files that read the text, beside the filter files."""
+    from backend import ranked_search
+    from scripts.build_search_index import build
+
+    cases = [(11, "FC", False), (12, "FC", False), (13, "FCA", False), (14, "SCC", False)]
+    build(cases, sorted((*p, []) for p in TEXT), [], {}, lambda words: {w: w[:-1] if w.endswith("s") else w for w in words}, folder / "20261222-000000")
+    monkeypatch.setattr(ranked_search, "_loaded", {})
+    return folder
+
+
+def test_the_decisions_holding_a_word_are_all_of_them_not_the_best(texts):
+    from backend import ranked_search
+
+    index = ranked_search.current()
+    assert ranked_search.holding(index, "huruglica").tolist() == [11, 12, 13]  # the case named Huruglica is only one of them
+    assert ranked_search.holding(index, "Polygraphs").tolist() == [11, 12]  # by stem, in any case
+    assert ranked_search.holding(index, "polygraph evidence").tolist() == [11]  # several words stand together
+    assert ranked_search.holding(index, "evidence polygraph").tolist() == []
+    assert ranked_search.holding(index, "polygraph zebra").tolist() == ranked_search.holding(index, "zebra").tolist() == []
+    assert ranked_search.holding(index, "").tolist() == []
+
+
+def test_a_word_is_found_in_its_other_forms(texts):
+    from backend import ranked_search
+
+    index = ranked_search.current()
+    assert ranked_search.holding(index, "witnesses").tolist() == ranked_search.holding(index, "witness").tolist() == [14]
+    assert ranked_search.holding(index, "polygraph").tolist() == [11, 12]
+
+
+def test_a_picked_word_narrows_the_other_picks(texts, filters):
+    assert listed(filters, tags="text:huruglica") == [11, 12, 13]
+    assert listed(filters, tags="text:polygraph", courts=["FC"], decision_outcome="dismissed") == [11]
+    assert listed(filters, tags="text:polygraph,text:huruglica") == [11, 12]  # all of them
+    assert listed(filters, tags="text:polygraph|text:witness") == [11, 12, 14]  # any of them
+    assert listed(filters, tags="text:polygraph|") == [11, 12]
+    assert filter_index.split_tags("text:polygraph,detention") == (["detention"], False)
+    assert filter_index.split_tags("text:a|detention") == (["detention"], True)
+    assert filter_index.split_words("text:detention order,credibility") == ["detention order"]
+
+
+def test_a_word_can_be_picked_beside_a_tag(texts, folder):
+    filters = filter_index.current(DB())
+    name = homes()[Nesting.of_vocabulary().number[tags()[2][1]]].wording
+    assert listed(filters, tags=name) == [11, 12]
+    assert listed(filters, tags=f"{name},text:huruglica") == [11, 12]
+    assert listed(filters, tags=f"{name},text:witness") == []
+    assert listed(filters, tags=f"{name}|text:witness") == [11, 12, 14]
+
+
+def test_a_typed_word_is_offered_as_a_text_search_with_its_count(texts, filters):
+    kept = filter_index.kept(filters, range(filters.size), {})
+    rows = filter_index.matching(filters, "tag", "polygraph", kept)
+    assert rows[-1] == {"value": "text:polygraph", "label": "\u201cpolygraph\u201d in the text", "detail": "any word, not only tags", "count": 2}
+    assert not [row for row in filter_index.matching(filters, "tag", "a", kept) if row["value"].startswith("text:")]
+    assert filter_index.written_choice("a, |") == ""
+    assert filter_index.written_choice("a,b|c") == "text:a b c"
+    only_fc = filter_index.kept(filters, range(filters.size), {"court": filters.court == 0})
+    assert filter_index.matching(filters, "tag", "huruglica", only_fc)[-1]["count"] == 2
+
+
+def test_without_the_search_files_a_word_is_left_out_and_said_so(folder):
+    filters = filter_index.current(DB())
+    notices = []
+    picks = filter_index.picked(filters, notices, **{**dict.fromkeys(("government_outcome", "decision_outcome", "minister", "judge", "law", "country", "case_type"), ""),
+                                                      "courts": [], "years": [], "cites_case_id": None, "tags": "text:polygraph"})
+    assert "tag" not in picks and "polygraph" in notices[0] and "not ready" in notices[0]
+    kept = filter_index.kept(filters, range(filters.size), {})
+    assert [row for row in filter_index.matching(filters, "tag", "polygraph", kept) if row["value"].startswith("text:")] == []
+
+
+def test_the_search_filters_by_a_word_in_memory_and_in_the_database(site, texts):
+    def ids(**chosen):
+        return [row["case_id"] for row in analytics_service.fetch_analytics_search_cases(site, **chosen)["results"]]
+
+    # the word is also in a case's name: the text is still read, so the decisions that only mention it are found too
+    assert sorted(ids(tags="text:huruglica")) == [11, 12, 13]
+    assert sorted(ids(tags="text:huruglica", court="FC")) == [11, 12]
+    asked = len(site.asked)
+    assert sorted(ids(tags="text:polygraph", court="RPD")) == []  # other courts: the database filters, given the same decisions
+    assert any("text_word_0" in sql for sql in site.asked[asked:])
+    choices = analytics_service.fetch_analytics_search_cases(site, choices_of="tag", choices_like="polygraph")["choices"]
+    assert choices[-1]["value"] == "text:polygraph" and choices[-1]["count"] == 2

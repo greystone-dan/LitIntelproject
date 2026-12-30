@@ -2054,7 +2054,15 @@ def _fetch_analytics_search_cases(
 			f"AND ct{index}.value IN (:tag_{index}, :tag_{index}_sp))"
 		)
 		params["tag_version"] = ACTIVE_TAG_TAXONOMY_VERSION
-	if filter_index.split_tags(tags)[1]:
+	for index, word in enumerate(filter_index.split_words(tags)):
+		# A word picked from the decisions' text: every decision that holds it, read from the search files, a case's name or not.
+		text_index = ranked_search.current()
+		if text_index is None:
+			notices.append(f"The word \u201c{word}\u201d was left out: the text search files are not ready.")
+			continue
+		params[f"text_word_{index}"] = [int(case_id) for case_id in ranked_search.holding(text_index, word)]
+		tag_filters.append(f"c.id = ANY(CAST(:text_word_{index} AS integer[]))")
+	if filter_index.split_tags(tags)[1] and tag_filters:
 		tag_filters = [f"({' OR '.join(tag_filters)})"]
 	filters += tag_filters
 	own_filters: dict[str, str] = {}  # the filters whose choices show counts
@@ -2130,7 +2138,10 @@ def _fetch_analytics_search_cases(
 	if choices_of and not held:
 		# Without the number: it is of the tag alone, and picking it also finds the longer tags with its words in them.
 		rows = fetch_tag_suggestions(db, choices_like, 10) if choices_of == "tag" else []
-		return {"choices": [{"value": row["value"], "label": row["label"]} for row in rows]}
+		choices = [{"value": row["value"], "label": row["label"]} for row in rows]
+		if choices_of == "tag" and ranked_search.current() is not None and (word := filter_index.written_choice(choices_like)):
+			choices.append(filter_index.word_row(word))
+		return {"choices": choices}
 	if facets_only and not held:
 		if search_full_text:
 			return {"facets": {}}

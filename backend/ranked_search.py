@@ -548,6 +548,39 @@ def search(query: str, courts: Iterable[str] | None, max_cases: int = MAX_STRONG
     return _ranked(index, " ".join(query.split()), tuple(sorted(courts)), max_cases)
 
 
+HOLDING_BATCH = 20_000  # paragraphs whose word order is read at once when the typed words must stand together
+
+
+def _known_term(index: Index, word: str) -> int | None:
+    """A typed word's term; "detentions" is looked for as "detention" and the other way round when no paragraph holds it as typed."""
+    for form in (word, word[:-1] if word.endswith("s") else "", word[:-2] if word.endswith("es") else "", word + "s"):
+        if form and (term := index.term(form)) is not None:
+            return term
+    return None
+
+
+@lru_cache(maxsize=64)
+def _holding(index: Index, text: str) -> np.ndarray:
+    terms = [_known_term(index, word) for word in words_of(text)]
+    if not terms or None in terms:
+        return np.zeros(0, dtype=np.int64)  # a word that no paragraph holds: no decision holds it
+    terms = list(dict.fromkeys(terms))
+    rows = index.postings(terms[0])[0]
+    for term in terms[1:]:
+        rows = np.intersect1d(rows, index.postings(term)[0], assume_unique=True)
+    if len(terms) > 1:
+        # more than one word: the words stand together, as typed (one filler word may stand between them)
+        kept = [rows[at : at + HOLDING_BATCH][_side_by_side(index, rows[at : at + HOLDING_BATCH], [], [terms])[1] > 0] for at in range(0, len(rows), HOLDING_BATCH)]
+        rows = np.concatenate(kept) if kept else rows[:0]
+    return np.unique(np.asarray(index.case_id)[np.unique(index.para_case[rows])]).astype(np.int64)
+
+
+def holding(index: Index, text: str) -> np.ndarray:
+    """The ids of every decision with these words in a paragraph, whatever its name or how well it matches: the word, or the
+    words standing together. Words are matched by stem, as in a search. Callers only read the answer."""
+    return _holding(index, " ".join(text.split())[:100])
+
+
 @lru_cache(maxsize=64)
 def _ranked(index: Index, query: str, courts: tuple[str, ...], max_cases: int) -> list[dict[str, Any]]:
     """One search asks for its list, its filter counts and its next pages separately; they share one ranking. Callers only read it."""

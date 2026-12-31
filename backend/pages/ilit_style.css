@@ -204,3 +204,8 @@ html body #searchPanel .case-result.sp-row:hover{background:var(--ilit-fill-link
  #caseReaderPanel .reader-head h2#decisionTitle{font-size:24px!important;overflow-wrap:anywhere}
  #caseReaderPanel .reader-head,#v6Card{min-width:0;max-width:100%}
 }
+@media(max-width:760px){
+ .v6-facts-strip>.v6-dot,.v6-facts-strip .v6-court+.v6-pill::before{display:none!important}
+ .v6-facts-strip{column-gap:16px!important}
+ .v6-appeal-tag{display:block;padding-left:0!important}
+}

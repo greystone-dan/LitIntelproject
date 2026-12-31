@@ -212,7 +212,7 @@
     ':host{all:initial}*{box-sizing:border-box}' +
     '.fab{position:fixed;right:0;top:45%;writing-mode:vertical-rl;z-index:2147483646;width:38px;padding:14px 0;border:1px solid #8795a3;border-right:0;border-radius:2px;background:#fff;color:#1c2630;font:600 16px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer}' +
     '.fab:hover,.fab:focus-visible{background:#1b4f8f;border-color:#1b4f8f;color:#fff}' +
-    '.panel{position:fixed;right:48px;top:30%;max-height:calc(100vh - 72px);overflow:auto;z-index:2147483647;width:min(350px,calc(100vw - 28px));padding:10px 12px 12px;background:#fff;color:#1c2630;border:1px solid #8795a3;border-radius:2px;font:16px/1.4 "IBM Plex Sans",system-ui,sans-serif}' +
+    '.panel{position:fixed;right:48px;top:30%;max-height:calc(100vh - 72px);overflow:auto;z-index:2147483647;width:min(350px,calc(100vw - 62px));padding:10px 12px 12px;background:#fff;color:#1c2630;border:1px solid #8795a3;border-radius:2px;font:16px/1.4 "IBM Plex Sans",system-ui,sans-serif}' +
     '.panel[hidden],.fab[hidden]{display:none}' +
     '.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:700}.x{border:0;background:none;font:700 20px/1 system-ui;color:#1c2630;cursor:pointer;padding:0 2px}' +
     '.mark{margin:0 0 6px;padding:2px 6px;background:#fde8e8;border:1px solid #d11a2a;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
@@ -220,6 +220,7 @@
     '.row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}.row label{display:flex;align-items:center;gap:6px;cursor:pointer}' +
     'button.go{height:36px;padding:0 16px;border:1px solid #1b4f8f;border-radius:2px;background:#1b4f8f;color:#ffffff;font:600 16px "IBM Plex Sans",system-ui;cursor:pointer}button.go:disabled{opacity:.55;cursor:default}' +
     '.hint{margin-top:8px}.status{margin-top:6px;font-weight:700}.status:empty{display:none}.err{color:#8a2d16}' +
+    '@media(max-width:760px){.fab{top:auto;bottom:12px;writing-mode:horizontal-tb;width:auto;height:36px;padding:0 12px}.panel{top:auto;bottom:56px;right:8px;width:calc(100vw - 16px)}}' +
     '@media print{.fab,.panel{display:none}}' +
     '</style>' +
     '<button class="fab" type="button" title="Report a bug (Alt+B)" aria-keyshortcuts="Alt+B">Report a bug</button>' +

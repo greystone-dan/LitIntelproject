@@ -19,6 +19,7 @@ from starlette.staticfiles import StaticFiles
 from . import analytics_service, filter_index, load_shedding, ranked_search, v3_read
 from .audit import RequestAuditMiddleware
 from .database import SessionLocal, init_db
+from .dev_copy import DevCopyGate, is_dev_copy
 from .db_limits import register_timeout_handlers
 from .degraded_mode import register_degraded_mode
 from .judge_feature import is_hidden_judge_path, is_judge_grouping_request, judge_profiles_enabled
@@ -60,7 +61,8 @@ def _prepare() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_db()
+    if not is_dev_copy():   # the dev copy's database login can only read
+        init_db()
     threading.Thread(target=_prepare, daemon=True).start()
     home_access.start_refresher()   # keeps the home address file current; idle unless the file asks for it
     yield
@@ -202,6 +204,7 @@ app.add_middleware(SiteViewMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)  # decides itself: on with CASELIBRARY_SECURITY_HEADERS=1 or in the demo view
 app.add_middleware(RequestAuditMiddleware)
 app.add_middleware(RequestContextMiddleware)
+app.add_middleware(DevCopyGate)   # outermost; does nothing unless ILIT_DEV_COPY=1 (backend/dev_copy.py)
 
 
 app.include_router(router)

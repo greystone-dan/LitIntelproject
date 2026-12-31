@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend import dev_copy
+from backend.site_view import make_view_cookie
 from scripts import dev_copy as setup
 
 
@@ -10,6 +11,7 @@ def _app():
     app = FastAPI()
     app.add_middleware(dev_copy.DevCopyGate)
     app.get("/page")(lambda: {"ok": True})
+    app.get("/signin")(lambda: {"sign": "in"})
     return app
 
 
@@ -25,9 +27,8 @@ def _client(host="203.0.113.5", base="https://dev.ilit.ca"):
 @pytest.fixture
 def dev(monkeypatch):
     monkeypatch.setenv("ILIT_DEV_COPY", "1")
-    monkeypatch.setenv("ILIT_OWNER_EMAILS", "owner@example.com")
-    for name in ("ILIT_ACCESS_TEAM_DOMAIN", "ILIT_ACCESS_AUD", "ILIT_EXPERIMENTS"):
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("ILIT_VIEW_SECRET", "s" * 40)
+    monkeypatch.delenv("ILIT_EXPERIMENTS", raising=False)
 
 
 def test_live_site_is_untouched_and_has_no_experiments(monkeypatch):
@@ -37,7 +38,7 @@ def test_live_site_is_untouched_and_has_no_experiments(monkeypatch):
     assert not dev_copy.experiment_on("anything")
 
 
-def test_dev_copy_lets_in_only_this_computer_without_access(dev):
+def test_dev_copy_lets_in_only_this_computer_or_a_signed_in_browser(dev):
     assert _client("127.0.0.1", "http://127.0.0.1:8002").get("/page").status_code == 200
     assert _client().get("/page").status_code == 404
     # Through the tunnel the peer is loopback too; the headers and host name give it away.
@@ -45,14 +46,21 @@ def test_dev_copy_lets_in_only_this_computer_without_access(dev):
     local = _client("127.0.0.1", "http://127.0.0.1:8002")
     for header in ("cf-connecting-ip", "cf-ray", "x-forwarded-for"):
         assert local.get("/page", headers={header: "198.51.100.7"}).status_code == 404
-    assert _client().get("/page", headers={"cf-access-jwt-assertion": "made-up"}).status_code == 404
+    root = _client().get("/", follow_redirects=False)
+    assert root.status_code == 303 and root.headers["location"] == "/signin"
+    assert _client().get("/signin").status_code == 200
+    forged = _client()
+    forged.cookies.set("ilit_view", "owner.1.bad")
+    assert forged.get("/page").status_code == 404
 
 
-def test_dev_copy_lets_in_the_owner_only_with_a_checked_token(dev, monkeypatch):
-    claims = {"good": {"email": "Owner@example.com"}, "other": {"email": "someone@example.com"}}
-    monkeypatch.setattr(dev_copy, "verified_claims", claims.get)
-    for token, status in (("good", 200), ("other", 404), ("forged", 404)):
-        assert _client().get("/page", headers={"cf-access-jwt-assertion": token}).status_code == status
+def test_signing_in_keeps_the_browser_let_in_after_signing_out(dev):
+    client = _client()
+    client.cookies.set("ilit_view", make_view_cookie("owner"))
+    assert client.get("/page").status_code == 200
+    assert client.cookies.get(dev_copy.PASS_COOKIE)
+    client.cookies.delete("ilit_view")
+    assert client.get("/page").status_code == 200
 
 
 def test_experiments_are_switched_on_by_name(dev, monkeypatch):

@@ -11,6 +11,9 @@ work as in `.claude/skills/deploy/SKILL.md`.
 | Database | site login | same database, login `ilit_dev` (read only) |
 | Search, filter, points, sides files | the live search folder | `D:\ilit_dev_index` (copies) |
 
+Reach dev at https://dev.ilit.ca/signin with the owner PIN (the same one as on the live site). Signed in, you see the
+full view; https://dev.ilit.ca/signin/logout shows what a visitor sees, for the rest of the 12 hours.
+
 An experimental file (`sides-*.sqlite`, a trial `points-*.sqlite`, a trial search build) goes in the dev folder only:
 the live site uses whatever it finds in its own folder at its next restart.
 

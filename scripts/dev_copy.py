@@ -6,12 +6,10 @@
               folder, plus the data folders git does not hold. Nothing is added to the live folders.
     login     create the read-only database login ilit_dev and put it in the dev .env. --apply needs Daniel's typed
               yes; --undo drops the login again. The password is never printed.
-    set       add the Cloudflare Access values or the experiment list to the dev .env (KEY=VALUE).
 
     python scripts/dev_copy.py settings --live-dir C:\\ilit\\app --dev-dir C:\\ilit\\dev --index-dir D:\\ilit_dev_index
     python scripts/dev_copy.py files --live-dir C:\\ilit\\app --dev-dir C:\\ilit\\dev --index-dir D:\\ilit_dev_index [--extra F]
     python scripts/dev_copy.py login --live-dir C:\\ilit\\app --dev-dir C:\\ilit\\dev [--apply | --undo [--apply]]
-    python scripts/dev_copy.py set --dev-dir C:\\ilit\\dev ILIT_ACCESS_AUD=... [--apply]
 """
 
 from __future__ import annotations
@@ -42,7 +40,6 @@ DROPPED = re.compile(
     r"|CASELIBRARY_ACCESS_PASSWORD$|ILIT_MEMBER_PASSWORD_HASH$|ILIT_HOME_ACCESS_|ILIT_CLAUDE_TEST_|ILIT_DEV_TOKEN_"
     r"|ILIT_ACCESS_|ILIT_OWNER_EMAILS$|ILIT_CLAUDE_TOKEN_IDS$)"
 )
-SETTABLE = ("ILIT_ACCESS_TEAM_DOMAIN", "ILIT_ACCESS_AUD", "ILIT_OWNER_EMAILS", "ILIT_CLAUDE_TOKEN_IDS", "ILIT_EXPERIMENTS")
 GIT_IGNORED_DATA = ("data/position_learned", "data/roadmap_internal.json")
 
 
@@ -201,8 +198,7 @@ def login(args) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=("settings", "files", "login", "set"))
-    parser.add_argument("values", nargs="*", help="set: KEY=VALUE")
+    parser.add_argument("step", choices=("settings", "files", "login"))
     parser.add_argument("--live-dir")
     parser.add_argument("--dev-dir", required=True)
     parser.add_argument("--index-dir", help="the dev copy's own search folder")
@@ -214,15 +210,6 @@ def main(argv: list[str] | None = None) -> int:
     dev = Path(args.dev_dir)
     env_file = dev / ".env"
 
-    if args.step == "set":
-        values = dict(item.split("=", 1) for item in args.values)
-        if not values or set(values) - set(SETTABLE):
-            raise SystemExit(f"set takes only: {', '.join(SETTABLE)}")
-        print(f"would set in {env_file}: {', '.join(values)}")
-        if args.apply:
-            set_values(env_file, values)
-            print("set")
-        return 0
     if not args.live_dir:
         raise SystemExit("--live-dir is required")
     live = Path(args.live_dir)

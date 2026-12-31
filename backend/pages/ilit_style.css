@@ -145,3 +145,62 @@ html body #searchPanel .case-result.sp-row:hover{background:var(--ilit-fill-link
  #decisionBody .fmt-para,#decisionBody .fmt-quote,#decisionBody .fmt-heading{font-size:18px!important}
 }
 @media(max-width:920px){html body #searchPanel .search-actions .sq-go:not(.sq-alt){background:var(--ilit-link);border-color:var(--ilit-link);color:#fff}html body #searchPanel .search-actions .sq-go.sq-alt{border-color:var(--ilit-line-strong)}}
+
+/* ===== second pass: a quieter, flatter reader header and top bar ===== */
+/* top bar: the name, then the links straight after it, as in the proposal */
+.topbar .brand,.topbar .brand-home{gap:0;margin:0!important;text-decoration:none;color:var(--ilit-ink)}
+.brand-sub{display:none!important}
+.research-nav,.topnav{margin-left:0!important}
+.topbar .research-nav,.topbar .topnav{flex:0 1 auto}
+
+/* reader title block: a plain title, one facts line, a compact case family */
+#caseReaderPanel .reader-head{padding:12px 28px 14px!important;gap:6px!important}
+#caseReaderPanel .reader-head h2#decisionTitle{font:600 28px/1.2 var(--ilit-serif)!important;margin:2px 0 0!important}
+#v6Kicker{margin:0!important;min-height:0!important}
+.v6-facts-strip{gap:4px 12px!important;margin:4px 0 0!important;padding:0!important;border:0!important}
+.v6-facts-strip .v6-court,.v6-court{background:none!important;color:var(--ilit-ink)!important;padding:0!important;border:0!important;font:700 16px/1.4 var(--ilit-sans)!important}
+.v6-facts-strip .v6-pill,.v6-pill{background:none!important;border:0!important;padding:0!important;font:700 16px/1.4 var(--ilit-sans)!important}
+.v6-facts-strip .v6-dot{display:none}
+.v6-facts-strip>.v6-dot{display:inline-block;width:auto;height:auto;background:none!important;border-radius:0;flex:none}
+.v6-facts-strip>.v6-dot::before{content:"·";color:var(--ilit-ink-2);font-weight:400}
+.v6-facts-strip .v6-court+.v6-pill::before{content:"·";color:var(--ilit-ink-2);font-weight:400;margin-right:12px}
+
+.v6-appeal{margin:8px 0 0!important;padding:6px 12px!important;gap:6px 12px!important;border-radius:2px!important;line-height:1.35!important}
+.v6-appeal.warn{background:#fff!important;border:1px solid var(--ilit-gov)!important}
+.v6-appeal.info{background:#fff!important;border:1px solid var(--ilit-line-strong)!important}
+.v6-appeal p,.v6-appeal span{margin:0}
+.v6-family{margin:8px 0 0!important;padding:0!important;background:none!important;border:0!important;border-top:1px solid var(--ilit-line)!important;border-radius:0!important;font-size:16px;line-height:1.35!important}
+.v6-family>strong{display:block;padding:6px 0 2px;font-weight:600}
+.v6-family ol{margin:0!important}
+.v6-family li{grid-template-columns:14em 1fr!important;padding:2px 0!important;border-top:1px solid var(--ilit-line)!important;gap:12px!important}
+.v6-family li:first-child{border-top:0!important}
+.v6-family li.is-current{background:var(--ilit-fill);font-weight:600}
+.v6-family a{font-weight:400!important;color:var(--ilit-link)!important}
+.v6-family-court{font-weight:700}
+.v6-family p{margin:2px 0 0!important}
+.v6-appeal-tag{background:none!important;border:0!important;padding:0 0 0 8px!important;color:var(--ilit-gov)!important}
+
+/* the three text layers: light outlined buttons, pressed = ink border + bold */
+.layer-toggle{background:#fff!important;color:var(--ilit-ink)!important;border:1px solid var(--ilit-line-strong)!important;font-weight:400!important}
+.layer-toggle[aria-pressed="true"]{background:#fff!important;color:var(--ilit-ink)!important;border:2px solid var(--ilit-ink)!important;font-weight:700!important}
+.layer-toggle[aria-pressed="true"] i{border:0}
+
+/* Authorities filter chips: the chosen chip is dark with white words and count */
+.v6-fchip.on,.v6-fchip[aria-pressed="true"]{background:var(--ilit-ink)!important;color:#fff!important;border-color:var(--ilit-ink)!important}
+.v6-fchip.on b,.v6-fchip[aria-pressed="true"] b{color:#fff!important}
+
+/* search results: titles wrap to two lines instead of being cut off */
+#searchPanel .sp-title-line,#searchPanel .sp-title-line a,#searchPanel .sp-title-line .sp-title{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;display:block;-webkit-line-clamp:unset!important}
+
+/* decision text: every kind of line is set in the serif, none falls back to the browser's default font */
+#decisionBody,#decisionBody [class^="fmt-"],#decisionBody [class*=" fmt-"]{font-family:var(--ilit-serif)!important}
+#decisionBody .fmt-caption,#decisionBody .fmt-courtline,#decisionBody .fmt-text,#decisionBody .fmt-connector,#decisionBody .fmt-role,#decisionBody .fmt-doctitle,#decisionBody .fmt-signature,#decisionBody .fmt-listitem,#decisionBody .fmt-toc,#decisionBody .fmt-decision{font-size:19px!important;line-height:1.6!important;color:var(--ilit-ink)!important}
+#decisionBody .fmt-courtline,#decisionBody .fmt-connector,#decisionBody .fmt-role{font-size:17px!important}
+#decisionBody .fmt-footnote{font-size:17px!important;line-height:1.55!important;color:var(--ilit-ink)!important}
+#decisionBody .fmt-meta,#decisionBody .fmt-footer{font-family:var(--ilit-sans)!important;font-size:16px!important;color:var(--ilit-ink-2)!important}
+#decisionBody .fmt-para-num{font-family:var(--ilit-sans)!important;font-size:16px!important}
+@media(max-width:760px){
+ .v6-family li{grid-template-columns:minmax(0,1fr)!important;gap:0!important}
+ #caseReaderPanel .reader-head h2#decisionTitle{font-size:24px!important;overflow-wrap:anywhere}
+ #caseReaderPanel .reader-head,#v6Card{min-width:0;max-width:100%}
+}

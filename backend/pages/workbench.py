@@ -115,7 +115,7 @@ button.tile{cursor:pointer}button.tile:hover{border-color:var(--teal)}
 
 _BODY = r'''<body>
 <header class="topbar">
-<a class="brand" href="/data-explorer?tab=about&group=info" title="Back to Home" aria-label="ILIT, Immigration Litigation Intelligence System: back to Home"><span class="brand-name">ILIT</span><span class="brand-sub">Immigration Litigation Intelligence System</span></a>
+<a class="brand" href="/data-explorer?tab=about&group=info" title="Back to Home" aria-label="ILIT, Immigration Litigation Intelligence System: back to Home"><span class="brand-name">iLit</span><span class="brand-sub">Immigration Litigation Intelligence System</span></a>
 <nav class="topnav" style="margin-left:auto" aria-label="Primary navigation">
 <a href="/data-explorer?tab=about">Home</a>
 <a href="/data-explorer?tab=search">Research</a>

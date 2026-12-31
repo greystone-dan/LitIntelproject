@@ -76,7 +76,7 @@ LAB = [
 LAB_FIRST_TAB = "soon-home"
 SOON_TARGETS["home"] = ("page", "/lab")
 
-_BRAND = """<a class="brand-home" id="brandHome" href="/data-explorer?tab=about&amp;group=info" title="Back to Home" aria-label="ILIT, Immigration Litigation Intelligence System: back to Home"><span class="brand-name">ILIT</span><span class="brand-sub">Immigration Litigation Intelligence System</span></a>
+_BRAND = """<a class="brand-home" id="brandHome" href="/data-explorer?tab=about&amp;group=info" title="Back to Home" aria-label="ILIT, Immigration Litigation Intelligence System: back to Home"><span class="brand-name">iLit</span><span class="brand-sub">Immigration Litigation Intelligence System</span></a>
 """
 
 _PRIMARY = """<nav class="research-nav primary-groups" aria-label="Primary navigation">

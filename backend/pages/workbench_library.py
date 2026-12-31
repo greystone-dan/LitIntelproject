@@ -72,7 +72,7 @@ textarea{width:100%;padding:12px 14px;background:#fff;border:1px solid var(--bor
 </head>
 <body>
 <header class="topbar">
-<a class="brand" href="/data-explorer?tab=about&group=info"><span class="brand-name">ILIT</span><span class="brand-sub">Immigration Litigation Intelligence Tool</span></a>
+<a class="brand" href="/data-explorer?tab=about&group=info"><span class="brand-name">iLit</span><span class="brand-sub">Immigration Litigation Intelligence Tool</span></a>
 <nav class="topnav" aria-label="Primary navigation"><a href="/data-explorer?tab=about">Home</a><a href="/data-explorer?tab=search">Research</a><a href="/workbench" class="active" aria-current="page">Workbench</a></nav>
 <div class="who hidden" id="who"><span>Signed in as <b id="whoName"></b></span><button id="signOut" type="button">Sign out</button></div>
 </header>

@@ -277,8 +277,8 @@
  function familyHtml(d){
   const f=d&&d.readerData&&d.readerData.case_family,list=f&&f.members||[];if(list.length<2)return '';
   const rows=list.map(m=>{const when=appealDate(m.date),cite=m.current?`<b>${E(m.citation)}</b>`:appealLink(m),
-   bits=[cite,when?E(when):'',m.title&&!m.current?E(m.title):'',m.current?'<b>This decision</b>':'',m.role?E(m.role):'',m.outcome?E(m.outcome[0].toUpperCase()+m.outcome.slice(1)):''].filter(Boolean);
-   return `<li${m.current?' class="is-current"':''}><span class="v6-family-court">${E(m.court_name)}</span><span>${bits.join(' · ')}${m.appeal_label?`<span class="v6-appeal-tag">${E(m.appeal_label)}</span>`:''}</span></li>`;}).join('');
+   same=/^same court file/i.test(m.role||''),bits=[cite,when?E(when):'',m.current?'<b>This decision</b>':'',m.role&&!same?E(m.role):'',m.outcome?E(m.outcome[0].toUpperCase()+m.outcome.slice(1)):''].filter(Boolean);
+   return `<li${m.current?' class="is-current"':''}${[m.title&&!m.current?m.title:'',m.role||''].filter(Boolean).length?` title="${E([m.title&&!m.current?m.title:'',m.role||''].filter(Boolean).join(' · '))}"`:''}><span class="v6-family-court">${E(m.court_name)}</span><span>${bits.join(' · ')}${m.appeal_label?`<span class="v6-appeal-tag">${E(m.appeal_label)}</span>`:''}</span></li>`;}).join('');
   const more=f.total>list.length?`<p>Showing ${list.length} of ${f.total} decisions.</p>`:'',files=(f.fc_files||[]).length?`<p>Federal Court file ${f.fc_files.map(E).join(', ')}</p>`:'';
   return `<div class="v6-family" role="note"><strong>Case family</strong><ol>${rows}</ol>${more}${files}</div>`;}
  function renderCard(d){

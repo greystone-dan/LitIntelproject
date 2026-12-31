@@ -70,3 +70,17 @@ def test_italic_newsreader_is_served_from_the_site():
     assert "font-style:italic" in css
     for name in re.findall(r"url\(/fonts/([0-9a-f]+\.woff2)\)", css):
         assert (PAGES.parents[1] / "site_assets" / "fonts" / name).exists(), name
+
+
+def test_second_pass_header_fonts_and_bug_tab():
+    css = style_css()
+    # the case family is a flat table, not a grey box; the facts line is plain text
+    assert ".v6-family{" in css and "border-top:1px solid var(--ilit-line)" in css
+    assert ".v6-facts-strip .v6-court,.v6-court{background:none!important" in css
+    # every kind of decision line is set in the serif, none falls back to the browser's default font
+    assert '#decisionBody [class^="fmt-"]' in css and ".fmt-footnote{font-size:17px" in css
+    # the chosen filter chip keeps white words on dark
+    assert ".v6-fchip.on b" in css
+    # the bug button sits on the right edge, not over the text
+    js = (Path(__file__).resolve().parents[1] / "site_assets" / "bug_report" / "feedback.js").read_text(encoding="utf-8")
+    assert ".fab{position:fixed;right:0;top:45%" in js

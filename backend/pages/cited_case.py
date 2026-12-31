@@ -62,7 +62,7 @@ def _shell(title: str, body: str, style: str = "") -> str:
     return (
         '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
         f'<title>{escape(title)} | iLIT</title><link rel="stylesheet" href="/fonts/fonts-892db3.css"><style>{_STYLE}{style}</style>{style_tag()}</head><body>'
-        '<header class="topbar"><a class="brand" href="/data-explorer?tab=about" aria-label="iLIT, back to Home"><span class="brand-name">ILIT</span>'
+        '<header class="topbar"><a class="brand" href="/data-explorer?tab=about" aria-label="iLIT, back to Home"><span class="brand-name">iLit</span>'
         '<span class="brand-sub">Immigration Litigation Intelligence Tool</span></a><nav class="topnav" aria-label="Primary navigation">'
         f'<a href="/data-explorer?tab=about">Home</a><a href="/data-explorer?tab=search" class="active">Research</a>{workbench}</nav></header>'
         f"<main>{body}</main></body></html>"

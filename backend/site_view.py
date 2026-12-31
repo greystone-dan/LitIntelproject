@@ -522,7 +522,7 @@ LIVE_ANALYSIS_BANNER_PRIVATE = _live_banner(
 
 _DEMO_LIVE_BAR = (
     '<header class="topbar">\n'
-    '<a class="brand-home" id="brandHome" href="/data-explorer?tab=about&amp;group=info" title="Back to Home" aria-label="ILIT, Immigration Litigation Intelligence Tool: back to Home"><span class="brand-name">ILIT</span><span class="brand-sub">Immigration Litigation Intelligence Tool</span></a>\n'
+    '<a class="brand-home" id="brandHome" href="/data-explorer?tab=about&amp;group=info" title="Back to Home" aria-label="ILIT, Immigration Litigation Intelligence Tool: back to Home"><span class="brand-name">iLit</span><span class="brand-sub">Immigration Litigation Intelligence Tool</span></a>\n'
     '<nav class="research-nav primary-groups" aria-label="Primary navigation">\n'
     '<a class="primary-link" href="/data-explorer?tab=about&amp;group=info">Home</a>\n'
     '<a class="primary-link" href="/data-explorer?tab=search&amp;group=research">Research</a>\n'

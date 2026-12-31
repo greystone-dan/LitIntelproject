@@ -405,7 +405,7 @@ html body .search-form input:focus-visible,html body .search-form select:focus-v
 </nav>
 <div class="brand">
 <div>
-<div class="brand-name">ILIT</div>
+<div class="brand-name">iLit</div>
 <div class="brand-sub">Immigration Litigation Intelligence System</div>
 </div>
 <button type="button" class="site-experimental-toggle" id="siteExperimentalToggle" aria-pressed="false" title="One click turns all experimental features on or off: development tabs, Testing, units, Find the unit and unfinished reader tools">Experimental: off</button>

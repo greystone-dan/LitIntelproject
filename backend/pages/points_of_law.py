@@ -22,20 +22,20 @@ EXAMPLES = ("best interests of the child", "misrepresentation innocent mistake",
 _LEAD = "Type an issue to see what the courts have said about it: the statement in a judge's own words, the paragraph it comes from, how many Federal Court immigration rulings rely on that paragraph, and who won them."
 
 _STYLE = """
-.find{display:flex;gap:10px;margin:22px 0 0;max-width:860px}.find input{flex:1;min-width:0;padding:13px 16px;font:inherit;font-size:18px;background:#fff;border:1px solid var(--ink);border-radius:5px}
-.find button{padding:0 24px;font:inherit;font-weight:600;color:#fff;background:var(--ink);border:0;border-radius:5px;cursor:pointer}
+.find{display:flex;gap:10px;margin:22px 0 0;max-width:860px}.find input{flex:1;min-width:0;padding:13px 16px;font:inherit;font-size:18px;background:#fff;border:1px solid var(--ink);border-radius:2px}
+.find button{padding:0 24px;font:inherit;font-weight:600;color:#fff;background:var(--ink);border:0;border-radius:2px;cursor:pointer}
 .try{margin:12px 0 0}.try a{margin-right:16px;white-space:nowrap}
 .list{margin-top:34px}.list>h2{margin-bottom:12px}
 .rule{border-top:2px solid var(--ink)}.point{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:8px 40px;padding:24px 0;border-bottom:1px solid var(--border)}
 .point h3{margin:0;font:500 21px/1.4 "Newsreader",serif}.point h3 a{color:var(--ink);text-decoration:none}.point h3 a:hover{text-decoration:underline}
 .point p{margin:8px 0 0}.split{margin:0}.split .count{margin:0 0 8px;font-weight:600}
-.split i{display:flex;height:12px;background:#b4632a}.split i b{display:block;background:var(--teal)}
-.split .who{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;margin-top:6px}.warn{color:#9b1c1c;font-weight:600}.split .none{height:auto;background:none;font-style:normal}
+.split i{display:flex;height:12px;background:#8a2f0a}.split i b{display:block;background:var(--teal)}
+.split .who{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;margin-top:6px}.warn{color:#8a2f0a;font-weight:600}.split .none{height:auto;background:none;font-style:normal}
 blockquote{margin:14px 0 0;padding:20px 26px;background:var(--surface);border:1px solid var(--border);font:18px/1.6 "Newsreader",serif;overflow-wrap:anywhere}
 .head{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px 40px;align-items:start}.head h1{font-size:30px;line-height:1.3;font-weight:500}
 section{margin-top:40px}.ways{margin:12px 0 0;padding:0;list-style:none}.ways li{padding:12px 0;border-bottom:1px solid var(--border)}
 .sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 48px;margin-top:14px}.sides h3{margin:0;padding-bottom:8px;font:600 21px/1.3 "Newsreader",serif;border-bottom:4px solid var(--teal)}
-.sides .lost h3{border-color:#b4632a}.sides .row h4,.one .row h4{margin:0;font:600 17px/1.35 "IBM Plex Sans",sans-serif}.sides .row{padding:16px 0}
+.sides .lost h3{border-color:#8a2f0a}.sides .row h4,.one .row h4{margin:0;font:600 17px/1.35 "IBM Plex Sans",sans-serif}.sides .row{padding:16px 0}
 @media(max-width:760px){.point,.head,.sides{grid-template-columns:minmax(0,1fr)}.sides{gap:32px}.head h1{font-size:24px}.point h3{font-size:19px}.find input{font-size:16px;padding:12px}.find button{padding:0 16px}blockquote{padding:16px;font-size:17px}.try a{display:inline-block}}
 """
 

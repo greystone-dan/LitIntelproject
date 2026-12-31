@@ -65,7 +65,7 @@ textarea.small{min-height:70px}
 /* Site look (cream paper, Newsreader headings, ink buttons) shared with the research pages and the Workbench. */
 :root{--ink:#202522;--muted:#69726d;--paper:#f1efe8;--surface:#fffef9;--line:#d8d5ca;--teal:#176c68;--rust:#a4412b;--gold:#c28e2d;--mark:#f8f0dc}
 body{font-family:"IBM Plex Sans",sans-serif;background:var(--paper) linear-gradient(rgba(32,37,34,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(32,37,34,.035) 1px,transparent 1px);background-size:auto,26px 26px,26px 26px;font-size:14px}
-header{min-height:68px;padding:10px 24px;border-bottom:1px solid var(--line);background:rgba(255,254,249,.96);justify-content:flex-start;gap:16px}
+header{min-height:68px;padding:10px 24px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.96);justify-content:flex-start;gap:16px}
 .brand{margin-left:auto;display:flex;align-items:baseline;gap:13px;font:700 28px/1 "Newsreader",serif;letter-spacing:0}
 .brand small{display:inline;margin:0;color:var(--muted);font:400 12px "IBM Plex Sans",sans-serif;letter-spacing:0;text-transform:none}
 .nav a{display:flex;align-items:center;min-height:40px;padding:8px 12px;border-radius:5px;font-size:12px;font-weight:600;color:var(--muted)}
@@ -78,7 +78,7 @@ h1{font:700 31px/1.1 "Newsreader",serif;letter-spacing:0;margin:8px 0 6px}
 .steps{gap:0;margin-top:18px;border-bottom:1px solid var(--line)}
 .step{height:auto;padding:10px 14px;border:0;border-radius:0;background:transparent;color:var(--muted);font:700 11px "IBM Plex Sans",sans-serif;letter-spacing:.05em;text-transform:uppercase}
 .step[aria-selected="true"]{background:transparent;color:var(--ink);box-shadow:inset 0 -2px var(--rust)}
-.panel{margin-top:14px;padding:18px;border:1px solid var(--line);border-radius:5px;background:rgba(255,254,249,.94);box-shadow:none}
+.panel{margin-top:14px;padding:18px;border:1px solid var(--line);border-radius:5px;background:rgba(255,255,255,.94);box-shadow:none}
 textarea,.field input[type=text]{font-family:"IBM Plex Sans",sans-serif;border-radius:5px}
 .drop{border:1.5px dashed var(--line);background:var(--surface);border-radius:5px}.drop:hover,.drop.drag{border-color:var(--teal);background:#edf5f3}
 .button{height:36px;border-radius:5px;background:var(--ink);font:700 11px "IBM Plex Sans",sans-serif;letter-spacing:.04em}

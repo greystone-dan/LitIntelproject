@@ -79,6 +79,9 @@ def test_dev_settings_drop_keys_and_point_at_their_own_folders():
     assert "secret" not in text and "OPENAI" not in text and "D:/live" not in text and "=live" not in text
     assert "ILIT_DEV_COPY='1'" in lines and "ILIT_MEMBER_LOGIN='0'" in lines and "POSTGRES_DB='lib'" in lines
     assert "OPENAI_API_KEY" in left_out
+    assert not any(line.startswith("CASELIBRARY_AUDIT_LOG") for line in lines)
+    lines, _, _ = setup.dev_env(["CASELIBRARY_AUDIT_LOG=D:/live/audit.log"], "postgresql://u@h/lib", "D:/dev", "C:/dev")
+    assert not any("D:/live" in line for line in lines) and any(line.startswith("CASELIBRARY_AUDIT_LOG=") for line in lines)
 
 
 def test_read_only_login_gets_no_write_grant():

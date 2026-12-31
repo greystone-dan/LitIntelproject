@@ -64,8 +64,11 @@ def dev_env(live_lines: list[str], database_url: str, index_dir: str, dev_dir: s
         "ILIT_SEARCH_INDEX_DIR": str(index_dir),
         "ILIT_BUG_REPORT_DIR": str(Path(dev_dir) / "data" / "bug_reports"),
         "ILIT_USAGE_LOG": "0",
+        "ILIT_USAGE_LOG_DIR": str(Path(dev_dir) / "data" / "usage_logs"),
         "ILIT_MEMBER_LOGIN": "0",
     }
+    if any(_key(line) == "CASELIBRARY_AUDIT_LOG" for line in live_lines):   # never write into the live audit log
+        own["CASELIBRARY_AUDIT_LOG"] = str(Path(dev_dir) / "logs" / "audit.log")
     kept, left_out = [], []
     for line in live_lines:
         name = _key(line)
@@ -232,7 +235,9 @@ def main(argv: list[str] | None = None) -> int:
             if source.is_file():
                 lines += source.read_text(encoding="utf-8-sig").splitlines()
         new, left_out, own = dev_env(lines, store.site_database_url(str(live)), str(index), str(dev))
+        kept = sorted({_key(line) for line in new if _key(line)} - set(own))
         print(f"left out of the dev settings: {', '.join(left_out) or 'nothing'}\nset for the dev copy: {', '.join(own)}")
+        print(f"kept as on the live site: {', '.join(kept) or 'nothing'}")
         if args.apply:
             if env_file.exists():
                 raise SystemExit(f"STOP: {env_file} already exists")

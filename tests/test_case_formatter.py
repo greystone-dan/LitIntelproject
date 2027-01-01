@@ -272,3 +272,35 @@ def test_cover_lines_printed_again_above_the_reasons_are_dropped_once():
     docs = [text[b["start"]:b["end"]] for b in format_decision(text)]
     assert docs.count("Docket: A-77-25") == 1
     assert "REASONS FOR JUDGMENT" in docs and docs.count("Respondent") == 1
+
+
+def _types(text):
+    return [(b["type"], text[b["start"]:b["end"]]) for b in format_decision(text)]
+
+
+def test_lines_quoted_after_a_colon_are_a_block_quote_even_without_quote_marks():
+    # Bug report 2026-12-17 (2023 SCC 21, para 24): quoted IRPA sections sat at the paragraph's margin.
+    text = (
+        "Decision Content\n"
+        "[24] The Federal Court ruled that the interpretation conflicted with the IRPA, which provides:\n"
+        "Serious criminality\n"
+        "36 (1) A permanent resident or a foreign national is inadmissible on grounds of serious criminality for\n"
+        "(a) having been convicted in Canada of an offence under an Act of Parliament;\n"
+        "(b) having been convicted of an offence outside Canada.\n"
+        "[25] The Court of Appeal allowed the appeal.\n"
+    )
+    kinds = _types(text)
+    quoted = [kind for kind, line in kinds if line.startswith(("Serious", "36 (1)", "(a) having", "(b) having"))]
+    assert quoted == ["quote"] * 4
+    assert [kind for kind, line in kinds if line.startswith("[25]")] == ["para"]
+
+
+def test_a_list_alone_after_a_colon_stays_a_list():
+    text = (
+        "Decision Content\n"
+        "[7] The issues are:\n"
+        "(a) Was the decision reasonable?\n"
+        "(b) Was the process fair?\n"
+        "[8] I turn to the first issue.\n"
+    )
+    assert [kind for kind, line in _types(text) if line.startswith("(")] == ["listitem", "listitem"]

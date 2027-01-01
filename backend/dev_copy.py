@@ -62,10 +62,11 @@ class DevCopyGate:
         passed = read_view_cookie(request.cookies.get(PASS_COOKIE))
         if signed_in and not passed:
             return await self.app(scope, receive, _with_pass(send, signed_in))
-        if passed or from_this_computer(request) or request.url.path in _SIGN_IN_PATHS:
+        path = scope.get("path", "")   # the path actually served (request.url is rebuilt from the Host header)
+        if passed or from_this_computer(request) or path in _SIGN_IN_PATHS:
             return await self.app(scope, receive, send)
         headers = {"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store"}
-        if request.url.path == "/":
+        if path == "/":
             response: Response = RedirectResponse("/signin", status_code=303, headers=headers)
         else:
             response = JSONResponse({"detail": "Not Found"}, status_code=404, headers=headers)

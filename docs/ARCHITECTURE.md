@@ -547,6 +547,7 @@ test checks that these paths continue to exist.
 | `backend/reader_service.py` | Case-reader, citation-pass, and metadata formatting services |
 | `backend/reader_v3.py` | The case reader on the v3 tables (ILIT_READ_V3). DRAFT, read only. Called from reader_service when the flag is on |
 | `backend/request_context.py` | Request ID generation, validation, and optional slow-request logging for observability |
+| `backend/request_guard.py` | First check on every request, before any sign-in or view decision is made |
 | `backend/resource_limits.py` | Upload and parsed-document size limits and validation |
 | `backend/routes.py` | API contracts, request orchestration, and page integration |
 | `backend/search_everyday.tsv` | TODO: describe this file |

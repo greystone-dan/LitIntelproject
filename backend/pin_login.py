@@ -10,7 +10,11 @@ Settings (on the P5 only, never in the repo; see ``scripts/set_dev_pin.py``):
 - ``ILIT_VIEW_SECRET`` signs the resulting cookie (see ``site_view.py``).
 
 Brake (Daniel's call, 2026-11-04: keep it simple, "harden it after"): 10 wrong PINs per address per 15 minutes, checked
-before the hash is run; no global lock, so a stranger cannot lock the owner out. Claude's token has its own counters.
+before the hash is run. Claude's token has its own counters. Hardened 2027-01-01: one address can be one of very many (a
+single IPv6 allocation holds thousands of /64 networks), so the per-address brake alone does not stop a patient guesser.
+Past ``GLOBAL_PIN_LIMIT`` wrong PINs from all addresses together in an hour, PIN tries are refused for an hour for everyone
+except the owner's home network (``backend/home_access.py``), which keeps its per-address brake: a stranger can shut the
+PIN page elsewhere for an hour but cannot lock the owner out at home.
 Every failure shows the same plain message. Nothing secret (PIN, token, Cookie header) is logged; a per-day count of
 wrong tries is, so the owner can see whether the page is being hit.
 """
@@ -31,6 +35,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
+from . import home_access
 from .site_view import VIEW_COOKIE, demo_view_on, make_view_cookie
 
 logger = logging.getLogger(__name__)
@@ -38,11 +43,14 @@ router = APIRouter()
 
 WINDOW = 900            # seconds
 PIN_LIMIT = 10          # wrong PINs per address per window
+GLOBAL_WINDOW = 3600    # seconds
+GLOBAL_PIN_LIMIT = 100  # wrong PINs from all addresses together per GLOBAL_WINDOW before only the home network may try
 TOKEN_LIMIT = 10        # wrong tokens per address per window (separate counters)
 FAIL_TEXT = "Could not sign in."
 _fails: dict[str, dict[str, list[float]]] = {"pin": {}, "token": {}}
 _HASHING = threading.Semaphore(2)   # at most two PIN hashes at once, so a flood cannot stall the site
 _daily = {"day": "", "pin": 0, "token": 0}
+_global_pin_fails: list[float] = []
 
 # Used when the PIN setting is missing, so the work done is the same either way.
 _DUMMY = "scrypt$32768$8$1$" + base64.b64encode(b"0" * 16).decode() + "$" + base64.b64encode(b"0" * 32).decode()
@@ -92,7 +100,20 @@ def _blocked(kind: str, key: str, limit: int) -> bool:
     return len(recent) >= limit
 
 
+def _global_pin_blocked(request: Request) -> bool:
+    """True while the all-addresses brake is on and the visit is not from the owner's home network."""
+    now = time.time()
+    _global_pin_fails[:] = [t for t in _global_pin_fails if now - t < GLOBAL_WINDOW]
+    if len(_global_pin_fails) < GLOBAL_PIN_LIMIT:
+        return False
+    return not home_access.is_home(request)
+
+
 def _record_fail(kind: str, key: str) -> None:
+    if kind == "pin":
+        _global_pin_fails.append(time.time())
+        if len(_global_pin_fails) == GLOBAL_PIN_LIMIT:
+            logger.warning("signin: %d wrong PINs in an hour from all addresses; PIN tries now only from home", GLOBAL_PIN_LIMIT)
     _fails[kind].setdefault(key, []).append(time.time())
     today = date.today().isoformat()
     if _daily["day"] != today:
@@ -152,7 +173,7 @@ async def signin_submit(request: Request):
     if not demo_view_on():
         return _not_found()
     key = client_key(request)
-    if _blocked("pin", key, PIN_LIMIT):                          # checked before the hash is run
+    if _blocked("pin", key, PIN_LIMIT) or _global_pin_blocked(request):   # checked before the hash is run
         return _page(FAIL_TEXT)
     body = (await request.body())[:512].decode("utf-8", "ignore")
     from urllib.parse import parse_qs

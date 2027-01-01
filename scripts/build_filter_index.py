@@ -161,10 +161,17 @@ def extremes(group: np.ndarray, value: np.ndarray) -> tuple[np.ndarray, np.ndarr
     return value[order][np.concatenate([[0], ends[:-1] + 1])], value[order][ends]
 
 
+# A short form whose longer wordings filed under these topics mean something else: "ID card", "photo ID" and "national ID" are
+# identity cards, not the Immigration Division, so they do not count for the tag "ID" (Daniel, 2027-01-01: yes to the change,
+# after 165 decisions showed under "ID" through identity-card wordings alone).
+OTHER_SENSE: dict[str, tuple[str, ...]] = {"ID": ("evidence.personal_documents.identity_cards",)}
+
+
 def tag_list(vocabulary: list[Home]) -> tuple[list[dict[str, object]], list[list[int]]]:
     """The tags the Tag filter offers, one for each wording, and for each word of the vocabulary the tags it counts for: its own and
     every shorter tag whose words stand in it side by side. "Detention review" counts for "detention review", "detention" and
-    "review". A tag that is found only in its own capitals ("IT") has to stand in the longer one in the same capitals."""
+    "review". A tag that is found only in its own capitals ("IT") has to stand in the longer one in the same capitals. A wording
+    filed under a topic that OTHER_SENSE names for a short form does not count for that short form."""
     with (TAG_FILES / "flat_terms.tsv").open(encoding="utf-8") as rows:
         next(rows)
         read = {tag: (mode, forms) for tag, _, mode, forms in (line.rstrip("\n").split("\t") for line in rows)}
@@ -188,13 +195,15 @@ def tag_list(vocabulary: list[Home]) -> tuple[list[dict[str, object]], list[list
         tags[key]["offered"] = False
     counts_for = []
     for home, forms in zip(vocabulary, forms_of):
-        found = {number[slug(home.wording)]}
+        own = number[slug(home.wording)]
+        found = {own}
         for form in forms:
             words = re.findall(r"\w+", form)
             for first in range(len(words)):
                 for last in range(first + 1, len(words) + 1):
                     part = tuple(words[first:last])
                     found |= own_capitals.get(part, set()) | any_capitals.get(tuple(word.lower() for word in part), set())
+        found -= {number[slug(short)] for short, topics in OTHER_SENSE.items() if slug(short) in number and home.topic.startswith(topics)} - {own}
         counts_for.append(sorted(found))
     return list(tags.values()), counts_for
 

@@ -184,6 +184,19 @@ def test_a_short_tag_includes_the_longer_ones_with_its_words_in_them():
     assert not len(empty[0]) and not len(empty[1])
 
 
+def test_identity_card_wordings_do_not_count_for_the_immigration_division_short_form():
+    vocabulary = homes()
+    tag_names, counts_for = script.tag_list(vocabulary)
+
+    def counted(word: str) -> set[str]:
+        return {str(tag_names[n]["name"]) for n in counts_for[next(i for i, home in enumerate(vocabulary) if home.wording == word)]}
+
+    cards = [home.wording for home in vocabulary if home.topic.startswith("evidence.personal_documents.identity_cards") and "ID" in home.wording.split()]
+    assert {"ID card", "photo ID", "national ID"} <= set(cards)
+    assert all("ID" not in counted(word) and word in counted(word) for word in cards)
+    assert "ID" in counted("ID") and "ID" in counted("ID hearing") and "ID" in counted("ID detention review")  # the Division's own wordings still count
+
+
 def test_a_word_counts_for_its_topic_only_where_the_decision_bears_it_out():
     hits = [(case, tag, n, False, "reasons", 0) for case in (1, 2) for tag in ("term.credibility", "term.hyderabad", "term.pakistan") for n in range(2)]
     topics, owner, topic, *_ = script.topics_and_countries(read(hits, {1: 0, 2: 1}), [], {1: 0, 2: 1}, other_law=[2])

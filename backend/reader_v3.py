@@ -241,6 +241,14 @@ def get_case_statute_references_v3(case_id: int, db: Session) -> list[CaseReader
 	return _law_responses(db, case_id)[0]
 
 
+def _inside_case_citation(row: dict[str, Any], spans: list[tuple[int, int]]) -> bool:
+	"""True when a tag hit overlaps the words of a case citation: the reader shows those words as the case link only."""
+	start, end = row.get("offset_start"), row.get("offset_end")
+	if start is None or end is None:
+		return False
+	return any(start < span_end and span_start < end for span_start, span_end in spans)
+
+
 def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataResponse:
 	case = db.scalar(select(Case).where(Case.id == case_id))
 	if case is None:
@@ -249,7 +257,11 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 	paras = v3_read.paragraphs(db, version["version_id"]) if version else []
 	chunks = _chunks(version, paras) if version else []
 	law_rows, law_sections = _law_responses(db, case_id)
-	citations = _citation_rows(db, v3_read.citations(db, case_id)) + law_rows
+	case_rows = _citation_rows(db, v3_read.citations(db, case_id))
+	# Full-text spans of the case citations, taken before the offsets below are moved onto paragraphs: a tag on the same words
+	# ("Vavilov" cited as a case) is left out, so the words show as the case link only (Daniel, 2027-01-01: "Case only").
+	case_spans = [(c.offset_start, c.offset_end) for c in case_rows if c.offset_start is not None and c.offset_end is not None]
+	citations = case_rows + law_rows
 
 	case_text = case.full_text or ""
 	if version and chunks:
@@ -293,7 +305,7 @@ def build_case_reader_data_v3(case_id: int, db: Session) -> CaseReaderDataRespon
 			minor=v3_read.minor_tag(r["topic_key"]),
 		)
 		for r in v3_read.tags(db, case_id)
-		if not v3_read.hidden_tag_hit(r, parties)
+		if not v3_read.hidden_tag_hit(r, parties) and not _inside_case_citation(r, case_spans)
 	]
 	if version and chunks:
 		# Tag offsets count characters of the stored version text, like citation offsets: move each onto its paragraph

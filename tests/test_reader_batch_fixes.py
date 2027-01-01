@@ -204,3 +204,16 @@ console.log(JSON.stringify(rows.map(r=>r.title)));
     path.write_text(script, encoding="utf-8")
     titles = json.loads(subprocess.run(["node", str(path)], capture_output=True, text=True, check=True).stdout)
     assert titles == ["V. Decision in This Case", "VI. After", "VII. More"]
+
+
+# ---- 2027-01-01 (Daniel: "Case only"): a word cited as a case shows as the case link, not also as a tag
+def test_a_tag_on_the_words_of_a_case_citation_is_left_out():
+    from backend.reader_v3 import _inside_case_citation
+
+    spans = [(100, 107), (300, 340)]  # "Vavilov" cited as a case; a full citation
+    assert _inside_case_citation({"offset_start": 100, "offset_end": 107}, spans)
+    assert _inside_case_citation({"offset_start": 320, "offset_end": 330}, spans)
+    # the same word elsewhere in the decision ("the Vavilov framework") keeps its tag
+    assert not _inside_case_citation({"offset_start": 500, "offset_end": 507}, spans)
+    assert not _inside_case_citation({"offset_start": 107, "offset_end": 115}, spans)
+    assert not _inside_case_citation({"offset_start": None, "offset_end": None}, spans)

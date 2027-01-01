@@ -34,7 +34,7 @@ _STYLE = """
 blockquote{margin:14px 0 0;padding:20px 26px;background:var(--surface);border:1px solid var(--border);font:18px/1.6 "Newsreader",serif;overflow-wrap:anywhere}
 .head{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px 40px;align-items:start}.head h1{font-size:30px;line-height:1.3;font-weight:500}
 section{margin-top:40px}.ways{margin:12px 0 0;padding:0;list-style:none}.ways li{padding:12px 0;border-bottom:1px solid var(--border)}
-.sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 48px;margin-top:14px}.sides h3{margin:0;padding-bottom:8px;font:600 21px/1.3 "Newsreader",serif;border-bottom:4px solid var(--teal)}
+.sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 48px;margin-top:14px}.sides h3{margin:0;padding-bottom:8px;font:600 21px/1.3 "Newsreader",serif;border-bottom:4px solid #12805c}
 .sides .lost h3{border-color:#8a2f0a}.sides .row h4,.one .row h4{margin:0;font:600 17px/1.35 "IBM Plex Sans",sans-serif}.sides .row{padding:16px 0}
 @media(max-width:760px){.point,.head,.sides{grid-template-columns:minmax(0,1fr)}.sides{gap:32px}.head h1{font-size:24px}.point h3{font-size:19px}.find input{font-size:16px;padding:12px}.find button{padding:0 16px}blockquote{padding:16px;font-size:17px}.try a{display:inline-block}}
 """

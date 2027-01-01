@@ -56,6 +56,10 @@ def test_outcome_words_are_one_set_and_the_colours_are_the_guide_pair():
     assert "['government_win','#12805c','Government won']" in js
     assert "['government_loss','#8a2f0a','Individual won']" in js
     css = style_css()
+    for home in ("home_about.html", "home_about_demo.html"):
+        assert ".home-about .d-o{background:#12805c}" in (PAGES / home).read_text(encoding="utf-8")
+    page = (PAGES / "data_explorer.py").read_text(encoding="utf-8")
+    assert re.search(r"\.rc-tag\.win\{[^}]*#12805c", page) and re.search(r"\.rc-tag\.loss\{[^}]*#8a2f0a", page)
     assert "--ilit-gov:#12805c" in css and "--ilit-ind:#8a2f0a" in css
 
 

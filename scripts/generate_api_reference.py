@@ -20,6 +20,14 @@ DEFAULT_OUTPUT = PROJECT_ROOT / "docs" / "API_REFERENCE.generated.md"
 HTTP_METHODS = ("get", "post", "put", "patch", "delete", "head", "options")
 
 
+
+def _default_text(value) -> str:
+	"""A parameter default as text that does not change with the FastAPI version or the memory address."""
+	dependency = getattr(value, "dependency", None)
+	if dependency is not None and type(value).__name__ == "Depends":
+		return f"Depends({getattr(dependency, '__name__', dependency)})"
+	return repr(value)
+
 def _schema_label(schema: dict[str, Any] | None) -> str:
 	if not schema:
 		return "unspecified"
@@ -103,7 +111,7 @@ def _render_hidden_route(route: APIRoute, method: str) -> list[str]:
 				if hasattr(parameter.annotation, "__name__")
 				else str(parameter.annotation).replace("typing.", "")
 			)
-			default = "required" if parameter.default is inspect.Parameter.empty else f"default `{parameter.default!r}`"
+			default = "required" if parameter.default is inspect.Parameter.empty else f"default `{_default_text(parameter.default)}`"
 			lines.append(f"- `{parameter.name}` ({annotation}; {default})")
 		lines.append("")
 	lines.extend([

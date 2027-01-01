@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match, Mount
 from starlette.staticfiles import StaticFiles
+from starlette.routing import get_route_path
 
 from . import analytics_service, filter_index, load_shedding, ranked_search, v3_read
 from .audit import RequestAuditMiddleware
@@ -33,6 +34,7 @@ from .side_routes import router as side_router
 from .usage_log import UsageLogMiddleware, router as usage_log_router
 from .site_view import SiteViewMiddleware
 from .health import liveness, readiness
+from .request_guard import RequestGuard, static_path_ok
 from .request_context import (
     RequestContextMiddleware,
     get_version_info,
@@ -72,8 +74,19 @@ app = FastAPI(lifespan=lifespan)
 
 # Fonts and the icon script are served by the site itself, so a visitor's browser contacts no other service.
 _SITE_ASSETS = Path(__file__).resolve().parent.parent / "site_assets"
-app.mount("/fonts", StaticFiles(directory=_SITE_ASSETS / "fonts"), name="fonts")
-app.mount("/vendor", StaticFiles(directory=_SITE_ASSETS / "vendor"), name="vendor")
+
+
+class SafeStaticFiles(StaticFiles):
+    """StaticFiles that answers 404 before touching the disk for a path with a backslash, colon or NUL (request_guard)."""
+
+    def get_path(self, scope) -> str:
+        if not static_path_ok(get_route_path(scope)):
+            raise StarletteHTTPException(status_code=404)
+        return super().get_path(scope)
+
+
+app.mount("/fonts", SafeStaticFiles(directory=_SITE_ASSETS / "fonts"), name="fonts")
+app.mount("/vendor", SafeStaticFiles(directory=_SITE_ASSETS / "vendor"), name="vendor")
 register_timeout_handlers(app)
 load_shedding.register(app)
 register_degraded_mode(app)
@@ -149,7 +162,7 @@ async def reject_nul_in_query(request: Request, call_next):
 async def hide_judge_profiles(request: Request, call_next):
     """While ILIT_JUDGE_PROFILES is off, the judge profile pages and APIs, and statistics grouped by judge, answer 404."""
     if not judge_profiles_enabled() and (
-        is_hidden_judge_path(request.url.path) or is_judge_grouping_request(request.url.path, request.url.query)
+        is_hidden_judge_path(request.scope["path"]) or is_judge_grouping_request(request.scope["path"], request.url.query)
     ):
         return JSONResponse({"detail": "Not Found"}, status_code=404)
     return await call_next(request)
@@ -158,7 +171,8 @@ async def hide_judge_profiles(request: Request, call_next):
 @app.middleware("http")
 async def private_access_and_noindex(request: Request, call_next):
     password, secret, lifetime = _private_access_config()
-    public_path = request.url.path in {
+    path = request.scope["path"]   # the path actually served; request.url is rebuilt from the Host header
+    public_path = path in {
         "/access",
         "/access/login",
         "/health",
@@ -175,7 +189,7 @@ async def private_access_and_noindex(request: Request, call_next):
         request.cookies.get(ACCESS_COOKIE), secret, lifetime
     ):
         if "text/html" in request.headers.get("accept", "") and not (
-            request.url.path == "/api" or request.url.path.startswith("/api/")
+            path == "/api" or path.startswith("/api/")
         ):
             response = RedirectResponse(url="/access", status_code=303)
         else:
@@ -204,7 +218,8 @@ app.add_middleware(SiteViewMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)  # decides itself: on with CASELIBRARY_SECURITY_HEADERS=1 or in the demo view
 app.add_middleware(RequestAuditMiddleware)
 app.add_middleware(RequestContextMiddleware)
-app.add_middleware(DevCopyGate)   # outermost; does nothing unless ILIT_DEV_COPY=1 (backend/dev_copy.py)
+app.add_middleware(DevCopyGate)   # does nothing unless ILIT_DEV_COPY=1 (backend/dev_copy.py)
+app.add_middleware(RequestGuard)  # outermost: refuses a malformed Host header or path and oversized bodies (backend/request_guard.py)
 
 
 app.include_router(router)

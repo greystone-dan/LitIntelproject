@@ -177,8 +177,14 @@ _SERVER_READER_PATHS = frozenset({"/live-analysis/reader", "/live-analysis/reade
 
 _WORKBENCH_PATH = re.compile(r"^/workbench(?:/.*)?$")
 
+# Research demo: the pages it hides from the menu are closed too, so a signed-in member cannot reach them by typing the
+# address. Live analysis (it takes an uploaded document; the alpha has none) and FC Activity (its charts and data).
+_RESEARCH_DEMO_CLOSED = re.compile(r"^(?:/live-analysis(?:/.*)?|/api/fc-activity(?:/.*)?)/?$")
+
 
 def is_demo_closed(path: str) -> bool:
+    if research_demo_on() and _RESEARCH_DEMO_CLOSED.match(path):
+        return True
     if research_demo_on() and _WORKBENCH_PATH.match(path):
         return False  # the research demo shows the Workbench (its own page and /workbench/api/*)
     if os.getenv("ILIT_BROWSER_LIVE") == "1" and path.rstrip("/") in _SERVER_READER_PATHS:

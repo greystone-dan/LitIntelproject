@@ -150,13 +150,14 @@ def visitor_label(request: Request) -> str | None:
 
 def gate(request: Request) -> Response | None:
     """None to let the request through; otherwise the answer for a visitor who has not signed in."""
-    if not member_login_on() or request.url.path.rstrip("/") in _OPEN_PATHS or current_role() is not None:
+    path = request.scope["path"]   # the path actually served (request.url is rebuilt from the Host header)
+    if not member_login_on() or path.rstrip("/") in _OPEN_PATHS or current_role() is not None:
         return None
     if read_cookie(request.cookies.get(COOKIE)) is not None:
         return None
     if home_access.is_home(request):             # the owner's home network skips the sign-in (backend/home_access.py)
         return None
-    if request.method in ("GET", "HEAD") and "text/html" in request.headers.get("accept", "") and not request.url.path.startswith("/api/"):
+    if request.method in ("GET", "HEAD") and "text/html" in request.headers.get("accept", "") and not path.startswith("/api/"):
         response: Response = RedirectResponse(url="/login", status_code=303)
     else:
         response = JSONResponse({"detail": "Sign in required."}, status_code=401)

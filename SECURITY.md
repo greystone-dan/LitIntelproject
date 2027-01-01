@@ -13,7 +13,7 @@ no bounty. The first reply should come within a few working days.
 - Source code, tests, database migrations and documentation.
 - No secrets: keys, passwords, tunnel credentials and database dumps are kept out of git (`.env`, `.cloudflared/` and
   dumps are in `.gitignore`). A pattern scan of the files and of the file names in history found none on 10 Nov 2026.
-- The repository is private.
+- The repository is public (since 8 Dec 2026). Site settings and the home address list stay on the site's computer.
 
 ## How the site protects itself
 
@@ -23,6 +23,16 @@ no bounty. The first reply should come within a few working days.
   the document is read in the browser; other upload tools post the file to the server and analyse it in memory
   (temporary handling by the web server is not established; see `docs/government-readiness/data-flow.md`).
 - Documents on hosting readiness: [docs/government-readiness/](docs/government-readiness/).
+
+## Hardening of 1 Jan 2027
+
+- Every request first passes `backend/request_guard.py`: a malformed `Host` header or path is refused (it could make the
+  sign-in check read a different path from the one served), and request bodies are capped (16 KB on sign-in forms, the
+  upload limit elsewhere).
+- Static files refuse backslash, colon and NUL paths, which on Windows could make the site contact another computer.
+- In the research demo, Live analysis and FC Activity are closed at the server, not only hidden from the menu.
+- The owner PIN has a second brake: past 100 wrong PINs in an hour from all addresses together, only the home network may
+  try for the rest of that hour.
 
 ## Known open items (stated, not hidden)
 

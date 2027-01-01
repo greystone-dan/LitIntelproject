@@ -324,3 +324,23 @@ def test_capital_ai_as_amnesty_international_is_marked_not_dropped():
     assert ai_hits("Artificial intelligence was used. See also (AI 2012).") == ["org_name"]
     # no Amnesty wording, no source word: left as the plain word
     assert ai_hits("The respondent practised AI since 1974.") == [None]
+
+
+def test_names_in_the_front_page_lists_of_parties_and_interveners_are_not_tags():
+    # Daniel 2027-01-01: "Tag no names in the list" (bug report 20261217-193419)
+    from backend.ingest_v2.tags import tag_decision
+
+    text = (
+        "SUPREME COURT OF CANADA\nCitation: Mason v. Canada, 2023 SCC 21\nBetween:\nEarl Mason\nAppellant\nand\n"
+        "Minister of Citizenship and Immigration\nRespondent\n- and -\n"
+        "Attorney General of Ontario, Canadian Council for Refugees and United Nations High Commissioner for Refugees\n"
+        "Interveners\nCoram: Wagner C.J. and Karakatsanis J.\n"
+        "[1] The Canadian Council for Refugees argued about the Minister of Citizenship and Immigration.\n"
+    )
+    hits = tag_decision(text, "SCC")
+    listed = [h for h in hits if h.start < text.index("[1]") and h.surface in ("Canadian Council for Refugees", "Minister of Citizenship and Immigration")]
+    assert listed and all(h.context == "party_list" for h in listed)
+    body = [h for h in hits if h.start > text.index("[1]") and h.surface == "Canadian Council for Refugees"]
+    assert body and all(h.context != "party_list" for h in body)
+    # the court's header lines after the list are not part of it
+    assert not any(h.context == "party_list" and h.start > text.index("Coram") for h in hits)

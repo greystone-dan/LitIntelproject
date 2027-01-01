@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 from backend.ingest_v2.tag_vocab import Vocabulary, build, fold_char
 
-TAGS_VERSION = "0.4.3"  # 0.4.3 = a short form that ends a full stop is not matched when it is only the start of a longer abbreviation ("B.C." in "B.C.A.C."); 0.4.2 = capital AI used as Amnesty International's short form is marked org_name; 0.4.1 = a hit knows whether its wording is itself a body or instrument (flat keys carry no tree); 0.4.0 = partial overlaps kept (maximal matches); 0.3.0 = org_name context; 0.2.0 = context flag (case_name, citation, law_title)
+TAGS_VERSION = "0.5.0"  # 0.5.0 = names in the front page lists of parties and interveners are marked party_list (2027-01-01); 0.4.3 = a short form that ends a full stop is not matched when it is only the start of a longer abbreviation ("B.C." in "B.C.A.C."); 0.4.2 = capital AI used as Amnesty International's short form is marked org_name; 0.4.1 = a hit knows whether its wording is itself a body or instrument (flat keys carry no tree); 0.4.0 = partial overlaps kept (maximal matches); 0.3.0 = org_name context; 0.2.0 = context flag (case_name, citation, law_title)
 _TOKEN = re.compile(r"[^\W_]+|[^\w\s]|_")
 _END = "\x00"
 
@@ -167,6 +167,52 @@ _AI_SOURCE = re.compile(r"(?:[Aa]ccording to |\bby )?\bAI(?:,(?<=[Tt]o AI,)| rep
 _AI_CITED = re.compile(r"\bAI(?:'s)?\s*(?:[,.]?\s*)(?:(?:\d{1,2}\s+)?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?(?:\s+\d{1,2},?)?\s+(?:19|20)\d\d|(?:19|20)\d\d|[A-Z][a-z]+\.?,?\s+(?:19|20)\d\d)")
 
 
+# The front page's lists of parties and interveners ("Between: ... Appellant and ... Respondent - and - Attorney General of
+# Ontario, Canadian Council for Refugees, ... Interveners"): names, not the decision's own words. A hit there is kept and marked
+# ``party_list``, so no name in those lists counts as a tag (Daniel, 2027-01-01: "Tag no names in the list").
+_ROLE_LINE = re.compile(
+    r"(?:^|\s)(?:Interven[eo]rs?|Appellants?|Respondents?|Applicants?|Plaintiffs?|Defendants?|Petitioners?|Moving\s+Part(?:y|ies)|"
+    r"Intervenantes?|Intervenants?|Appelantes?|Appelants?|Intimées?|Intimés?|Demanderesses?|Demandeurs?|Défenderesses?|Défendeurs?)\s*[.,;]?\s*$",
+    re.I,
+)
+_LIST_BREAK = re.compile(r"^\s*(?:(?:and\s+|et\s+)?between\s*:?|entre\s*:?|-?\s*and\s*-?|-?\s*et\s*-?|v\.?|c\.)\s*$", re.I)
+_LIST_STOP = re.compile(r"^\s*(?:present|coram|indexed\s+as|répertorié|file\s+no|docket|dossier|date|citation|neutral\s+citation|judgment|jugement|reasons|motifs|on\s+appeal|en\s+appel|heard|hearing|counsel|solicitors?|\(?\d{4}\)?\s*:)\b|^\s*\d{4}\s*:", re.I)
+_FIRST_PARAGRAPH = re.compile(r"\n\s*\[1\]\s")
+
+
+def party_list_spans(text: str) -> list[tuple[int, int, str]]:
+    """Spans of the party and intervener lists before the first numbered paragraph."""
+    first = _FIRST_PARAGRAPH.search(text)
+    front = text[: first.start() if first else min(len(text), 12000)]
+    spans: list[tuple[int, int, str]] = []
+    start: int | None = None     # where the names of the current list began
+    after_list = False           # the line before was "and", "v." or a role: a name with its role on one line is a list too
+    lines = 0
+    pos = 0
+    for line in front.splitlines(keepends=True):
+        body = line.rstrip("\r\n")
+        if _LIST_BREAK.match(body):
+            start, lines, after_list = pos + len(line), 0, True
+        else:
+            role = _ROLE_LINE.search(body)
+            begin = start if start is not None else (pos if after_list and role else None)
+            if role and begin is not None:
+                end = pos + role.start()
+                if end > begin:
+                    spans.append((begin, end, "party_list"))
+                start, lines, after_list = None, 0, True
+            elif start is not None and _LIST_STOP.match(body):
+                start, after_list = None, False           # the court's header lines: the list was not a list of names
+            elif start is not None:
+                lines += 1
+                if lines > 30 or pos + len(line) - start > 4000:
+                    start, after_list = None, False       # too long to be a list of names
+            else:
+                after_list = False
+        pos += len(line)
+    return spans
+
+
 def ai_amnesty_spans(text: str) -> list[tuple[int, int, str]]:
     """Capital AI used as Amnesty International's short form. Fixed patterns only: the decision names Amnesty and has no
     artificial-intelligence wording at all (then every capital AI in it is the short form); or the AI is written the way it
@@ -192,6 +238,7 @@ def context_spans(text: str) -> list[tuple[int, int, str]]:
     for kind, rx in (("citation", CITATION_RE), ("case_name", CASE_NAME_RE), ("law_title", LAW_TITLE_RE), ("org_name", ORG_NAME_RE)):
         spans += [(m.start(), m.end(), kind) for m in rx.finditer(text)]
     spans += ai_amnesty_spans(text)
+    spans += party_list_spans(text)
     return sorted(spans)
 
 

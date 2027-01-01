@@ -4,7 +4,7 @@ This file is generated from active `scripts/*.py` modules by `scripts/generate_s
 
 Run every script from the repository root with the project virtual environment. For database/network writers, read `--help`, use dry-run/preflight/limit options where available, and confirm no other bulk PostgreSQL writer is active.
 
-Active scripts documented: 270
+Active scripts documented: 271
 
 ## Catalog
 
@@ -90,6 +90,7 @@ Active scripts documented: 270
 | `curate_a2aj_immigration_cases.py` | A2AJ curation and canonical import | database writer | `.\venv\Scripts\python.exe scripts\curate_a2aj_immigration_cases.py --help` |
 | `daily_intake.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\daily_intake.py --help` |
 | `deduplicate_a2aj.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\deduplicate_a2aj.py --help` |
+| `dev_copy.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\dev_copy.py --help` |
 | `discover_recent_case_themes.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\discover_recent_case_themes.py --help` |
 | `discussion_units_ledger.py` | Utility | inspect implementation before execution | `.\venv\Scripts\python.exe scripts\discussion_units_ledger.py --help` |
 | `download_reference_library.py` | Reference acquisition | network and filesystem writer | `.\venv\Scripts\python.exe scripts\download_reference_library.py --help` |
@@ -1399,6 +1400,20 @@ Active scripts documented: 270
 
 ```powershell
 .\venv\Scripts\python.exe scripts\deduplicate_a2aj.py --help
+```
+
+## `scripts/dev_copy.py`
+
+**Purpose:** Set up the dev copy of the site beside the live one (backend/dev_copy.py). DRY RUN unless --apply is given. settings write the dev folder's .env from the live one: same display settings and database, its own folders and secrets, no AI keys, no database password yet. Values are never printed. files copy the newest search, filter and points files (and any --extra file) into the dev copy's own search folder, plus the data folders git does not hold. Nothing is added to the live folders. login create the read-only database login ilit_dev and put it in the dev .env. --apply needs Daniel's typed yes; --undo drops the login again. The password is never printed. python scripts/dev_copy.py settings --live-dir C:\ilit\app --dev-dir C:\ilit\dev --index-dir D:\ilit_dev_index python scripts/dev_copy.py files --live-dir C:\ilit\app --dev-dir C:\ilit\dev --index-dir D:\ilit_dev_index [--extra F] python scripts/dev_copy.py login --live-dir C:\ilit\app --dev-dir C:\ilit\dev [--apply | --undo [--apply]]
+
+**Operational class:** Utility
+
+**Write/network risk:** inspect implementation before execution
+
+**Safe first command**
+
+```powershell
+.\venv\Scripts\python.exe scripts\dev_copy.py --help
 ```
 
 ## `scripts/discover_recent_case_themes.py`

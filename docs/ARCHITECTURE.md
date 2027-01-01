@@ -231,6 +231,7 @@ test checks that these paths continue to exist.
 | `backend/degraded_mode.py` | Narrow database-connection outage classification, safe HTML/JSON 503 responses, and opt-in retryable panel script |
 | `backend/deidentify.py` | Reversible document de-identification |
 | `backend/deidentify_names.py` | Finds personal names for the de-identification tool |
+| `backend/dev_copy.py` | The dev copy of the site: a second copy on the same computer where new work is tried before users see it |
 | `backend/dev_login.py` | Login for the full view: ``/dev`` behind a Cloudflare Access application |
 | `backend/discussion_units_sandbox.py` | Read-only cohort search for the discussion-unit experiment |
 | `backend/docket_reader.py` | Read Federal Court docket entries: what happened, who did it, when, what it answers and what was decided |

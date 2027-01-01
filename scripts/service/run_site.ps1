@@ -29,7 +29,7 @@ foreach ($p in @($pythonExe, $configFull, $cloudflared)) {
 
 function Stop-Stale {
     Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" |
-        Where-Object { $_.CommandLine -match "uvicorn\s+backend\.main:app" } |
+        Where-Object { $_.CommandLine -match "uvicorn\s+backend\.main:app" -and $_.CommandLine -match "--port\s+$LocalPort(\s|$)" } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Get-Process -Name cloudflared -ErrorAction SilentlyContinue |
         Stop-Process -Force -ErrorAction SilentlyContinue

@@ -97,11 +97,11 @@ body :not(.v6-tape):not(.v6-tape *){text-transform:none!important;letter-spacing
 .reader-evidence-bar,.v6-tabs{min-height:56px}
 
 /* the decision text: serif, large, on a white sheet */
-#decisionBody{background:#fff;max-width:880px;margin:24px auto 48px!important;padding:32px 44px 48px!important;border:1px solid var(--ilit-line)}
-#decisionBody .fmt-para,#decisionBody .fmt-quote,#decisionBody .fmt-heading,#decisionBody .fmt-para-text{font-family:var(--ilit-serif)!important;font-size:19px!important;line-height:1.65!important;color:var(--ilit-ink)}
+#decisionBody{background:#fff;max-width:1080px;margin:20px auto 48px!important;padding:40px 64px 56px!important;border:1px solid var(--ilit-line)}
+#decisionBody .fmt-para,#decisionBody .fmt-quote,#decisionBody .fmt-heading,#decisionBody .fmt-para-text{font-family:var(--ilit-serif)!important;font-size:21px!important;line-height:1.7!important;color:var(--ilit-ink)}
 #decisionBody .fmt-para-num{font-family:var(--ilit-sans)!important;font-size:16px!important;color:var(--ilit-ink-2)!important}
 #decisionBody .fmt-heading{font-weight:600}
-.reader-text,.chunk-body,#decisionBody .reader-text{font-family:var(--ilit-serif)!important;font-size:19px!important;line-height:1.65!important;font-weight:400!important}
+.reader-text,.chunk-body,#decisionBody .reader-text{font-family:var(--ilit-serif)!important;font-size:21px!important;line-height:1.7!important;font-weight:400!important}
 .v6-link{color:var(--ilit-link)!important}
 /* quotes and notes: a plain left rule, no coloured fills */
 .v6-note{background:var(--ilit-fill)!important;border-left:3px solid var(--ilit-line-strong)!important;border-radius:0!important}
@@ -194,11 +194,11 @@ html body #searchPanel .case-result.sp-row:hover{background:var(--ilit-fill-link
 
 /* decision text: every kind of line is set in the serif, none falls back to the browser's default font */
 #decisionBody,#decisionBody [class^="fmt-"],#decisionBody [class*=" fmt-"]{font-family:var(--ilit-serif)!important}
-#decisionBody .fmt-caption,#decisionBody .fmt-courtline,#decisionBody .fmt-text,#decisionBody .fmt-connector,#decisionBody .fmt-role,#decisionBody .fmt-doctitle,#decisionBody .fmt-signature,#decisionBody .fmt-listitem,#decisionBody .fmt-toc,#decisionBody .fmt-decision{font-size:19px!important;line-height:1.6!important;color:var(--ilit-ink)!important}
-#decisionBody .fmt-courtline,#decisionBody .fmt-connector,#decisionBody .fmt-role{font-size:17px!important}
-#decisionBody .fmt-footnote{font-size:17px!important;line-height:1.55!important;color:var(--ilit-ink)!important}
+#decisionBody .fmt-caption,#decisionBody .fmt-courtline,#decisionBody .fmt-text,#decisionBody .fmt-connector,#decisionBody .fmt-role,#decisionBody .fmt-doctitle,#decisionBody .fmt-signature,#decisionBody .fmt-listitem,#decisionBody .fmt-toc,#decisionBody .fmt-decision{font-size:21px!important;line-height:1.7!important;color:var(--ilit-ink)!important}
+#decisionBody .fmt-courtline,#decisionBody .fmt-connector,#decisionBody .fmt-role{font-size:19px!important}
+#decisionBody .fmt-footnote{font-size:19px!important;line-height:1.55!important;color:var(--ilit-ink)!important}
 #decisionBody .fmt-meta,#decisionBody .fmt-footer{font-family:var(--ilit-sans)!important;font-size:16px!important;color:var(--ilit-ink-2)!important}
-#decisionBody .fmt-para-num{font-family:var(--ilit-sans)!important;font-size:16px!important}
+#decisionBody .fmt-para-num{font-family:var(--ilit-sans)!important;font-size:17px!important}
 @media(max-width:760px){
  .v6-family li{grid-template-columns:minmax(0,1fr)!important;gap:0!important}
  #caseReaderPanel .reader-head h2#decisionTitle{font-size:24px!important;overflow-wrap:anywhere}
@@ -209,3 +209,10 @@ html body #searchPanel .case-result.sp-row:hover{background:var(--ilit-fill-link
  .v6-facts-strip{column-gap:16px!important}
  .v6-appeal-tag{display:block;padding-left:0!important}
 }
+
+/* topics in the text: green boxes, the same green as the tag highlight in the decision */
+.v6-chip{background:#d3edd9!important;border:1px solid #2d8a50!important;color:var(--ilit-ink)!important}
+.v6-chip b{color:#0f5f3a!important;font-weight:700}
+.v6-chip:hover{background:#c2e5cb!important}
+.v6-chip[data-v6-minor]{background:#eaf6ee!important;border-color:#9ccaac!important}
+@media(max-width:1100px){#decisionBody{padding:32px 36px 44px!important}}

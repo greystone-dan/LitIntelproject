@@ -1,13 +1,9 @@
 # Deployment And Remote Control Reference
 
-Use this guide for interactive Remote Control setup and the Git-to-main
-deployment workflow. For the exact site restart, health, log, and port-safety
-procedures, use the [Operational Recovery Guide](OPERATIONAL_RECOVERY_GUIDE.md).
-
-The production site is managed by the Windows scheduled task `iLitSite`; keep
-its worktree on `main`. After pulling a merged change, follow the recovery
-guide's Windows Site Recovery procedure to restart and verify the service.
-That guide also documents the `scripts\refresh_site.ps1` fallback boundary.
+Use this guide for interactive Remote Control setup. Deploys are releases:
+follow [Live site, dev copy and releases](RELEASES.md). The live folder is
+detached at a release tag, so never `git pull` there. For health, log and
+port-safety procedures, use the [Operational Recovery Guide](OPERATIONAL_RECOVERY_GUIDE.md).
 
 ## CLI prerequisite
 
@@ -36,20 +32,12 @@ the site.
 
 ### Site Deployment
 
-**Pull latest and deploy:**
-> "Pull the latest main branch and restart the site"
+**Release what is on main:**
+> "Release the latest main"
 
-Claude will:
-1. Run `git pull origin main`
-2. Follow the Operational Recovery Guide's Windows Site Recovery procedure
-3. Report the deployment status
-
-**Deploy a change from a branch:**
-> "Merge claude/feature-name into main and deploy"
-
-Merge the change to `main`, pull `origin main` in the site worktree, then
-follow the Operational Recovery Guide to restart and verify the site. Do not
-check out a feature branch in the site worktree.
+Claude follows [RELEASES.md](RELEASES.md): list the batch, try it on the dev
+copy, post the tag and commit for a typed yes, then check out the tag in the
+live folder, restart and verify.
 
 **Check deployment status:**
 > "Is the site running? What version?"

@@ -1,7 +1,6 @@
 # Live site, dev copy and releases
 
-Takes effect once the dev copy job has run on the site's computer (its own post, Daniel's typed yes). Until then, deploys
-work as in `.claude/skills/deploy/SKILL.md`.
+In effect since 2027-01-01 (the dev copy job ran; `release-0` is the first tag).
 
 | | Live (www.ilit.ca) | Dev copy (dev.ilit.ca) |
 |---|---|---|

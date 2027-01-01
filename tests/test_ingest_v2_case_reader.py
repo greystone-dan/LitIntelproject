@@ -590,3 +590,35 @@ def test_a_short_name_before_a_bracket_and_a_named_trial_decision():
     r = read_cases(text, "FC", "Ponican v. Canada (Citizenship and Immigration)", "2020 FC 999")
     named = {m.name: " ".join(r.authorities[m.authority].keys) for m in r.mentions if m.start > text.index("[2]") and m.authority is not None}
     assert "2019 SCC 65" in named["Vavilov"] and "2010 FC 602" in named["Corlac"]
+
+
+# ---- 2027-01-01 (Daniel: "only when safe"): a bare pinpoint later in the sentence that opens "In <name>,"
+_FULL = "Canada (Minister of Citizenship and Immigration) v. Vavilov, 2019 SCC 65, [2019] 4 S.C.R. 653 [Vavilov]. "
+
+
+def _pins(body: str) -> list[list[str]]:
+    text = "[1] The Court considered " + _FULL + body
+    return [m.pins for m in read_cases(text, court="FC").mentions if text[m.start : m.end].startswith("Vavilov") and m.start > 120]
+
+
+def test_a_bare_pinpoint_in_the_same_sentence_goes_to_the_case_that_opens_it():
+    assert _pins("[2] In Vavilov, the Supreme Court was clear that scrutiny applies (at para 67). The end.") == [["at para 67"]]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "[2] In Vavilov, the Court revised the framework. The Court set a presumption (paras. 10 and 17).",  # next sentence
+        "[2] In Vavilov, the Court of Appeal said the test was unclear (para. 9).",  # a lower court in between
+        "[2] In Vavilov, the Court said that “much is left unclear” (para. 9).",  # words quoted from elsewhere
+        "[2] In Vavilov, the Court relied on Dunsmuir v. New Brunswick, 2008 SCC 9 (para. 47).",  # another case in between
+        "[2] The court said that Vavilov leaves things unclear (para. 9).",  # the sentence does not open with the name
+        "[2] In Vavilov, the Court said the tribunal must justify its reading (para. 9).",  # lower case: a tribunal
+        "[2] In Vavilov, the Court held that the board erred (para. 9).",  # lower case: a board
+        "[2] In Vavilov, the Court noted what the minister argued (para. 9).",
+        "[2] In Vavilov, the Court looked at how the decision-maker read the Act (para. 9).",
+        "[2] In Vavilov, the Court agreed with the member of the commission (para. 9).",
+    ],
+)
+def test_a_bare_pinpoint_is_left_alone_when_it_might_belong_elsewhere(body):
+    assert _pins(body) == [[]] or _pins(body) == []

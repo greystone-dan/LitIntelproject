@@ -476,7 +476,7 @@ def minor_tag(topic_key: str | None) -> bool:
     return bool(_MINOR_TOPIC.match(_topic_of(topic_key)))
 
 
-HIDDEN_TAG_CONTEXTS = {"case_name", "citation", "law_title", "org_name", "party_list"}
+HIDDEN_TAG_CONTEXTS = {"case_name", "citation", "law_title", "org_name"}
 
 # Words of a case title that are not a party's own name: the Crown side, role words and joining words. A tag hit on one of
 # these is a real topic word (an "Immigration" topic in "Minister of Citizenship and Immigration v. X" stays visible).

@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from backend.ingest_v2.chunker import ChunkResult, chunk_decision
 from backend.ingest_v2.tag_vocab import Vocabulary, build, fold_char
 
-TAGS_VERSION = "0.5.0"  # 0.5.0 = names in the front page lists of parties and interveners are marked party_list (2027-01-01); 0.4.3 = a short form that ends a full stop is not matched when it is only the start of a longer abbreviation ("B.C." in "B.C.A.C."); 0.4.2 = capital AI used as Amnesty International's short form is marked org_name; 0.4.1 = a hit knows whether its wording is itself a body or instrument (flat keys carry no tree); 0.4.0 = partial overlaps kept (maximal matches); 0.3.0 = org_name context; 0.2.0 = context flag (case_name, citation, law_title)
+TAGS_VERSION = "0.5.0"  # 0.5.0 = names in the front page lists of parties and interveners are marked case_name (2027-01-01); 0.4.3 = a short form that ends a full stop is not matched when it is only the start of a longer abbreviation ("B.C." in "B.C.A.C."); 0.4.2 = capital AI used as Amnesty International's short form is marked org_name; 0.4.1 = a hit knows whether its wording is itself a body or instrument (flat keys carry no tree); 0.4.0 = partial overlaps kept (maximal matches); 0.3.0 = org_name context; 0.2.0 = context flag (case_name, citation, law_title)
 _TOKEN = re.compile(r"[^\W_]+|[^\w\s]|_")
 _END = "\x00"
 
@@ -169,7 +169,8 @@ _AI_CITED = re.compile(r"\bAI(?:'s)?\s*(?:[,.]?\s*)(?:(?:\d{1,2}\s+)?(?:Jan|Feb|
 
 # The front page's lists of parties and interveners ("Between: ... Appellant and ... Respondent - and - Attorney General of
 # Ontario, Canadian Council for Refugees, ... Interveners"): names, not the decision's own words. A hit there is kept and marked
-# ``party_list``, so no name in those lists counts as a tag (Daniel, 2027-01-01: "Tag no names in the list").
+# ``case_name`` (the names of the case's parties; the stored context column allows no other new value), so no name in those
+# lists counts as a tag (Daniel, 2027-01-01: "Tag no names in the list").
 _ROLE_LINE = re.compile(
     r"(?:^|\s)(?:Interven[eo]rs?|Appellants?|Respondents?|Applicants?|Plaintiffs?|Defendants?|Petitioners?|Moving\s+Part(?:y|ies)|"
     r"Intervenantes?|Intervenants?|Appelantes?|Appelants?|Intimées?|Intimés?|Demanderesses?|Demandeurs?|Défenderesses?|Défendeurs?)\s*[.,;]?\s*$",
@@ -199,7 +200,7 @@ def party_list_spans(text: str) -> list[tuple[int, int, str]]:
             if role and begin is not None:
                 end = pos + role.start()
                 if end > begin:
-                    spans.append((begin, end, "party_list"))
+                    spans.append((begin, end, "case_name"))
                 start, lines, after_list = None, 0, True
             elif start is not None and _LIST_STOP.match(body):
                 start, after_list = None, False           # the court's header lines: the list was not a list of names

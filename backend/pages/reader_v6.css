@@ -1,6 +1,6 @@
 /* Formatted reader, desktop layout (see reader_v6.js). Phone layout stays on mobile_layout.css. */
 .v6-pill{display:inline-flex;align-items:center;padding:4px 12px;border-radius:2px;font-size:16px;font-weight:700;border:1px solid #b9dfc9;background:#e6f2ec;color:#12805c}
-.v6-pill.is-gov{background:#f6ebe5;border-color:#8a2f0a;color:#8a2f0a}.v6-pill.is-ind{background:#e6f2ec;border-color:#12805c;color:#12805c}.v6-pill.none{background:#eef1f4;border-color:#cdd5dc;color:#3d4a57}
+.v6-pill.is-gov{background:#e6f2ec;border-color:#12805c;color:#12805c}.v6-pill.is-ind{background:#f6ebe5;border-color:#8a2f0a;color:#8a2f0a}.v6-pill.none{background:#eef1f4;border-color:#cdd5dc;color:#3d4a57}
 .v6-court{padding:3px 11px;border-radius:2px;background:var(--text,#1c2630);color:#fff;font-size:16px;font-weight:700;letter-spacing:.04em}
 #v6Kicker{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 8px}
 /* the top buttons are one segmented control, so they read as part of the title block instead of loose buttons */
@@ -109,9 +109,9 @@
 .v6-pp-body{padding:2px 0 12px;font-size:16px}.v6-pp-body p{margin:0 0 8px}.v6-pp-x{font-family:"Newsreader",Georgia,serif;font-size:16px;line-height:1.45;border-left:3px solid #cdd5dc;padding-left:10px}
 .v6-sb{display:grid;grid-template-columns:172px 1fr 44px;gap:8px;align-items:center;font-size:16px;margin:4px 0}.v6-sb .t{height:9px;background:#e3e8ee;border-radius:2px;overflow:hidden}.v6-sb .t i{display:block;height:100%;background:#1b4f8f}.v6-sb span:last-child{text-align:right}
 .v6-side{border-top:1px solid var(--border,#cdd5dc)}.v6-side:last-of-type{border-bottom:1px solid var(--border,#cdd5dc)}.v6-side>summary{padding:9px 0;font-size:16px;cursor:pointer;list-style:none}.v6-side>summary::-webkit-details-marker{display:none}
-.v6-side .t{display:flex;gap:2px;height:9px;margin-top:6px}.v6-side .t i{display:block;height:100%;background:#8a2f0a}.v6-side .t i.g{background:#1b4f8f}.v6-side p{margin:0 0 8px;font-size:16px}
+.v6-side .t{display:flex;gap:2px;height:9px;margin-top:6px}.v6-side .t i{display:block;height:100%;background:#8a2f0a}.v6-side .t i.g{background:#12805c}.v6-side p{margin:0 0 8px;font-size:16px}
 .v6-side a.v6-lk,.v6-pp-rel a.v6-lk{text-decoration:none}
-.v6-side-key{display:flex;gap:18px;margin:0 0 8px;font-size:16px}.v6-side-key span::before{content:"";display:inline-block;width:11px;height:11px;margin-right:6px;background:#8a2f0a}.v6-side-key .g::before{background:#1b4f8f}
+.v6-side-key{display:flex;gap:18px;margin:0 0 8px;font-size:16px}.v6-side-key span::before{content:"";display:inline-block;width:11px;height:11px;margin-right:6px;background:#8a2f0a}.v6-side-key .g::before{background:#12805c}
 .v6-pp-lead{font-size:16px;margin:0 0 8px}.v6-gap{margin-top:14px}.v6-pp-rel{font-size:16px;margin:10px 0 0}
 .v6-row{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--border,#cdd5dc);border-radius:2px;background:#fff;padding:9px 12px;margin:0 0 8px;font:inherit;font-size:16px;cursor:pointer}.v6-row:hover{border-color:var(--teal,#1b4f8f)}.v6-row small{display:block;font-size:16px;color:var(--muted,#3d4a57)}
 .v6-line{padding:7px 0;border-top:1px solid var(--border,#cdd5dc);font-size:16px}.v6-line small{display:block;font-size:16px;color:var(--muted,#3d4a57)}
@@ -338,13 +338,4 @@ body:not(.reader-experimental) .v6-exp{display:none!important}
 .v6-appeal.warn strong{color:#8a2f0a;font-weight:700}
 .v6-appeal.info{background:#eef1f4;border:1px solid #cdd5dc}
 .v6-appeal a{color:inherit;text-decoration:underline;font-weight:600}
-.v6-family{margin:10px 0 0;padding:10px 14px;border-radius:2px;font-size:16px;line-height:1.45;color:var(--text,#1c2630);background:#eef1f4;border:1px solid #cdd5dc}
-.v6-family ol{list-style:none;margin:6px 0 0;padding:0}
-.v6-family li{display:grid;grid-template-columns:13em 1fr;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid #e4e0d2}
-.v6-family li:first-child{border-top:0}
-.v6-family li.is-current{font-weight:600}
-.v6-family-court{font-weight:700}
-@media (max-width:640px){.v6-family li{grid-template-columns:1fr;gap:2px}}
-.v6-family a{color:inherit;text-decoration:underline;font-weight:600}
-.v6-family p{margin:6px 0 0}
 .v6-appeal-tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:2px;font-size:16px;font-weight:700;background:#fdecea;border:1px solid #f0b8b0;color:#8a2f0a;vertical-align:middle;white-space:nowrap}

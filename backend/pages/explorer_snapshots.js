@@ -11,8 +11,8 @@ const openCase=id=>{if(typeof openDecision==='function')openDecision(Number(id))
 const setParams=fn=>{const u=new URL(location.href);fn(u.searchParams);history.replaceState(null,'',u)};
 const bars=(rows,color)=>{const max=Math.max(...rows.map(r=>r.value),1);return rows.map(r=>`<div class="ix-bar"><span class="n" title="${E(r.label)}">${E(r.label)}</span><span class="t"><i style="width:${Math.max(2,r.value/max*100).toFixed(1)}%;${r.color||color?'background:'+(r.color||color):''}"></i></span><span class="c">${E(r.text!=null?r.text:N(r.value))}</span></div>`).join('')};
 const split=(parts,cls)=>{const total=parts.reduce((s,p)=>s+p.value,0)||1;return `<div class="ix-split ${cls||''}">${parts.filter(p=>p.value>0).map(p=>`<i title="${E(p.label)}: ${N(p.value)}" style="width:${p.value/total*100}%;background:${p.color}">${cls==='rate'&&p.value/total>.12?Math.round(p.value/total*100)+'%':''}</i>`).join('')}</div><div class="ix-legend">${parts.map(p=>`<span><i style="background:${p.color}"></i>${E(p.label)} <b>${N(p.value)}</b></span>`).join('')}</div>`};
-const GOV='#8a2f0a',IND='#12805c',UNK='#8795a3',MIX='#8a5a00';
-const outcomePill=o=>o==='won'?'<span class="ix-pill red">Government won</span>':o==='lost'?'<span class="ix-pill green">Individual won</span>':o==='mixed'?'<span class="ix-pill amber">Mixed</span>':'<span class="ix-pill">Not coded</span>';
+const GOV='#12805c',IND='#8a2f0a',UNK='#8795a3',MIX='#8a5a00';
+const outcomePill=o=>o==='won'?'<span class="ix-pill green">Government won</span>':o==='lost'?'<span class="ix-pill red">Individual won</span>':o==='mixed'?'<span class="ix-pill amber">Mixed</span>':'<span class="ix-pill">Not coded</span>';
 const junkName=s=>{const t=String(s||'').toLowerCase();return !t||t.includes('translation')||t==='unknown'||t==='n/a'||t.includes('certified')||t.length<3};
 
 /* ---------------- Judge profiles ---------------- */

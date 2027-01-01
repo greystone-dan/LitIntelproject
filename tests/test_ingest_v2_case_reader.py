@@ -613,6 +613,11 @@ def test_a_bare_pinpoint_in_the_same_sentence_goes_to_the_case_that_opens_it():
         "[2] In Vavilov, the Court said that “much is left unclear” (para. 9).",  # words quoted from elsewhere
         "[2] In Vavilov, the Court relied on Dunsmuir v. New Brunswick, 2008 SCC 9 (para. 47).",  # another case in between
         "[2] The court said that Vavilov leaves things unclear (para. 9).",  # the sentence does not open with the name
+        "[2] In Vavilov, the Court said the tribunal must justify its reading (para. 9).",  # lower case: a tribunal
+        "[2] In Vavilov, the Court held that the board erred (para. 9).",  # lower case: a board
+        "[2] In Vavilov, the Court noted what the minister argued (para. 9).",
+        "[2] In Vavilov, the Court looked at how the decision-maker read the Act (para. 9).",
+        "[2] In Vavilov, the Court agreed with the member of the commission (para. 9).",
     ],
 )
 def test_a_bare_pinpoint_is_left_alone_when_it_might_belong_elsewhere(body):

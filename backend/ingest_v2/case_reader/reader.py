@@ -928,9 +928,10 @@ _LATER_PIN = re.compile(r"\((?:at\s+)?(?P<pin>(?:paras?\.?|paragraphs?)\s*\d{1,4
 _SENTENCE_BREAK = re.compile(r"[.!?][”\"’)\]]*\s+(?=[A-Z\[(“\"‘])|\n")
 _NOT_SAFE_BETWEEN = re.compile(
     r"[“”\"«»]|\b(?:Court\s+of\s+Appeal|Federal\s+Court|Divisional\s+Court|trial\s+judge|motion(?:s)?\s+judge|application(?:s)?\s+judge|"
-    r"chambers\s+judge|hearing\s+judge|lower\s+court|court\s+below|courts\s+below|majority|dissent\w*|concurr\w*|Board|Tribunal|Division|"
-    r"RPD|RAD|IAD|ID|officer|Officer|Minister|Delegate|delegate|Commission|arbitrator|adjudicator|Member|panel|appellant|respondent|applicant|"
-    r"[Aa]ppellant|[Rr]espondent|[Aa]pplicant|supra|above|ibid|v\.|c\.|see|See)\b"
+    r"chambers\s+judge|hearing\s+judge|lower\s+court|court\s+below|courts\s+below|majority|dissent\w*|concurr\w*|Boards?|Tribunals?|Divisions?|"
+    r"RPD|RAD|IAD|ID|officers?|Ministers?|delegates?|Commissions?|arbitrators?|adjudicators?|members?|panels?|appellants?|respondents?|applicants?|"
+    r"decision[-\s]?makers?|judges?|supra|above|ibid|v\.|c\.|see)\b",
+    re.I,
 )
 
 

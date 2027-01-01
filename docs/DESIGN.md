@@ -14,7 +14,7 @@ The proposal and its reasons are in the project files (`ui-overhaul-2026-12-28`)
   (`--ilit-case`, `--ilit-law`, `--ilit-tag`), so changing one changes all three. Blue is a link, an action or the current tab.
 - Court and outcome are boxes because they are read first. Everything else on a facts line is plain text.
 - Two corner sizes: 4px for controls and boxes, 6px for panels. No shadows, gradients, tracked capitals or decorative icons.
-- Outcomes always carry their words: "Individual won" and "Government won". The words are the same everywhere.
+- Outcomes always carry their words: "Individual won" (red) and "Government won" (green), the colours Daniel chose on 2027-01-01. The words are the same everywhere.
   The old "Government lost" is gone.
 - Case type labels stay hidden (PR 954).
 
@@ -26,8 +26,9 @@ The proposal and its reasons are in the project files (`ui-overhaul-2026-12-28`)
 | Lines | `#cdd5dc`, strong `#8795a3` |
 | Link and primary action | `#1b4f8f` (links underlined) |
 | Page / surface | `#f3f5f7` / `#ffffff` |
-| Individual won | `#12805c` |
-| Government won | `#8a2f0a` |
+| Government won | green `#12805c` |
+| Individual won | red `#8a2f0a` |
+| Overturned on appeal (warning) | red `#8a2f0a` |
 | Chart bar / track | `#2f5f95` / `#e3e8ee` |
 | Cited case fill / line / ink | `#f8e6a7` / `#d3b04a` / `#4f3d0c` |
 | Tag fill / line / ink | `#ccebd5` / `#7fbc94` / `#124a2c` |
@@ -41,7 +42,8 @@ colours above, so `--teal` and `--rust` now mean the link blue and `--green` and
 - Buttons: one filled blue action (`Search cases`, `Save to Workbench`); everything else outlined.
 - Search: one list with lines between decisions, the same on a phone. On very wide screens the list stops at 1920px.
 - Reader: the open decision is exactly one screen tall; only the text and the side panel scroll.
-  - Case family is one line: citation, then what happened. The full court name, date and title show on hover.
+  - Case family is in the side panel (About), right under the outcome: one row per decision, citation then what happened.
+    The full court name, date and title show on hover. A family of more than seven shows six and folds the rest.
   - The decision text fills its pane. There is no inner sheet. The type grows with the pane (19px to 24px), and a line stops
     at 60em so it stays readable. Paragraph numbers hang in their own column, and headings, quotes and text share one left edge.
   - The blue line beside a paragraph means other decisions cite it.

@@ -29,7 +29,7 @@ _STYLE = """
 .rule{border-top:2px solid var(--ink)}.point{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:8px 40px;padding:24px 0;border-bottom:1px solid var(--border)}
 .point h3{margin:0;font:500 21px/1.4 "Newsreader",serif}.point h3 a{color:var(--ink);text-decoration:none}.point h3 a:hover{text-decoration:underline}
 .point p{margin:8px 0 0}.split{margin:0}.split .count{margin:0 0 8px;font-weight:600}
-.split i{display:flex;height:12px;background:#8a2f0a}.split i b{display:block;background:var(--teal)}
+.split i{display:flex;height:12px;background:#8a2f0a}.split i b{display:block;background:#12805c}
 .split .who{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;margin-top:6px}.warn{color:#8a2f0a;font-weight:600}.split .none{height:auto;background:none;font-style:normal}
 blockquote{margin:14px 0 0;padding:20px 26px;background:var(--surface);border:1px solid var(--border);font:18px/1.6 "Newsreader",serif;overflow-wrap:anywhere}
 .head{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px 40px;align-items:start}.head h1{font-size:30px;line-height:1.3;font-weight:500}

@@ -78,7 +78,7 @@ html body #searchPanel .case-result.sp-row:hover{background:#f6f9fd;box-shadow:n
 #searchPanel .sp-bx.ct-other{background:#3d4a57;border-color:#3d4a57}
 #searchPanel .sp-out{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:600;white-space:nowrap}
 #searchPanel .sp-out i{width:9px;height:9px;border-radius:50%;flex:none;background:#3d4a57}
-#searchPanel .sp-out.ind i{background:#12805c}#searchPanel .sp-out.gov i{background:#8a2f0a}
+#searchPanel .sp-out.gov i{background:#12805c}#searchPanel .sp-out.ind i{background:#8a2f0a}
 #searchPanel .sp-cited{position:relative;font-size:16px;text-align:right;white-space:nowrap}
 #searchPanel .sp-cited b{color:#1b4f8f;font-weight:700}
 #searchPanel .sp-tip{display:none;position:absolute;z-index:60;bottom:calc(100% + 6px);right:0;width:250px;white-space:normal;text-align:left;padding:9px 12px;border-radius:2px;font-size:16px;line-height:1.4;color:var(--text,#1c2630);background:#e8eef5;border:1px solid #bcd1ee;border-left:5px solid #2f5f95;box-shadow:none;pointer-events:none}

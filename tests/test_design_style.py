@@ -53,10 +53,10 @@ def test_old_cream_teal_and_rust_values_are_gone_from_the_styled_files():
 def test_outcome_words_are_one_set_and_the_colours_are_the_guide_pair():
     js = (PAGES / "reader_v6.js").read_text(encoding="utf-8")
     assert "Government lost" not in js and "Government lost" not in (PAGES / "explorer_snapshots.js").read_text(encoding="utf-8")
-    assert "['government_win','#8a2f0a','Government won']" in js
-    assert "['government_loss','#12805c','Individual won']" in js
+    assert "['government_win','#12805c','Government won']" in js
+    assert "['government_loss','#8a2f0a','Individual won']" in js
     css = style_css()
-    assert "--ilit-ind:#12805c" in css and "--ilit-gov:#8a2f0a" in css
+    assert "--ilit-gov:#12805c" in css and "--ilit-ind:#8a2f0a" in css
 
 
 def test_intelligence_sections_fold_from_their_heading():
@@ -89,9 +89,13 @@ def test_decision_text_fills_its_pane_and_scales_with_it():
     assert re.search(r"font-size:clamp\(19px,[\d.]+cqi,24px\)", css) and "max-width:60em" in css
 
 
-def test_case_family_is_one_line_per_case_without_the_old_table():
+def test_case_family_sits_in_the_side_panel_one_row_per_case():
     js = (PAGES / "reader_v6.js").read_text(encoding="utf-8")
-    assert "v6-family-what" in js
+    about = js[js.index("function aboutHtml(d){"):js.index("const UNIT_ROLE_NAMES")]
+    card = js[js.index("function renderCard(d){"):js.index("find in the text")]
+    assert "familyHtml(d)" in about and "familyHtml(d)" not in card
+    # the overturned warning stays above the text
+    assert "appealHtml(d)" in card
     # the court's full name is added only when the citation does not already say which court it is
     assert "${named?'':`<span class=\"v6-family-court\">" in js
 

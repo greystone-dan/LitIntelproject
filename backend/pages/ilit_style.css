@@ -11,8 +11,11 @@
 :root{
  --ilit-ink:#1c2630;--ilit-ink-2:#3d4a57;--ilit-line:#cdd5dc;--ilit-line-strong:#8795a3;
  --ilit-link:#1b4f8f;--ilit-page:#f3f5f7;--ilit-surface:#ffffff;--ilit-fill:#eef1f4;--ilit-fill-link:#e8eef5;
- --ilit-ind:#12805c;--ilit-gov:#8a2f0a;--ilit-ind-fill:#e6f2ec;--ilit-gov-fill:#f6ebe5;
- --ilit-ind-line:#8fc5ae;--ilit-gov-line:#d9ab97;
+ /* outcomes: green when the government won, red when the individual won */
+ --ilit-gov:#12805c;--ilit-gov-fill:#e6f2ec;--ilit-gov-line:#8fc5ae;
+ --ilit-ind:#8a2f0a;--ilit-ind-fill:#f6ebe5;--ilit-ind-line:#d9ab97;
+ /* a decision an appeal court changed: a warning, whoever won */
+ --ilit-over:#8a2f0a;--ilit-over-fill:#f6ebe5;--ilit-over-line:#d9ab97;
  --ilit-bar:#2f5f95;--ilit-track:#e3e8ee;--ilit-warn:#8a5a00;
  /* what a colour means in a decision: the highlight, its border, its words, and the pale tint behind a row of that kind.
     The switches above the text, the marks in it and the side panel all read these, so they always match. */
@@ -25,7 +28,7 @@
  --bg:var(--ilit-page);--surface:var(--ilit-surface);--surface-alt:var(--ilit-fill);--border:var(--ilit-line);
  --text:var(--ilit-ink);--ink:var(--ilit-ink);--navy:var(--ilit-ink);--muted:var(--ilit-ink-2);--muted-2:var(--ilit-ink-2);
  --blue:var(--ilit-link);--blue-soft:var(--ilit-fill-link);--teal:var(--ilit-link);
- --green:var(--ilit-ind);--green-soft:var(--ilit-ind-fill);--red:var(--ilit-gov);--red-soft:var(--ilit-gov-fill);
+ --green:var(--ilit-gov);--green-soft:var(--ilit-gov-fill);--red:var(--ilit-over);--red-soft:var(--ilit-over-fill);
  --rust:var(--ilit-link); /* the old accent name now means the link blue, so nothing outside outcomes is brick red */
  --amber:var(--ilit-warn);--amber-soft:#f8f0dc;--shadow:none;--shadow-soft:none;
  --v6-paper:#ffffff;--v6-line:var(--ilit-line);--v6-ink:var(--ilit-ink);
@@ -94,7 +97,7 @@ html body #searchPanel .case-result.sp-row:hover .sp-title-line{color:var(--ilit
 #searchPanel .sp-bx.cit{background:var(--ilit-fill-link);border-color:#b9cbe1;color:#1a3f6e}
 #searchPanel .sp-bx.ct{border-color:transparent}
 #searchPanel .sp-bx.ct-SCC{background:var(--ilit-ink)}#searchPanel .sp-bx.ct-FCA{background:#2f5d75}#searchPanel .sp-bx.ct-FC{background:#5f6f80}
-#searchPanel .sp-bx.appeal{background:var(--ilit-gov-fill);border-color:var(--ilit-gov-line);color:var(--ilit-gov)}
+#searchPanel .sp-bx.appeal{background:var(--ilit-over-fill);border-color:var(--ilit-over-line);color:var(--ilit-over)}
 /* filters: both columns start on the same line, one blue action, tags green like the highlight */
 #searchPanel .sp-rail{border-radius:var(--ilit-r-panel)!important;padding:16px 18px 18px!important}
 #searchPanel .sp-col>:first-child,#searchPanel .sp-col>:first-child>:first-child{margin-top:0!important}
@@ -128,25 +131,29 @@ html body #caseReaderPanel .reader-head .return-to-results{font:400 16px/1.4 var
 .v6-court,.v6-pill{display:inline-flex;align-items:center;padding:2px 10px!important;border-radius:var(--ilit-r)!important;font:600 16px/1.4 var(--ilit-sans)!important}
 .v6-court{background:var(--ilit-ink)!important;color:#fff!important}
 .v6-court[data-court=FCA]{background:#2f5d75!important}.v6-court[data-court=FC]{background:#5f6f80!important}
-.v6-pill.is-gov{color:var(--ilit-gov)!important;border:1px solid var(--ilit-gov-line)!important;background:var(--ilit-gov-fill)!important}
-.v6-pill.is-ind{color:#0c6346!important;border:1px solid var(--ilit-ind-line)!important;background:var(--ilit-ind-fill)!important}
+.v6-pill.is-gov{color:#0c6346!important;border:1px solid var(--ilit-gov-line)!important;background:var(--ilit-gov-fill)!important}
+.v6-pill.is-ind{color:var(--ilit-ind)!important;border:1px solid var(--ilit-ind-line)!important;background:var(--ilit-ind-fill)!important}
 .v6-pill.none{color:var(--ilit-ink-2)!important;border:1px solid var(--ilit-line)!important;background:var(--ilit-fill)!important}
 .v6-facts-strip>.v6-dot{width:4px!important;height:4px!important;background:var(--ilit-line-strong)!important;border-radius:50%}
 /* a warning that the decision was overturned, and the case's other decisions on one line */
 .v6-appeal{margin:10px 0 0!important;padding:8px 14px!important;gap:4px 12px!important;border-radius:var(--ilit-r)!important;line-height:1.4!important}
-.v6-appeal.warn{background:var(--ilit-gov-fill)!important;border:1px solid var(--ilit-gov-line)!important}
-.v6-appeal.warn strong{color:var(--ilit-gov)!important}
+.v6-appeal.warn{background:var(--ilit-over-fill)!important;border:1px solid var(--ilit-over-line)!important}
+.v6-appeal.warn strong{color:var(--ilit-over)!important}
 .v6-appeal.info{background:var(--ilit-fill)!important;border:1px solid var(--ilit-line)!important}
 .v6-appeal p,.v6-appeal span{margin:0}
-.v6-family{display:flex!important;flex-wrap:wrap;align-items:baseline;gap:2px 16px;margin:10px 0 0!important;padding:9px 0 0!important;background:none!important;border:0!important;border-top:1px solid var(--ilit-line)!important;border-radius:0!important;font-size:16px;line-height:1.5!important}
-.v6-family>strong{font-weight:600}
-.v6-family ol{display:flex;flex-wrap:wrap;gap:2px 0;margin:0!important;padding:0;list-style:none}
-.v6-family li{display:block!important;padding:0 14px!important;border:0!important;border-left:1px solid var(--ilit-line-strong)!important;line-height:1.3;margin:2px 0;font-weight:400!important}
-.v6-family li:first-child{padding-left:0!important;border-left:0!important}
+/* case family, in the side panel: one row per decision, the citation on the left and what happened on the right */
+.v6-family{margin-top:0!important;padding:0!important;background:none!important;border:0!important;line-height:1.35!important}
+.v6-family ol{margin:0!important;padding:0!important;list-style:none}
+.v6-family li{display:flex!important;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 10px!important;border:0!important;border-top:1px solid var(--ilit-line)!important;font-weight:400!important}
+.v6-family>ol>li:first-child{border-top:0!important}
+.v6-family li>:last-child:not(:first-child){text-align:right}
+.v6-family li.is-current{background:var(--ilit-fill-link);border-radius:var(--ilit-r)}
 .v6-family a{font-weight:600!important;color:var(--ilit-link)!important;text-decoration:underline;text-underline-offset:3px}
-.v6-family-what,.v6-family-more{color:var(--ilit-ink-2)}
+.v6-family b{font-weight:600}.v6-family li a,.v6-family li b{white-space:nowrap}
+.v6-family-what,.v6-family-more{color:var(--ilit-ink-2)}.v6-family p.v6-family-more{margin:6px 10px 0}
 .v6-family-court{font-weight:400}
-.v6-appeal-tag{background:none!important;border:0!important;padding:0!important;margin:0!important;color:var(--ilit-gov)!important;font-weight:600!important}
+.v6-family summary{padding:8px 10px;border-top:1px solid var(--ilit-line);color:var(--ilit-link);font-weight:600;cursor:pointer}
+.v6-appeal-tag{background:none!important;border:0!important;padding:0!important;margin:0!important;color:var(--ilit-over)!important;font-weight:600!important}
 
 /* ---- reader: the two panes ---- */
 /* an open decision is exactly one screen tall, so only the text scrolls */
@@ -287,7 +294,7 @@ main:has(>#caseReaderPanel:not([hidden])){padding-bottom:8px!important}
  #searchPanel .sp-bx{display:inline-block;border:1px solid var(--ilit-line);padding:1px 9px;font-size:16px;line-height:1.4;color:var(--ilit-ink)}
  #searchPanel .sp-bx.cit,#searchPanel .sp-bx.ct,#searchPanel .sp-bx.appeal{font-weight:600}
  #searchPanel .sp-bx.cit{border-color:#b9cbe1;color:#1a3f6e}#searchPanel .sp-bx.ct{color:#fff}
- #searchPanel .sp-bx.appeal{border-color:var(--ilit-gov-line);color:var(--ilit-gov)}
+ #searchPanel .sp-bx.appeal{border-color:var(--ilit-over-line);color:var(--ilit-over)}
  #searchPanel .sp-out{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:600}
  #searchPanel .sp-out i{width:9px;height:9px;border-radius:50%;background:var(--ilit-ink-2)}
  #searchPanel .sp-out.ind i{background:var(--ilit-ind)}#searchPanel .sp-out.gov i{background:var(--ilit-gov)}
@@ -308,8 +315,6 @@ main:has(>#caseReaderPanel:not([hidden])){padding-bottom:8px!important}
  #decisionBody .fmt-para.is-cited-by{box-shadow:none!important;background:none!important}
  .v6-facts-strip>.v6-dot{display:none!important}
  .v6-facts-strip{column-gap:12px!important}
- .v6-family ol{display:block}
- .v6-family li,.v6-family li:first-child{padding:0!important;border-left:0!important}
  #decisionBody>.fmt-decision,#decisionBody>:not(.fmt-decision):not(details){padding:18px 16px 40px!important;font-size:18px!important}
  #decisionBody .fmt-decision{--num:2.6em}
  #decisionBody .fmt-quote{margin-left:1em}

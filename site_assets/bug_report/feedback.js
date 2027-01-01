@@ -210,7 +210,7 @@
   root.innerHTML =
     '<style>' +
     ':host{all:initial}*{box-sizing:border-box}' +
-    '.fab{position:fixed;right:0;top:45%;writing-mode:vertical-rl;z-index:2147483646;width:38px;padding:14px 0;border:1px solid #8795a3;border-right:0;border-radius:2px;background:#fff;color:#1c2630;font:600 16px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer}' +
+    '.fab{position:fixed;right:0;top:45%;writing-mode:vertical-rl;z-index:2147483646;width:30px;padding:14px 0;border:1px solid #8795a3;border-right:0;border-radius:4px 0 0 4px;background:#fff;color:#1c2630;font:600 16px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer}' +
     '.fab:hover,.fab:focus-visible{background:#1b4f8f;border-color:#1b4f8f;color:#fff}' +
     '.panel{position:fixed;right:48px;top:30%;max-height:calc(100vh - 72px);overflow:auto;z-index:2147483647;width:min(350px,calc(100vw - 62px));padding:10px 12px 12px;background:#fff;color:#1c2630;border:1px solid #8795a3;border-radius:2px;font:16px/1.4 "IBM Plex Sans",system-ui,sans-serif}' +
     '.panel[hidden],.fab[hidden]{display:none}' +

@@ -72,13 +72,42 @@ def test_italic_newsreader_is_served_from_the_site():
         assert (PAGES.parents[1] / "site_assets" / "fonts" / name).exists(), name
 
 
-def test_second_pass_header_fonts_and_bug_tab():
+def _rule(css: str, selector: str) -> str:
+    """Every declaration block whose selector list holds this selector."""
+    return " ".join(body for head, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css) if selector in [x.strip() for x in head.split(",")])
+
+
+def test_side_panel_tags_use_the_same_green_as_the_marks_in_the_text():
     css = style_css()
-    # the case family is a flat table, not a grey box; the facts line is plain text
-    assert ".v6-family{" in css and "border-top:1px solid var(--ilit-line)" in css
-    assert ".v6-facts-strip .v6-court,.v6-court{background:none!important" in css
-    # every kind of decision line is set in the serif, none falls back to the browser's default font
-    assert '#decisionBody [class^="fmt-"]' in css and ".fmt-footnote{font-size:17px" in css
+    assert "var(--ilit-tag)" in _rule(css, "mark.tag-highlight") or "var(--ilit-tag)" in _rule(css, "#decisionBody mark.tag-highlight")
+    assert re.search(r"\.v6-chip[^{}]*\{[^{}]*var\(--ilit-tag\)", css)
+
+
+def test_decision_text_fills_its_pane_and_scales_with_it():
+    css = style_css()
+    assert "container-type:inline-size" in css
+    assert re.search(r"font-size:clamp\(19px,[\d.]+cqi,24px\)", css) and "max-width:60em" in css
+
+
+def test_case_family_is_one_line_per_case_without_the_old_table():
+    js = (PAGES / "reader_v6.js").read_text(encoding="utf-8")
+    assert "v6-family-what" in js
+    # the court's full name is added only when the citation does not already say which court it is
+    assert "${named?'':`<span class=\"v6-family-court\">" in js
+
+
+def test_switching_citations_off_clears_every_citation_mark():
+    assert "#decisionBody.hide-cites mark[data-cite-id]" in style_css()
+
+
+def test_a_single_tab_is_not_drawn_as_a_tab_row():
+    js = (PAGES / "reader_v6.js").read_text(encoding="utf-8")
+    assert "items.length<2?''" in js and "window.ILIT_JUDGES_OFF?[]" in js
+
+
+def test_filter_chip_and_bug_tab():
+    css = style_css()
+    assert '#decisionBody [class^="fmt-"]' in css
     # the chosen filter chip keeps white words on dark
     assert ".v6-fchip.on b" in css
     # the bug button sits on the right edge, not over the text

@@ -110,7 +110,7 @@ function visible(){const q=query.trim().toLowerCase();return items.filter(p=>(fo
 function renderSide(){
   const fs=folders(),unf=items.filter(p=>!p.folder).length;
   const row=(k,label,n)=>`<button class="row ${folder===k?'on':''}" data-f="${E(k)}"><span>${E(label)}</span><span>${n}</span></button>`;
-  $('side').innerHTML=row('all','All saved',items.length)+(unf&&unf!==items.length?row('unfiled','Unfiled',unf):'')+(fs.length?'<h3>COLLECTIONS</h3>'+fs.map(f=>row(f,f,items.filter(p=>p.folder===f).length)).join(''):'')+'<button class="link" id="newColl" type="button">New collection</button>';
+  $('side').innerHTML=row('all','All saved',items.length)+(unf&&unf!==items.length?row('unfiled','Unfiled',unf):'')+(fs.length?'<h3>Collections</h3>'+fs.map(f=>row(f,f,items.filter(p=>p.folder===f).length)).join(''):'')+'<button class="link" id="newColl" type="button">New collection</button>';
   $('side').querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{folder=b.dataset.f;sel=null;detail=null;render()});
   $('newColl').onclick=()=>{$('newColl').outerHTML='<input id="newName" maxlength="80" placeholder="Name, then Enter" aria-label="New collection name">';const i=$('newName');i.focus();i.onkeydown=e=>{if(e.key==='Enter'&&i.value.trim()){const n=i.value.trim().slice(0,80);if(!extra.includes(n)){extra.push(n);try{localStorage.setItem('ilit_jru_collections',JSON.stringify(extra))}catch(x){}}folder=n;render()}if(e.key==='Escape')renderSide()}};
 }
@@ -120,7 +120,7 @@ function renderList(){
   $('listCount').textContent=list.length+(list.length===1?' decision':' decisions');
   if(!items.length){$('items').innerHTML='<div class="empty">Nothing saved yet. Open a decision in the case reader and choose Save to Workbench.</div>';return}
   if(!list.length){$('items').innerHTML='<div class="empty">Nothing here.</div>';return}
-  $('items').innerHTML=list.map(p=>{const bits=['Saved by '+E(p.added_by)];if(p.notes)bits.push(p.notes+(p.notes===1?' note':' notes'));if(p.paragraph_notes)bits.push(p.paragraph_notes+(p.paragraph_notes===1?' paragraph note':' paragraph notes'));return `<button class="item ${p.id===sel?'on':''}" data-id="${p.id}"><div class="t">${E(p.title)}</div><div>${meta(p)}</div><div>${p.why?'Why: '+E(p.why):'Why: <span class="more">add a reason</span>'}</div><div class="more">${bits.join(' &middot; ')}</div></button>`}).join('');
+  $('items').innerHTML=list.map(p=>{const bits=['Saved by '+E(p.added_by)];if(p.notes)bits.push(p.notes+(p.notes===1?' note':' notes'));if(p.paragraph_notes)bits.push(p.paragraph_notes+(p.paragraph_notes===1?' paragraph note':' paragraph notes'));return `<button class="item ${p.id===sel?'on':''}" data-id="${p.id}"><div class="t">${E(p.title)}</div><div>${meta(p)}</div><div>${p.why?'Why: '+E(p.why):'Why: <span class="more">add a reason</span>'}</div><div class="by">${bits.join(' &middot; ')}</div></button>`}).join('');
   $('items').querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>open(Number(b.dataset.id)));
 }
 async function open(id){sel=id;renderList();$('detail').innerHTML='<div class="detail">Loading&hellip;</div>';try{detail=await api(A+'items/'+id);renderDetail()}catch(e){$('detail').innerHTML='<div class="detail">'+E(e.message)+'</div>'}}

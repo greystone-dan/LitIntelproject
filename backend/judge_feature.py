@@ -53,7 +53,7 @@ def is_judge_grouping_request(path: str, query_string: str) -> bool:
 
 _PAGE_HEAD = """<style id="judgeFeatureOff">
 [data-tab="judge-profile"],[data-tab="judge-outcomes"],#judgeProfilePanel,[data-v6-isub="judge"],#fcxJudges,.fcx-card:has(#fcxJudges),.v6-open-judge{display:none!important}
-[data-v6-go="judge"],[data-v6-judge]{pointer-events:none!important;cursor:text!important;color:inherit!important;text-decoration:none!important}
+[data-v6-go="judge"],[data-v6-judge]{pointer-events:none!important;cursor:text!important;color:inherit!important;text-decoration:none!important;border-bottom:0!important}
 [data-v6-judge] .v6-chev{display:none!important}
 </style>
 <script id="judgeFeatureOffRedirect">

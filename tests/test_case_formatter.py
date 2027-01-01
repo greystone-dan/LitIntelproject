@@ -304,3 +304,36 @@ def test_a_list_alone_after_a_colon_stays_a_list():
         "[8] I turn to the first issue.\n"
     )
     assert [kind for kind, line in _types(text) if line.startswith("(")] == ["listitem", "listitem"]
+
+
+def test_the_courts_own_short_lines_after_a_colon_keep_their_style():
+    # Reviewer 2027-01-01: issue lists, factor lists and lettered or bulleted summaries are the Court's own words.
+    text = (
+        "Decision Content\n"
+        "[12] The Applicant raises the following issues:\n"
+        "Did the RAD breach the Applicant's procedural fairness rights by making new credibility findings?\n"
+        "Did the RAD err in assessing the genuineness of the Applicant's practice?\n"
+        "[13] The obligatory factors for consideration are:\n"
+        "relevance;\n"
+        "necessity to assist the trier of fact;\n"
+        "These factors are to be read in context.\n"
+        "[14] The Applicant submits the officer erred in:\n"
+        "a. finding the Applicant did not have one year of continuous work experience, a finding that the Applicant says"
+        " ignored the letters from two employers and the pay records filed with the application and the officer's notes;\n"
+        "[15] I turn to the first issue.\n"
+    )
+    assert "quote" not in [kind for kind, _ in _types(text)]
+
+
+def test_quoted_prose_after_a_colon_is_a_block_quote():
+    text = (
+        "Decision Content\n"
+        "[20] As stated in Villafranca:\n"
+        "No government that makes any claim to democratic values or protection of human rights can guarantee the"
+        " protection of all of its citizens at all times. Thus, it is not enough for a claimant merely to show that"
+        " his government has not always been effective at protecting persons in his particular situation.\n"
+        "[Emphasis added.]\n"
+        "[21] I agree.\n"
+    )
+    kinds = _types(text)
+    assert [kind for kind, line in kinds if line.startswith(("No government", "[Emphasis"))] == ["quote", "quote"]

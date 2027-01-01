@@ -27,7 +27,7 @@ from .footnotes import read_notes
 from .known import known_numbers, known_short_names
 from .numbers import COURTS, FCJ_YEAR, FRENCH_COURTS, Number, find_numbers, letters
 
-READER_VERSION = "1.0.0"
+READER_VERSION = "1.1.0"  # 1.1.0 = "In <name>, ... (paras. N)": the bare pinpoint later in the same sentence, when safe (2027-01-01)
 
 # "(F.C.A.)", "(CanLII)", "(5th Cir. 1983)", "(QL)", "[Sask. Q.B.]": notes after a number that say which court or database, never a short name.
 _COURT_TAGS = {
@@ -919,6 +919,41 @@ _LEVEL_NEXT = re.compile(r"\s\(?(SCC|FCA|FCTD|FCT|FC|CSC|CAF|CF)\b(?!\s*\d)")
 _COURT_HINT = {"SCC": "SCC", "CSC": "SCC", "FCA": "FCA", "CAF": "FCA", "CA": "FCA", "APPEAL": "FCA", "FC": "FC", "FCTD": "FC", "FCT": "FC", "CF": "FC", "TD": "FC", "TRIAL": "FC"}
 
 
+# "In Vavilov, this Court revised the framework ... (paras. 10 and 17)": a bare paragraph pinpoint later in the same sentence
+# belongs to the case named at the start of that sentence (Daniel, 2027-01-01: "only when safe"). Safe means: the sentence
+# opens with "In <name>,", the pinpoint is bare ("(para. 9)", "(paras. 10 and 17)"), it comes before the sentence ends, and
+# nothing between could be what it points at: no other case or citation, no quotation marks (words quoted from another
+# decision), and no lower court, tribunal or officer whose own reasons could be meant.
+_LATER_PIN = re.compile(r"\((?:at\s+)?(?P<pin>(?:paras?\.?|paragraphs?)\s*\d{1,4}(?:\s*(?:[-–—‑]|to|,|and|&)\s*\d{1,4}){0,6})\)")
+_SENTENCE_BREAK = re.compile(r"[.!?][”\"’)\]]*\s+(?=[A-Z\[(“\"‘])|\n")
+_NOT_SAFE_BETWEEN = re.compile(
+    r"[“”\"«»]|\b(?:Court\s+of\s+Appeal|Federal\s+Court|Divisional\s+Court|trial\s+judge|motion(?:s)?\s+judge|application(?:s)?\s+judge|"
+    r"chambers\s+judge|hearing\s+judge|lower\s+court|court\s+below|courts\s+below|majority|dissent\w*|concurr\w*|Board|Tribunal|Division|"
+    r"RPD|RAD|IAD|ID|officer|Officer|Minister|Delegate|delegate|Commission|arbitrator|adjudicator|Member|panel|appellant|respondent|applicant|"
+    r"[Aa]ppellant|[Rr]espondent|[Aa]pplicant|supra|above|ibid|v\.|c\.|see|See)\b"
+)
+
+
+def _pin_later_in_sentence(text: str, s: int, e: int, spans, rx) -> str | None:
+    """The bare paragraph pinpoint that "In <name>, ..." carries later in the same sentence, or None when that is not safe."""
+    if not _IN_COMMA.search(text[max(0, s - 20) : s]) or not text.startswith(",", e):
+        return None
+    stop = min(len(text), e + 400)
+    brk = _SENTENCE_BREAK.search(text, e, stop)
+    if brk:
+        stop = brk.start() + 1          # the full stop itself closes the sentence; the pinpoint sits before it
+    m = _LATER_PIN.search(text, e, stop)
+    if not m:
+        return None
+    between = text[e : m.start()]
+    if _NOT_SAFE_BETWEEN.search(between) or rx.search(text, e, m.start()):
+        return None
+    i = bisect.bisect_left(spans, (e, 0))
+    if i < len(spans) and spans[i][0] < m.end():
+        return None                     # a citation number sits in the sentence
+    return "at " + " ".join(m.group("pin").split())
+
+
 def _short_names(text, header, own, book: _Book, mentions, spans, taken, take, notes, court) -> None:
     table: dict[str, dict[int, str]] = {}
     for a in book.items:
@@ -976,6 +1011,10 @@ def _short_names(text, header, own, book: _Book, mentions, spans, taken, take, n
         front = None if pins else PIN_BEFORE_RE.search(text[max(0, s - 90) : s])
         if front:
             pins = [" ".join(front.group("pin").split())]
+        if not pins and not supra:
+            later = _pin_later_in_sentence(text, s, e, spans, rx)
+            if later:
+                pins = [later]
         x = _Seen(s, e, end, words, pins, supra, note, before, after)
         x.declared = [i for i, v in options.items() if v == "declared"]
         x.weak = not x.declared and all(v == "weak" for v in options.values())

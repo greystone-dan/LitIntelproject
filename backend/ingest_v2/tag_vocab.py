@@ -35,7 +35,7 @@ VOCAB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tag_vocab"
 # The outline files (nesting, extra parents, related links, flags) are the grouping source for the later linking step. The tagger
 # never sees them as structure: build() flattens them into one tag per exact wording (Daniel, 16 Dec 2026).
 GROUPING_DIR = os.path.join(VOCAB_DIR, "grouping")
-VOCAB_VERSION = "tags-v6.0.0"
+VOCAB_VERSION = "tags-v6.1.0"  # 6.1.0 = ID (Immigration Division) and identity-card wordings (Daniel, 2027-01-01)
 # French is parked (Daniel, 9 Dec 2026: "park French for now, focus on English"). The fr: spellings stay in the outline
 # files and French names stay on the topics, but only the languages listed here become spellings the matcher uses.
 LANGUAGES = ("en",)

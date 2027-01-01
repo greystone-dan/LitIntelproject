@@ -7,8 +7,8 @@
  .center-pane{padding:8px!important}
  .page-header{padding:12px 14px 0!important}
  .page-header h1{font-size:1.45rem!important;line-height:1.15!important;margin:2px 0 4px!important}
- .page-header p{font-size:12.5px!important;margin:0 0 6px!important}
- .page-header .eyebrow{font-size:10px!important}
+ .page-header p{font-size:16px!important;margin:0 0 6px!important}
+ .page-header .eyebrow{font-size:16px!important}
  .view-tabs{display:flex!important;flex-wrap:wrap!important;overflow:visible!important;gap:2px;margin-top:6px!important}
  .view-tabs .tab{flex:0 1 auto!important;min-height:44px;white-space:normal;padding:0 14px!important}
 
@@ -56,8 +56,8 @@
  .reader-head .return-to-results{min-height:40px;margin-bottom:8px!important}
  .reader-toolbar{position:static!important;display:flex!important;flex-wrap:wrap;align-items:center;gap:8px!important;margin-top:10px!important}
  .reader-toolbar{width:100%}
- .reader-view-toggle{width:100%;flex-wrap:nowrap;border-radius:14px!important}
- .reader-view-button{flex:1 1 0;min-height:44px;padding:0 6px!important;font-size:11px!important;line-height:1.15;white-space:normal;text-align:center;border-radius:12px!important}
+ .reader-view-toggle{width:100%;flex-wrap:nowrap;border-radius:2px!important}
+ .reader-view-button{flex:1 1 0;min-height:44px;padding:0 6px!important;font-size:16px!important;line-height:1.15;white-space:normal;text-align:center;border-radius:2px!important}
  .reader-keyboard-help-toggle{display:none!important}
  .reader-pane.source{min-height:0!important;order:1}
  .reader-pane.target{order:2}
@@ -74,15 +74,15 @@
  #decisionBody .fmt-para-num{min-width:0}
  #decisionBody .fmt-para>button[data-paragraph-similar]{display:inline-flex;align-items:center;position:static;left:auto;top:auto;right:auto;bottom:auto;transform:none;width:auto;height:auto;white-space:nowrap;margin:6px 0 12px 0;padding:6px 12px;min-height:36px}
  #readerOverrulingRisk{margin-top:8px;padding:8px 10px}
- #readerOverrulingRisk summary{min-height:36px;font-size:13px;display:flex;align-items:center;cursor:pointer;font-weight:700}
+ #readerOverrulingRisk summary{min-height:36px;font-size:16px;display:flex;align-items:center;cursor:pointer;font-weight:700}
  #readerOverrulingRisk summary::after{content:'\25BE';margin-left:8px}
  #readerOverrulingRisk details[open] summary::after{content:'\25B4'}
- #readerOverrulingRisk>strong{margin-bottom:2px;font-size:13px}
+ #readerOverrulingRisk>strong{margin-bottom:2px;font-size:16px}
  /* tapping a citation must never leave a floating tip over the text */
  .reader-hover-tooltip{display:none!important}
 }
 @media(max-width:380px){
- .reader-view-button{padding:0 9px!important;font-size:11px!important}
+ .reader-view-button{padding:0 9px!important;font-size:16px!important}
  #searchPanel .search-actions button,#searchPanel .sq-go{flex-basis:100%}
 }
 
@@ -91,8 +91,8 @@
  .about-story{grid-template-columns:minmax(0,1fr)!important}
  .about-section,.about-section>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
  .panel-card table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
- #judgeComparisonForm input{display:block;width:100%;height:46px;margin:4px 0 12px;padding:0 12px;font-size:16px;border:1px solid var(--border);border-radius:8px;background:#fff}
- #judgeComparisonForm label{display:block;font-weight:700;font-size:12px}
+ #judgeComparisonForm input{display:block;width:100%;height:46px;margin:4px 0 12px;padding:0 12px;font-size:16px;border:1px solid var(--border);border-radius:2px;background:#fff}
+ #judgeComparisonForm label{display:block;font-weight:700;font-size:16px}
  #judgeComparisonForm button{min-height:46px;width:100%}
  .search-form input,.search-form select{font-size:16px!important;min-height:44px}
  .search-form .search-actions button{min-height:44px}

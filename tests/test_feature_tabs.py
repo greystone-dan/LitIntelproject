@@ -224,7 +224,7 @@ def test_reader_renders_backend_cited_paragraph_metadata():
     assert "Number(b.cited_by_count)>0" in html
     assert "Cited by ${b.cited_by_count} cases" in html
     assert "background:#fff9e8" in html
-    assert ".fmt-para.is-cited-by{color:#202522}" in html
+    assert ".fmt-para.is-cited-by{color:#1c2630}" in html
     def luminance(color):
         channels = [int(color[index : index + 2], 16) / 255 for index in (0, 2, 4)]
         linear = [
@@ -239,7 +239,7 @@ def test_reader_renders_backend_cited_paragraph_metadata():
         return (luminance(background) + 0.05) / (luminance(foreground) + 0.05)
 
     assert contrast_ratio("fff9e8", "202522") >= 4.5
-    assert ".rs-context-text .fmt-para.is-cited .fmt-para-num{color:#202522}" in html
+    assert ".rs-context-text .fmt-para.is-cited .fmt-para-num{color:#1c2630}" in html
     assert contrast_ratio("fff4c2", "202522") >= 4.5
     assert 'data-para="${b.num}"' in html
 

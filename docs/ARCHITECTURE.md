@@ -460,6 +460,8 @@ test checks that these paths continue to exist.
 | `backend/pages/future_features.html` | TODO: describe this file |
 | `backend/pages/home_about.html` | TODO: describe this file |
 | `backend/pages/home_about_demo.html` | TODO: describe this file |
+| `backend/pages/ilit_style.css` | TODO: describe this file |
+| `backend/pages/ilit_style.py` | The iLit visual style as one stylesheet, shared by every page that carries it |
 | `backend/pages/issue_brief.py` | Printable source-linked issue brief page |
 | `backend/pages/judge_outcomes.py` | Judge outcomes page builder |
 | `backend/pages/lab_page.py` | The Lab home: one page that lists every experimental tool as a card, under five headings |

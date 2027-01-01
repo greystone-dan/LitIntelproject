@@ -18,14 +18,14 @@ SORT_NAMES = {"newest": "Newest first", "oldest": "Oldest first", "mentions": "M
 _CANLII_FOLDERS = {"Federal Court": "fct", "Federal Court of Appeal": "fca"}
 
 _STYLE = """
-:root{--bg:#f1efe8;--surface:#fffef9;--border:#d8d5ca;--ink:#202522;--teal:#176c68;--tint:#eef4f2}
+:root{--bg:#f3f5f7;--surface:#ffffff;--border:#cdd5dc;--ink:#1c2630;--teal:#1b4f8f;--tint:#eef4f2}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",sans-serif}
 a{color:var(--teal)}:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 .topbar{display:flex;align-items:center;flex-wrap:wrap;gap:16px;min-height:68px;padding:10px 28px;border-bottom:1px solid var(--border);background:var(--surface)}
 .brand{margin-right:auto;display:flex;align-items:baseline;gap:14px;color:inherit;text-decoration:none}
-.brand-name{font:700 28px/1 "Newsreader",serif}.brand-sub{font-size:15px}
-.topnav{display:flex;gap:8px}.topnav a{padding:10px 16px;border-radius:5px;color:var(--ink);font-size:15px;font-weight:600;text-decoration:none}
+.brand-name{font:700 28px/1 "Newsreader",serif}.brand-sub{font-size:16px}
+.topnav{display:flex;gap:8px}.topnav a{padding:10px 16px;border-radius:2px;color:var(--ink);font-size:16px;font-weight:600;text-decoration:none}
 .topnav a.active{background:var(--ink);color:#fff}
 main{max-width:1080px;margin:0 auto;padding:32px 28px 64px}
 h1{margin:0;font:600 36px/1.15 "Newsreader",serif}h2{margin:0;font:600 24px/1.25 "Newsreader",serif}
@@ -48,18 +48,21 @@ mark{background:#f3e3ae;color:inherit;padding:1px 0}
 table{width:100%;border-collapse:collapse;margin-top:16px;background:var(--surface);border:1px solid var(--border)}
 th,td{padding:10px 16px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top}th{border-bottom:2px solid var(--ink)}
 td:nth-child(2){white-space:nowrap}td:last-child,th:last-child{text-align:right;white-space:nowrap}td a{font-weight:600}
-.filter{width:420px;max-width:100%;margin-top:22px;padding:11px 14px;font:inherit;background:#fff;border:1px solid var(--border);border-radius:5px}
+.filter{width:420px;max-width:100%;margin-top:22px;padding:11px 14px;font:inherit;background:#fff;border:1px solid var(--border);border-radius:2px}
 @media(max-width:760px){.topbar{padding:10px 16px}.brand-sub{display:none}.topnav a{padding:8px 10px}main{padding:24px 16px 48px}h1{font-size:29px}
 .facts{grid-template-columns:minmax(0,1fr);gap:24px;padding:18px}td:nth-child(2),th:nth-child(2){display:none}th,td{padding:10px}}
 """
+
+
+from .ilit_style import style_tag
 
 
 def _shell(title: str, body: str, style: str = "") -> str:
     workbench = "" if site_view.is_demo_closed("/workbench") and not site_view.is_full_view() else '<a href="/workbench">Workbench</a>'
     return (
         '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>{escape(title)} | iLIT</title><link rel="stylesheet" href="/fonts/fonts-892db3.css"><style>{_STYLE}{style}</style></head><body>'
-        '<header class="topbar"><a class="brand" href="/data-explorer?tab=about" aria-label="iLIT, back to Home"><span class="brand-name">ILIT</span>'
+        f'<title>{escape(title)} | iLIT</title><link rel="stylesheet" href="/fonts/fonts-892db3.css"><style>{_STYLE}{style}</style>{style_tag()}</head><body>'
+        '<header class="topbar"><a class="brand" href="/data-explorer?tab=about" aria-label="iLIT, back to Home"><span class="brand-name">iLit</span>'
         '<span class="brand-sub">Immigration Litigation Intelligence Tool</span></a><nav class="topnav" aria-label="Primary navigation">'
         f'<a href="/data-explorer?tab=about">Home</a><a href="/data-explorer?tab=search" class="active">Research</a>{workbench}</nav></header>'
         f"<main>{body}</main></body></html>"

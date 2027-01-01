@@ -76,20 +76,20 @@ CLAUDE_READ_ONLY_POSTS = frozenset(
 
 _DEMO_PAGE_HEAD = """<style id="demoViewOff">
 .fcx-card:has(#fcxJudges),.fcx-card:has(#fcxCounsel){display:none!important}
-.pv-badge{margin-left:6px;padding:1px 6px;border:1px solid currentColor;border-radius:3px;font-size:10px;font-weight:600;letter-spacing:.06em;vertical-align:middle}
-.pv-note{margin:0 0 14px;padding:10px 14px;border:1px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:6px;font-size:14px}
-a[data-demo-greyed]{color:#8a8f8c!important;opacity:.65!important;pointer-events:none!important;cursor:default!important;text-decoration:none!important}
-span.v6-link.v6-link-off{background:#ecebe4!important;border-color:#d8d5ca!important;color:#8a8f8c!important;cursor:default!important;opacity:1!important}
+.pv-badge{margin-left:6px;padding:1px 6px;border:1px solid currentColor;border-radius:2px;font-size:16px;font-weight:600;letter-spacing:.06em;vertical-align:middle}
+.pv-note{margin:0 0 14px;padding:10px 14px;border:1px solid #8a5a00;background:#fff6e0;color:#3d2a00;border-radius:2px;font-size:16px}
+a[data-demo-greyed]{color:#3d4a57!important;opacity:.65!important;pointer-events:none!important;cursor:default!important;text-decoration:none!important}
+span.v6-link.v6-link-off{background:#ecebe4!important;border-color:#cdd5dc!important;color:#3d4a57!important;cursor:default!important;opacity:1!important}
 [data-tab="citation-intelligence"],[data-tab="fc-history"],[data-v6-isub="fc"],#v6SaveWb,#saveCurrentSearch,a[href*="tab=fc-history"],a[href^="/workbench"],a[href^="/saved-searches"]{display:none!important}
 /* Home and Coming Soon share one frame: no repeat of the site name above the page, one card, the page's own title */
 main.center-pane:has(>#homeAboutPanel:not([hidden]),>#comingSoonPanel:not([hidden]),>#fcAnalyticsPanel:not([hidden]))>.page-header>:not(#researchViews){display:none!important}
 #comingSoonPanel.panel-card{padding:0;overflow:hidden}
 #comingSoonPanel .cs-frame.cs-frame-flat{display:block;width:100%}
 #comingSoonPanel .cs-frame[hidden]{display:none}
-#researchViews .tab[data-nav-group="csoon"]{font-size:13px}
+#researchViews .tab[data-nav-group="csoon"]{font-size:16px}
 #fcAnalyticsPanel>.page-header>.eyebrow{display:none}
 #fcAnalyticsPanel>.page-header>h2{font:600 30px/1.2 "Newsreader",Georgia,serif;margin:0 0 8px}
-#fcAnalyticsPanel>.page-header>p{font-size:16px;line-height:1.55;color:var(--ink,#202522);max-width:none}
+#fcAnalyticsPanel>.page-header>p{font-size:16px;line-height:1.55;color:var(--ink,#1c2630);max-width:none}
 </style>
 <script id="demoViewRedirect">
 window.ILIT_DEMO_VIEW=true;
@@ -249,7 +249,7 @@ def claude_may(method: str, path: str) -> bool:
 # Small "Dev" link in the bottom corner of the demo (clear of the menu), for visitors who are not signed in. No script.
 _DEV_LINK = (
     '<a id="devLink" href="/signin" rel="nofollow" style="position:fixed;bottom:6px;right:10px;z-index:50;'
-    'font:12px system-ui,sans-serif;color:#5f6662;text-decoration:none;opacity:.7">Dev</a>'
+    'font:16px "IBM Plex Sans",system-ui,sans-serif;color:#1c2630;text-decoration:underline;opacity:1">Dev</a>'
 )
 
 
@@ -330,12 +330,12 @@ _RESEARCH_DEMO_HEAD = """<style id="researchDemo">
 main.center-pane>.page-header>:not(#researchViews){display:none!important}
 main.center-pane>.page-header{margin:0;padding:0}
 /* No small grey text: the site name, the menu, the browse links and the sign-in link read at body size in dark ink */
-.brand-sub{font-size:14px!important;letter-spacing:.02em!important;text-transform:none!important;color:#202522!important}
-.research-nav button,.research-nav a{font-size:14px!important}
-.research-nav button:not(.active),.research-nav a:not(.active){color:#202522!important}
-.sp-quick,.sp-quick span{font-size:15px!important;color:#202522!important}
-.sp-quick .sp-quick-link{font-size:15px!important}
-#devLink{font-size:14px!important;color:#202522!important;opacity:1!important}
+.brand-sub{font-size:16px!important;letter-spacing:.02em!important;text-transform:none!important;color:#1c2630!important}
+.research-nav button,.research-nav a{font-size:16px!important}
+.research-nav button:not(.active),.research-nav a:not(.active){color:#1c2630!important}
+.sp-quick,.sp-quick span{font-size:16px!important;color:#1c2630!important}
+.sp-quick .sp-quick-link{font-size:16px!important}
+#devLink{font-size:16px!important;color:#1c2630!important;opacity:1!important}
 /* The full Citation Intelligence page is closed in the demo; the panel inside the reader is the feature, so no greyed label */
 span.v6-link.v6-link-off{display:none!important}
 /* The reader's yellow COMING SOON tape (on the Outline) is a development marker */
@@ -343,7 +343,7 @@ span.v6-link.v6-link-off{display:none!important}
 /* Links to pages the demo closes (Saved searches, Open Citation Map) are left out rather than shown greyed */
 a[data-demo-greyed]{display:none!important}
 /* Reader side panel: labels and captions at 14px in dark ink instead of 12 to 13px grey */
-.v6-sec>h4,.v6-ol,.v6-ctile span,.v6-ot,.v6-srcline{font-size:14px!important;color:#202522!important}
+.v6-sec>h4,.v6-ol,.v6-ctile span,.v6-ot,.v6-srcline{font-size:16px!important;color:#1c2630!important}
 /* The statute "i" button opens a placeholder page that only says Coming soon */
 .v6-ibtn[data-v6-i="stat"]{display:none!important}
 </style>
@@ -385,13 +385,13 @@ _WB_SWAPS = (
 )
 _WB_CSS = """<style id="researchDemoWorkbench">
 .subtabs,#view-live,#view-deid,.demo-flag,#appView>.eyebrow,#appView>.lead{display:none!important}
-.brand-sub{font-size:14px!important;color:#202522!important}
-.topnav a{font-size:14px!important;color:#202522}.topnav a.active{color:#fff}
-.hint,.pin .meta,.soc small,.mini,.timeline,.chk,.demo-note,.empty{font-size:14px!important;color:#202522!important}
-label.fl{font-size:13px!important;color:#202522!important}
-.pill{font-size:13px!important;border-radius:4px!important}
-.tile span,.userpill,.userpill .linkbtn,.btn,.btn.small,.linkbtn{font-size:14px!important}
-.tile span,.userpill{color:#202522!important}
+.brand-sub{font-size:16px!important;color:#1c2630!important}
+.topnav a{font-size:16px!important;color:#1c2630}.topnav a.active{color:#fff}
+.hint,.pin .meta,.soc small,.mini,.timeline,.chk,.demo-note,.empty{font-size:16px!important;color:#1c2630!important}
+label.fl{font-size:16px!important;color:#1c2630!important}
+.pill{font-size:16px!important;border-radius:2px!important}
+.tile span,.userpill,.userpill .linkbtn,.btn,.btn.small,.linkbtn{font-size:16px!important}
+.tile span,.userpill{color:#1c2630!important}
 #tiles>:nth-child(4){display:none}#tiles{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 #compareGo,[data-pick],a[href*="tab=fc-history"],a[href*="tab=judge-profile"]{display:none!important}
 </style>
@@ -420,7 +420,7 @@ _ANCHOR = re.compile(r'<a\b([^>]*?)\shref=(["\'])(/[^"\']*)\2([^>]*)>', re.I)
 EMBED_CSS = (
     ".pv-embedded #devLink,.pv-embedded .page-header:has(>#researchViews)>:not(#researchViews){display:none!important}"
 )
-GREY_CSS = "a[data-demo-greyed]{color:#8a8f8c!important;opacity:.65!important;pointer-events:none!important;cursor:default!important;text-decoration:none!important}"
+GREY_CSS = "a[data-demo-greyed]{color:#3d4a57!important;opacity:.65!important;pointer-events:none!important;cursor:default!important;text-decoration:none!important}"
 
 
 def grey_closed_links(html: str) -> str:
@@ -493,7 +493,7 @@ def _add_coming_soon_tab(html: str) -> str:
     )
     return html
 
-_BANNER_STYLE = "margin:0 0 14px;padding:18px 22px;border:1px solid #d9c48a;background:#fdf8e8;color:#202522;border-radius:6px;font-size:15px;line-height:1.55"
+_BANNER_STYLE = "margin:0 0 14px;padding:18px 22px;border:1px solid #d9c48a;background:#fdf8e8;color:#1c2630;border-radius:2px;font-size:16px;line-height:1.55"
 
 
 def _live_banner(*lines: str) -> str:
@@ -522,7 +522,7 @@ LIVE_ANALYSIS_BANNER_PRIVATE = _live_banner(
 
 _DEMO_LIVE_BAR = (
     '<header class="topbar">\n'
-    '<a class="brand-home" id="brandHome" href="/data-explorer?tab=about&amp;group=info" title="Back to Home" aria-label="ILIT, Immigration Litigation Intelligence Tool: back to Home"><span class="brand-name">ILIT</span><span class="brand-sub">Immigration Litigation Intelligence Tool</span></a>\n'
+    '<a class="brand-home" id="brandHome" href="/data-explorer?tab=about&amp;group=info" title="Back to Home" aria-label="ILIT, Immigration Litigation Intelligence Tool: back to Home"><span class="brand-name">iLit</span><span class="brand-sub">Immigration Litigation Intelligence Tool</span></a>\n'
     '<nav class="research-nav primary-groups" aria-label="Primary navigation">\n'
     '<a class="primary-link" href="/data-explorer?tab=about&amp;group=info">Home</a>\n'
     '<a class="primary-link" href="/data-explorer?tab=search&amp;group=research">Research</a>\n'
@@ -533,18 +533,18 @@ _DEMO_LIVE_BAR = (
 
 LIVE_PATH_DIAGRAM = (
     '<style id="laPathCss">'
-    '.la-path{margin:14px 0;border:1px solid #d8d5ca;border-radius:6px;background:#fffef9;color:#202522;font-size:14px;line-height:1.5}'
-    '.la-path summary{cursor:pointer;padding:10px 14px;font-weight:600;font-size:14px;background:#f8f6ef;border-radius:6px}'
-    '.la-path[open] summary{border-bottom:1px solid #d8d5ca;border-radius:6px 6px 0 0}'
+    '.la-path{margin:14px 0;border:1px solid #cdd5dc;border-radius:2px;background:#ffffff;color:#1c2630;font-size:16px;line-height:1.5}'
+    '.la-path summary{cursor:pointer;padding:10px 14px;font-weight:600;font-size:16px;background:#f3f5f7;border-radius:2px}'
+    '.la-path[open] summary{border-bottom:1px solid #cdd5dc;border-radius:2px 6px 0 0}'
     '.la-path .lp-body{padding:14px}'
     '.la-path .lp-flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}'
-    '.la-path .lp-step{flex:1 1 150px;min-width:140px;border:1px solid #d8d5ca;border-radius:6px;background:#f8f6ef;padding:9px 11px}'
+    '.la-path .lp-step{flex:1 1 150px;min-width:140px;border:1px solid #cdd5dc;border-radius:2px;background:#f3f5f7;padding:9px 11px}'
     '.la-path .lp-step b{display:block;margin-bottom:2px}'
-    '.la-path .lp-step small{color:#5f6863;font-size:13px}'
-    '.la-path .lp-arrow{align-self:center;color:#5f6863}'
-    '.la-path .lp-not{margin-top:12px;padding:9px 12px;border:1px solid #d8d5ca;border-left:3px solid #8a5a00;border-radius:4px;background:#fffef9}'
+    '.la-path .lp-step small{color:#3d4a57;font-size:16px}'
+    '.la-path .lp-arrow{align-self:center;color:#3d4a57}'
+    '.la-path .lp-not{margin-top:12px;padding:9px 12px;border:1px solid #cdd5dc;border-left:3px solid #8a5a00;border-radius:2px;background:#ffffff}'
     '.la-path .lp-not ul{margin:4px 0 0 18px;padding:0}'
-    '.la-path .lp-note{margin-top:10px;color:#5f6863;font-size:13px}'
+    '.la-path .lp-note{margin-top:10px;color:#3d4a57;font-size:16px}'
     '@media(max-width:640px){.la-path .lp-arrow{display:none}}'
     '</style>'
     '<details class="la-path" id="laPath"><summary>Where your document goes</summary><div class="lp-body">'
@@ -568,9 +568,9 @@ _PRIVATE_NOTICES = re.compile(
     r'(<div class="la-privacy".*?</div>)(<details class="la-path" id="laPathPrivate"[^>]*>.*?</details>)', re.S
 )
 _NOTICE_FOLD_CSS = (
-    "details.la-fold{margin:0 0 14px;border:1px solid #d8d5ca;border-radius:6px;background:#fffef9}"
-    "details.la-fold>summary{cursor:pointer;padding:10px 14px;font-weight:600;font-size:14px;color:#315d8d}"
-    "details.la-fold[open]>summary{border-bottom:1px solid #d8d5ca}"
+    "details.la-fold{margin:0 0 14px;border:1px solid #cdd5dc;border-radius:2px;background:#ffffff}"
+    "details.la-fold>summary{cursor:pointer;padding:10px 14px;font-weight:600;font-size:16px;color:#1b4f8f}"
+    "details.la-fold[open]>summary{border-bottom:1px solid #cdd5dc}"
     "details.la-fold>.la-privacy,details.la-fold>.la-path{margin:12px 14px}"
 )
 
@@ -606,12 +606,12 @@ _LIVE_READER_WORDS = (
 _LIVE_READER_CSS = (
     '#liveAnalysisPanel,#liveAnalysisPanel input,#liveAnalysisPanel textarea,#liveAnalysisPanel button{font-family:"IBM Plex Sans","Segoe UI",system-ui,Arial,sans-serif}'
     '#liveAnalysisPanel .page-header h2{font:600 30px/1.2 "Newsreader",Georgia,serif;margin:0 0 10px}'
-    "#liveAnalysisPanel .page-header p{font-size:16px;line-height:1.55;margin:0 0 28px;max-width:none;color:#202522}"
+    "#liveAnalysisPanel .page-header p{font-size:16px;line-height:1.55;margin:0 0 28px;max-width:none;color:#1c2630}"
     "#demoLiveBanner strong{display:block;font-size:17px;margin-bottom:8px}"
     "#demoLiveBanner ul{margin:0;padding-left:1.2em}#demoLiveBanner li{margin-bottom:6px}"
     "#liveAnalysisPanel .la-drop{padding:44px 18px}#liveAnalysisPanel .la-paste textarea{min-height:220px}"
-    "#liveAnalysisPanel .la-note{font-size:14px;max-width:none}"
-    "html.pv-embedded body:not(.live-doc-open){background:#fffef9}"
+    "#liveAnalysisPanel .la-note{font-size:16px;max-width:none}"
+    "html.pv-embedded body:not(.live-doc-open){background:#ffffff}"
     "html.pv-embedded body:not(.live-doc-open) main.center-pane{padding:0}"
     "html.pv-embedded #liveAnalysisPanel{border:0;border-radius:0;padding:48px;background:transparent;box-shadow:none}"
     "@media(max-width:999px){html.pv-embedded #liveAnalysisPanel{padding:24px 16px}}"
@@ -649,7 +649,7 @@ _BODY_TAG = re.compile(rb"<body\b[^>]*>", re.I)
 
 def dev_bar_html(role: str) -> bytes:
     return (
-        '<div id="devViewBar" style="background:#111;color:#fff;font:600 12px/1 system-ui,sans-serif;letter-spacing:.08em;'
+        '<div id="devViewBar" style="background:#111;color:#fff;font:600 16px/1 system-ui,sans-serif;letter-spacing:.08em;'
         'padding:6px 12px;display:flex;justify-content:space-between;align-items:center;position:relative;z-index:2147483000">'
         f'<span>DEV VIEW \u00b7 {role}</span>'
         '<a href="/signin/logout" rel="nofollow" style="color:#fff;font-weight:400;letter-spacing:0;text-decoration:underline">Sign out</a></div>'

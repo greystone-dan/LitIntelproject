@@ -32,8 +32,8 @@
  }
 
  /* ---------- intelligence (stored citation figures) ---------- */
- function spark(rows,key){if(!rows||!rows.length)return '';const max=Math.max(...rows.map(row=>row[key]),1),w=300,h=52,bw=w/rows.length;return `<svg class="v6-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${rows.map((row,index)=>{const bh=Math.max(1,row[key]/max*(h-4));return `<rect x="${index*bw+1}" y="${h-bh}" width="${Math.max(1,bw-2)}" height="${bh}" fill="#176c68" opacity=".78"><title>${E(row.year)}: ${row[key]}</title></rect>`;}).join('')}</svg><div class="v6-years"><span>${E(rows[0].year)}</span><span>${E(rows[rows.length-1].year)}</span></div>`;}
- function outcomeBar(o){const total=o.total_cases||0;if(!total)return '';const segs=[['government_win','#315d8d','Government won'],['government_loss','#2f8a5a','Government lost'],['mixed','#c28e2d','Mixed'],['unknown','#b9b5a6','Unclassified']];return `<div class="v6-bar">${segs.map(([k,c])=>`<i style="width:${(o[k]||0)/total*100}%;background:${c}"></i>`).join('')}</div><div class="v6-legend">${segs.map(([k,c,l])=>`<span><b style="background:${c}"></b>${l} ${N(o[k])}</span>`).join('')}</div>`;}
+ function spark(rows,key){if(!rows||!rows.length)return '';const max=Math.max(...rows.map(row=>row[key]),1),w=300,h=52,bw=w/rows.length;return `<svg class="v6-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${rows.map((row,index)=>{const bh=Math.max(1,row[key]/max*(h-4));return `<rect x="${index*bw+1}" y="${h-bh}" width="${Math.max(1,bw-2)}" height="${bh}" fill="#1b4f8f" opacity=".78"><title>${E(row.year)}: ${row[key]}</title></rect>`;}).join('')}</svg><div class="v6-years"><span>${E(rows[0].year)}</span><span>${E(rows[rows.length-1].year)}</span></div>`;}
+ function outcomeBar(o){const total=o.total_cases||0;if(!total)return '';const segs=[['government_win','#12805c','Government won'],['government_loss','#8a2f0a','Individual won'],['mixed','#8a5a00','Mixed'],['unknown','#b6c0ca','Unclassified']];return `<div class="v6-bar">${segs.map(([k,c])=>`<i style="width:${(o[k]||0)/total*100}%;background:${c}"></i>`).join('')}</div><div class="v6-legend">${segs.map(([k,c,l])=>`<span><b style="background:${c}"></b>${l} ${N(o[k])}</span>`).join('')}</div>`;}
  function loadIntel(caseId){if(!v6.intel.has(caseId)){const base=`/api/citation-intelligence/${caseId}`;let failed=false;v6.intel.set(caseId,Promise.all(['overview','outcomes','timeline','courts'].map(part=>getJsonRetry(`${base}/${part}`).catch(()=>{failed=true;return null;}))).then(([overview,outcomes,timeline,courts])=>{if(failed)v6.intel.delete(caseId);return {overview,outcomes,timeline,courts,failed};}));}return v6.intel.get(caseId);}
  function intelHtml(caseId,d){const o=d.overview;if(!o&&d.failed)return '<div class="v6-note">The server is busy and could not load citation intelligence just now. <button type="button" class="v6-lk" data-v6-retry-intel="'+caseId+'">Try again</button></div>';if(!o)return '<div class="v6-note">No citation intelligence is stored for this decision yet.</div>';
   return `<div class="v6-tiles"><div class="v6-tile"><b>${N(o.unique_citing_cases)}</b><span>Citing cases</span></div><div class="v6-tile"><b>${N(o.total_occurrences)}</b><span>Mentions</span></div><div class="v6-tile"><b>${E(o.avg_mentions_per_case)}</b><span>Avg per case</span></div></div>
@@ -55,7 +55,7 @@
  function paragraphRow(caseId,u,p,max){const here=readerState&&Number(caseId)===Number(readerState.caseId),years=u.recent_years?`${u.recent_years[0]}\u2013${u.recent_years[1]}`:'',tag=sectionTag(p),where=p.sections.filter(x=>x.pct>=1).sort((a,b)=>b.mentions-a.mentions).map(x=>`${E(SECTION_SHORT[x.key])} ${P1(x.pct)}`).join(' \u00b7 ');
   const go=here?`<button type="button" class="v6-lk" data-v6-gopara="${p.number}">Go to paragraph ${p.number}</button>`:`<a class="v6-lk" href="${fullCaseUrl(caseId)}&paragraph=${p.number}" target="_blank" rel="noopener">Open at paragraph ${p.number} \u2197</a>`;
   return `<details class="v6-pp"><summary><b>\u00b6\u00a0${p.number}</b><span class="t"><i style="width:${Math.max(2,p.cases/max*100)}%"></i></span><span class="n" title="Citing decisions that name this paragraph">${N(p.cases)}</span><span class="v6-pp-meta">${tag?`<span class="v6-pp-tag${p.main_section?' is-'+p.main_section:''}" title="The part of the citing decisions where this paragraph is named">${E(tag)}</span>`:''}${trendTag(u,p)}</span></summary><div class="v6-pp-body">${p.excerpt?`<p class="v6-pp-x">${E(p.excerpt)}</p>`:''}<p>Named by ${N(p.cases)} of ${N(u.citing_cases)} citing decisions (${P1(p.pct)}).${years&&u.recent_citing_cases?` In ${years}: ${N(p.recent_cases)} of ${N(u.recent_citing_cases)} (${P1(p.recent_pct)}).`:''}</p>${where?`<p>Where judges cite it: ${where}.</p>`:''}${go}</div></details>`;}
- function positionChart(pos){const bins=pos.bins||[],max=Math.max(...bins,1),w=300,h=56,bw=w/bins.length;return `<svg class="v6-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Where the citations sit, from the first paragraph to the last">${bins.map((n,i)=>{const bh=Math.max(1,n/max*(h-4));return `<rect x="${i*bw+1}" y="${h-bh}" width="${Math.max(1,bw-2)}" height="${bh}" fill="#176c68" opacity=".78"><title>${i*10}\u2013${i*10+10}% of the way through: ${N(n)} citations</title></rect>`;}).join('')}</svg><div class="v6-years"><span>First paragraph</span><span>Last paragraph</span></div>`;}
+ function positionChart(pos){const bins=pos.bins||[],max=Math.max(...bins,1),w=300,h=56,bw=w/bins.length;return `<svg class="v6-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Where the citations sit, from the first paragraph to the last">${bins.map((n,i)=>{const bh=Math.max(1,n/max*(h-4));return `<rect x="${i*bw+1}" y="${h-bh}" width="${Math.max(1,bw-2)}" height="${bh}" fill="#1b4f8f" opacity=".78"><title>${i*10}\u2013${i*10+10}% of the way through: ${N(n)} citations</title></rect>`;}).join('')}</svg><div class="v6-years"><span>First paragraph</span><span>Last paragraph</span></div>`;}
  function usageHtml(caseId,u){if(!u||!u.available||!u.citing_cases)return '';const pp=u.paragraphs||[],max=Math.max(...pp.map(p=>p.cases),1),secs=(u.sections||[]).filter(x=>x.mentions),smax=Math.max(...secs.map(x=>x.pct),1),r=u.reliance||{},c=u.citing_cases;
   const whole=[u.no_pinpoint?`${N(u.no_pinpoint)} cite the case as a whole`:'',u.page_only?`${N(u.page_only)} cite a page only`:''].filter(Boolean).join(' and ');
   const paras=`<div class="v6-sec"><h4>Which paragraphs are cited</h4><p class="v6-pp-lead">${N(u.with_paragraph)} of ${N(c)} citing decisions (${P1(u.with_paragraph_pct)}) name a paragraph${whole?'; '+whole:''}.${pp.length?' Open a paragraph to read it and see where judges use it.':''}</p>${pp.map(p=>paragraphRow(caseId,u,p,max)).join('')}${u.distinct_paragraphs>pp.length?`<div class="v6-note-sm">${N(u.distinct_paragraphs-pp.length)} other paragraphs are named less often.</div>`:''}</div>`;
@@ -75,7 +75,7 @@
  /* ---------- judge profiles (stored profiles) ---------- */
  function judgeHtml(profile){const j=profile.profile||{},o=profile.outcomes||{},total=(o.government_wins||0)+(o.individual_wins||0),yearly=(profile.yearly_decisions||profile.yearly||[]).map(y=>({year:y.year,n:y.decisions})),recent=(profile.decisions||profile.recent||[]).slice(0,5);
   return `<div class="v6-tiles"><div class="v6-tile"><b>${N(o.all_linked)}</b><span>Decisions</span></div><div class="v6-tile"><b>${o.government_win_rate!=null?E(o.government_win_rate)+'%':'-'}</b><span>Government won</span></div><div class="v6-tile"><b>${N(o.individual_wins)}</b><span>Individual won</span></div></div>
-  ${total?`<div class="v6-sec"><h4>Outcomes</h4><div class="v6-bar"><i style="width:${o.government_wins/total*100}%;background:#315d8d"></i><i style="width:${o.individual_wins/total*100}%;background:#2f8a5a"></i></div><div class="v6-legend"><span><b style="background:#315d8d"></b>Government ${N(o.government_wins)}</span><span><b style="background:#2f8a5a"></b>Individual ${N(o.individual_wins)}</span><span>Unclassified ${N(o.unclassified)}</span></div></div>`:''}
+  ${total?`<div class="v6-sec"><h4>Outcomes</h4><div class="v6-bar"><i style="width:${o.government_wins/total*100}%;background:#12805c"></i><i style="width:${o.individual_wins/total*100}%;background:#8a2f0a"></i></div><div class="v6-legend"><span><b style="background:#12805c"></b>Government won ${N(o.government_wins)}</span><span><b style="background:#8a2f0a"></b>Individual won ${N(o.individual_wins)}</span><span>Unclassified ${N(o.unclassified)}</span></div></div>`:''}
   ${yearly.length?`<div class="v6-sec"><h4>Decisions per year</h4>${spark(yearly,'n')}</div>`:''}
   ${recent.length?`<div class="v6-sec"><h4>Recent decisions</h4>${recent.map(r=>`<div class="v6-line"><strong>${E(r.title)}</strong><small>${E([r.citation,r.date||r.decision_date].filter(Boolean).join(' · '))}</small></div>`).join('')}</div>`:''}
   ${j.slug?`<a class="v6-link" href="/judges/${encodeURIComponent(j.slug)}" target="_blank" rel="noopener">Open full judge profile ↗</a>`:''}`;}
@@ -101,7 +101,8 @@
   box.innerHTML=profile?`<div class="v6-who">${E((profile.profile||{}).display_name||name)}<small>${E((profile.profile||{}).primary_court||'')}</small></div>${judgeHtml(profile)}`:`<div class="v6-note">No judge profile for ${E(name)} yet. Profiles cover Federal Court and Federal Court of Appeal decision-makers.</div>`;}
 
  /* ---------- left panel ---------- */
- const subTabs=(items,current,attr)=>`<div class="v6-subtabs">${items.map(([key,label])=>`<button type="button" ${attr}="${key}" class="${current===key?'on':''}">${label}</button>`).join('')}</div>`;
+ // a row with a single tab is not a choice, so it is not drawn
+ const subTabs=(items,current,attr)=>items.length<2?'':`<div class="v6-subtabs">${items.map(([key,label])=>`<button type="button" ${attr}="${key}" class="${current===key?'on':''}">${label}</button>`).join('')}</div>`;
  const SECTION_ORDER=['Background','Issues','Analysis','Disposition'];
  function outlineCount(rows){const tops=rows.filter(r=>r.section&&r.level===1);if(tops.length){const pts=rows.length-tops.length;return `${tops.length} section${tops.length===1?'':'s'}${pts?` · ${pts} sub-point${pts===1?'':'s'}`:''}`;}return rows.length&&rows.every(r=>r.printed)?`${rows.length} printed heading${rows.length===1?'':'s'}`:`${rows.length} section${rows.length===1?'':'s'}`;}
  function sectionLine(row){return row&&row.section_title?row.section_title+(row.section_point?' · '+row.section_point:''):'';}
@@ -127,10 +128,11 @@
   const links=[d.item.source_url?`<a href="${E(d.item.source_url)}" target="_blank" rel="noopener noreferrer">Case source ↗</a>`:'',fsOK?`<a href="/data-explorer?tab=fc-history&imm=${encodeURIComponent(docket)}" target="_blank" rel="noopener">Full FC activity ↗</a>`:''].filter(Boolean).join('');
   return `<div class="v6-ab-title"><h3>${E(cf.name||'This case')}</h3>${cf.citation?`<div class="v6-ab-cite">${E(cf.citation)}</div>`:''}<div class="v6-links"><button type="button" data-v6-copy>Copy citation</button>${links}</div></div>
   <div class="v6-outrow"><span class="v6-ol">Outcome</span>${outcome?`<span class="v6-pill ${outcome.cls}">${E(outcome.text)}</span>`:'<span class="v6-pill none">Not recorded</span>'}</div>${outcome&&outcome.note?`<div class="v6-small v6-outnote">${E(outcome.note)}</div>`:''}
+  ${familyHtml(d)}
   ${cf.judge?`<div class="v6-sec v6-compact"><h4>Decision maker</h4><div class="v6-maker">${cf.court==='RPD'?E(benchLabel(cf.judge)):`<button type="button" class="v6-lk" data-v6-go="judge">${E(benchLabel(cf.judge))}</button>`}</div></div>`:''}
   <div class="v6-sec v6-compact"><h4>In the library</h4><div class="v6-ctiles"><button type="button" class="v6-ctile" data-v6-go="intel"><b>${citedBy==null?'-':N(citedBy)}</b><span>Cited by</span></button><button type="button" class="v6-ctile" data-v6-go="auth-case"><b>${N(nCase)}</b><span>Cites</span></button><button type="button" class="v6-ctile" data-v6-go="auth-stat"><b>${N(nStat)}</b><span>Statutes</span></button></div></div>
   ${facts.length?`<div class="v6-sec v6-compact"><h4>Key facts</h4><dl class="v6-facts">${facts.map(([k,v])=>`<dt>${E(k)}</dt><dd>${E(v)}</dd>`).join('')}</dl></div>`:''}
-  ${tags.length?`<div class="v6-sec v6-compact"><h4>Topics in the text</h4><div class="v6-chips">${tags.map(t=>`<button type="button" class="v6-chip" data-v6-find="tag" data-v6-needles="${E(String(t.value).toLowerCase())}" data-v6-key="tag:${E(t.value)}"${sideTagMinor(t)?' data-v6-minor="1"':''}>${E(cap(t.value))}<b>${t.count}</b></button>`).join('')}</div></div>`:''}
+  ${tags.length?`<div class="v6-sec v6-compact"><h4>Tags in the text</h4><div class="v6-chips">${tags.map(t=>`<button type="button" class="v6-chip" data-v6-find="tag" data-v6-needles="${E(String(t.value).toLowerCase())}" data-v6-key="tag:${E(t.value)}"${sideTagMinor(t)?' data-v6-minor="1"':''}>${E(cap(t.value))}<b>${t.count}</b></button>`).join('')}</div></div>`:''}
   ${outl.length?`<div class="v6-sec v6-compact"><button type="button" class="v6-outbtn${v6.outline?' open':''}" data-v6-outl-toggle aria-expanded="${v6.outline}"><span class="v6-ot">Outline<small>${outlineCount(outl)}</small></span>${TAPE}<span class="v6-chev">${v6.outline?'▾':'▸'}</span></button>${v6.outline?`<div class="v6-outline">${outl.map((h,i)=>`${outlineDivider(outl,i,d)}<button type="button" class="v6-orow${h.level>2?' v6-sub v6-sub3':h.level>1?' v6-sub':h.section?' v6-top':''}" data-v6-outline="${h.start}"><span>${E(h.title)}${h.printed===false?' <small class="v6-inf" title="The court did not print this heading; the outline placed it">inferred</small>':''}</span>${h.para?`<span class="v6-ct">${E(h.para_end&&h.para_end!==h.para?h.para+'–'+h.para_end:h.para)}</span>`:''}</button>`).join('')}</div>`:''}</div>`:''}${unitsSectionHtml(d)}${status?`<div class="v6-sec v6-compact"><h4>Source</h4><div class="v6-srcline">${E(status)}</div></div>`:''}`;}
 
 
@@ -205,7 +207,7 @@
   const back=isThis?'':(v6.stack.length?v6.stack[v6.stack.length-1].label:'Authorities');
   const extra=isThis?'':`<div class="v6-links"><button type="button" data-v6-newtab="${entity.id}">Open full case ↗</button></div>`;
   const pane=v6.isub==='intel'?`<div data-v6-intel="${isThis?readerState.caseId:entity.id}"></div>`:`<div data-v6-judgebox data-v6-judge-name="${E(isThis?cf.judge:entity.judge||'')}" data-v6-court="${E(court)}" ${isThis?'':`data-v6-entity="${entity.id}"`}></div>`;
-  return ititle(isThis?'This case':'Cited case',name,sub,back,extra,isThis&&!v6.view)+subTabs([['intel','Citation intelligence'],['judge','Judge profile']],v6.isub,'data-v6-isub')+`<div class="v6-pane">${pane}</div>`;}
+  return ititle(isThis?'This case':'Cited case',name,sub,back,extra,isThis&&!v6.view)+subTabs([['intel','Citation intelligence'],...(window.ILIT_JUDGES_OFF?[]:[['judge','Judge profile']])],v6.isub,'data-v6-isub')+`<div class="v6-pane">${pane}</div>`;}
  function statuteHtml(view){const back=v6.stack.length?v6.stack[v6.stack.length-1].label:'Authorities';
   return ititle('Statute',view.title,view.sub||'',back)+`<div class="v6-pane"><div class="v6-soon">${TAPE}<h4>Statute intelligence</h4><p>Coming soon.</p></div></div>`;}
  function metricsLine(d){const n=d.metrics&&d.metrics.in_degree;return n!=null?`cited by ${N(n)} cases`:'';}
@@ -276,11 +278,15 @@
     decisions of the same case, found from the decisions' own texts, each a click away. Nothing is drawn for a decision without one. */
  function familyHtml(d){
   const f=d&&d.readerData&&d.readerData.case_family,list=f&&f.members||[];if(list.length<2)return '';
-  const rows=list.map(m=>{const when=appealDate(m.date),cite=m.current?`<b>${E(m.citation)}</b>`:appealLink(m),
-   bits=[cite,when?E(when):'',m.title&&!m.current?E(m.title):'',m.current?'<b>This decision</b>':'',m.role?E(m.role):'',m.outcome?E(m.outcome[0].toUpperCase()+m.outcome.slice(1)):''].filter(Boolean);
-   return `<li${m.current?' class="is-current"':''}><span class="v6-family-court">${E(m.court_name)}</span><span>${bits.join(' · ')}${m.appeal_label?`<span class="v6-appeal-tag">${E(m.appeal_label)}</span>`:''}</span></li>`;}).join('');
-  const more=f.total>list.length?`<p>Showing ${list.length} of ${f.total} decisions.</p>`:'',files=(f.fc_files||[]).length?`<p>Federal Court file ${f.fc_files.map(E).join(', ')}</p>`:'';
-  return `<div class="v6-family" role="note"><strong>Case family</strong><ol>${rows}</ol>${more}${files}</div>`;}
+  /* One row each, oldest first: the citation, then what happened. The citation already names the court and the year; the court,
+     full date, title and role are in the tooltip. A long family shows six rows and folds the rest. */
+  const rows=list.map(m=>{const when=appealDate(m.date),named=/\b(?:FCT?|FCA|SCC|SCR|CF|CAF|CSC)\b/.test(m.citation||''),
+   tip=[m.court_name,when,m.title,m.role].filter(Boolean).join(' · '),result=m.outcome?m.outcome[0].toUpperCase()+m.outcome.slice(1):'',
+   words=m.current?'This decision':m.appeal_label||result;
+   return `<li${m.current?' class="is-current" aria-current="true"':''} title="${E(tip)}"><span>${named?'':`<span class="v6-family-court">${E(m.court_name)}</span> `}${m.current?`<b>${E(m.citation)}</b>`:appealLink(m)}</span>${words?`<span class="${m.appeal_label&&!m.current?'v6-appeal-tag':'v6-family-what'}">${E(words)}</span>`:''}</li>`;});
+  const fold=rows.length>7?6:rows.length,rest=rows.slice(fold),open=list.findIndex(m=>m.current)>=fold;
+  const more=f.total>list.length?`<p class="v6-family-more">${list.length} of ${f.total} decisions shown</p>`:'',files=(f.fc_files||[]).length?`<p class="v6-family-more">Federal Court file ${f.fc_files.map(E).join(', ')}</p>`:'';
+  return `<div class="v6-sec v6-compact v6-family"><h4>Case family</h4><ol>${rows.slice(0,fold).join('')}</ol>${rest.length?`<details${open?' open':''}><summary>${rest.length} more</summary><ol>${rest.join('')}</ol></details>`:''}${more}${files}</div>`;}
  function renderCard(d){
   const title=document.getElementById('decisionTitle');let kick=document.getElementById('v6Kicker'),card=document.getElementById('v6Card');
   if(!kick){kick=document.createElement('div');kick.id='v6Kicker';title.before(kick);}
@@ -288,7 +294,7 @@
   const cf=sideCaseFacts(d),item=d.item,outcome=sideOutcome(item),docket=extractDocketFromPayload(item)||cf.docket,compare=document.getElementById('readerCompareLink'),authorities=sideAuthorityGroups(d.citations).length,acts=sideActCount(sideActGroups(d.citations)),citedBy=d.metrics&&d.metrics.in_degree;
   const dot='<span class="v6-dot" aria-hidden="true"></span>',bits=[cf.citation?`<b>${E(cf.citation)}</b>`:'',cf.decided?`Decided ${E(cf.decided)}`:'',cf.judge?(cf.court==='RPD'?E(benchLabel(cf.judge)):`<button type="button" class="v6-lk" data-v6-go="judge">${E(benchLabel(cf.judge))}</button>`):''].filter(Boolean);
   kick.innerHTML=item.id?`<span class="v6-actions"><button type="button" data-v6-save="${E(item.id)}" id="v6SaveWb">Save to Workbench</button></span>`:'';
-  card.innerHTML=`<div class="v6-facts-strip"><span class="v6-court">${E(shortCourt(cf.court)||'Court')}</span>${outcome?`<span class="v6-pill ${outcome.cls}">${E(outcome.text)}</span>`:''}${bits.map(b=>dot+b).join('')}</div>${appealHtml(d)}${familyHtml(d)}`;
+  card.innerHTML=`<div class="v6-facts-strip"><span class="v6-court" data-court="${E(shortCourt(cf.court))}">${E(shortCourt(cf.court)||'Court')}</span>${outcome?`<span class="v6-pill ${outcome.cls}">${E(outcome.text)}</span>`:''}${bits.map(b=>dot+b).join('')}</div>${appealHtml(d)}`;
    syncSave(item&&item.id);
  }
 
@@ -428,4 +434,14 @@
 
  new MutationObserver(()=>syncChips()).observe(body,{childList:true});
  if(readerState.payload)renderPanel();
+})();
+
+/* Intelligence tab: every section folds from its heading (all open at first). The three count tiles stay shown. */
+(function(){
+ const SEL='.v6-pane [data-v6-intel] .v6-sec>h4';
+ const prep=()=>document.querySelectorAll(SEL).forEach(h=>{if(h.dataset.fold)return;h.dataset.fold='1';h.setAttribute('role','button');h.setAttribute('tabindex','0');h.setAttribute('aria-expanded',String(!h.parentElement.classList.contains('is-folded')));});
+ const flip=h=>{const sec=h.parentElement,shut=!sec.classList.contains('is-folded');sec.classList.toggle('is-folded',shut);h.setAttribute('aria-expanded',String(!shut));};
+ document.addEventListener('click',e=>{const h=e.target.closest&&e.target.closest(SEL);if(h)flip(h);});
+ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const h=e.target.closest&&e.target.closest(SEL);if(h&&e.target===h){e.preventDefault();flip(h);}});
+ new MutationObserver(prep).observe(document.body,{childList:true,subtree:true});prep();
 })();

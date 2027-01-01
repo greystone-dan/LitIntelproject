@@ -165,7 +165,8 @@ def test_security_headers_registration_and_order(monkeypatch):
     try:
         middleware_classes = [middleware.cls.__name__ for middleware in module.app.user_middleware]
 
-        assert middleware_classes[:7] == [
+        assert middleware_classes[:8] == [
+            "DevCopyGate",  # outermost, and does nothing on the live site
             "RequestContextMiddleware",
             "RequestAuditMiddleware",
             "SecurityHeadersMiddleware",

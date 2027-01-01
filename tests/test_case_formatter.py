@@ -272,3 +272,68 @@ def test_cover_lines_printed_again_above_the_reasons_are_dropped_once():
     docs = [text[b["start"]:b["end"]] for b in format_decision(text)]
     assert docs.count("Docket: A-77-25") == 1
     assert "REASONS FOR JUDGMENT" in docs and docs.count("Respondent") == 1
+
+
+def _types(text):
+    return [(b["type"], text[b["start"]:b["end"]]) for b in format_decision(text)]
+
+
+def test_lines_quoted_after_a_colon_are_a_block_quote_even_without_quote_marks():
+    # Bug report 2026-12-17 (2023 SCC 21, para 24): quoted IRPA sections sat at the paragraph's margin.
+    text = (
+        "Decision Content\n"
+        "[24] The Federal Court ruled that the interpretation conflicted with the IRPA, which provides:\n"
+        "Serious criminality\n"
+        "36 (1) A permanent resident or a foreign national is inadmissible on grounds of serious criminality for\n"
+        "(a) having been convicted in Canada of an offence under an Act of Parliament;\n"
+        "(b) having been convicted of an offence outside Canada.\n"
+        "[25] The Court of Appeal allowed the appeal.\n"
+    )
+    kinds = _types(text)
+    quoted = [kind for kind, line in kinds if line.startswith(("Serious", "36 (1)", "(a) having", "(b) having"))]
+    assert quoted == ["quote"] * 4
+    assert [kind for kind, line in kinds if line.startswith("[25]")] == ["para"]
+
+
+def test_a_list_alone_after_a_colon_stays_a_list():
+    text = (
+        "Decision Content\n"
+        "[7] The issues are:\n"
+        "(a) Was the decision reasonable?\n"
+        "(b) Was the process fair?\n"
+        "[8] I turn to the first issue.\n"
+    )
+    assert [kind for kind, line in _types(text) if line.startswith("(")] == ["listitem", "listitem"]
+
+
+def test_the_courts_own_short_lines_after_a_colon_keep_their_style():
+    # Reviewer 2027-01-01: issue lists, factor lists and lettered or bulleted summaries are the Court's own words.
+    text = (
+        "Decision Content\n"
+        "[12] The Applicant raises the following issues:\n"
+        "Did the RAD breach the Applicant's procedural fairness rights by making new credibility findings?\n"
+        "Did the RAD err in assessing the genuineness of the Applicant's practice?\n"
+        "[13] The obligatory factors for consideration are:\n"
+        "relevance;\n"
+        "necessity to assist the trier of fact;\n"
+        "These factors are to be read in context.\n"
+        "[14] The Applicant submits the officer erred in:\n"
+        "a. finding the Applicant did not have one year of continuous work experience, a finding that the Applicant says"
+        " ignored the letters from two employers and the pay records filed with the application and the officer's notes;\n"
+        "[15] I turn to the first issue.\n"
+    )
+    assert "quote" not in [kind for kind, _ in _types(text)]
+
+
+def test_quoted_prose_after_a_colon_is_a_block_quote():
+    text = (
+        "Decision Content\n"
+        "[20] As stated in Villafranca:\n"
+        "No government that makes any claim to democratic values or protection of human rights can guarantee the"
+        " protection of all of its citizens at all times. Thus, it is not enough for a claimant merely to show that"
+        " his government has not always been effective at protecting persons in his particular situation.\n"
+        "[Emphasis added.]\n"
+        "[21] I agree.\n"
+    )
+    kinds = _types(text)
+    assert [kind for kind, line in kinds if line.startswith(("No government", "[Emphasis"))] == ["quote", "quote"]

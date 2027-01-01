@@ -279,6 +279,50 @@ def _drop_repeated_cover(blocks: list[dict[str, Any]], text: str) -> list[dict[s
     return blocks
 
 
+_QUOTE_NUMBERED = re.compile(r"^(?!(?:19|20)\d\d\b)(?:¶\s*)?\d+(?:\.\d+)*\.?\s*(?:\(\d+(?:\.\d+)?\)\s*)?\s[^\W\d_]")
+_QUOTE_NOTE = re.compile(r"^[\[(](?:emphasis|my emphasis|underlining|translation|traduction|je souligne|soulignement)\b", re.I)
+_LIST_START = re.compile(r"^(?:[•·▪●◦\-–—*]|\(?[A-Za-z]{1,4}[.)]|\(\d+\))")
+
+
+def _looks_quoted(line: str) -> bool:
+    """A line that shows it is quoted material rather than the Court's own list (see _quotes_after_colon)."""
+    line = line.strip()
+    if not line or line.endswith("?"):
+        return False
+    if _QUOTE_NOTE.match(line) or _QUOTE_NUMBERED.match(line):
+        return True
+    return len(line) > 160 and not _LIST_START.match(line)
+
+
+def _quotes_after_colon(blocks: list[dict[str, Any]], text: str) -> list[dict[str, Any]]:
+    """Lines quoted after a paragraph that ends with a colon are a block quote, even without quotation marks.
+
+    "[24] ... the IRPA, which provides:" followed by the quoted sections (their title lines, "36 (1) ...", "(a) ...") came
+    out as ordinary text at the paragraph's margin (bug report of 2026-12-17). The unnumbered lines between such a paragraph
+    and the next numbered paragraph or heading are quoted material in the stored decisions (checked on a sample of FC
+    decisions), so they take the quote style, but only when the run shows a sign of quoted material: a line that starts with
+    a section or paragraph number ("36 (1) ...", "121 To constitute ..."), a long line of prose that does not start with a
+    bullet or a letter, or an "[Emphasis added]" / "[translation]" note. The Court's own short lists (the issues, a list of
+    factors, "a. ... b. ...", bullets, questions) have none of these and keep their own style (checked 2027-01-01 on 400
+    random FC, FCA and SCC decisions).
+    """
+    out = [dict(block) for block in blocks]
+    i = 0
+    while i < len(out):
+        block = out[i]
+        if block["type"] == "para" and text[block["start"]:block["end"]].rstrip().endswith(":"):
+            j = i + 1
+            while j < len(out) and out[j]["type"] in ("text", "listitem", "quote"):
+                j += 1
+            if any(out[k]["type"] == "text" and _looks_quoted(text[out[k]["start"]:out[k]["end"]]) for k in range(i + 1, j)):
+                for k in range(i + 1, j):
+                    out[k]["type"] = "quote"
+            i = j
+            continue
+        i += 1
+    return out
+
+
 def format_decision(
     text: str | None, cited_paragraph_counts: Mapping[int, int] | None = None
 ) -> list[dict[str, Any]]:
@@ -464,6 +508,7 @@ def format_decision(
                 blocks.append(_block("listitem", start, end))
             else:
                 blocks.append(_block("text", start, end))
+    blocks = _quotes_after_colon(blocks, text)
     blocks = _drop_repeated_cover(blocks, text)
     for block in blocks:
         if block["type"] != "para":

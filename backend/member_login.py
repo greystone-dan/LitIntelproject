@@ -210,7 +210,7 @@ _CONSENT_HTML = (
     "<p>To find and fix problems, iLit can keep a record of the pages and cases I open, what I search for, what I click and any "
     "page errors, with my name and the time, for one year. It stays on the iLit computer. It is not sent to anyone and no AI reads it. "
     "The password and anything typed into notes or documents is never recorded. To change my answer I sign out and sign in again.</p>"
-    '<label class="opt"><input type="radio" name="usage" value="yes" required> Yes, record my use</label>'
+    '<label class="opt"><input type="radio" name="usage" value="yes" required checked> Yes, record my use</label>'
     '<label class="opt"><input type="radio" name="usage" value="no" required> No, do not record my use</label></fieldset>'
 )
 
@@ -265,7 +265,7 @@ async def login_submit(request: Request):
     name = TEST_NAME if kind == "t" else clean_name(typed)
     if name is None or (kind == "m" and _slug(name) == _slug(TEST_NAME)):   # right password, unusable name: not a wrong try
         return _page(NAME_TEXT, typed)
-    consent = (fields.get("usage") or [""])[0] == "yes"         # no answer counts as no: nothing is recorded
+    consent = (fields.get("usage") or [""])[0] == "yes"         # Yes is ticked on the page (Daniel, 2027-01-01); no answer sent counts as no
     response = RedirectResponse(url="/data-explorer", status_code=303)
     response.set_cookie(COOKIE, make_cookie(name, kind), max_age=_lifetime(), httponly=True, secure=True, samesite="lax", path="/")
     # The record-my-use answer. Not signed and readable by the page's script: someone who edits it can only turn the record

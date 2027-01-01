@@ -61,7 +61,8 @@ def member_client(usage: str | None = "1", name: str = "Dana Lee", application=N
 def test_sign_in_page_asks_for_a_choice_and_says_what_is_kept():
     html = TestClient(app).get("/login").text
     assert 'name="usage" value="yes" required' in html and 'name="usage" value="no" required' in html
-    assert "checked" not in html.split("Record of my use")[1].split("</fieldset>")[0]   # neither answer is pre-picked
+    box = html.split("Record of my use")[1].split("</fieldset>")[0]
+    assert 'value="yes" required checked' in box and box.count("checked") == 1   # Yes is ticked by default (Daniel, 2027-01-01); No stays one click away
     assert "for one year" in html and "not sent to anyone" in html and "sign out and sign in again" in html
 
 

@@ -87,13 +87,15 @@ _LIVE_CIT = (
     "SELECT DISTINCT run_id FROM (SELECT max(d.run_id) AS run_id FROM ingest_v2.citation_decisions d "
     f"WHERE d.read_status = 'read' AND d.run_id IN {FIN_CIT} GROUP BY d.source_case_id) x"
 )
-# The resolve runs of a pin run's first and last rows (two index probes per pin run). A pin run is built on one resolve run;
-# one whose two ends differ is kept whatever they are.
+# The resolve runs of a pin run's lowest and highest resolution ids: min and max on the (pin_run_id, resolution_id) index, then
+# the key of each, so a few index probes per pin run, also for a run that was undone (on the PC a LIMIT 1 without ORDER BY
+# took 2.3 s; min/max took under 1 ms on a 1,050,000-row test table). A pin run is built on one resolve run; one whose two
+# ends differ is kept whatever they are.
 _PIN_ENDS = (
-    "SELECT g, (SELECT r.resolve_run_id FROM ingest_v2.case_citation_pinpoints y JOIN ingest_v2.case_citation_resolutions r "
-    "ON r.resolution_id = y.resolution_id WHERE y.pin_run_id = g ORDER BY y.resolution_id LIMIT 1), "
-    "(SELECT r.resolve_run_id FROM ingest_v2.case_citation_pinpoints y JOIN ingest_v2.case_citation_resolutions r "
-    "ON r.resolution_id = y.resolution_id WHERE y.pin_run_id = g ORDER BY y.resolution_id DESC LIMIT 1) "
+    "SELECT g, (SELECT r.resolve_run_id FROM ingest_v2.case_citation_resolutions r WHERE r.resolution_id = "
+    "(SELECT min(y.resolution_id) FROM ingest_v2.case_citation_pinpoints y WHERE y.pin_run_id = g)), "
+    "(SELECT r.resolve_run_id FROM ingest_v2.case_citation_resolutions r WHERE r.resolution_id = "
+    "(SELECT max(y.resolution_id) FROM ingest_v2.case_citation_pinpoints y WHERE y.pin_run_id = g)) "
     "FROM generate_series(1, :top) g"
 )
 _LIVE: dict[str, Any] = {"key": None, "at": 0.0, "res": None, "pin": None}

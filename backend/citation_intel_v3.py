@@ -7,7 +7,9 @@ win/loss uses backend/ingest_v2/outcome_sides.py on the stored ruling and the st
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+import threading
+import time
+from collections import Counter, OrderedDict, defaultdict
 from typing import Any
 
 from sqlalchemy import text
@@ -41,7 +43,41 @@ _MENTIONS = f"""
 """
 
 
+# Opening the panel asks for the overview, the table and the timeline at once, and each read every mention again: 44,486
+# rows for Vavilov, 17 to 25 s for the panel on the PC (01-02). The mentions of a decision are now read once and kept for
+# half an hour (as citation_usage does), and a second request for the same decision waits for the first instead of reading
+# them again. The key holds the citation run numbers, so a new run is read at once. Nothing is kept when the key cannot be
+# read (a fake session in tests). The rows are shared: callers only read them.
+MENTIONS_SECONDS = 1800
+MENTIONS_KEPT = 12
+_KEPT: OrderedDict[tuple[Any, ...], tuple[float, list[dict[str, Any]]]] = OrderedDict()
+_KEPT_LOCK = threading.Lock()
+_CASE_LOCKS: dict[int, threading.Lock] = {}
+
+
 def _mentions(db: Session, case_id: int) -> list[dict[str, Any]]:
+    runs = v3_read.runs_key(db)
+    if runs is None:
+        return _read_mentions(db, case_id)
+    key = (case_id, runs)
+    with _KEPT_LOCK:
+        lock = _CASE_LOCKS.setdefault(case_id, threading.Lock())
+    with lock:
+        with _KEPT_LOCK:
+            hit = _KEPT.get(key)
+            if hit and time.monotonic() - hit[0] < MENTIONS_SECONDS:
+                _KEPT.move_to_end(key)
+                return hit[1]
+        rows = _read_mentions(db, case_id)
+        with _KEPT_LOCK:
+            _KEPT[key] = (time.monotonic(), rows)
+            _KEPT.move_to_end(key)
+            while len(_KEPT) > MENTIONS_KEPT:
+                _KEPT.popitem(last=False)
+        return rows
+
+
+def _read_mentions(db: Session, case_id: int) -> list[dict[str, Any]]:
     sql = _MENTIONS.format(results=decision_results.results_table(db, "case_id = r.source_case_id"))
     rows = [dict(r) for r in db.execute(text(v3_read.live(db, sql)), {"c": case_id}).mappings()]
     for r in rows:

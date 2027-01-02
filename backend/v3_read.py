@@ -102,6 +102,15 @@ _LIVE: dict[str, Any] = {"key": None, "at": 0.0, "res": None, "pin": None}
 _LIVE_LOCK = threading.Lock()
 
 
+def runs_key(db: Session) -> tuple[Any, ...] | None:
+    """Five numbers that change whenever a citation, resolve or pin run is added, finished or removed (None if unreadable)."""
+    try:
+        with db.begin_nested():
+            return tuple(db.execute(text(_LIVE_KEY)).one())
+    except Exception:  # noqa: BLE001 - a missing table or a fake session in tests
+        return None
+
+
 def _id_list(ids: list[int]) -> str:
     return "ANY(ARRAY[" + ",".join(str(int(i)) for i in ids) + "]::integer[])"
 

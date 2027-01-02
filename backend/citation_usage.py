@@ -285,7 +285,7 @@ _ROWS = f"""
              WHERE p.version_id = cc.case_version_id AND p.paragraph_index = cc.paragraph_index LIMIT 1) ph ON true
       LEFT JOIN LATERAL (
             SELECT y.found, y.status FROM ingest_v2.case_citation_pinpoints y
-             WHERE y.pin_run_id = ANY(ARRAY(SELECT generate_series(1, (SELECT max(pin_run_id) FROM ingest_v2.case_citation_pinpoints))))
+             WHERE y.pin_run_id = {v3_read.PIN_IDS}
                AND y.resolution_id = r.resolution_id ORDER BY y.pin_run_id DESC LIMIT 1) pp ON true
 """
 _COUNTS = "SELECT version_id, count(*) AS n FROM ingest_v2.paragraphs WHERE version_id = ANY(:v) GROUP BY version_id"
@@ -341,7 +341,7 @@ def usage(db: Session, case_id: int) -> dict[str, Any]:
             return hit[1]
     # JIT compiling these plans cost more than running them (about 1 s of Vavilov's first load); off for this transaction only.
     db.execute(text("SET LOCAL jit = off"))
-    rows = [dict(r) for r in db.execute(text(_ROWS), {"c": case_id}).mappings()]
+    rows = [dict(r) for r in db.execute(text(v3_read.live(db, _ROWS)), {"c": case_id}).mappings()]
     own: dict[tuple[int, int], int] = {}
     years: dict[int, int | None] = {}
     for r in rows:

@@ -43,7 +43,7 @@ _MENTIONS = f"""
 
 def _mentions(db: Session, case_id: int) -> list[dict[str, Any]]:
     sql = _MENTIONS.format(results=decision_results.results_table(db, "case_id = r.source_case_id"))
-    rows = [dict(r) for r in db.execute(text(sql), {"c": case_id}).mappings()]
+    rows = [dict(r) for r in db.execute(text(v3_read.live(db, sql)), {"c": case_id}).mappings()]
     for r in rows:
         r["judge"] = r["judge_a"] or r["judge_b"]
         r["year"], r["shown_date"] = decision_year(r["citation"], r["date"]), shown_date(r["citation"], r["date"])
@@ -191,14 +191,14 @@ def companions(db: Session, case_id: int, limit: int = 20) -> list[dict[str, Any
     if not ids:
         return []
     rows = db.execute(
-        text(
+        text(v3_read.live(db,
             "SELECT r.target_case_id, count(DISTINCT r.source_case_id) AS shared, count(*) AS occ "
             "FROM ingest_v2.case_citation_resolutions r "
             + v3_read.res_current("r") +
             f" WHERE r.resolve_run_id = {v3_read.RES_IDS} "
             "AND r.resolution = 'resolved' AND r.source_case_id = ANY(:ids) AND r.target_case_id <> :c "
             "GROUP BY 1 ORDER BY 2 DESC, 3 DESC, 1 LIMIT :lim"
-        ),
+        )),
         {"ids": ids, "c": case_id, "lim": limit},
     ).all()
     cases = {c.id: c for c in db.query(Case).filter(Case.id.in_([r[0] for r in rows])).all()}

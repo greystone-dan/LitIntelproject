@@ -14,7 +14,7 @@ file only; it is never printed or saved in the results.
 
 Live guard: while it runs, ``--guard-url`` (normally the live site's /health/ready) is polled every 2 seconds. If three
 polls in a row are slower than ``--guard-ms`` or not 200, the probe stops at once and says so. Phases (``--phases``):
-single (one user, cold then warm), ramp (N users at once, browser-like pauses), odd (strange input), repeat (the same
+single (one user, cold then warm), terms (search timed word by word), ramp (N users at once, browser-like pauses), odd (strange input), repeat (the same
 search many times), burst (several sign-ins at once; member login only).
 """
 
@@ -221,7 +221,6 @@ def case_calls(cid: int) -> list[tuple[str, str]]:
         ("reader data", f"/cases/{cid}/reader-data"),
         ("reader paragraph-assessments", f"/cases/{cid}/paragraph-assessments"),
         ("reader evidence-summary", f"/cases/{cid}/evidence-summary"),
-        ("reader similar tags", f"/search/tags/similar?case_id={cid}&limit=8"),
         ("CI overview", f"/api/citation-intelligence/{cid}/overview"),
         ("CI table", f"/api/citation-intelligence/{cid}/table?page=1&page_size=8"),
         ("CI timeline", f"/api/citation-intelligence/{cid}/timeline"),
@@ -318,6 +317,22 @@ def phase_ramp(base, mode, secret, ids, guard, levels, seconds, think):
     return results
 
 
+TERMS = QUERIES + ["immigration", "the", "decision", "officer", "refugee", "Charter", "stay", "visa", "appeal", "PRRA", "Immigration and Refugee Protection Act",
+                   "Kanthasamy", "Baker v. Canada", "bias", "delay", "judicial review of a visa officer's decision", "2020 FC", "FC", "SCC", "Federal Court of Appeal"]
+
+
+def phase_terms(base, mode, secret, rec, times=3):
+    """Search timing word by word: which terms are the slow ones (one row per term and call, so the report names them)."""
+    c = signed_in_client(base, mode, secret)
+    for term in TERMS:
+        for label, path in (("results+facets", f"/analytics/search/cases?query={q(term)}&limit=50"),
+                            ("results only", f"/analytics/search/cases?query={q(term)}&limit=50&facets=0&citation_stats=0"),
+                            ("facets only", f"/analytics/search/facets?query={q(term)}"),
+                            ("suggestions", f"/analytics/search/cases?query={q(term[:8])}&limit=5&facets=0&citation_stats=0&suggest=1")):
+            for _ in range(times):
+                rec.add(f"term {term[:40]!r}: {label}", c.get(path))
+
+
 def phase_odd(base, mode, secret, ids, rec):
     c = signed_in_client(base, mode, secret)
     for s in ODD_QUERIES:
@@ -397,6 +412,12 @@ def write_markdown(result: dict, path: Path) -> None:
         for r in ramp:
             L += ["", f"Slowest calls at {r['users']} users: " + "; ".join(f"{x['call']} p95 {x['p95_ms']} ms" for x in r["slowest"][:5])]
         L.append("")
+    terms = result["phases"].get("terms")
+    if terms:
+        L += ["## Search by term, slowest first (ms)", "", "| term and call | n | p50 | max | statuses |", "|---|---|---|---|---|"]
+        for r in sorted(terms, key=lambda r: -r["p50_ms"])[:30]:
+            L.append(f"| {r['call']} | {r['n']} | {r['p50_ms']} | {r['max_ms']} | {r['statuses']} |")
+        L.append("")
     for name in ("odd", "repeat"):
         rows = result["phases"].get(name)
         if rows:
@@ -452,6 +473,9 @@ def main(argv=None) -> int:
     if "odd" in phases and ids and not guard.tripped.is_set():
         rec = Recorder(); phase_odd(a.base, a.login, secret, ids, rec)
         result["phases"]["odd"] = rec.table(); print("odd done", flush=True)
+    if "terms" in phases and not guard.tripped.is_set():
+        rec = Recorder(); phase_terms(a.base, a.login, secret, rec)
+        result["phases"]["terms"] = rec.table(); print("terms done", flush=True)
     if "repeat" in phases and not guard.tripped.is_set():
         rec = Recorder(); phase_repeat(a.base, a.login, secret, rec, 30)
         result["phases"]["repeat"] = rec.table(); print("repeat done", flush=True)

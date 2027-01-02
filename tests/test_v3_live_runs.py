@@ -149,3 +149,43 @@ def test_live_runs_on_a_throwaway_database_give_the_same_rows(tmp_path, monkeypa
     with Session(engine) as db:
         assert v3_read.live_runs(db) == ([fifth[0]], [fifth[1]])
         assert answers(db, False) == answers(db, True)
+
+
+def test_the_mentions_of_a_decision_are_read_once_for_the_panel(monkeypatch):
+    import threading
+
+    from backend import citation_intel_v3 as ci
+
+    reads = []
+
+    def read(db, case_id):
+        reads.append(case_id)
+        return [{"source_case_id": 9, "case_id": case_id}]
+
+    monkeypatch.setattr(ci, "_read_mentions", read)
+    monkeypatch.setattr(ci, "_KEPT", ci.OrderedDict())
+    key = {"runs": (14, 2, 14, 7, 12)}
+    monkeypatch.setattr(v3_read, "runs_key", lambda db: key["runs"])
+    threads = [threading.Thread(target=ci._mentions, args=(None, 1)) for _ in range(5)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert reads == [1]                                   # five requests at once, one read
+    ci._mentions(None, 2)
+    assert reads == [1, 2]
+    key["runs"] = (15, 3, 15, 8, 13)                      # a new run: read again at once
+    ci._mentions(None, 1)
+    assert reads == [1, 2, 1]
+    monkeypatch.setattr(ci, "MENTIONS_SECONDS", 0)       # half an hour gone: read again
+    ci._mentions(None, 1)
+    assert reads == [1, 2, 1, 1]
+    monkeypatch.setattr(v3_read, "runs_key", lambda db: None)   # key unreadable: nothing kept
+    ci._mentions(None, 3), ci._mentions(None, 3)
+    assert reads[-2:] == [3, 3]
+    monkeypatch.setattr(ci, "MENTIONS_SECONDS", 1800)
+    monkeypatch.setattr(ci, "MENTIONS_KEPT", 2)
+    monkeypatch.setattr(v3_read, "runs_key", lambda db: key["runs"])
+    for c in (4, 5, 6):
+        ci._mentions(None, c)
+    assert len(ci._KEPT) == 2

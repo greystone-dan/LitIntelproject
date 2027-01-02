@@ -489,3 +489,13 @@ def test_step_up_argument_guard():
     for bad in (["run", "--step-up", "1500,6000"], ["run", "--step-up", "0"], ["run", "--step-up", "x"]):
         with pytest.raises(SystemExit):
             roll.parse_args(bad)
+
+
+def test_a_new_year_is_walked_from_imm_1():
+    # 01-02 night 3: "No IMM files stored for year 27; refusing to walk from IMM-1" -- 2027 filings were never picked up
+    assert roll.walk_start(27, set(), 2027, last_year_has_files=True) == 0           # new year: from IMM-1-27
+    assert roll.walk_start(27, {1, 2, 5}, 2027, last_year_has_files=True) == 5       # files stored: on from the highest
+    assert roll.walk_start(26, {1, 9000}, 2027, last_year_has_files=True) == 9000    # last year in January, as before
+    assert roll.walk_start(27, set(), 2027, last_year_has_files=False) is None       # nothing stored last year either: refuse
+    assert roll.walk_start(26, set(), 2027, last_year_has_files=True) is None        # an empty past year is never walked from 1
+    assert roll.walk_start(0, set(), 2100, last_year_has_files=True) == 0             # 2100: year 00 after 99

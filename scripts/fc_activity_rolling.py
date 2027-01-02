@@ -9,6 +9,7 @@ One night does, in order:
   A. New IMM numbers: for the current year (and last year in January) ask for the numbers just after the highest
      stored one until --miss-streak in a row do not exist. It also re-asks gaps within 50 numbers below the highest
      and numbers that were missing in the last 14 days (the registry can show a later number before an earlier one).
+     A new year with no file stored yet starts at IMM-1, when last year has files stored (walk_start).
   B. Rolling refresh: files the rule classifier does not call closed, oldest last-pulled first, only when due:
         last entry within 30 days -> every 7 days; within 6 months -> every 30; older or none -> every 90;
         older than a year and already re-pulled once with nothing new -> every 365.
@@ -197,6 +198,19 @@ def select_retry(known: set[int], highest: int, first_miss: dict[int, datetime],
     candidates |= {n for n in first_miss if n < highest and n not in known}
     keep = [n for n in candidates if n not in first_miss or (now - first_miss[n]) <= timedelta(days=14)]
     return sorted(keep)
+
+
+def walk_start(yy: int, known: set[int], this_year: int, last_year_has_files: bool) -> int | None:
+    """The stored number to walk on from (0 = start at IMM-1), or None to skip the year.
+
+    A year with files stored walks on from its highest one. A year with none is walked from IMM-1 only when it is the
+    current year and last year has files stored: a new year (IMM-1-27 on 1 January 2027). Otherwise an empty year more
+    likely means the wrong database or an emptied table, and walking from IMM-1 would ask the Court for every number."""
+    if known:
+        return max(known)
+    if yy == this_year % 100 and last_year_has_files:
+        return 0
+    return None
 
 
 def parse_steps(value: str | None) -> list[int]:
@@ -877,17 +891,22 @@ def cmd_run(args: argparse.Namespace) -> int:
 
         try:
             if not args.skip_new:
-                years = [local_now().year % 100] + ([(local_now().year - 1) % 100] if local_now().month == 1 else [])
+                this_year = local_now().year
+                years = [this_year % 100] + ([(this_year - 1) % 100] if local_now().month == 1 else [])
                 found_new = 0
                 for yy in years:
                     with SessionLocal() as db:
                         known = known_numbers(db, yy)
                         misses_before = first_misses(db, yy) if have_table else {}
+                        last_year_has_files = bool(known) or bool(known_numbers(db, (yy - 1) % 100))
                         db.rollback()
-                    highest = max(known, default=0)
-                    if highest == 0:
-                        log(f"No IMM files stored for year {yy:02d}; refusing to walk from IMM-1.")
+                    start = walk_start(yy, known, this_year, last_year_has_files)
+                    if start is None:
+                        log(f"No IMM files stored for year {yy:02d} or the year before; refusing to walk from IMM-1.")
                         continue
+                    if start == 0:
+                        log(f"New year {yy:02d}: no IMM files stored yet; walking from IMM-1-{yy:02d}.")
+                    highest = start
                     for number in select_retry(known, highest, misses_before, datetime.now(timezone.utc)):
                         result = night.fetch(f"IMM-{number}-{yy:02d}")
                         if result is not None and handle(f"IMM-{number}-{yy:02d}", "gap", result):

@@ -52,6 +52,11 @@ _MIN_SECRET = 32
 _fails: dict[str, list[float]] = {}
 _daily = {"day": "", "n": 0}
 _HASHING = threading.Semaphore(2)
+# A sign-in that finds both hash slots taken waits for one (a check takes about 0.15 s) instead of being turned away
+# with "Could not sign in", which read as a wrong password when three people signed in within a fifth of a second. At most
+# _WAIT_PLACES sign-ins wait at once and none waits longer than _WAIT_SECONDS, so a flood is still refused fast.
+_WAITING = threading.Semaphore(6)
+_WAIT_SECONDS = 3.0
 
 # Open without a session: the sign-in page itself, the health checks and version (the deploy check reads them), and the
 # owner's PIN / Cloudflare Access sign-ins, which check their own credentials and answer 404 to anyone else.
@@ -191,9 +196,20 @@ def _test_live() -> bool:
         return False
 
 
+def _take_hash_slot() -> bool:
+    if _HASHING.acquire(blocking=False):
+        return True
+    if not _WAITING.acquire(blocking=False):
+        return False
+    try:
+        return _HASHING.acquire(timeout=_WAIT_SECONDS)
+    finally:
+        _WAITING.release()
+
+
 def _check(password: str) -> tuple[bool, str | None]:
     """(busy, kind): kind is "m", "t" or None. Both hashes always run, so the work is the same whatever is set."""
-    if not _HASHING.acquire(blocking=False):
+    if not _take_hash_slot():
         return True, None
     try:
         member_hash = os.getenv("ILIT_MEMBER_PASSWORD_HASH", "").strip()

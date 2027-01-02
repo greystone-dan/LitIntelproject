@@ -50,7 +50,7 @@ _DEMO_CLOSED = re.compile(
     r"|/api/fc-activity/(?:judges|counsel|case|flow)|/api/fc-history|/fc-history"
     r"|/ingest(?:/.*)?|/citation-metrics/recompute|/a2aj(?:/.*)?"
     r"|/saved-searches(?:/.*)?|/saved-searches-ui"
-    r"|/testing|/prototype(?:/.*)?|/lab|/tag-finder|/quick-search|/inventory|/roadmap/internal\.json"
+    r"|/testing|/prototype(?:/.*)?|/lab|/tag-finder|/search/tags/similar|/quick-search|/inventory|/roadmap/internal\.json"
     r")/?$"
 )
 

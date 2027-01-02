@@ -2469,7 +2469,34 @@ def search_analytics_choices(
 	)
 
 
+# Size limits for what a search may be given. The site's own pages never come near them; a 2,000-character search text
+# got no answer in 60 s, a list of 400 tags ran to the 20 s limit, and an offset past 2^63 was a 500 (probe 01-02).
+SEARCH_TEXT_MAX = 500
+SEARCH_FIELD_MAX = 200
+SEARCH_TAGS_MAX = 40
+SEARCH_OFFSET_MAX = 200_000
+
+
+def _reject_oversize_search_input(**fields: Any) -> None:
+	problems: list[str] = []
+	query = fields.get("query") or ""
+	if len(query) > SEARCH_TEXT_MAX:
+		problems.append(f"search text must be {SEARCH_TEXT_MAX} characters or fewer")
+	for name in ("cites", "minister", "judge", "court", "law", "country", "case_type", "choices_like"):
+		if len(fields.get(name) or "") > SEARCH_FIELD_MAX:
+			problems.append(f"{name} must be {SEARCH_FIELD_MAX} characters or fewer")
+	tags = fields.get("tags") or ""
+	if len(tags) > 2000 or len([part for part in tags.split(",") if part.strip()]) > SEARCH_TAGS_MAX:
+		problems.append(f"at most {SEARCH_TAGS_MAX} tags at once")
+	offset = fields.get("offset")
+	if offset is not None and offset > SEARCH_OFFSET_MAX:
+		problems.append(f"offset must be {SEARCH_OFFSET_MAX} or less")
+	if problems:
+		raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="; ".join(problems))
+
+
 def _run_analytics_case_search(db: Session, *, cohort_id: str = "", **kwargs: Any) -> dict[str, Any]:
+	_reject_oversize_search_input(**kwargs)
 	cohort_ids = None
 	if cohort_id:
 		if cohort_id != "discussion_units_core_300":

@@ -254,3 +254,33 @@ def test_script_test_password_file_must_be_outside_repo(tmp_path):
     mod = _script()
     inside = Path(mod.REPO) / "docs" / "should_not_exist.txt"
     assert mod.main(["test", "--out", str(inside)]) == 1 and not inside.exists()
+
+
+def test_sign_in_waits_for_a_free_hash_slot_and_a_flood_is_still_refused(monkeypatch):
+    import threading
+    import time
+
+    assert member_login._HASHING.acquire(blocking=False) and member_login._HASHING.acquire(blocking=False)
+    out: list = []
+    waiter = threading.Thread(target=lambda: out.append(member_login._check("a-password")))
+    try:
+        waiter.start()
+        time.sleep(0.3)
+        assert not out                                     # waiting, not turned away
+        member_login._HASHING.release()                    # a slot frees up: the waiting sign-in runs
+        waiter.join(10)
+        assert out == [(False, None)]
+        member_login._HASHING.acquire(blocking=False)
+        held = [member_login._WAITING.acquire(blocking=False) for _ in range(6)]   # every waiting place taken
+        assert all(held)
+        start = time.monotonic()
+        assert member_login._check("a-password") == (True, None)   # refused at once, not after the wait
+        assert time.monotonic() - start < 1.0
+        for _ in held:
+            member_login._WAITING.release()
+    finally:
+        for _ in range(2):
+            try:
+                member_login._HASHING.release()
+            except ValueError:
+                pass

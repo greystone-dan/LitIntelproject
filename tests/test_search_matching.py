@@ -471,6 +471,23 @@ def test_search_rejects_values_it_used_to_ignore(params):
 	assert ok.status_code == 200
 
 
+@pytest.mark.parametrize("params", [
+	{"query": "x" * 501}, {"query": "Vavilov " * 200}, {"tags": ",".join(f"t{i}" for i in range(41))}, {"tags": "a," * 1500},
+	{"offset": 99999999999999999999}, {"offset": 200001}, {"judge": "j" * 201},
+])
+def test_search_refuses_oversize_input(params):
+	app = FastAPI()
+	app.include_router(routes.router)
+	app.dependency_overrides[routes.get_db] = lambda: AnalyticsDB()
+	with TestClient(app) as client:
+		for path in ("/analytics/search/cases", "/analytics/search/facets"):
+			if path.endswith("facets") and "offset" in params:
+				continue  # the facet call takes no offset
+			assert client.get(path, params=params).status_code == 422, (path, list(params))
+		ok = client.get("/analytics/search/cases", params={"query": "x" * 500, "tags": ",".join(f"t{i}" for i in range(40)), "offset": 200000})
+	assert ok.status_code == 200
+
+
 def test_year_hint_accent_and_loose_caption_matching():
 	from backend.search_matching import fold_accents, loose_title_pattern, split_year_hint
 

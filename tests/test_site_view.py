@@ -28,7 +28,7 @@ CLOSED_GET = [
     "/api/judge-profiles", "/judges", "/saved-searches-ui", "/api/citation-intelligence/35874/judges",
     "/analytics/explorer?group_by=judge", "/analytics/explorer?split_by=judge&limit=2", "/analytics/explorer?group_by=court&split_by=judge",
     "/analytics/explorer/?group_by=court&group_by=judge",
-    "/testing", "/prototype", "/prototype/cases", "/lab", "/tag-finder", "/quick-search", "/inventory", "/roadmap/internal.json",
+    "/testing", "/prototype", "/prototype/cases", "/lab", "/tag-finder", "/search/tags/similar?case_id=1", "/quick-search", "/inventory", "/roadmap/internal.json",
     "/analytics/explorer", "/analytics/explorer?group_by=court&limit=50", "/analytics/explorer?group_by=court&split_by=government_outcome",
     "/analytics/explorer?group_by=court&limit=abc", "/analytics/explorer?group_by=court&limit=1&extra=1",
     "/analytics/explorer?group_by=court&limit=1&limit=50", "/analytics/explorer?group_by=court&limit=50&limit=1",

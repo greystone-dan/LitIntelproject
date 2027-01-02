@@ -79,6 +79,18 @@ def _aggregated_edges():
 	return statement.group_by(Citation.source_case_id, Citation.target_case_id).cte("aggregated_citation_edges")
 
 
+def _edge_conditions() -> list:
+	"""The WHERE parts _aggregated_edges() applies, for queries that read citations directly."""
+	conditions = [Citation.target_case_id.is_not(None)]
+	if _focus_master_300_enabled():
+		focus_ids = _focused_case_ids()
+		if not focus_ids:
+			conditions.append(false())
+		else:
+			conditions += [Citation.source_case_id.in_(focus_ids), Citation.target_case_id.in_(focus_ids)]
+	return conditions
+
+
 def _case_node(case: Case, metrics: CitationMetrics | None = None) -> dict[str, Any]:
 	return {
 		"case_id": case.id,
@@ -595,32 +607,38 @@ def similar_cases_by_authority(
 	limit: int = 20,
 	min_shared: int = 2,
 ) -> list[dict[str, Any]]:
-	edges = _aggregated_edges()
+	# Only the decisions that cite one of this decision's authorities matter, so the citing counts are read for those
+	# authorities alone (by index) instead of grouping every citation in the library on each request (7 s on 2.8 million
+	# rows, 01-02). The numbers are the same: one row per (citing decision, authority) pair.
+	conditions = _edge_conditions()
 	base_authorities = (
-		select(edges.c.target_case_id)
-		.where(edges.c.source_case_id == case_id)
+		select(Citation.target_case_id.label("target_case_id"))
+		.where(Citation.source_case_id == case_id, *conditions)
+		.distinct()
 		.cte("base_authorities")
 	)
+	pairs = (
+		select(Citation.source_case_id.label("source_case_id"), Citation.target_case_id.label("target_case_id"))
+		.where(Citation.target_case_id.in_(select(base_authorities.c.target_case_id)), *conditions)
+		.distinct()
+		.cte("authority_pairs")
+	)
 	authority_frequency = (
-		select(
-			edges.c.target_case_id,
-			func.count(edges.c.source_case_id).label("citing_cases"),
-		)
-		.group_by(edges.c.target_case_id)
+		select(pairs.c.target_case_id, func.count(pairs.c.source_case_id).label("citing_cases"))
+		.group_by(pairs.c.target_case_id)
 		.cte("authority_frequency")
 	)
 	candidates = (
 		select(
-			edges.c.source_case_id.label("case_id"),
-			func.count(edges.c.target_case_id).label("shared_authority_count"),
+			pairs.c.source_case_id.label("case_id"),
+			func.count(pairs.c.target_case_id).label("shared_authority_count"),
 			func.sum(1.0 / authority_frequency.c.citing_cases).label("rarity_weighted_score"),
 		)
-		.join(base_authorities, base_authorities.c.target_case_id == edges.c.target_case_id)
-		.join(authority_frequency, authority_frequency.c.target_case_id == edges.c.target_case_id)
-		.where(edges.c.source_case_id != case_id)
-		.group_by(edges.c.source_case_id)
-		.having(func.count(edges.c.target_case_id) >= min_shared)
-		.order_by(func.sum(1.0 / authority_frequency.c.citing_cases).desc(), func.count(edges.c.target_case_id).desc())
+		.join(authority_frequency, authority_frequency.c.target_case_id == pairs.c.target_case_id)
+		.where(pairs.c.source_case_id != case_id)
+		.group_by(pairs.c.source_case_id)
+		.having(func.count(pairs.c.target_case_id) >= min_shared)
+		.order_by(func.sum(1.0 / authority_frequency.c.citing_cases).desc(), func.count(pairs.c.target_case_id).desc())
 		.limit(limit)
 		.cte("similar_cases")
 	)
@@ -638,15 +656,14 @@ def similar_cases_by_authority(
 	candidate_ids = [row.id for row, _, _, _ in candidate_rows]
 	shared_rows = session.execute(
 		select(
-			edges.c.source_case_id,
+			pairs.c.source_case_id,
 			Case,
 			authority_frequency.c.citing_cases,
 		)
-		.join(base_authorities, base_authorities.c.target_case_id == edges.c.target_case_id)
-		.join(Case, Case.id == edges.c.target_case_id)
-		.join(authority_frequency, authority_frequency.c.target_case_id == edges.c.target_case_id)
-		.where(edges.c.source_case_id.in_(candidate_ids))
-		.order_by(edges.c.source_case_id, authority_frequency.c.citing_cases, Case.id)
+		.join(Case, Case.id == pairs.c.target_case_id)
+		.join(authority_frequency, authority_frequency.c.target_case_id == pairs.c.target_case_id)
+		.where(pairs.c.source_case_id.in_(candidate_ids))
+		.order_by(pairs.c.source_case_id, authority_frequency.c.citing_cases, Case.id)
 	)
 	shared_by_candidate: dict[int, list[dict[str, Any]]] = defaultdict(list)
 	for candidate_id, authority, citing_cases in shared_rows:
@@ -712,13 +729,19 @@ def citation_authority_signals(
 	limit: int = 20,
 	context_limit: int = 3,
 ) -> list[dict[str, Any]]:
-	edges = _aggregated_edges()
+	# The citing counts are read for the authorities this decision cites, by index, not for every citation in the library
+	# (3 s on 2.8 million rows, 01-02). Same numbers: one count per (citing decision, authority) pair.
+	conditions = _edge_conditions()
+	cited = (
+		select(Citation.target_case_id.label("target_case_id"), func.count(Citation.id).label("occurrence_count"))
+		.where(Citation.source_case_id == case_id, Citation.target_case_id != case_id, *conditions)
+		.group_by(Citation.target_case_id)
+		.cte("cited_authorities")
+	)
 	authority_frequency = (
-		select(
-			edges.c.target_case_id,
-			func.count(edges.c.source_case_id).label("citing_cases"),
-		)
-		.group_by(edges.c.target_case_id)
+		select(Citation.target_case_id.label("target_case_id"), func.count(func.distinct(Citation.source_case_id)).label("citing_cases"))
+		.where(Citation.target_case_id.in_(select(cited.c.target_case_id)), *conditions)
+		.group_by(Citation.target_case_id)
 		.cte("authority_signal_frequency")
 	)
 	rows = list(
@@ -726,14 +749,13 @@ def citation_authority_signals(
 			select(
 				Case,
 				CitationMetrics,
-				edges.c.occurrence_count,
+				cited.c.occurrence_count,
 				authority_frequency.c.citing_cases,
 			)
-			.join(edges, edges.c.target_case_id == Case.id)
+			.join(cited, cited.c.target_case_id == Case.id)
 			.join(authority_frequency, authority_frequency.c.target_case_id == Case.id)
 			.outerjoin(CitationMetrics, CitationMetrics.case_id == Case.id)
-			.where(edges.c.source_case_id == case_id, edges.c.target_case_id != case_id)
-			.order_by(edges.c.occurrence_count.desc(), authority_frequency.c.citing_cases, Case.id)
+			.order_by(cited.c.occurrence_count.desc(), authority_frequency.c.citing_cases, Case.id)
 			.limit(limit)
 		)
 	)

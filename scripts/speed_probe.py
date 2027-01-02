@@ -187,6 +187,7 @@ class Recorder:
                 "max_ms": round(max(ts) * 1000), "kb": round(statistics.median([r[2] for r in rs]) / 1024, 1),
                 "errors_5xx": sum(1 for r in rs if r[0] >= 500), "failed": sum(1 for r in rs if r[0] == 0),
                 "client_4xx": sum(1 for r in rs if 400 <= r[0] < 500),
+                "statuses": {str(k): sum(1 for r in rs if r[0] == k) for k in sorted({r[0] for r in rs})},
             })
         return out
 
@@ -225,7 +226,6 @@ def case_calls(cid: int) -> list[tuple[str, str]]:
         ("CI table", f"/api/citation-intelligence/{cid}/table?page=1&page_size=8"),
         ("CI timeline", f"/api/citation-intelligence/{cid}/timeline"),
         ("CI statutes", f"/api/citation-intelligence/{cid}/statutes?limit=8"),
-        ("CI judges", f"/api/citation-intelligence/{cid}/judges?limit=8"),
         ("CI courts", f"/api/citation-intelligence/{cid}/courts"),
         ("CI outcomes", f"/api/citation-intelligence/{cid}/outcomes"),
         ("CI similar", f"/citation-map/cases/{cid}/similar?limit=6&min_shared=2"),
@@ -244,15 +244,23 @@ SEARCH_CALLS = lambda term: [  # noqa: E731
 ]
 PAGE_CALLS = [
     ("Home / research shell", "/data-explorer"), ("Research tab", "/data-explorer?tab=search&group=research"),
-    ("search choices", "/analytics/search/choices"), ("Workbench page", "/workbench"), ("workbench me", "/workbench/api/me"),
+    ("search choices (tag)", "/analytics/search/choices?group=tag&q=ref"), ("Workbench page", "/workbench"), ("workbench me", "/workbench/api/me"),
     ("workbench pins", "/workbench/api/pins"), ("workbench cases", "/workbench/api/cases"),
     ("workbench summary", "/workbench/api/summary"), ("saved searches", "/saved-searches"),
     ("about stats", "/api/about/stats"), ("about library", "/api/about/library"), ("version", "/api/version"),
 ]
 
 
-def phase_single(base, mode, secret, rec, ids, rounds):
+def signed_in_client(base, mode, secret) -> Client:
     c = Client(base)
+    ok, msg = sign_in(c, mode, secret)
+    if not ok:
+        raise SystemExit(f"could not sign in again ({msg}); stopping")
+    return c
+
+
+def phase_single(base, mode, secret, rec, ids, rounds):
+    c = signed_in_client(base, mode, secret)
     for label, path in PAGE_CALLS:
         for i in range(rounds):
             rec.add(f"{label} [{'cold' if i == 0 else 'warm'}]", c.get(path))
@@ -311,7 +319,7 @@ def phase_ramp(base, mode, secret, ids, guard, levels, seconds, think):
 
 
 def phase_odd(base, mode, secret, ids, rec):
-    c = Client(base)
+    c = signed_in_client(base, mode, secret)
     for s in ODD_QUERIES:
         for label, path in [("odd search", f"/analytics/search/cases?query={q(s)}&limit=20"),
                             ("odd suggest", f"/analytics/search/cases?query={q(s)}&limit=5&facets=0&citation_stats=0&suggest=1"),
@@ -344,7 +352,7 @@ def phase_odd(base, mode, secret, ids, rec):
 
 
 def phase_repeat(base, mode, secret, rec, times):
-    c = Client(base)
+    c = signed_in_client(base, mode, secret)
     for i in range(times):                      # the same search over and over, the way someone retyping would
         rec.add("repeat: same search", c.get(f"/analytics/search/cases?query={q('procedural fairness')}&limit=50"))
     for i in range(times):                      # a quick burst of different words, as typing in the box does
@@ -376,9 +384,9 @@ def write_markdown(result: dict, path: Path) -> None:
         L += [f"**Stopped early: {result['stopped_early']}**", ""]
     single = result["phases"].get("single")
     if single:
-        L += ["## One user, slowest calls (ms)", "", "| call | n | p50 | p95 | max | KB | 5xx | failed |", "|---|---|---|---|---|---|---|---|"]
+        L += ["## One user, slowest calls (ms)", "", "| call | n | p50 | p95 | max | KB | statuses |", "|---|---|---|---|---|---|---|"]
         for r in sorted(single, key=lambda r: -r["p50_ms"])[:25]:
-            L.append(f"| {r['call']} | {r['n']} | {r['p50_ms']} | {r['p95_ms']} | {r['max_ms']} | {r['kb']} | {r['errors_5xx']} | {r['failed']} |")
+            L.append(f"| {r['call']} | {r['n']} | {r['p50_ms']} | {r['p95_ms']} | {r['max_ms']} | {r['kb']} | {r['statuses']} |")
         L.append("")
     ramp = result["phases"].get("ramp")
     if ramp:

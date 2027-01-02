@@ -1561,7 +1561,7 @@ def _cited_by_arrays(db) -> tuple[list[int], list[int]]:
 				+ " WHERE r.resolution = 'resolved' AND r.source_case_id <> r.target_case_id "
 				f"AND r.resolve_run_id = {v3_read.RES_IDS} GROUP BY r.target_case_id"
 			)
-		rows = db.execute(sql_text(cited_by_sql)).all()
+		rows = db.execute(sql_text(v3_read.live(db, cited_by_sql))).all()
 		_CITED_BY_CACHE.update(at=time.monotonic(), ids=[int(row[0]) for row in rows], counts=[int(row[1]) for row in rows])
 		return _CITED_BY_CACHE["ids"], _CITED_BY_CACHE["counts"]
 
@@ -1644,7 +1644,7 @@ def _page_citation_counts(db, case_ids: list[int]) -> dict[int, dict[str, int]]:
 		"""
 	).bindparams(bindparam("ids", expanding=True))
 	if v3_read.enabled():
-		incoming = sql_text(
+		incoming = sql_text(v3_read.live(db,
 			f"""
 			SELECT r.target_case_id AS case_id, COUNT(DISTINCT r.source_case_id) AS n
 			FROM ingest_v2.case_citation_resolutions r
@@ -1653,7 +1653,7 @@ def _page_citation_counts(db, case_ids: list[int]) -> dict[int, dict[str, int]]:
 				AND r.resolve_run_id = {v3_read.RES_IDS}
 			GROUP BY r.target_case_id
 			"""
-		).bindparams(bindparam("ids", expanding=True))
+		)).bindparams(bindparam("ids", expanding=True))
 	for row in db.execute(incoming, {"ids": case_ids}).mappings().all():
 		counts[int(row["case_id"])]["cited_by_cases"] = int(row["n"] or 0)
 	return counts

@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import os
 import re
+import threading
+import time
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -48,6 +50,8 @@ CUR_RES = (
     "WHERE state = 'finished' GROUP BY citation_run_id)"
 )
 RES_IDS = f"ANY(ARRAY(SELECT rid FROM {CUR_RES} cr))"  # a few run ids: lets the run-id-leading indexes be used
+# Every pin run, newest first per citation (ORDER BY pin_run_id DESC LIMIT 1 picks the newest that holds the row).
+PIN_IDS = "ANY(ARRAY(SELECT generate_series(1, (SELECT max(pin_run_id) FROM ingest_v2.case_citation_pinpoints))))"
 FIN_TAG = "(SELECT run_id FROM ingest_v2.tag_runs WHERE state = 'finished')"
 CUR_TAG = (
     "(SELECT DISTINCT ON (d.source_case_id) d.source_case_id, d.run_id FROM ingest_v2.tag_decisions d "
@@ -62,6 +66,78 @@ def _cur_run_of(src: str, tag: str) -> str:
         "JOIN LATERAL (SELECT max(d.run_id) AS run_id FROM ingest_v2.citation_decisions d "
         f"WHERE d.source_case_id = {src}.source_case_id AND d.read_status = 'read' AND d.run_id IN {FIN_CIT}) cd{tag} ON true"
     )
+
+
+# RES_IDS holds the newest resolve run of EVERY finished citation run, and PIN_IDS every pin run, so each new run made every
+# link lookup of a much-cited decision slower (Dunsmuir's side panel 6.3 s -> 8.6 s after the 01-01 citation run), although
+# res_current then throws away every row of a citation run that is no longer any decision's current one. live() cuts both
+# lists, in the query text, to the runs that can still hold a current row: the resolve runs of citation runs that are current
+# for at least one decision, and the pin runs built on those. The answer is the same (res_current still decides per row);
+# only rows that would be thrown away are no longer read. The lists are kept for an hour and worked out again at once when
+# any citation, resolve or pin run is added, finished or removed (one small query per call compares that).
+LIVE_SECONDS = 3600
+_LIVE_KEY = (
+    "SELECT (SELECT coalesce(max(run_id), 0) FROM ingest_v2.citation_runs WHERE state = 'finished'), "
+    "(SELECT count(*) FROM ingest_v2.citation_runs WHERE state = 'finished'), "
+    "(SELECT coalesce(max(resolve_run_id), 0) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished'), "
+    "(SELECT count(*) FROM ingest_v2.citation_resolve_runs WHERE state = 'finished'), "
+    "(SELECT coalesce(max(pin_run_id), 0) FROM ingest_v2.case_citation_pinpoints)"
+)
+_LIVE_CIT = (
+    "SELECT DISTINCT run_id FROM (SELECT max(d.run_id) AS run_id FROM ingest_v2.citation_decisions d "
+    f"WHERE d.read_status = 'read' AND d.run_id IN {FIN_CIT} GROUP BY d.source_case_id) x"
+)
+# The resolve runs of a pin run's lowest and highest resolution ids: min and max on the (pin_run_id, resolution_id) index, then
+# the key of each, so a few index probes per pin run, also for a run that was undone (on the PC a LIMIT 1 without ORDER BY
+# took 2.3 s; min/max took under 1 ms on a 1,050,000-row test table). A pin run is built on one resolve run; one whose two
+# ends differ is kept whatever they are.
+_PIN_ENDS = (
+    "SELECT g, (SELECT r.resolve_run_id FROM ingest_v2.case_citation_resolutions r WHERE r.resolution_id = "
+    "(SELECT min(y.resolution_id) FROM ingest_v2.case_citation_pinpoints y WHERE y.pin_run_id = g)), "
+    "(SELECT r.resolve_run_id FROM ingest_v2.case_citation_resolutions r WHERE r.resolution_id = "
+    "(SELECT max(y.resolution_id) FROM ingest_v2.case_citation_pinpoints y WHERE y.pin_run_id = g)) "
+    "FROM generate_series(1, :top) g"
+)
+_LIVE: dict[str, Any] = {"key": None, "at": 0.0, "res": None, "pin": None}
+_LIVE_LOCK = threading.Lock()
+
+
+def _id_list(ids: list[int]) -> str:
+    return "ANY(ARRAY[" + ",".join(str(int(i)) for i in ids) + "]::integer[])"
+
+
+def live_runs(db: Session) -> tuple[list[int], list[int]] | None:
+    """(resolve runs, pin runs) that can hold a current row, or None when they cannot be worked out (use the full lists)."""
+    try:
+        with db.begin_nested():
+            key = tuple(db.execute(text(_LIVE_KEY)).one())
+            with _LIVE_LOCK:
+                if _LIVE["key"] == key and time.monotonic() - _LIVE["at"] < LIVE_SECONDS:
+                    return _LIVE["res"], _LIVE["pin"]
+            live = {int(r) for r in db.execute(text(_LIVE_CIT)).scalars()}
+            res = sorted({int(rid) for cit, rid in db.execute(text(f"SELECT citation_run_id, rid FROM {CUR_RES} cr")).all() if int(cit) in live})
+            pin = sorted(
+                int(g) for g, first, last in db.execute(text(_PIN_ENDS), {"top": int(key[4])}).all()
+                if first is not None and (first != last or int(first) in res)
+            )
+    except Exception:  # noqa: BLE001 - a missing table or a fake session in tests: the full lists are still right, only slower
+        return None
+    if not res:
+        return None
+    with _LIVE_LOCK:
+        _LIVE.update(key=key, at=time.monotonic(), res=res, pin=pin)
+    return res, pin
+
+
+def live(db: Session, sql: str) -> str:
+    """sql with RES_IDS and PIN_IDS cut to the runs that can hold a current row (see live_runs); unchanged if neither is in it."""
+    if RES_IDS not in sql and PIN_IDS not in sql:
+        return sql
+    runs = live_runs(db)
+    if runs is None:
+        return sql
+    res, pin = runs
+    return sql.replace(RES_IDS, _id_list(res)).replace(PIN_IDS, _id_list(pin or [0]))
 
 
 def res_current(r: str, tag: str = "", whole_table: bool = False) -> str:
@@ -116,7 +192,7 @@ def paragraph_id(version_id: int, paragraph_index: int) -> int:
 
 
 def _rows(db: Session, sql: str, params: dict[str, Any]) -> list[Any]:
-    return list(db.execute(text(sql), params).mappings())
+    return list(db.execute(text(live(db, sql)), params).mappings())
 
 
 def current_version(db: Session, case_id: int) -> dict[str, Any] | None:
@@ -167,7 +243,7 @@ def citations(db: Session, case_id: int) -> list[dict[str, Any]]:
                        AND x.cite_id = cc.cite_id ORDER BY x.part_seq LIMIT 1) r ON true
               LEFT JOIN LATERAL (
                     SELECT * FROM ingest_v2.case_citation_pinpoints y
-                     WHERE y.pin_run_id = ANY(ARRAY(SELECT generate_series(1, (SELECT max(pin_run_id) FROM ingest_v2.case_citation_pinpoints))))
+                     WHERE y.pin_run_id = {PIN_IDS}
                        AND y.resolution_id = r.resolution_id ORDER BY y.pin_run_id DESC LIMIT 1) pp ON true
               LEFT JOIN public.cases t ON t.id = r.target_case_id
              WHERE cc.source_case_id = :c AND r.target_case_id IS DISTINCT FROM :c
@@ -549,12 +625,12 @@ def details(db: Session, case_id: int) -> list[dict[str, Any]]:
 def cited_by_count(db: Session, case_id: int) -> int:
     """Decisions that cite this one (distinct citing decisions, newest resolve run per citation)."""
     row = db.execute(
-        text(
+        text(live(db,
             "SELECT count(DISTINCT r.source_case_id) FROM ingest_v2.case_citation_resolutions r "
             + res_current("r") +
             " WHERE r.target_case_id = :c AND r.source_case_id <> :c AND r.resolution = 'resolved' "
             f"AND r.resolve_run_id = {RES_IDS}"
-        ),
+        )),
         {"c": case_id},
     ).scalar()
     return int(row or 0)
@@ -577,7 +653,7 @@ def home_counts(db: Session) -> dict[str, int]:
         ),
         "tag_hits": f"SELECT coalesce(sum(d.hits_found), 0) FROM ingest_v2.tag_decisions d JOIN {CUR_TAG} ct ON ct.source_case_id = d.source_case_id AND ct.run_id = d.run_id",
     }
-    return {name: int(db.execute(text(q)).scalar() or 0) for name, q in sql.items()}
+    return {name: int(db.execute(text(live(db, q))).scalar() or 0) for name, q in sql.items()}
 
 
 def government(db: Session, case_id: int) -> dict[str, Any]:
